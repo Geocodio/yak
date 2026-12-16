@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/threads/new/repository-access'
 */
 const RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/threads/new/repository-access'
 */
 RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.url = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/threads/new/repository-access'
 */
 RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.get = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/threads/new/repository-access'
 */
 RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ RepositoryAccessController79d807b311dd4df09e0c3f64c45c0e0d.head = (options?: Rou
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 const RepositoryAccessController7aed96160e97868fc741df07b9a06cd2 = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.url = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -79,7 +79,7 @@ RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.get = (options?: Rout
 
 /**
 * @see \App\Http\Controllers\Threads\RepositoryAccessController::__invoke
-* @see app/Http/Controllers/Threads/RepositoryAccessController.php:15
+* @see app/Http/Controllers/Threads/RepositoryAccessController.php:16
 * @route '/api/app/v1/threads/new/repository-access'
 */
 RepositoryAccessController7aed96160e97868fc741df07b9a06cd2.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

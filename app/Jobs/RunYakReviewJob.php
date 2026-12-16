@@ -13,10 +13,12 @@ use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
+use App\Exceptions\DeepReviewHeld;
 use App\Facades\Telemetry;
 use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
@@ -90,9 +92,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /**
      * Size of the reviewed diff, filled when the deep review is available.
      *
-     * @var array{lines_added: int, lines_removed: int, files_changed: int}
+     * @var array{lines_added: int, lines_removed: int, files_changed: int, code_lines: int}
      */
-    private array $diffStats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0];
+    private array $diffStats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0, 'code_lines' => 0];
 
     /**
      * The findings of the first review as it was posted, after the path excludes.
@@ -187,7 +189,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 return;
             }
 
-            $review->update(['deep_review' => [...$review->deep_review, 'status' => 'failed', 'failure' => 'The review job stopped before the deep review finished.']]);
+            $failure = isset($review->deep_review['held'])
+                ? 'The Claude account stayed near its 5-hour limit, so the deep review never started.'
+                : 'The review job stopped before the deep review finished.';
+            $review->update(['deep_review' => [...$review->deep_review, 'status' => 'failed', 'failure' => $failure]]);
             app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
         } catch (\Throwable $e) {
             Log::warning('Could not mark the unfinished deep review as failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
@@ -301,7 +306,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             if ($result->isError) {
                 TaskMetricsAccumulator::record($this->task, $result);
-                $this->handleError($result->resultSummary ?: 'Agent returned an error');
+                $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->stop());
 
                 return;
             }
@@ -350,6 +355,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
 
             TaskLogger::info($this->task, 'Review posted', ['findings' => count($parsed->findings)]);
+        } catch (DeepReviewHeld $held) {
+            // The fast review is posted; the retry finds it and runs only the deep pass once the window resets.
+            $this->task->update(['status' => TaskStatus::Pending]);
+            $this->release(max(30, (int) ceil(now()->diffInSeconds($held->until))));
         } catch (AccountSlotUnavailable) {
             // Every turn slot of the account is taken: back to Pending, so the retry claims the task again.
             $this->task->update(['status' => TaskStatus::Pending]);
@@ -583,9 +592,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     /**
      * Counts added and removed lines of the reviewed diff, leaving excluded paths out.
      * A binary file shows `-` for both counts: it adds no lines and counts as one file.
+     * `code_lines` leaves out the paths the deep review's large-change rule ignores, such as tests and docs.
      *
      * @param  array<int, string>  $pathExcludes
-     * @return array{lines_added: int, lines_removed: int, files_changed: int}
+     * @return array{lines_added: int, lines_removed: int, files_changed: int, code_lines: int}
      */
     private function diffStats(IncusSandboxManager $sandbox, string $containerName, string $base, string $head, array $pathExcludes): array
     {
@@ -595,7 +605,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             timeout: 30,
         )->output();
 
-        $stats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0];
+        $stats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0, 'code_lines' => 0];
+        $ignored = (array) config('yak.pr_review.deep.large_change_ignore', []);
         foreach (array_filter(explode("\n", $output)) as $line) {
             [$added, $removed, $path] = array_pad(explode("\t", $line, 3), 3, '');
             if ($path === '' || PathMatcher::matches($path, $pathExcludes)) {
@@ -605,6 +616,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $stats['lines_added'] += (int) $added;
             $stats['lines_removed'] += (int) $removed;
             $stats['files_changed']++;
+            if (! PathMatcher::matches($path, $ignored)) {
+                $stats['code_lines'] += (int) $added + (int) $removed;
+            }
         }
 
         return $stats;
@@ -812,7 +826,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 );
             } catch (\Throwable $e) {
                 TaskLogger::warning($this->task, 'Could not plan a deep review; posting the fast review alone', ['error' => $e->getMessage()]);
-                $plan = DeepReviewPlan::none('planner_failed', $this->diffStats['lines_added'] + $this->diffStats['lines_removed']);
+                $plan = DeepReviewPlan::none('planner_failed', $this->diffStats['code_lines']);
                 // A repository with the deep pass on never approves without it.
                 if ($decision['candidate'] === 'APPROVE') {
                     $decision['event'] = $decision['candidate'] = 'COMMENT';
@@ -1371,7 +1385,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
     }
 
-    private function handleError(string $message): void
+    private function handleError(string $message, ?TaskStop $stop = null): void
     {
         // Don't overwrite a task that's already terminal — see
         // RunYakJob::handleError() for the full reasoning.
@@ -1388,6 +1402,6 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         TaskLogger::error($this->task, 'Review failed', ['error' => $message]);
         app(ReviewCheck::class)->failed($this->task);
 
-        $this->notifySourceOfFailure($message);
+        $this->notifySourceOfFailure($message, $stop);
     }
 }

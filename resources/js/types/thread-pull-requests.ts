@@ -20,6 +20,9 @@ export type PullRequestRow = {
     mergeAfter: { repo: string; number: number | null; reason: string | null } | null;
     siblingBlock: string | null;
     canAskToFix: boolean;
+    authorLogin: string | null;
+    authorIsYak: boolean;
+    canConnectGitHub: boolean;
 };
 
 export type RepositoryWithoutPullRequest = {

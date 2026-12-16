@@ -46,10 +46,10 @@ it('is closed to a person who cannot drive the thread and a stranger', function 
 });
 
 it('hands the composer the steps taken and the limit of a running turn', function () {
-    expect(ThreadComposerData::for($this->thread, $this->owner)['turn'])->toBe(['steps' => 262, 'limit' => 300, 'canAddSteps' => true, 'stepsToAdd' => 300]);
+    expect(ThreadComposerData::for($this->thread, $this->owner)['turn'])->toMatchArray(['steps' => 262, 'limit' => 300, 'canAddSteps' => true, 'stepsToAdd' => 300, 'isRunning' => true]);
 
     $this->run->update(['driver_user_id' => $this->owner->id]);
-    expect(ThreadComposerData::for($this->thread, $this->owner)['turn'])->toBe(['steps' => 262, 'limit' => null, 'canAddSteps' => false, 'stepsToAdd' => 300]);
+    expect(ThreadComposerData::for($this->thread, $this->owner)['turn'])->toMatchArray(['steps' => 262, 'limit' => null, 'canAddSteps' => false, 'stepsToAdd' => 300, 'isRunning' => true]);
 
     $this->run->update(['turn_state' => TurnState::Completed]);
     expect(ThreadComposerData::for($this->thread, $this->owner)['turn'])->toBeNull();

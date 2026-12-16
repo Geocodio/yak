@@ -9,6 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Prompts\ApiRequestRules;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
@@ -69,15 +70,17 @@ class ThreadPreviewPanelState
      * The apps of the cached manifest, default first; one default app when none is cached or declared. An app
      * whose hostname would not fit a DNS label has no url.
      *
-     * @return list<array{name: string, url: ?string, path: string, isDefault: bool}>
+     * @return list<array{name: string, url: ?string, path: string, isDefault: bool, hasApi: bool}>
      */
     private function appsFor(Thread $thread, ?string $url): array
     {
         $apps = $this->devServer->cachedManifest($thread)->apps ?? [new PreviewApp('default', null, '/', true)];
         usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
         $base = $url === null ? null : $this->hosts->hostnameFor($thread);
+        $declared = $this->devServer->cachedManifest($thread) ?? ApiRequestRules::storedManifest($thread);
+        $withApi = array_filter($declared->apps ?? [], fn (PreviewApp $app): bool => $app->api !== null);
 
-        return array_map(function (PreviewApp $app) use ($base): array {
+        return array_map(function (PreviewApp $app) use ($base, $withApi): array {
             $appName = $app->isDefault ? null : $app->name;
             $isReachable = $base !== null && PreviewHost::appHostnameFits($base, $appName);
 
@@ -86,6 +89,7 @@ class ThreadPreviewPanelState
                 'url' => $isReachable ? 'https://' . PreviewHost::appHostname($base, $appName) . '/' : null,
                 'path' => $app->path,
                 'isDefault' => $app->isDefault,
+                'hasApi' => $app->api !== null || array_filter($withApi, fn (PreviewApp $candidate): bool => $candidate->name === $app->name || ($candidate->isDefault && $app->isDefault)) !== [],
             ];
         }, $apps);
     }

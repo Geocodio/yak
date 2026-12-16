@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
@@ -10,7 +11,7 @@ use Illuminate\Support\Facades\Http;
 test('rejects a created event with a stale webhookTimestamp', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
 
     $payload = (string) json_encode(array_merge(
@@ -34,7 +35,7 @@ test('rejects a created event with a stale webhookTimestamp', function () {
 test('processes a delivery id only once', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
 
     $payload = agentSessionCreatedPayload();
@@ -60,7 +61,7 @@ test('processes a delivery id only once', function () {
 test('still processes events with no timestamp and no delivery header', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
 
     $payload = agentSessionCreatedPayload();

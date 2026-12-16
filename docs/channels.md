@@ -125,6 +125,7 @@ Without them the Connect GitHub button cannot complete, so nobody links an accou
 The GitHub App subscribes to:
 
 - `check_suite.completed`: CI result processing
+- `check_suite.rerequested` and `check_run.rerequested`: "Re-run all checks", or "Re-run" on the `yak / config` check, runs that check again on the same commit. GitHub sends `check_run.rerequested` to the app that owns the check without a subscription
 - `workflow_job.completed` (**Workflow jobs**): spots GitHub Actions jobs that fail on several branches for a shared cause, so Yak can open one PR to fix it
 - `pull_request.closed`: merge/close tracking (also denormalizes onto `pr_reviews`)
 - `pull_request.opened` / `ready_for_review` / `reopened`: triggers a full PR review when `pr_review_enabled` is on

@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Repository;
 use App\Models\YakTask;
 use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -25,6 +24,16 @@ use Illuminate\Support\Str;
  */
 class PullRequestImageController extends Controller
 {
+    private const CONNECT_TIMEOUT_SECONDS = 2;
+
+    private const APP_TIMEOUT_SECONDS = 3;
+
+    private const WEB_TIMEOUT_SECONDS = 8;
+
+    private const MAX_CACHED_BYTES = 3_000_000;
+
+    private const IMAGE_CACHE_MINUTES = 30;
+
     public function __invoke(YakTask $task, string $asset, AppService $github, bool $isTimeBounded = false): Response
     {
         $context = json_decode((string) $task->context, true) ?: [];
@@ -48,6 +57,13 @@ class PullRequestImageController extends Controller
 
     private function streamImage(YakTask $task, string $asset, string $body, string $repoFullName, AppService $github, bool $isTimeBounded): Response
     {
+        $imageKey = "pr-image:{$task->id}:" . sha1($asset);
+        $cachedImage = Cache::get($imageKey);
+
+        if (is_array($cachedImage) && isset($cachedImage['base64'])) {
+            return $this->imageResponse((string) base64_decode($cachedImage['base64']), $cachedImage['contentType']);
+        }
+
         $cacheKey = "pr-body-html:{$task->id}";
         $bodyHtml = Cache::get($cacheKey);
 
@@ -68,12 +84,24 @@ class PullRequestImageController extends Controller
         $pattern = '#src="(https://private-user-images\.githubusercontent\.com/[^"]*' . preg_quote($asset, '#') . '[^"]*)"#';
         abort_unless(preg_match($pattern, $bodyHtml, $match) === 1, 404);
 
-        $image = Http::when($isTimeBounded, fn (PendingRequest $request) => $request->connectTimeout(2)->timeout(3), fn (PendingRequest $request) => $request->timeout(15))
+        $image = Http::connectTimeout(self::CONNECT_TIMEOUT_SECONDS)
+            ->timeout($isTimeBounded ? self::APP_TIMEOUT_SECONDS : self::WEB_TIMEOUT_SECONDS)
             ->get(html_entity_decode($match[1], ENT_QUOTES | ENT_HTML5));
         $contentType = (string) $image->header('Content-Type');
         abort_unless($image->successful() && Str::startsWith($contentType, ['image/', 'video/']), 404);
 
-        return response($image->body(), 200, [
+        // The signed URL expires, so the bytes are kept for the other requests of the same page and the next visits.
+        // They are kept as base64: the database cache store's text column refuses raw image bytes.
+        if (strlen($image->body()) <= self::MAX_CACHED_BYTES) {
+            Cache::put($imageKey, ['base64' => base64_encode($image->body()), 'contentType' => $contentType], now()->addMinutes(self::IMAGE_CACHE_MINUTES));
+        }
+
+        return $this->imageResponse($image->body(), $contentType);
+    }
+
+    private function imageResponse(string $body, string $contentType): Response
+    {
+        return response($body, 200, [
             'Content-Type' => $contentType,
             'X-Content-Type-Options' => 'nosniff',
             'Content-Security-Policy' => "default-src 'none'; sandbox",

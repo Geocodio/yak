@@ -23,16 +23,16 @@ class ThreadPush
      * @param  iterable<User>  $recipients
      * @return int how many people were pushed
      */
-    public function send(PushEvent $event, Thread $thread, iterable $recipients, string $body, ?string $tag = null, ?string $fragment = null): int
+    public function send(PushEvent $event, Thread $thread, iterable $recipients, string $body, ?string $tag = null, ?string $fragment = null, ?string $title = null): int
     {
-        $payload = $this->payloads->forThread($event, $thread, $body, $tag, $fragment);
+        $payload = $this->payloads->forThread($event, $thread, $body, $tag, $fragment, $title);
         $sent = 0;
 
         foreach ($recipients as $user) {
             if (! $this->guard->mayNotify($user, $thread)
                 || ! $user->wantsPush($event)
                 || $this->presence->isViewing($user, $thread)
-                || ($user->routeNotificationForWebPush()->isEmpty() && $user->routeNotificationForApns()->isEmpty())) {
+                || ($user->routeNotificationForWebPush()->isEmpty() && $user->routeNotificationForApns()->isEmpty() && ! $user->hasMacDevice())) {
                 continue;
             }
 

@@ -102,8 +102,13 @@ it('lets a share recipient through to every task action a teammate may take', fu
     Queue::fake();
     ['owner' => $owner, 'thread' => $thread, 'task' => $task] = sweepTask();
     $recipient = shareThreadWith($thread, $owner);
+    $probe = appTaskProbes()[$name];
+    // A co-owner to tag must exist, or validation answers before the requester check.
+    if (array_key_exists('user_id', $probe['body'])) {
+        $probe['body']['user_id'] = $owner->id;
+    }
 
-    $response = taskSweepRequest(appTaskProbes()[$name], $task->public_id, phoneHeadersFor($recipient));
+    $response = taskSweepRequest($probe, $task->public_id, phoneHeadersFor($recipient));
 
     // Withdrawing, tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
     assertReachesTheAction($response, in_array($name, ['app.tasks.co-owner.withdraw', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline'], true) ? 'not_requester' : null);

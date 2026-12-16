@@ -46,6 +46,8 @@ return [
         'environment' => env('YAK_APNS_ENVIRONMENT', 'production'),
     ],
 
+    'mac_download_url' => env('YAK_MAC_DOWNLOAD_URL') ?: null,
+
     'pairing' => [
         'code_ttl_seconds' => 120,
         'idle_days' => 90,
@@ -54,7 +56,9 @@ return [
     'teleport' => [
         'marketplace' => env('YAK_TELEPORT_MARKETPLACE', 'Geocodio/yak'),
         'expiry_minutes' => (int) env('YAK_TELEPORT_EXPIRY_MINUTES', 30),
-        'complete_wait_seconds' => (int) env('YAK_TELEPORT_COMPLETE_WAIT_SECONDS', 30),
+        // The prepare job asks GitHub for the pushed heads this many times, this many seconds apart.
+        'push_check_attempts' => (int) env('YAK_TELEPORT_PUSH_CHECK_ATTEMPTS', 6),
+        'push_check_seconds' => (int) env('YAK_TELEPORT_PUSH_CHECK_SECONDS', 5),
         'slot_wait_minutes' => (int) env('YAK_TELEPORT_SLOT_WAIT_MINUTES', 20),
         'slot_poll_seconds' => (int) env('YAK_TELEPORT_SLOT_POLL_SECONDS', 5),
         'held_event_tint_hours' => (int) env('YAK_TELEPORT_HELD_EVENT_TINT_HOURS', 24),
@@ -676,15 +680,25 @@ return [
         // often a specialist runs in every deep review (default 1); `repeat_on_critical`
         // raises that to `repeat_runs` on a critical change.
         'deep' => [
-            'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 400),
+            // Changed lines of code at which a change counts as large. Paths that match
+            // `large_change_ignore` (tests, docs, lock files, fixtures, generated files) are not counted.
+            'large_change_lines' => (int) env('YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES', 1000),
+            'large_change_ignore' => [
+                'tests/**', '**/tests/**', 'test/**', '**/test/**', '**/__tests__/**', 'spec/**', '**/spec/**',
+                '**/fixtures/**', '**/__snapshots__/**', '*.test.*', '*.spec.*', '*_test.go', '*Test.php',
+                '*.md', 'docs/**', 'changelog/**', '*.lock', 'package-lock.json', 'pnpm-lock.yaml', 'go.sum', '*.snap', '*.svg',
+                'resources/js/routes/**', 'resources/js/actions/**',
+            ],
+            // A deep review waits for the 5-hour window to reset when the account's last reading is at or above this share.
+            'max_account_usage' => (float) env('YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE', 0.8),
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
             'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
             'specialist_max_turns' => 50,
             // The deep review posts at most this many nits (`consider` findings).
             'max_nits' => (int) env('YAK_PR_REVIEW_DEEP_MAX_NITS', 3),
             'specialists' => [
-                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'runs' => (int) env('YAK_PR_REVIEW_DEEP_LOGIC_RUNS', 3), 'repeat_on_critical' => true],
-                'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'fable'), 'always' => true, 'repeat_on_critical' => true],
+                'logic' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_LOGIC', 'fable'), 'always' => true, 'runs' => (int) env('YAK_PR_REVIEW_DEEP_LOGIC_RUNS', 2), 'repeat_on_critical' => true],
+                'security' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_SECURITY', 'opus'), 'always' => true, 'repeat_on_critical' => true],
                 'tests' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_TESTS', 'sonnet'), 'always' => true],
                 'conventions' => ['model' => env('YAK_PR_REVIEW_DEEP_MODEL_CONVENTIONS', 'sonnet'), 'always' => true],
                 'data' => [
@@ -854,8 +868,6 @@ return [
         // Address of the auth proxy on the Incus bridge (10.100.0.1, see the incus Ansible role).
         'auth_proxy_url' => env('YAK_THREADS_AUTH_PROXY_URL', 'http://10.100.0.1:8787'),
 
-        'preview_hold_seconds' => (int) env('YAK_THREADS_PREVIEW_HOLD_SECONDS', 10),
-
         'preview_activity_minutes' => (int) env('YAK_THREADS_PREVIEW_ACTIVITY_MINUTES', 5),
 
         // Desktop Safari blocks the cross-site preview iframe cookie handshake; the panel shows an open-in-new-tab card instead.
@@ -901,6 +913,11 @@ return [
 
     'e2e' => [
         'enabled' => (bool) env('YAK_E2E', false),
+    ],
+
+    'changelog' => [
+        'path' => env('YAK_CHANGELOG_PATH', base_path('changelog')),
+        'images_path' => public_path('images/changelog'),
     ],
 
 ];

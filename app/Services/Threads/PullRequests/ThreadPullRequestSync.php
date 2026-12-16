@@ -5,6 +5,8 @@ namespace App\Services\Threads\PullRequests;
 use App\Enums\RepositoryRole;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
+use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -29,7 +31,7 @@ class ThreadPullRequestSync
      */
     public function recordOpened(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest = []): void
     {
-        $this->recordOpen($row, $number, $url, $title, $pullRequest);
+        $this->recordOpen($row, $number, $url, $title, $pullRequest, true);
 
         try {
             if ($row->thread !== null) {
@@ -47,13 +49,13 @@ class ThreadPullRequestSync
      */
     public function recordLinked(ThreadRepository $row, array $pullRequest): void
     {
-        $this->recordOpen($row, (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) ($pullRequest['title'] ?? ''), $pullRequest);
+        $this->recordOpen($row, (int) $pullRequest['number'], (string) $pullRequest['html_url'], (string) ($pullRequest['title'] ?? ''), $pullRequest, false);
     }
 
     /**
      * @param  array<string, mixed>  $pullRequest
      */
-    private function recordOpen(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest): void
+    private function recordOpen(ThreadRepository $row, int $number, string $url, string $title, array $pullRequest, bool $openedByYak): void
     {
         $row->forceFill([
             'pull_request_is_draft' => (bool) ($pullRequest['draft'] ?? false),
@@ -63,6 +65,8 @@ class ThreadPullRequestSync
             'pull_request_opened_at' => $row->pull_request_opened_at ?? $pullRequest['created_at'] ?? now(),
             'pull_request_number' => $number,
             'pull_request_url' => $url,
+            'pull_request_opened_by_yak' => $openedByYak,
+            'pull_request_author_login' => $pullRequest['user']['login'] ?? $row->pull_request_author_login,
             'pull_request_title' => $title,
             'pull_request_state' => 'open',
             'pull_request_closed_at' => null,
@@ -106,7 +110,7 @@ class ThreadPullRequestSync
     }
 
     /**
-     * A reopened pull request goes back to open on its row and on every task that recorded its end.
+     * A reopened pull request goes back to open on its row and on every task and review that recorded its end.
      */
     public function recordReopened(string $pullRequestUrl): void
     {
@@ -118,6 +122,7 @@ class ThreadPullRequestSync
         }
 
         YakTask::query()->where('pr_url', $pullRequestUrl)->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
+        PrReview::query()->where('pr_url', $pullRequestUrl)->update(['pr_merged_at' => null, 'pr_closed_at' => null]);
     }
 
     /**
@@ -146,5 +151,7 @@ class ThreadPullRequestSync
         foreach ($family as $member) {
             $this->closer->close($member->refresh(), 'pr_merged');
         }
+
+        SyncLinearIssuesJob::familyMerged($thread->rootThread());
     }
 }

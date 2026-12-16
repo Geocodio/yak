@@ -24,6 +24,8 @@ export type ApiResponseItem = {
     isBodyCut: boolean;
     hasBody: boolean;
     error: string | null;
+    /** Why a send failed, for the failures that the panel acts on; the sentence in `error` is for display. */
+    errorKind: 'timeout' | 'key' | null;
     /** Null means unknown, never "unchanged". Compare it with `threadFingerprint` only when both are set. */
     codeFingerprint: string | null;
     sentAt: string | null;
@@ -48,7 +50,7 @@ export type ApiRequestItem = {
 };
 
 /** A test key as the panel lists it. The value and the command that makes it never leave the server. */
-export type ApiTestKeyItem = { label: string; placement: 'query' | 'header' | 'bearer'; name: string | null };
+export type ApiTestKeyItem = { label: string; placement: 'query' | 'header' | 'bearer' | 'basic'; name: string | null };
 
 /** The exact request of one send; mirrors `ThreadApiRequestsData` (`ApiExactRequest`). */
 export type ApiExactRequest = {
@@ -101,6 +103,8 @@ export type ApiEndpointParameter = {
     /** One parameter row per value. */
     isRepeated: boolean;
     hint: string;
+    /** True when the parameter differs from the file at the merge base; null when that could not be told. */
+    isChanged: boolean | null;
 };
 
 /** One operation of the OpenAPI file; mirrors `OpenApiEndpoints` (`ApiEndpoint`). */

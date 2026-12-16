@@ -14,6 +14,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -76,6 +77,34 @@ class WebhookController extends Controller
         if ($eventId !== '' && ! Cache::add("slack-event:{$eventId}", true, 300)) {
             return response()->json(['ok' => true, 'skipped' => 'duplicate']);
         }
+
+        if (! in_array($event['type'] ?? null, ['app_mention', 'message', 'app_home_opened'], true)) {
+            return response()->json(['ok' => true]);
+        }
+
+        // Replies in one thread never run at the same time; a waiting one is retried every two seconds, so the order is not guaranteed.
+        $threadKey = ($event['channel'] ?? '') . ':' . ($event['thread_ts'] ?? $event['ts'] ?? '');
+
+        ProcessWebhookJob::dispatch(
+            self::class,
+            'processEvent',
+            $request->all(),
+            [],
+            "slack-thread:{$threadKey}",
+            ['channel' => 'slack', 'event' => $event['type']],
+        );
+
+        return response()->json(['ok' => true, 'queued' => true]);
+    }
+
+    /**
+     * The part of an event that asks Slack who the sender is, posts replies and reactions, and checks whether a
+     * reply is for Yak.
+     */
+    public function processEvent(Request $request): JsonResponse
+    {
+        /** @var array{type?: string, bot_id?: string, subtype?: string, channel?: string, channel_type?: string, thread_ts?: string, ts?: string, text?: string, user?: string, team?: string, user_team?: string, source_team?: string} $event */
+        $event = $request->input('event', []);
 
         if (! $this->isFromWorkspaceMember($event)) {
             Log::channel('yak')->info('Ignored Slack event from a guest or a user outside the workspace', [

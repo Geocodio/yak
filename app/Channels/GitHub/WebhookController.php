@@ -6,7 +6,6 @@ use App\Actions\EnqueuePrReview;
 use App\Actions\RecordPullRequestOutcome;
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Actions\StartSecondRound;
-use App\Actions\WithdrawApprovalOnPush;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
@@ -27,6 +26,8 @@ use App\Jobs\SyncPullRequestDescriptionJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
 use App\Models\PrReviewComment;
@@ -39,6 +40,7 @@ use App\Services\CiFailure\CiFailureIntake;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
+use App\Services\RepositoryConfigCheck;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
@@ -85,6 +87,12 @@ class WebhookController extends Controller
             return $this->handleCheckSuite($request, $github);
         }
 
+        if ($event === 'check_run') {
+            return $request->input('action') === 'rerequested' && $request->input('check_run.name') === RepositoryConfigCheck::CHECK_NAME
+                ? $this->rerunConfigCheck($request, 'check_run')
+                : response()->json(['ok' => true, 'skipped' => 'not a re-run of the config check']);
+        }
+
         if ($event === 'workflow_job') {
             return $this->handleWorkflowJob($request);
         }
@@ -98,6 +106,10 @@ class WebhookController extends Controller
         }
 
         if ($event === 'issue_comment') {
+            if ($request->input('action') === 'created' && isset(((array) $request->input('issue', []))['pull_request'])) {
+                return $this->queue($request, 'runFeedback', [$event], $this->pullRequestLockKey($request, 'issue.number'));
+            }
+
             return $this->handleIssueComment($request, $github);
         }
 
@@ -106,21 +118,24 @@ class WebhookController extends Controller
                 return response()->json(['ok' => true, 'skipped' => 'handled by review triage']);
             }
 
+            if ($request->input('action') === 'created') {
+                return $this->queue($request, 'runFeedback', [$event], $this->pullRequestLockKey($request));
+            }
+
             return $this->handlePullRequestReviewComment($request, $github);
         }
 
         if ($event === 'pull_request_review_thread') {
+            if ($request->input('action') === 'resolved') {
+                return $this->queue($request, 'runFeedback', [$event], $this->pullRequestLockKey($request));
+            }
+
             return $this->handleReviewThread($request, $github);
         }
 
         if ($event === 'pull_request_review') {
             if (in_array($request->input('action'), ['submitted', 'dismissed'], true)) {
-                $this->recordPullRequestFacts(fn (PullRequestFacts $facts) => $facts->recordReview(
-                    (array) $request->input('review'),
-                    (string) $request->input('action'),
-                    (string) $request->input('repository.full_name'),
-                    (int) $request->input('pull_request.number'),
-                ));
+                return $this->queue($request, 'runFeedback', [$event], $this->pullRequestLockKey($request));
             }
 
             return $this->handlePullRequestReview($request, $github);
@@ -181,9 +196,7 @@ class WebhookController extends Controller
                     )->delay(now()->addMinutes(60));
                 }
 
-                if (app(WithdrawApprovalOnPush::class)->handle($repository, (array) $request->input('pull_request'))) {
-                    return response()->json(['ok' => true, 'withdrawn' => true]);
-                }
+                WithdrawApprovalsOnPushJob::dispatch($repository->id, (array) $request->input('pull_request'));
             }
 
             return response()->json(['ok' => true, 'skipped' => 'synchronize does not trigger review']);
@@ -193,8 +206,8 @@ class WebhookController extends Controller
             // A new base branch changes the diff without moving the head.
             $repository = $this->resolveRepositoryFromPayload($request);
 
-            if ($repository !== null && app(WithdrawApprovalOnPush::class)->handle($repository, (array) $request->input('pull_request'))) {
-                return response()->json(['ok' => true, 'withdrawn' => true]);
+            if ($repository !== null) {
+                WithdrawApprovalsOnPushJob::dispatch($repository->id, (array) $request->input('pull_request'));
             }
 
             return response()->json(['ok' => true, 'skipped' => 'edit did not change the base branch approval']);
@@ -203,20 +216,106 @@ class WebhookController extends Controller
         if (in_array($action, ['opened', 'ready_for_review', 'reopened'], true)) {
             $this->maybeDispatchDeployment($request, $action);
 
-            return $this->handleReviewTrigger($request, $action);
+            return $this->queue($request, 'runReviewTrigger', [$action], $this->pullRequestLockKey($request));
         }
 
+        if ($action === 'review_requested') {
+            return $this->queue($request, 'runReviewTrigger', ['review_requested'], $this->pullRequestLockKey($request));
+        }
+
+        return response()->json(['ok' => true, 'skipped' => "unhandled action: {$action}"]);
+    }
+
+    /**
+     * Queues the part of a delivery that calls GitHub. The job runs the decision together with the lookup it depends on
+     * and records the delivery's telemetry outcome.
+     *
+     * @param  list<mixed>  $arguments
+     */
+    private function queue(Request $request, string $method, array $arguments = [], ?string $lockKey = null): JsonResponse
+    {
+        $this->dispatchJob($request, $method, $arguments, $lockKey, withTelemetry: true);
+
+        return response()->json(['ok' => true, 'queued' => true]);
+    }
+
+    /**
+     * @param  list<mixed>  $arguments
+     */
+    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false): void
+    {
+        $event = (string) $request->header('X-GitHub-Event', '');
+        $action = (string) $request->input('action', '');
+
+        ProcessWebhookJob::dispatch(
+            self::class,
+            $method,
+            $request->all(),
+            $arguments,
+            $lockKey,
+            $withTelemetry ? [
+                'channel' => 'github',
+                'event' => $action !== '' ? "{$event}.{$action}" : $event,
+                'properties' => ['repo' => (string) $request->input('repository.full_name', '')],
+            ] : null,
+        );
+    }
+
+    private function pullRequestLockKey(Request $request, string $numberKey = 'pull_request.number'): string
+    {
+        return 'github-pr:' . $request->input('repository.full_name', '') . ':' . $request->input($numberKey, '');
+    }
+
+    /** Runs a comment, review or review thread event whose author checks and replies call GitHub. */
+    public function runFeedback(Request $request, string $event): JsonResponse
+    {
+        $github = app(AppService::class);
+
+        if ($event === 'pull_request_review') {
+            $this->recordPullRequestFacts(fn (PullRequestFacts $facts) => $facts->recordReview(
+                (array) $request->input('review'),
+                (string) $request->input('action'),
+                (string) $request->input('repository.full_name'),
+                (int) $request->input('pull_request.number'),
+            ));
+
+            return $this->handlePullRequestReview($request, $github);
+        }
+
+        return match ($event) {
+            'issue_comment' => $this->handleIssueComment($request, $github),
+            'pull_request_review_comment' => $this->handlePullRequestReviewComment($request, $github),
+            default => $this->handleReviewThread($request, $github),
+        };
+    }
+
+    /** Runs the review trigger of an opened, reopened, ready or review-requested pull request. */
+    public function runReviewTrigger(Request $request, string $action): JsonResponse
+    {
         if ($action === 'review_requested') {
             $requestedLogin = (string) $request->input('requested_reviewer.login', '');
 
             if ($requestedLogin === '' || $requestedLogin !== app(AppService::class)->appBotLogin()) {
                 return response()->json(['ok' => true, 'skipped' => 'review requested from someone other than yak']);
             }
-
-            return $this->handleReviewTrigger($request, 'review_requested');
         }
 
-        return response()->json(['ok' => true, 'skipped' => "unhandled action: {$action}"]);
+        return $this->handleReviewTrigger($request, $action);
+    }
+
+    /** Reads the visibility of a repository from GitHub after a rename, transfer or privatization. */
+    public function refreshVisibility(Request $request, bool $onlyWhenUnknown): JsonResponse
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null) {
+            return response()->json(['ok' => true, 'skipped' => 'repo not registered']);
+        }
+
+        $visibility = app(RepositoryVisibility::class);
+        $onlyWhenUnknown ? $visibility->ensureKnown($repository->refresh()) : $visibility->refresh($repository);
+
+        return response()->json(['ok' => true, 'updated' => true]);
     }
 
     /**
@@ -287,6 +386,10 @@ class WebhookController extends Controller
 
     private function handleCheckSuite(Request $request, AppService $github): JsonResponse
     {
+        if ($request->input('action') === 'rerequested') {
+            return $this->rerunConfigCheck($request, 'check_suite');
+        }
+
         if ($request->input('action') !== 'completed') {
             return response()->json(['ok' => true, 'skipped' => 'not a check_suite.completed event']);
         }
@@ -317,6 +420,27 @@ class WebhookController extends Controller
         if (! str_starts_with($branch, 'yak/') && ! $isLinked && ! $this->isContinuedBranch($repository, $branch)) {
             return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
         }
+
+        return $this->queue($request, 'continueCheckSuite', [], 'github-check-suite:' . $request->input('repository.full_name', '') . ':' . $branch);
+    }
+
+    /** The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs. */
+    public function continueCheckSuite(Request $request): JsonResponse
+    {
+        $github = app(AppService::class);
+
+        /** @var string $branch */
+        $branch = $request->input('check_suite.head_branch', '');
+
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        $routed = $this->routeThreadRepository(
+            $request,
+            $this->checkSuitePullRequestNumbers($request),
+            $branch,
+            (string) $request->input('check_suite.head_sha', ''),
+            (string) $request->input('check_suite.head_repository.full_name', ''),
+        );
 
         // GitHub names the commit of every check suite; one that does not cannot be about the pushed commit.
         $hasNoCommit = blank($request->input('check_suite.head_sha')) && $routed?->row?->last_pushed_sha !== null;
@@ -443,6 +567,33 @@ class WebhookController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * A re-run of Yak's config check, by its own "Re-run" button (`check_run`) or "Re-run all checks"
+     * (`check_suite`), runs it again on the same commit, for a change to the rules that Yak took up
+     * after the check ran.
+     *
+     * @param  'check_run'|'check_suite'  $source
+     */
+    private function rerunConfigCheck(Request $request, string $source): JsonResponse
+    {
+        $appId = (string) config('yak.channels.github.app_id');
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($appId === '' || (string) $request->input("{$source}.app.id", '') !== $appId || $repository === null || ! $repository->is_active) {
+            return response()->json(['ok' => true, 'skipped' => 'not a check of Yak on an active repository']);
+        }
+
+        $pullRequestNumbers = array_values(array_filter(
+            array_map(fn (mixed $pullRequest): int => (int) data_get($pullRequest, 'number', 0), (array) $request->input("{$source}.pull_requests", [])),
+        ));
+
+        foreach ($pullRequestNumbers as $pullRequestNumber) {
+            RunConfigCheckJob::dispatch($repository->id, $pullRequestNumber, (string) $request->input("{$source}.head_sha"));
+        }
+
+        return response()->json(['ok' => true, 'config_checks' => count($pullRequestNumbers)]);
     }
 
     /**
@@ -1344,9 +1495,11 @@ class WebhookController extends Controller
         }
 
         if (in_array($action, ['publicized', 'privatized'], true)) {
-            $action === 'publicized'
-                ? app(RepositoryVisibility::class)->markPublic($repository)
-                : app(RepositoryVisibility::class)->refresh($repository);
+            if ($action === 'publicized') {
+                app(RepositoryVisibility::class)->markPublic($repository);
+            } else {
+                $this->dispatchJob($request, 'refreshVisibility', [false]);
+            }
 
             return response()->json(['ok' => true, 'updated' => true]);
         }
@@ -1380,7 +1533,7 @@ class WebhookController extends Controller
             app(RenameRepositorySlug::class)->handle($repository, $newFullName);
         }
 
-        app(RepositoryVisibility::class)->ensureKnown($repository->refresh());
+        $this->dispatchJob($request, 'refreshVisibility', [true]);
 
         Log::info('GitHub repository ' . $action, [
             'repository_id' => $repository->id,

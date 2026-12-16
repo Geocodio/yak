@@ -3,16 +3,16 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\Settings\ConnectGitHubAccountJob;
+use App\Models\ActionRun;
 use App\Models\User;
+use App\Services\Remote\ActionRuns;
 use App\Services\Ssh\GitHubKeyDirectory;
-use GuzzleHttp\Exception\ClientException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
-use Laravel\Socialite\Two\InvalidStateException;
 
 class GitHubAccountController extends Controller
 {
@@ -38,7 +38,7 @@ class GitHubAccountController extends Controller
         return $driver->setScopes([])->redirect();
     }
 
-    public function callback(Request $request, GitHubKeyDirectory $keyDirectory): RedirectResponse
+    public function callback(Request $request): RedirectResponse
     {
         $destination = $this->pullReturnPath($request);
 
@@ -46,39 +46,23 @@ class GitHubAccountController extends Controller
             return redirect($destination)->withErrors(['github' => 'error=' . $request->string('error')]);
         }
 
-        try {
-            $githubUser = Socialite::driver('github')->user();
-        } catch (InvalidStateException|ClientException) {
+        // Socialite keeps the state in the session; it is checked here and only the code exchange runs in the job.
+        $expectedState = (string) $request->session()->pull('state', '');
+
+        if ($expectedState === '' || ! hash_equals($expectedState, (string) $request->input('state'))) {
+            return redirect($destination)->withErrors(['github' => 'error=invalid_state']);
+        }
+
+        $code = (string) $request->input('code', '');
+
+        if ($code === '') {
             return redirect($destination)->withErrors(['github' => 'error=invalid_state']);
         }
 
         $user = $this->authenticatedUser();
+        ActionRuns::startAndDispatch($user, ConnectGitHubAccountJob::RUN_KIND, $user, fn (ActionRun $run) => ConnectGitHubAccountJob::dispatch($code, $user->id, $run->id));
 
-        $existingOwner = $this->owner($githubUser->getId(), $user);
-
-        if ($existingOwner !== null) {
-            return $this->takenResponse($destination, $existingOwner);
-        }
-
-        try {
-            $user->forceFill([
-                'github_id' => $githubUser->getId(),
-                'github_login' => $githubUser->getNickname(),
-                'github_linked_at' => now(),
-            ])->save();
-        } catch (UniqueConstraintViolationException $exception) {
-            $owner = $this->owner($githubUser->getId(), $user);
-
-            if ($owner === null) {
-                throw $exception;
-            }
-
-            return $this->takenResponse($destination, $owner);
-        }
-
-        $keyDirectory->refresh($user, true);
-
-        return redirect($destination)->with('success', "GitHub connected as {$user->github_login}.");
+        return redirect($destination);
     }
 
     public function disconnect(GitHubKeyDirectory $keyDirectory): RedirectResponse
@@ -89,24 +73,15 @@ class GitHubAccountController extends Controller
             'github_id' => null,
             'github_login' => null,
             'github_linked_at' => null,
+            'github_access_token' => null,
+            'github_refresh_token' => null,
+            'github_access_token_expires_at' => null,
+            'github_refresh_token_expires_at' => null,
         ])->save();
 
         $keyDirectory->revoke($user);
 
         return redirect()->route('profile.edit')->with('success', 'GitHub disconnected.');
-    }
-
-    private function owner(mixed $githubId, User $user): ?User
-    {
-        return User::query()->where('github_id', $githubId)->where('id', '!=', $user->id)->first();
-    }
-
-    private function takenResponse(string $destination, User $owner): RedirectResponse
-    {
-        return redirect($destination)->withErrors([
-            'github_taken' => $owner->name,
-            'github_taken_login' => (string) $owner->github_login,
-        ]);
     }
 
     private function pullReturnPath(Request $request): string

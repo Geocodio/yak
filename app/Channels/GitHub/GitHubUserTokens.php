@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Channels\GitHub;
+
+use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Hands out a usable GitHub App user token for a person, refreshing it shortly before it expires.
+ * The token is never logged.
+ */
+class GitHubUserTokens
+{
+    private const EXPIRY_BUFFER_SECONDS = 300;
+
+    private const REFRESH_TIMEOUT_SECONDS = 10;
+
+    /** A token that is usable now, or null when the person has none or it cannot be renewed. */
+    public function for(User $user): ?string
+    {
+        if ($user->github_access_token === null) {
+            return null;
+        }
+
+        if ($this->isFresh($user)) {
+            return $user->github_access_token;
+        }
+
+        try {
+            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): ?string {
+                $user->refresh();
+
+                if ($user->github_access_token === null) {
+                    return null;
+                }
+
+                if ($this->isFresh($user)) {
+                    return $user->github_access_token;
+                }
+
+                return $this->refresh($user);
+            });
+        } catch (LockTimeoutException) {
+            return null;
+        }
+    }
+
+    /** Clears the token GitHub refused, unless another job has stored a newer one since. */
+    public function forgetIfStill(User $user, #[\SensitiveParameter] string $refusedToken): void
+    {
+        $user->refresh();
+
+        if ($user->github_access_token === $refusedToken) {
+            $this->forget($user);
+        }
+    }
+
+    public function forget(User $user): void
+    {
+        $user->forceFill([
+            'github_access_token' => null,
+            'github_refresh_token' => null,
+            'github_access_token_expires_at' => null,
+            'github_refresh_token_expires_at' => null,
+        ])->save();
+    }
+
+    private function isFresh(User $user): bool
+    {
+        return $user->github_access_token_expires_at === null
+            || $user->github_access_token_expires_at->isAfter(now()->addSeconds(self::EXPIRY_BUFFER_SECONDS));
+    }
+
+    private function refresh(User $user): ?string
+    {
+        $refreshExpiry = $user->github_refresh_token_expires_at;
+
+        if ($user->github_refresh_token === null || ($refreshExpiry !== null && $refreshExpiry->isPast())) {
+            $this->forget($user);
+
+            return null;
+        }
+
+        try {
+            $response = Http::asForm()
+                ->acceptJson()
+                ->timeout(self::REFRESH_TIMEOUT_SECONDS)
+                ->post('https://github.com/login/oauth/access_token', [
+                    'client_id' => config('services.github.client_id'),
+                    'client_secret' => config('services.github.client_secret'),
+                    'grant_type' => 'refresh_token',
+                    'refresh_token' => $user->github_refresh_token,
+                ]);
+        } catch (ConnectionException) {
+            return null;
+        }
+
+        if ($response->serverError() || $response->status() === 429) {
+            return null;
+        }
+
+        $accessToken = $response->json('access_token');
+
+        $error = $response->json('error');
+
+        // Only a refresh token GitHub names as bad is dropped; a client-credentials or other error is not the person's to fix.
+        if ($error !== null && $error !== 'bad_refresh_token') {
+            return null;
+        }
+
+        if ($response->clientError() || $error !== null || ! is_string($accessToken)) {
+            $this->forget($user);
+
+            return null;
+        }
+
+        $user->forceFill([
+            'github_access_token' => $accessToken,
+            'github_refresh_token' => $response->json('refresh_token') ?? $user->github_refresh_token,
+            'github_access_token_expires_at' => $response->json('expires_in') ? now()->addSeconds((int) $response->json('expires_in')) : null,
+            'github_refresh_token_expires_at' => $response->json('refresh_token_expires_in') ? now()->addSeconds((int) $response->json('refresh_token_expires_in')) : null,
+        ])->save();
+
+        return $accessToken;
+    }
+}

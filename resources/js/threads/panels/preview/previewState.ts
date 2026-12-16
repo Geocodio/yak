@@ -67,3 +67,53 @@ export function appNotesUnavailableReason(input: { isSafari: boolean; isReady: b
 
     return !input.isReady && input.hasTimedOut ? 'not_ready' : null;
 }
+
+export type PreviewView = 'page' | 'requests';
+
+const VIEW_KEY = 'yak.preview.view.';
+
+/** The view the address asks for (`?view=requests`), else the one remembered for this thread in this browser, else the page. */
+export function previewViewFor(search: string, remembered: string | null): PreviewView {
+    const asked = new URLSearchParams(search).get('view') ?? remembered;
+
+    return asked === 'requests' ? 'requests' : 'page';
+}
+
+export function rememberedPreviewView(threadId: string): string | null {
+    try {
+        return window.localStorage.getItem(VIEW_KEY + threadId);
+    } catch {
+        return null;
+    }
+}
+
+/** Keeps the choice for the thread in the browser and in the address, so that a reload or a shared link shows it again. */
+export function rememberPreviewView(threadId: string, view: PreviewView): void {
+    try {
+        window.localStorage.setItem(VIEW_KEY + threadId, view);
+    } catch {
+        // Without storage the address still carries the choice.
+    }
+
+    const url = new URL(window.location.href);
+
+    if (view === 'requests') {
+        url.searchParams.set('view', 'requests');
+    } else {
+        url.searchParams.delete('view');
+    }
+
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+}
+
+const TEXT_PAGE_LANGUAGES: Record<string, string> = { md: 'markdown', markdown: 'markdown', txt: 'plaintext', json: 'json', xml: 'xml', yml: 'yaml', yaml: 'yaml', csv: 'plaintext' };
+
+/** The highlight language of a page whose path names a text file, such as `/pricing.md`; null for a page of the app. Such a page has no HTML, so the notes script never starts in it. */
+export function textPageLanguage(path: string): string | null {
+    const extension = /\.([a-z]+)$/i.exec(path.split(/[?#]/)[0])?.[1]?.toLowerCase();
+
+    return extension === undefined ? null : (TEXT_PAGE_LANGUAGES[extension] ?? null);
+}
+
+/** Text pages larger than this show in the plain frame; highlighting them would stall the page. */
+export const TEXT_PAGE_MAX_BYTES = 512 * 1024;

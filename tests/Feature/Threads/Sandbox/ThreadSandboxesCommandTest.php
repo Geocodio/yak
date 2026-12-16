@@ -155,7 +155,7 @@ test('busy sandboxes are never touched', function () {
         ->and($stopped->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
 });
 
-test('woken without a turn is paused after the grace', function () {
+test('an awake sandbox with no turn and no activity is paused after the grace', function () {
     config(['yak.threads.wake_pause_grace_minutes' => 5]);
     $stale = Thread::factory()->create(['sandbox_container' => 'c-stale', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_state_changed_at' => now()->subMinutes(6), 'last_activity_at' => now()->subMinutes(6), 'runner_state' => RunnerState::Idle]);
     $fresh = Thread::factory()->create(['sandbox_container' => 'c-fresh', 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_state_changed_at' => now()->subMinute(), 'last_activity_at' => now()->subMinute(), 'runner_state' => RunnerState::Idle]);

@@ -15,6 +15,8 @@ type Step = {
     body: string;
     isDone: boolean;
     isOptional?: boolean;
+    /** Only an admin takes this step; everyone else sees who to ask. */
+    needsAdmin?: boolean;
     actionLabel: string;
     href?: string;
     onAction?: () => void;
@@ -30,6 +32,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, myPullReq
             title: 'Add a repository',
             body: 'The code Yak works on. It clones it into a sandbox.',
             isDone: welcome.hasRepository,
+            needsAdmin: auth.user?.isAdmin !== true,
             actionLabel: 'Add repository',
             href: welcome.addRepositoryUrl,
         },
@@ -90,7 +93,9 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, myPullReq
                                 </p>
                                 <p className="mt-0.5 text-[12.5px] text-muted">{step.body}</p>
                             </div>
+                            {!step.isDone && step.needsAdmin === true && <span className="text-[12.5px] text-muted">Ask an admin</span>}
                             {!step.isDone &&
+                                step.needsAdmin !== true &&
                                 (step.href !== undefined ? (
                                     <Link href={step.href} data-testid={`welcome-action-${step.key}`}>
                                         <Button variant={step.key === firstUndoneRequired ? 'primary' : 'secondary'} tabIndex={-1}>

@@ -1,5 +1,5 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
-import { ExternalLink, Lock, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
+import { CircleHelp, ExternalLink, Lock, Monitor, RefreshCw, Smartphone, Tablet } from 'lucide-react';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import type { DeviceWidth } from './previewState';
@@ -23,6 +23,10 @@ type Props = {
     onDeviceChange: (device: DeviceWidth) => void;
     openUrl: string | null;
     isEnabled: boolean;
+    /** The Preview docs, behind the question mark at the end of the bar. */
+    docsUrl: string;
+    /** The Highlighted and Raw switch of a text page; null for a page of the app. */
+    textSwitch?: ReactNode;
     /** The target picker, first in the bar. */
     picker?: ReactNode;
     /** The app switcher of the chosen sandbox; null with one app. */
@@ -33,18 +37,36 @@ type Props = {
     noteToggle?: ReactNode;
     /** The pointer switch; null while nobody else is on the app. */
     pointerToggle?: ReactNode;
+    /** The Browser and API switch; null for a shared file and while no page is shared. */
+    viewSwitch?: ReactNode;
+    /** The API view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
+    isRequestsShown?: boolean;
 };
 
-export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, picker, apps = null, following = null, noteToggle = null, pointerToggle = null }: Props) {
+export function PreviewToolbar({ host, path, onPathChange, onReload, device, onDeviceChange, openUrl, isEnabled, docsUrl, textSwitch = null, picker, apps = null, following = null, noteToggle = null, pointerToggle = null, viewSwitch = null, isRequestsShown = false }: Props) {
     const [draft, setDraft] = useState(path);
 
     useEffect(() => setDraft(path), [path]);
+
+    if (isRequestsShown) {
+        return (
+            <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
+                {picker}
+                {apps}
+                {following}
+                {viewSwitch}
+                <span className="flex-1" />
+                <DocsLink url={docsUrl} />
+            </div>
+        );
+    }
 
     return (
         <div className="@container flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2" data-testid="preview-toolbar" data-follow-bar>
             {picker}
             {apps}
             {following}
+            {viewSwitch}
             <button
                 type="button"
                 onClick={onReload}
@@ -83,7 +105,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     disabled={!isEnabled}
                     aria-label="Path"
                     spellCheck={false}
-                    className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
+                    className="min-w-8 flex-1 bg-transparent font-mono text-[12px] text-body outline-none"
                     data-testid="preview-path"
                 />
                 {openUrl !== null && <CopyButton text={openUrl} label="preview URL" className="size-6 @max-[36rem]:hidden" testId="preview-copy" />}
@@ -91,6 +113,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
 
             {pointerToggle}
             {noteToggle}
+            {textSwitch}
 
             <div role="radiogroup" aria-label="Preview width" className="flex shrink-0 gap-px rounded-chip border border-hair bg-hair @max-[36rem]:hidden">
                 {DEVICES.map(({ id, label, icon: Icon }) => (
@@ -119,6 +142,17 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                     <ExternalLink size={14} />
                 </span>
             )}
+            <DocsLink url={docsUrl} />
         </div>
+    );
+}
+
+function DocsLink({ url }: { url: string }) {
+    return (
+        <Tooltip label="Preview docs">
+            <a href={url} target="_blank" rel="noreferrer" aria-label="Preview docs" data-testid="preview-docs" className="shrink-0 text-muted hover:text-body">
+                <CircleHelp size={14} />
+            </a>
+        </Tooltip>
     );
 }

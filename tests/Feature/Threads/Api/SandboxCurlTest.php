@@ -253,6 +253,32 @@ it('places the key in the query, a header or a bearer token without it being an 
     }
 });
 
+it('sends a basic key as HTTP Basic auth and hides it, its user and its password in the answer', function (): void {
+    $port = ($this->server)();
+    $user = 'user_' . bin2hex(random_bytes(6));
+    $password = 'pass_' . bin2hex(random_bytes(6));
+    $key = "{$user}:{$password}";
+
+    $result = ($this->send)($port, '/echo', keyConfig: new ApiTestKeyConfig('K', 'c', 'basic', null), key: $key);
+    $echoed = ($this->echoed)($result);
+    $everything = $result->body . json_encode($result->headers);
+
+    expect(file_get_contents($this->visits))->toContain('/echo')
+        ->and($echoed['headers']['HTTP_AUTHORIZATION'])->toBe('Basic [redacted]')
+        ->and($everything)->not->toContain($user)->not->toContain($password)->not->toContain(base64_encode($key));
+
+    foreach ($this->sandbox->commands as $command) {
+        expect($command)->not->toContain($key)->not->toContain(base64_encode($key));
+    }
+});
+
+it('refuses a basic key whose password is too short to hide', function (): void {
+    $port = ($this->server)();
+
+    expect(fn () => ($this->send)($port, '/echo', keyConfig: new ApiTestKeyConfig('K', 'c', 'basic', null), key: 'long_user_name:abc'))
+        ->toThrow(InvalidArgumentException::class, 'shorter than 4 characters');
+});
+
 it('removes the key in every form the app repeats it in', function (): void {
     $port = ($this->server)();
     $key = 'ab/cd+<&\'"\\' . bin2hex(random_bytes(10));

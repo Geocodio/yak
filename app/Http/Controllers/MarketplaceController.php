@@ -2,52 +2,38 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\ClaudeCliException;
 use App\Http\Requests\Skills\AddMarketplaceRequest;
-use App\Services\SkillManager;
+use App\Jobs\Settings\RunSkillActionJob;
+use App\Models\ActionRun;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 
 class MarketplaceController extends Controller
 {
-    public function __construct(private readonly SkillManager $skills) {}
-
     public function store(AddMarketplaceRequest $request): RedirectResponse
     {
-        $source = $request->validated()['source'];
-
-        return $this->runSafely(function () use ($source) {
-            $this->skills->addMarketplace($source);
-
-            return 'Marketplace added.';
-        });
+        return $this->queue($request, 'marketplace-add', ['source' => $request->validated()['source']], null);
     }
 
-    public function destroy(string $name): RedirectResponse
+    public function destroy(Request $request, string $name): RedirectResponse
     {
-        return $this->runSafely(function () use ($name) {
-            $this->skills->removeMarketplace($name);
-
-            return "Removed marketplace {$name}.";
-        });
+        return $this->queue($request, 'marketplace-remove', ['name' => $name], $name);
     }
 
-    public function refresh(): RedirectResponse
+    public function refresh(Request $request): RedirectResponse
     {
-        return $this->runSafely(function () {
-            $this->skills->refreshMarketplaces();
-
-            return 'Marketplaces refreshed.';
-        });
+        return $this->queue($request, 'marketplace-refresh', [], null);
     }
 
-    private function runSafely(\Closure $action): RedirectResponse
+    /**
+     * @param  array<string, string|null>  $parameters
+     */
+    private function queue(Request $request, string $action, array $parameters, ?string $name): RedirectResponse
     {
-        try {
-            $message = $action();
-        } catch (ClaudeCliException $e) {
-            return back()->with('error', $e->getMessage());
-        }
+        $user = $request->user() ?? abort(401);
+        ActionRuns::startAndDispatch($user, RunSkillActionJob::runKind($action, $name), $user, fn (ActionRun $run) => RunSkillActionJob::dispatch($action, $parameters, $run->id));
 
-        return back()->with('success', $message);
+        return back();
     }
 }

@@ -111,7 +111,7 @@ it('words a stop and a question for GitHub without a link in a public repo, and 
     $private = publicTextsTask('private');
     $slack = publicTextsTask('public', ['source' => 'slack']);
 
-    expect(StopMessage::forSourceChannel($public, $stop))->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again.")
+    expect(StopMessage::forSourceChannel($public, $stop))->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again. Yak reference: `{$public->public_id}`")
         ->and(StopMessage::forSourceChannel($private, $stop))->toContain(TaskPageUrl::for($private))
         ->and(StopMessage::forSourceChannel($slack, $stop))->toContain(TaskPageUrl::for($slack))
         ->and(StopMessage::forSourceChannel($public, $stop))->not->toContain('raw exception');

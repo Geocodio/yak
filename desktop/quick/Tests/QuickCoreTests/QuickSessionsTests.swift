@@ -245,6 +245,43 @@ private let twoHost = "two.example.test"
         #expect(sessions.health(one.id) == .ready)
     }
 
+    @Test func waitingForAStartingSessionEndsWhenItAnswers() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 200, meBody()))
+        let sessions = harness.relaunched()
+        let starting = Task { await sessions.start() }
+        await waitUntil("the Yak is asked") { gate.waitingCount == 1 }
+        #expect(sessions.health(one.id) == .starting)
+        let waiting = Task {
+            await sessions.waitUntilSettled(one.id, limit: .seconds(8))
+            return sessions.health(one.id)
+        }
+        gate.open()
+        #expect(await waiting.value == .ready)
+        await starting.value
+    }
+
+    @Test func waitingForAStartingSessionEndsAtTheLimit() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        let gate = Gate()
+        harness.transport.setMe(oneHost, .gated(gate, 200, meBody()))
+        let sessions = harness.relaunched()
+        let starting = Task { await sessions.start() }
+        await waitUntil("the Yak is asked") { gate.waitingCount == 1 }
+        let waiting = Task {
+            await sessions.waitUntilSettled(one.id, limit: .seconds(8))
+            return sessions.health(one.id)
+        }
+        await waitUntil("the recheck and the wait are sleeping") { harness.clock.sleeperCount >= 2 }
+        harness.clock.tick()
+        #expect(await waiting.value == .starting)
+        gate.open()
+        await starting.value
+    }
+
     // MARK: People
 
     @Test func theSamePersonSigningInAgainKeepsTheDraftAndTheWaitingTask() async throws {
@@ -775,8 +812,12 @@ private let twoHost = "two.example.test"
         let one = try await harness.pair(oneHost)
         await harness.sessions.start()
         let session = try #require(harness.sessions.session(one.id))
+        let gate = Gate()
+        harness.transport.setOthers(oneHost, .gated(gate))
         async let first = session.unpairLocalFirstReportingServer()
+        await waitUntil("the server call is out") { gate.waitingCount == 1 }
         async let second = session.unpairLocalFirstReportingServer()
+        gate.open()
         #expect(try await first)
         #expect(try await second)
     }
@@ -809,5 +850,71 @@ private let twoHost = "two.example.test"
         await model.signOut(one.id)
         #expect(harness.sessions.installations.map(\.id) == [one.id])
         #expect(model.notice == "Could not sign out. Try again.")
+    }
+}
+
+@MainActor @Suite struct QuickSessionsAnnouncementTests {
+    /// What the main window sees: the rows and the default, as one comparable value.
+    private func snapshot(_ sessions: QuickSessions) async -> [String] {
+        await sessions.linkInstallations().map {
+            "\($0.id) \($0.name) \($0.state.rawValue) \($0.previewHostSuffix ?? "-")"
+        }
+            + ["default \(sessions.defaultInstallationID?.uuidString ?? "-")"]
+    }
+
+    @Test func theNetworkGoingOffAndBackIsAnnouncedAndChangesTheSnapshot() async throws {
+        let harness = Harness([oneHost: ok])
+        try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let before = await snapshot(harness.sessions)
+        var changes = harness.sessions.sessionChanges().makeAsyncIterator()
+        await harness.sessions.networkChanged(isOnline: false)
+        #expect(await changes.next() != nil)
+        let offline = await snapshot(harness.sessions)
+        #expect(offline != before)
+        await harness.sessions.networkChanged(isOnline: true)
+        #expect(await changes.next() != nil)
+        #expect(await snapshot(harness.sessions) == before)
+    }
+
+    @Test func aFailingThenSucceedingRequestIsAnnouncedAndChangesTheSnapshot() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let before = await snapshot(harness.sessions)
+        var changes = harness.sessions.sessionChanges().makeAsyncIterator()
+        harness.sessions.noteRequest(one.id, failed: true)
+        #expect(await changes.next() != nil)
+        #expect(await snapshot(harness.sessions) != before)
+        harness.sessions.noteRequest(one.id, failed: false)
+        #expect(await changes.next() != nil)
+        #expect(await snapshot(harness.sessions) == before)
+    }
+
+    @Test func aDefaultChangeIsAnnouncedAndChangesTheSnapshot() async throws {
+        let harness = Harness([oneHost: ok, twoHost: ok])
+        try await harness.pair(oneHost)
+        try await harness.pair(twoHost)
+        await harness.sessions.start()
+        let current = try #require(harness.sessions.defaultInstallationID)
+        let other = try #require(harness.sessions.installations.first { $0.id != current })
+        let before = await snapshot(harness.sessions)
+        var changes = harness.sessions.sessionChanges().makeAsyncIterator()
+        harness.sessions.setDefault(other.id)
+        #expect(await changes.next() != nil)
+        #expect(await snapshot(harness.sessions) != before)
+    }
+
+    @Test func aRenameIsAnnouncedAndChangesTheSnapshot() async throws {
+        let harness = Harness([oneHost: ok])
+        let one = try await harness.pair(oneHost)
+        await harness.sessions.start()
+        let before = await snapshot(harness.sessions)
+        var changes = harness.sessions.sessionChanges().makeAsyncIterator()
+        let renamed = try JSONDecoder().decode(Me.self, from: Data(meBody(name: "Renamed Elsewhere").utf8))
+        try await harness.instances.update(one.id, from: renamed)
+        await harness.sessions.wake()
+        #expect(await changes.next() != nil)
+        #expect(await snapshot(harness.sessions) != before)
     }
 }

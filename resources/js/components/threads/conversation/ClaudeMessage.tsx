@@ -1,6 +1,6 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
 import { ChevronDown, CircleStop, Info } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Prose } from '@/components/Prose';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { Timestamp } from './Timestamp';
@@ -8,17 +8,18 @@ import { RunSummaryCard } from '@/components/threads/conversation/RunSummaryCard
 import { WorkSummaryCard } from '@/components/threads/conversation/WorkSummaryCard';
 import type { PersonRef } from '@/types/people';
 import type { ConversationItem } from './conversationItem';
-import { plainText, replyLine, splitReply } from './foldConversation';
-import { FoldLine, LineTime } from './FoldLine';
+import { plainText, splitReply } from './foldConversation';
 import { pickHtml } from './streamedHtml';
+import { useOpenPreviewPage } from '@/threads/panels/preview/OpenPreviewPageContext';
+import { PreviewPageCards } from '@/threads/panels/preview/PreviewPageCards';
+import { previewPaths } from '@/threads/panels/preview/previewLinks';
 
 type MessageProps = { item: ConversationItem; modelLabels?: Record<string, string>; requester?: PersonRef | null; showsModel?: boolean };
 
 const WORDS_PER_MINUTE = 220;
 
 /**
- * A reply of Yak, whole or folded. An older reply the person has read is one line; the newest one shows its conclusion
- * and "Show all". Opening and folding keeps the keyboard on the control, and folding from the end of a long reply
+ * A reply of Yak, whole or folded. A long reply the person has read shows its conclusion and "Show all". Opening and folding keeps the keyboard on the control, and folding from the end of a long reply
  * brings its beginning back into view.
  */
 export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?: () => void }) {
@@ -42,30 +43,6 @@ export function ClaudeMessage({ onToggle, ...props }: MessageProps & { onToggle?
         onToggle?.();
     };
     const conclusion = useMemo(() => (item.fold === 'conclusion' && !item.summary && !item.workSummary && item.html ? splitReply(item.html) : null), [item.fold, item.summary, item.workSummary, item.html]);
-
-    if (item.fold === 'line' && !isOpen) {
-        return (
-            <div ref={box} id={`message-${item.key}`} className="min-w-0 rounded-[10px] @min-[34rem]:ml-9" data-testid="thread-folded-reply">
-                <FoldLine ref={control} isOpen={false} onToggle={toggle} icon={<img src="/mascot-avatar.png" alt="Yak" className="size-5 shrink-0 rounded-pill" />} meta={item.at && <LineTime at={item.at} />}>
-                    {replyLine(item)}
-                </FoldLine>
-            </div>
-        );
-    }
-
-    if (item.fold === 'line') {
-        return (
-            <Message
-                {...props}
-                box={box}
-                headerEnd={
-                    <button ref={control} type="button" aria-expanded aria-label="Fold this reply to one line" onClick={toggle} className="ml-auto grid size-7 cursor-pointer place-items-center rounded-[7px] text-faint hover:bg-panel-2 hover:text-body" data-testid="thread-reply-fold">
-                        <ChevronDown size={14} aria-hidden />
-                    </button>
-                }
-            />
-        );
-    }
 
     if (conclusion === null) {
         return <Message {...props} box={box} />;
@@ -96,6 +73,17 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
         }
     }, [streamedHtml]);
     const html = shownHtml ?? streamedHtml ?? (item.html ? pickHtml(lastStreamedHtml.current, item.html) : item.html);
+    const openPreviewPage = useOpenPreviewPage();
+    const pagePaths = useMemo(() => (item.kind === 'text' && streamedHtml === null && item.html ? previewPaths(item.html) : []), [item.kind, item.html, streamedHtml]);
+    /** A `preview:` link in the words opens Preview too; the browser cannot follow that scheme. */
+    const openPreviewLink = (event: MouseEvent<HTMLDivElement>) => {
+        const link = (event.target as HTMLElement).closest('a[href^="preview:/"]');
+
+        if (link !== null && openPreviewPage !== null) {
+            event.preventDefault();
+            openPreviewPage(decodeURI(link.getAttribute('href')!.slice('preview:'.length)));
+        }
+    };
 
     return (
         <div ref={box} id={`message-${item.key}`} className={cn('flex gap-3 rounded-[10px]', entersStreaming && 'row-enter')} data-testid="thread-claude-message" aria-busy={item.streaming === true ? true : undefined}>
@@ -120,10 +108,13 @@ function Message({ item, modelLabels = {}, requester = null, showsModel = true, 
                 ) : item.workSummary && streamedHtml === null ? (
                     <WorkSummaryCard summary={item.workSummary} />
                 ) : html || streamedHtml !== null ? (
-                    <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
+                    <div onClick={openPreviewLink}>
+                        <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
+                    </div>
                 ) : (
                     <p className={cn('mt-1 text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word', item.kind === 'thinking' && 'text-muted italic')}>{item.text}</p>
                 )}
+                <PreviewPageCards paths={pagePaths} />
                 {item.cutOff && <CutOffMarker reason={item.cutReason} />}
                 {children}
             </div>

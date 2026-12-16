@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService;
 use App\Jobs\Threads\StartRepositoryTurnJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -82,7 +83,7 @@ beforeEach(function () {
     (new ChannelServiceProvider(app()))->boot();
     app()->forgetInstance(AppService::class);
     Cache::flush();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme-api', 'github_full_name' => 'acme/api', 'ci_system' => 'github_actions']);
     Repository::factory()->create(['slug' => 'acme-web', 'github_full_name' => 'acme/web', 'ci_system' => 'github_actions']);
@@ -96,7 +97,7 @@ beforeEach(function () {
 it('starts nothing for an outsider on any sibling feedback shape', function (string $shape) {
     fakeSiblingPermission('sam', 200, ['role_name' => 'read', 'user' => ['permissions' => ['push' => false]]]);
 
-    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
+    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertWebhookJson(['skipped' => 'commenter is not allowed to start yak']);
 
     Queue::assertNotPushed(StartRepositoryTurnJob::class);
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/reactions') || str_contains($request->url(), '/comments'));
@@ -105,7 +106,7 @@ it('starts nothing for an outsider on any sibling feedback shape', function (str
 it('starts one turn for a collaborator with write on any sibling feedback shape', function (string $shape) {
     fakeSiblingPermission('sam', 200, ['role_name' => 'write']);
 
-    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertJson(['dispatched' => true]);
+    sendSiblingGitHub(siblingEvent($shape), siblingFeedbackPayload($shape))->assertOk()->assertWebhookJson(['dispatched' => true]);
 
     Queue::assertPushed(StartRepositoryTurnJob::class, 1);
 })->with(['comment', 'review', 'review_comment']);
@@ -131,14 +132,14 @@ it('does not cache a failed permission lookup', function () {
     ]);
     sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment'))->assertOk();
 
-    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment'))->assertOk()->assertJson(['dispatched' => true]);
+    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment'))->assertOk()->assertWebhookJson(['dispatched' => true]);
 });
 
 it('skips non-permission cases the same way for the primary and the sibling repo', function (string $body, string $type, string $reason) {
     fakeSiblingPermission('sam', 200, ['role_name' => 'write']);
 
     foreach (['acme/api', 'acme/web'] as $repo) {
-        sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', $repo, $body, type: $type))->assertOk()->assertJson(['skipped' => $reason]);
+        sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', $repo, $body, type: $type))->assertOk()->assertWebhookJson(['skipped' => $reason]);
     }
 })->with([
     'no prefix' => ['looks good', 'User', 'no yak prefix'],
@@ -151,14 +152,14 @@ it('skips a closed pull request the same way for the primary and the sibling rep
     $this->task->forceFill(['pr_merged_at' => now()])->save();
 
     foreach (['acme/api', 'acme/web'] as $repo) {
-        sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', $repo))->assertOk()->assertJson(['skipped' => 'pr not open']);
+        sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', $repo))->assertOk()->assertWebhookJson(['skipped' => 'pr not open']);
     }
 });
 
 it('makes no permission request for an unprefixed outsider comment', function () {
     fakeSiblingPermission('sam', 200, ['role_name' => 'read']);
 
-    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', body: 'looks good'))->assertOk()->assertJson(['skipped' => 'no yak prefix']);
+    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', body: 'looks good'))->assertOk()->assertWebhookJson(['skipped' => 'no yak prefix']);
 
     expect(siblingPermissionRequests())->toBe(0);
 });
@@ -170,8 +171,8 @@ it('checks again when the same login has a different user id', function () {
         'api.github.com/*' => Http::response([], 200),
     ]);
 
-    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 1001))->assertOk()->assertJson(['dispatched' => true]);
-    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 2002))->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
+    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 1001))->assertOk()->assertWebhookJson(['dispatched' => true]);
+    sendSiblingGitHub('issue_comment', siblingFeedbackPayload('comment', userId: 2002))->assertOk()->assertWebhookJson(['skipped' => 'commenter is not allowed to start yak']);
 
     expect(siblingPermissionRequests())->toBe(2);
 });
@@ -181,7 +182,7 @@ it('is false without a numeric user id', function () {
 
     $payload = siblingFeedbackPayload('comment', userId: 0);
 
-    sendSiblingGitHub('issue_comment', $payload)->assertOk()->assertJson(['skipped' => 'commenter is not allowed to start yak']);
+    sendSiblingGitHub('issue_comment', $payload)->assertOk()->assertWebhookJson(['skipped' => 'commenter is not allowed to start yak']);
 
     expect(siblingPermissionRequests())->toBe(0);
 });

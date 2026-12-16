@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -85,7 +86,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -99,7 +101,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -125,7 +128,7 @@
             "viewerIsOwner": false,
             "command": "yak teleport thread01",
             "link": "yak://teleport/thread01",
-            "hasDevices": true,
+            "hasDevices": false,
             "runningTurn": false,
             "requestedRunningTurn": null,
             "openTeleportState": null,
@@ -398,8 +401,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -688,6 +693,7 @@
         ],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -705,13 +711,20 @@
                 "changedFiles": 3
             }
         ],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -746,7 +759,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "bxjqnq3f",
+                        "childThreadId": "0nn6a4aq",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -769,7 +782,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "zj0ysrnk",
+                        "childThreadId": "mn5m94qk",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -792,7 +805,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "tw5c4x9f",
+                        "childThreadId": "qp617zjh",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

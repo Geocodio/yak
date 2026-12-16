@@ -36,16 +36,18 @@ const PAGES = [
   { file: "threads.md", title: "Threads", description: "Start a thread, steer Claude, read the thread page, and share or keep a thread private.", group: "work", order: 1 },
   { file: "multi-repo.md", title: "Multi-repo threads", description: "Work across several repositories in one thread, with one pull request per changed repository.", group: "work", order: 2 },
   { file: "sub-threads.md", title: "Sub-threads", description: "Split work into sub-threads that run side by side and report back to the parent.", group: "work", order: 3 },
-  { file: "previews.md", title: "Previews", description: "Thread previews of live work, branch deployments for pull requests, and preview repair.", group: "work", order: 4 },
-  { file: "teleport.md", title: "Teleport", description: "Move a Claude Code session between your computer and a Yak thread.", group: "work", order: 5 },
-  { file: "ssh.md", title: "SSH and terminal", description: "Open a shell in a thread sandbox from the browser or with yak ssh.", group: "work", order: 6 },
-  { file: "cli.md", title: "yak CLI", description: "Command and flag reference for the yak command and the Claude Code plugin.", group: "work", order: 7 },
-  { file: "claude-accounts.md", title: "Claude accounts", description: "Add Claude accounts, choose which one a thread uses, and handle usage limits.", group: "work", order: 8 },
-  { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 9 },
-  { file: "pr-review.md", title: "PR Review", description: "Let Yak review pull requests with line-level comments and a feedback dashboard.", group: "work", order: 10 },
-  { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI changes and the installation-wide video theme.", group: "work", order: 11 },
-  { file: "dashboard.md", title: "Dashboard pages", description: "What each dashboard page shows.", group: "work", order: 12 },
-  { file: "automations.md", title: "Automations", description: "Work that starts by itself at a time, on a call from another tool, or when a number looks wrong.", group: "work", order: 13 },
+  { file: "public-repos.md", title: "Public repos", description: "What a thread in a public repository can and cannot reach, and what the limits do not cover.", group: "work", order: 4 },
+  { file: "previews.md", title: "Previews", description: "Thread previews of live work, branch deployments for pull requests, and preview repair.", group: "work", order: 5 },
+  { file: "teleport.md", title: "Teleport", description: "Move a Claude Code session between your computer and a Yak thread.", group: "work", order: 6 },
+  { file: "ssh.md", title: "SSH and terminal", description: "Open a shell in a thread sandbox from the browser or with yak ssh.", group: "work", order: 7 },
+  { file: "cli.md", title: "yak CLI", description: "Command and flag reference for the yak command and the Claude Code plugin.", group: "work", order: 8 },
+  { file: "claude-accounts.md", title: "Claude accounts", description: "Add Claude accounts, choose which one a thread uses, and handle usage limits.", group: "work", order: 9 },
+  { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 10 },
+  { file: "mac-app.md", title: "Yak for Mac", description: "Install the Mac app, use Yak Quick and its hotkey, and get notifications and updates.", group: "work", order: 10.5 },
+  { file: "pr-review.md", title: "PR Review", description: "Let Yak review pull requests with line-level comments and a feedback dashboard.", group: "work", order: 11 },
+  { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI, API, CLI and logic changes and the installation-wide video theme.", group: "work", order: 12 },
+  { file: "dashboard.md", title: "Dashboard pages", description: "What each dashboard page shows.", group: "work", order: 13 },
+  { file: "automations.md", title: "Automations", description: "Work that starts by itself at a time, on a call from another tool, or when a number looks wrong.", group: "work", order: 14 },
   { file: "channels.md", title: "Channels", description: "Configure Slack, Linear, Sentry, email, GitHub and Drone.", group: "configure", order: 1 },
   { file: "repositories.md", title: "Repositories", description: "Add and manage repositories, setup, routing and per-repository settings.", group: "configure", order: 2 },
   { file: "repo-config.md", title: "Repository config", description: "Commit .yak/ files to a repository to control how Yak behaves there.", group: "configure", order: 3 },
@@ -60,7 +62,8 @@ const PAGES = [
 ];
 
 // Exclude the GitHub-facing folder index. Starlight has its own homepage.
-const EXCLUDED = new Set(['README.md']);
+// Kept out of the site on purpose: the docs index, and the contract for the client apps.
+const EXCLUDED = new Set(['README.md', 'api-changelog.md']);
 
 // Image/asset extensions copied alongside the markdown so relative
 // references like ![](foo.png) resolve under Astro's asset pipeline.
@@ -120,8 +123,7 @@ function main() {
   for (const filename of sourceFiles) {
     const page = PAGES.find((p) => p.file === filename);
     if (!page) {
-      console.warn(`  skip: ${filename} (not in PAGES list)`);
-      continue;
+      throw new Error(`docs/${filename} is neither in PAGES nor in EXCLUDED: add it to one of them in docs-site/scripts/sync-docs.mjs.`);
     }
 
     const sourcePath = join(SOURCE_DIR, filename);

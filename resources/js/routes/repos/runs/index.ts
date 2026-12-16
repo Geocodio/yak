@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::index
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs'
 */
 export const index = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::index
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs'
 */
 index.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ index.url = (args: { repository: string | number | { slug: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::index
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs'
 */
 index.get = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ index.get = (args: { repository: string | number | { slug: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::index
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs'
 */
 index.head = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ index.head = (args: { repository: string | number | { slug: string | number } } 
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::show
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs/{task}'
 */
 export const show = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -84,7 +84,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::show
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs/{task}'
 */
 show.url = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -114,7 +114,7 @@ show.url = (args: { repository: string | number | { slug: string | number }, tas
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::show
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs/{task}'
 */
 show.get = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -124,7 +124,7 @@ show.get = (args: { repository: string | number | { slug: string | number }, tas
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::show
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:27
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:28
 * @route '/repos/{repository}/runs/{task}'
 */
 show.head = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -134,7 +134,7 @@ show.head = (args: { repository: string | number | { slug: string | number }, ta
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::log
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:63
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:65
 * @route '/repos/{repository}/runs/{task}/log'
 */
 export const log = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -149,7 +149,7 @@ log.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::log
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:63
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:65
 * @route '/repos/{repository}/runs/{task}/log'
 */
 log.url = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -179,7 +179,7 @@ log.url = (args: { repository: string | number | { slug: string | number }, task
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::log
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:63
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:65
 * @route '/repos/{repository}/runs/{task}/log'
 */
 log.get = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -189,7 +189,7 @@ log.get = (args: { repository: string | number | { slug: string | number }, task
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::log
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:63
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:65
 * @route '/repos/{repository}/runs/{task}/log'
 */
 log.head = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -199,7 +199,7 @@ log.head = (args: { repository: string | number | { slug: string | number }, tas
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::retry
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:76
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:78
 * @route '/repos/{repository}/runs/{task}/retry'
 */
 export const retry = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -214,7 +214,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::retry
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:76
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:78
 * @route '/repos/{repository}/runs/{task}/retry'
 */
 retry.url = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -244,7 +244,7 @@ retry.url = (args: { repository: string | number | { slug: string | number }, ta
 
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryRunController::retry
-* @see app/Http/Controllers/Repositories/RepositoryRunController.php:76
+* @see app/Http/Controllers/Repositories/RepositoryRunController.php:78
 * @route '/repos/{repository}/runs/{task}/retry'
 */
 retry.post = (args: { repository: string | number | { slug: string | number }, task: string | { public_id: string } } | [repository: string | number | { slug: string | number }, task: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -1,7 +1,7 @@
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
-import { destroy, index, send, sendNow, store, update } from '@/routes/threads/notes';
+import { destroy, index, restore, send, sendNow, store, update } from '@/routes/threads/notes';
 import type { ThreadNote, ThreadNotesResponse } from '@/types/thread-notes';
 import { createNotesStore, type NewNoteInput, type NotesFetcher } from './notesStore';
 
@@ -28,6 +28,7 @@ const fetcher: NotesFetcher = {
     add: async (threadId, input) => (await request<{ note: ThreadNote }>(store.url({ thread: threadId }), 'POST', input)).note,
     update: async (threadId, id, body) => (await request<{ note: ThreadNote }>(update.url({ thread: threadId, note: id }), 'PATCH', { body })).note,
     remove: (threadId, id) => request<void>(destroy.url({ thread: threadId, note: id }), 'DELETE'),
+    restore: async (threadId, id) => (await request<{ note: ThreadNote }>(restore.url({ thread: threadId, noteId: id }), 'POST')).note,
     send: async (threadId, sendKey) => void (await request<unknown>(send.url({ thread: threadId }), 'POST', { send_key: sendKey })),
     sendNow: async (threadId, id, sendKey) => void (await request<unknown>(sendNow.url({ thread: threadId, note: id }), 'POST', { send_key: sendKey })),
 };
@@ -44,6 +45,11 @@ export type ThreadNotesHandle = {
     add: (input: NewNoteInput, isSentNow?: boolean) => Promise<ThreadNote>;
     update: (id: number, body: string) => Promise<ThreadNote>;
     remove: (id: number) => Promise<void>;
+    /** Notes taken off the list that Undo can still bring back, newest last. */
+    removed: ThreadNote[];
+    /** Removes a note at once and offers Undo for a few seconds; a failure is said in a toast. */
+    removeWithUndo: (id: number) => void;
+    undoRemove: (id: number) => void;
     send: (sendKey: string) => Promise<void>;
 };
 
@@ -68,6 +74,7 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             waitingSendKeys: isCurrent ? snapshot.waitingSendKeys : [],
             isLoading: isCurrent ? snapshot.isLoading : false,
             error: isCurrent ? snapshot.error : null,
+            removed: isCurrent ? snapshot.removed : [],
             add: async (input, isSentNow = false) => {
                 const note = await notesStore.add(threadId, input);
 
@@ -83,6 +90,8 @@ export function useThreadNotes(threadId: string, isWanted: boolean, version: num
             },
             update: (id, body) => notesStore.update(threadId, id, body),
             remove: (id) => notesStore.remove(threadId, id),
+            removeWithUndo: (id) => void notesStore.removeWithUndo(threadId, id).catch((failure: unknown) => toast.error(`The note was not removed. ${failure instanceof Error ? failure.message : ''}`.trim())),
+            undoRemove: (id) => void notesStore.undoRemove(threadId, id).catch((failure: unknown) => toast.error(failure instanceof Error ? failure.message : 'The note could not be put back.')),
             send: (sendKey) => notesStore.send(threadId, sendKey),
         }),
         [snapshot, isCurrent, threadId],

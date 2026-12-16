@@ -2,6 +2,7 @@
     "component": "Settings/Connections",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 2,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -43,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -128,7 +133,7 @@
         },
         "connections": [
             {
-                "id": "tdwjsy6h",
+                "id": "36r4vn7n",
                 "name": "Analytics",
                 "slug": "analytics",
                 "description": "Reads numbers from a dashboard.",
@@ -169,28 +174,37 @@
             }
         ],
         "canManage": false,
-        "docsUrl": "https://geocodio.github.io/yak/connections/",
-        "legacyServers": [
-            {
-                "name": "playwright",
-                "displayName": "playwright",
-                "target": "npx @playwright/mcp@latest",
-                "transport": "stdio",
-                "source": "user",
-                "pluginName": null,
-                "status": "connected",
-                "detail": null,
-                "canConnect": false,
-                "canLogout": false,
-                "canRemove": true,
-                "loginCommand": "yak-mcp login playwright"
-            }
-        ]
+        "legacyServers": {
+            "state": "ready",
+            "data": {
+                "servers": [
+                    {
+                        "name": "playwright",
+                        "displayName": "playwright",
+                        "target": "npx @playwright/mcp@latest",
+                        "transport": "stdio",
+                        "source": "user",
+                        "pluginName": null,
+                        "status": "connected",
+                        "detail": null,
+                        "canConnect": false,
+                        "canLogout": false,
+                        "canRemove": true,
+                        "loginCommand": "yak-mcp login playwright"
+                    }
+                ],
+                "warning": null
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "docsUrl": "https://geocodio.github.io/yak/connections/"
     },
     "url": "/settings/connections",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\BroadcastAuthController::__invoke
-* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:17
+* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:19
 * @route '/api/app/v1/broadcasting/auth'
 */
 const BroadcastAuthController = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ BroadcastAuthController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\BroadcastAuthController::__invoke
-* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:17
+* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:19
 * @route '/api/app/v1/broadcasting/auth'
 */
 BroadcastAuthController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ BroadcastAuthController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\BroadcastAuthController::__invoke
-* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:17
+* @see app/Http/Controllers/Api/App/BroadcastAuthController.php:19
 * @route '/api/app/v1/broadcasting/auth'
 */
 BroadcastAuthController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -293,7 +293,7 @@ it('refuses a path of the settings that leaves the repository', function (string
     expect($answer['state'])->toBe('invalid')
         ->and($answer['error'])->toBe('The OpenAPI path in the preview settings must point to a file inside the repository.')
         ->and($this->git->calls)->toBe([]);
-})->with(['/etc/passwd', '../secret.yml', 'docs/../../secret.yml']);
+})->with(['../secret.yml', 'docs/../../secret.yml']);
 
 it('answers invalid with the line of broken YAML', function () {
     ($this->write)('openapi.yml', "openapi: 3.0.0\npaths:\n  /a:\n    get: [unclosed\n");
@@ -346,6 +346,15 @@ it('marks an operation as changed only when it differs from the file at the merg
         'POST /v2/uploads' => false,
         'POST /v2/mixed' => false,
     ]);
+
+    $widgets = collect($answer['endpoints'])->firstWhere('path', '/v2/widgets');
+    expect(collect($widgets['parameters'])->pluck('isChanged', 'name')->all())->toMatchArray(['extra' => true, 'q' => false, 'format' => false]);
+});
+
+it('marks no parameter as changed without a file at the merge base', function () {
+    ($this->write)('openapi.yml', widgetsSpec());
+
+    expect(collect(($this->endpoints)()['endpoints'])->flatMap(fn (array $endpoint): array => collect($endpoint['parameters'])->pluck('isChanged')->all())->unique()->all())->toBe([false]);
 });
 
 it('does not mark an operation whose text moved but whose content is the same', function () {
@@ -544,6 +553,27 @@ it('says unknown instead of unchanged when an operation does not fit the budget'
     expect($flags)->toBe(['/deep' => null, '/plain' => false]);
 });
 
+it('charges the parameter hashes to the budget of the document and compares at most 200 parameters', function () {
+    $lines = ['components:', '  schemas:', '    L0: {type: string}'];
+
+    for ($level = 1; $level <= 8; $level++) {
+        $previous = $level - 1;
+        $lines[] = "    L{$level}: {allOf: [{\$ref: '#/components/schemas/L{$previous}'}, {\$ref: '#/components/schemas/L{$previous}'}]}";
+    }
+
+    $parameters = implode("\n", array_map(fn (int $number): string => "        - {name: p{$number}, in: query, schema: {\$ref: '#/components/schemas/L8'}}", range(1, 250)));
+    $paths = implode("\n", array_map(fn (int $number): string => "  /o{$number}:\n    get:\n      parameters:\n{$parameters}", range(1, 8)));
+    ($this->write)('openapi.yml', "paths:\n{$paths}\n" . implode("\n", $lines) . "\n");
+    ($this->mergeBase)(($this->commit)());
+
+    $endpoints = ($this->endpoints)()['endpoints'];
+    $flags = fn (int $index): array => collect($endpoints[$index]['parameters'])->pluck('isChanged')->all();
+
+    expect($endpoints[0]['parameters'])->toHaveCount(200)
+        ->and($flags(0)[0])->toBeFalse()
+        ->and(collect($flags(7))->unique()->all())->toBe([null]);
+});
+
 it('reads a 5 MB file of maps within a memory bound', function () {
     $lines = ["paths:\n  /m: {get: {}}\ncomponents:\n  schemas:"];
     $line = 0;
@@ -661,3 +691,31 @@ it('marks the body examples as cut when the file has more than 50 named examples
 
     expect($listed)->toHaveCount(50)->and(collect($listed)->pluck('isCut')->unique()->all())->toBe([true]);
 });
+
+it('reads a spec the running app serves when the path starts with a slash', function () {
+    ($this->manifest)(['api' => ['openapi' => '/openapi.json']]);
+    $fake = new FakeSandboxManager;
+    $fake->queueExecResult(Process::result(output: (string) json_encode(['openapi' => '3.0.3', 'paths' => ['/orders' => ['get' => ['summary' => 'List orders']]]])));
+    app()->instance(SandboxManager::class, $fake);
+
+    $answer = ($this->endpoints)();
+    $command = implode(' ', $fake->calls[0]['arguments']['command']);
+
+    expect($answer)->toMatchArray(['state' => 'ready', 'file' => '/openapi.json'])
+        ->and($answer['endpoints'][0])->toMatchArray(['method' => 'GET', 'path' => '/orders', 'summary' => 'List orders', 'isChanged' => null])
+        ->and($command)->toContain('curl')->toContain('3000')->toContain('/openapi.json');
+});
+
+it('says why a served spec could not be read', function (int $exitCode, string $state, string $error) {
+    ($this->manifest)(['api' => ['openapi' => '/openapi.json']]);
+    $fake = new FakeSandboxManager;
+    $fake->queueExecResult(Process::result(exitCode: $exitCode));
+    app()->instance(SandboxManager::class, $fake);
+
+    expect(($this->endpoints)())->toMatchArray(['state' => $state, 'error' => $error]);
+})->with([
+    'app not running' => [7, 'none', 'The app is not running, so Yak cannot read /openapi.json.'],
+    'not served' => [22, 'none', 'The app does not serve /openapi.json.'],
+    'too large' => [63, 'invalid', 'The OpenAPI file is larger than 5 MB.'],
+    'too slow' => [28, 'invalid', 'Reading the OpenAPI file took too long.'],
+]);

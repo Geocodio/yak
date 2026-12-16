@@ -3,6 +3,7 @@
 namespace App\Services\Push;
 
 use App\Services\Push\Apns\ApnsChannel;
+use App\Services\Push\Desktop\DesktopNotificationChannel;
 use Illuminate\Notifications\Notification;
 use NotificationChannels\WebPush\WebPushChannel;
 use NotificationChannels\WebPush\WebPushMessage;
@@ -19,7 +20,7 @@ class ThreadPushNotification extends Notification
     public function __construct(public readonly array $payload) {}
 
     /**
-     * Web Push for a person with an enabled browser device, APNs for a person with an alert token, both when both.
+     * Web Push for a person with an enabled browser device, APNs for a person with an alert token, a broadcast for a person with a Mac, each that applies.
      *
      * @return list<class-string>
      */
@@ -33,6 +34,10 @@ class ThreadPushNotification extends Notification
 
         if ($notifiable->routeNotificationForApns()->isNotEmpty()) {
             $channels[] = ApnsChannel::class;
+        }
+
+        if ($notifiable->hasMacDevice()) {
+            $channels[] = DesktopNotificationChannel::class;
         }
 
         return $channels;

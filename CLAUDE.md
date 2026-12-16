@@ -230,10 +230,18 @@ This project has domain-specific skills available. You MUST activate the relevan
 ## Frontend
 
 - Inertia 3 + React 19 + TypeScript on `@geocodio/console-ui` (Base UI + Tailwind v4)
-- Icons come from `lucide-react` only
+- Icons come from `lucide-react` by default. Use `@tabler/icons-react` (outline icons only) as a fallback: for brand marks such as Sentry, GitHub or Slack, or when Lucide has no good icon. Brand marks are single-color line icons, never full-color logos.
 - Theme follows the OS; there is no toggle, stored preference, or `data-theme` stamp
 - Live updates use Inertia's `usePoll`; forms use `useForm`
 - Markdown is rendered server-side and shown through the `Prose` component
+
+## Outside services
+
+- A web request, Inertia page or shared prop never waits on GitHub, Linear, Slack, Sentry, Anthropic, Apple push or any outside HTTP API, or on slow local work (sandbox wake/start/stop, git push, `claude` CLI, session sync). It renders from cache or a loading state, queues a job, and the page picks up the result. Exceptions: fast sandbox file reads in the file browser (short timeout; an asleep sandbox answers "waking" and queues the wake) and the `pr-images` proxy (cached).
+- Reads: `App\Services\Remote\RemoteRead::read($key, $freshSeconds, static fn () => ..., RemoteAudience::forUser|forRepository|forThread(...))` returns `{state, data, updatedAt, error}` for the page and queues `RefreshRemoteReadJob`. The fetcher must be a `static fn`. Jobs that already hold fresh data call `RemoteRead::put`. Never call the fetcher inline.
+- Actions: the request calls `ActionRuns::start($subject, $kind, $user)` (a second click joins the pending run), queues a job, and the job calls `$run->heartbeat()`, `succeed()` or `fail()`. Pages receive `ActionRunData::for($run)`; a pending run silent for 2 minutes reads as failed. Never `dispatchSync` or call `->handle()` from a request.
+- Pages: `FetchedSection`, `PendingAction` and `JobFailure` in `resources/js/components/async/`, and `useLiveProps({ channel: 'user.{id}' | 'repository.{id}' | null, props, isWaiting })` for live reloads. Thread pages reload on thread events already (`RemoteAudience::forThread` bumps the thread page revision).
+- Test that the request makes no outside call (`Http::preventStrayRequests()`, `Queue::assertPushed`) and that the job does the work.
 
 ## Local development login
 
@@ -244,6 +252,10 @@ This project has domain-specific skills available. You MUST activate the relevan
 - `phpstan-baseline.neon` -- pre-existing Livewire errors, do not clear
 - `docker/supervisord.conf` -- production config, do not modify without approval
 - `.chief/` -- local working files, never commit
+
+## Changelog
+
+- A change a person using Yak sees gets an entry in `changelog/`. The rules are in the "Changelog" section of AGENTS.md.
 
 ## Writing about Yak
 

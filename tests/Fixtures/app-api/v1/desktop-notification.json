@@ -1,0 +1,10 @@
+{
+    "body": "Turn done",
+    "event": "turn_finished",
+    "id": "<volatile:string>",
+    "kind": "thread",
+    "needsYouCount": 0,
+    "tag": "<volatile:string>",
+    "title": "Plain team thread",
+    "url": "<volatile:string>"
+}

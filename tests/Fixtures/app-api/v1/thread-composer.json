@@ -118,7 +118,9 @@
         "state": "working",
         "turn": {
             "canAddSteps": true,
+            "isRunning": true,
             "limit": 300,
+            "startedAt": "2026-11-15T11:41:00+00:00",
             "steps": 262,
             "stepsToAdd": 300
         }
@@ -295,6 +297,7 @@
         "preview": {
             "apps": [
                 {
+                    "hasApi": false,
                     "isDefault": true,
                     "name": "default",
                     "path": "/",
@@ -319,6 +322,7 @@
                 {
                     "apps": [
                         {
+                            "hasApi": false,
                             "isDefault": true,
                             "name": "default",
                             "path": "/",

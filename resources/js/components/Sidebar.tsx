@@ -134,7 +134,7 @@ export function SidebarNav({ touch = false, onNavigate }: { touch?: boolean; onN
                     <span className="flex-1">Help</span>
                     <ExternalLink size={12} className="text-faint" />
                 </a>
-                {touch ? (
+                {touch && !props.isDesktopSession ? (
                     <button type="button" onClick={() => router.post(logout.url())} className={rowClass}>
                         <LogOut size={iconSize} />
                         Log out

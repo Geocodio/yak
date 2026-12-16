@@ -231,16 +231,6 @@
         }
       }
     },
-    "Sign in with your browser" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in with your browser"
-          }
-        }
-      }
-    },
     "Signing you in" : {
       "localizations" : {
         "en" : {
@@ -417,16 +407,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You are offline. Yak starts this when you are back online."
-          }
-        }
-      }
-    },
-    "Your browser opens, you approve this Mac, and you come back here signed in." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your browser opens, you approve this Mac, and you come back here signed in."
           }
         }
       }
@@ -1979,6 +1959,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This hotkey cannot be used. Pick one with Command, Option or Control."
+          }
+        }
+      }
+    },
+    "Notifications are off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications are off"
+          }
+        }
+      }
+    },
+    "Turn them on to hear when a thread needs you" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn them on to hear when a thread needs you"
+          }
+        }
+      }
+    },
+    "Open System Settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings"
           }
         }
       }

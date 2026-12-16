@@ -53,7 +53,7 @@ A thread shows no progress after you send a message. Work through the chain in o
 5. **Is Redis healthy?** The health page has a Redis row. See [Redis memory is full](#redis-memory-is-full).
 6. **Is the runner crash-looping?** Past `YAK_THREADS_RUNNER_RESTART_CAP` restarts (default 3) a turn fails. The broker also refuses more than 5 starts of one channel in 5 minutes (see [The broker refuses to start a runner](#the-broker-refuses-to-start-a-runner)).
 
-Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
+Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -115,7 +115,7 @@ The page updates through Reverb. Check, in order:
 
 1. **Is Reverb running?** `docker exec yak ps aux | grep reverb` and `docker logs yak --tail 100 | grep -i reverb`.
 2. **Does Caddy route it?** Requests to `/app/*` and `/apps/*` must reach `localhost:8080`. In the browser's network tab, look for a websocket on `/app/...` that stays open.
-3. **Are the Reverb values set?** `REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` come from the vault. The browser reads `VITE_REVERB_APP_KEY`, which is baked into the frontend build. If it is empty, there is no socket by design and the page polls every 3 seconds while the tab is visible. That fallback works but is slower and heavier.
+3. **Are the Reverb values set?** `REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` come from the vault. The browser reads the key from the page, where the server writes `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`; `VITE_REVERB_APP_KEY` in the frontend build is the fallback. If both are empty, there is no socket by design and the page polls every 3 seconds while the tab is visible. That fallback works but is slower and heavier.
 4. **A stale tab.** After a reconnect the page fetches missed events over HTTP. Reload the tab if it still shows an offline state.
 
 If events appear on reload but never live, the socket is the problem. If they never appear at all, see [Nothing happens after a message](#nothing-happens-after-a-message).
@@ -151,7 +151,7 @@ Common causes: a large backlog of unprocessed jobs (workers down), or a thread c
 
 - "Please add a .yak/preview.yml": the primary repository has no manifest. See [Repo config](repo-config.md).
 - Waiting for a free slot: the sandbox cannot wake because of the capacity limits above.
-- The app did not answer: the dev server started but the health probe failed within `YAK_THREADS_PREVIEW_HOLD_SECONDS` plus the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
+- The app did not answer: the dev server started but the health probe failed within the manifest's timeouts. Open the Terminal panel and start the dev server by hand.
 - Cannot be restored: the sandbox was destroyed and the rebuild failed (see [Rebuilding fails](#rebuilding-fails-at-a-step)).
 - The thread is closed or on your computer: Yak never wakes a sandbox for a preview in those cases.
 

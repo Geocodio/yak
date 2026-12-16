@@ -1,6 +1,7 @@
 import type { StepView } from '@/components/activity/types';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
@@ -11,6 +12,7 @@ import type {
     ClosedInfo,
     ConnectionRequest,
     OpenQuestion,
+    PublicTextCheck,
     PullRequestLink,
     Step,
     ThreadBoard,
@@ -103,6 +105,8 @@ export type ThreadPreviewApp = {
     url: string | null;
     path: string;
     isDefault: boolean;
+    /** The app's manifest has an `api` block: only then the panel offers the API view. */
+    hasApi: boolean;
 };
 
 /** The latest request the Preview card made of Claude. */
@@ -201,6 +205,9 @@ export type SharedFile = {
 
 /** One answer of Yak in a thread made from an old task; mirrors `App\Services\Threads\LegacyConversation`. */
 export type LegacyAnswer = { runTaskId: string; html: string; at: string };
+
+/** The brief that waits for a person; mirrors `App\Http\Resources\Redesign\ThreadPublicReviewData`. */
+export type PublicReview = { rootId: string; canDrive: boolean; decider: string | null; waitingSince: string; checks: PublicTextCheck[] };
 
 /** Status of a whole request; mirrors `App\Services\Threads\ThreadRequestStatus::for()`. */
 export type ThreadRequestStatus = { key: 'working' | 'needs_you' | 'waiting_for_co_owner' | 'stopped' | 'done' | 'closed'; label: string; tone: 'info' | 'warn' | 'bad' | 'ok' | 'neutral' };
@@ -354,7 +361,11 @@ export type ThreadPageData = {
     /** The one card to show above the composer; `question` is the question form inside the conversation. */
     card: 'question' | 'repository_question' | 'early_warning' | 'co_owner' | 'stopped' | 'ci_checks' | null;
     /** Web only: the GitHub checks behind the `ci_checks` card; null when the thread has none to show. */
-    ciChecks: ThreadCiChecks | null;
+    ciChecks: Fetched<ThreadCiChecks> | null;
+    /** Web only: the latest run of each action started on this thread, by kind. */
+    actionRuns: Record<string, ActionRun>;
+    /** Web only: the job that checks with GitHub the pull request or branch the thread continues, while it works or after it failed. */
+    existingWorkRun?: ActionRun | null;
     /** Web only: the element id of each follow-up task's first message, by the task's public id, for old `#turn-<id>` links. */
     turnAnchors: Record<string, string>;
     /** Present only while the install setting for notes on the running app is on. */
@@ -381,8 +392,12 @@ export type ThreadPageData = {
     checklist: ChecklistItem[];
     /** Web only: questions at the end of a reply that nobody answered yet. */
     openQuestions: OpenQuestion[];
+    /** Web only: the brief of a public sub-thread that waits for a person to send it, or null. */
+    publicReview: PublicReview | null;
     /** Web only: the place in line while the thread waits for a sandbox, or null. */
     waitingForPlace: WaitingForPlace | null;
+    /** Where the preparation of the latest message has got to, while it waits for its turn to start; null otherwise. */
+    sendRun: ActionRun | null;
     /** Web only: why and when the thread closed, or null while it is open. */
     closedInfo: ClosedInfo | null;
     /** Web only: pull requests of this thread and its sub-threads that are not merged or closed; loaded when the close dialog opens. */
@@ -397,6 +412,10 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
+    familyLinearIssues: LinearIssueLinks;
+    /** Web only: the linked ticket Yak holds for an answer, or null. */
+    linearIssueCheck: LinearIssueCheck | null;
     /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
     hasFailed: boolean;
     /** Web only: true while the thread works in the workspace without a repository. */
@@ -569,7 +588,7 @@ export type ThreadComposer = {
     /** Window size by model id and family alias, plus `default`. */
     contextWindows: Record<string, number> & { default: number };
     /** The turn running now: steps so far, its step limit (null when a person started it) and whether "Add steps" applies. Null otherwise. */
-    turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number } | null;
+    turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string; isRunning: boolean } | null;
 };
 
 export type ThreadNoticeKind =
@@ -676,3 +695,24 @@ export type RepositoryProgressData = {
 
 /** What the Preview tab needs to offer notes on the running app; absent while the install setting is off. */
 export type ThreadAppNotes = { policyRewrite: boolean; repositorySlug: string | null };
+
+export type LinearIssueState = 'backlog' | 'unstarted' | 'started' | 'completed' | 'canceled' | 'triage';
+
+export type LinearIssueLink = {
+    rowId: number;
+    identifier: string;
+    title: string;
+    url: string;
+    stateName: string | null;
+    stateType: LinearIssueState | null;
+    assigneeName: string | null;
+};
+
+export type LinearIssueLinks = { canEdit: boolean; canCreate: boolean; issues: LinearIssueLink[] };
+
+export type LinearIssueCheck = { rowId: number; identifier: string; stateName: string | null; assigneeName: string | null };
+
+export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
+
+/** The answer of the search route: a remote read the page polls until it is `ready`. */
+export type LinearIssueSearch = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: LinearIssueSearchResult[] | null; updatedAt: string | null; error: string | null };

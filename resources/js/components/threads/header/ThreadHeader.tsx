@@ -9,6 +9,9 @@ import { StatusPill } from '@/components/threads/StatusPill';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { threadStatus } from '@/threads/threadStatus';
 import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
+import { useLiveProps } from '@/components/async/useLiveProps';
+import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
+import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
@@ -18,6 +21,8 @@ import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
 import { breadcrumbParent } from '@/components/threads/header/breadcrumbParent';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { DELETE_THREAD_CONFIRM, closeThread, closeThreadConfirm, deleteThread } from '@/lib/threadLifecycle';
+import { RUN_KIND, useRunFailure, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
+import { ThreadLifecycleStrip } from '@/components/threads/actions/ThreadLifecycleStrip';
 import { cancel, reopen, requestReview, show } from '@/routes/threads';
 import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
@@ -31,7 +36,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'board' | 'openQuestions' | 'question' | 'hasFailed'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'publicReview'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -76,7 +81,11 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
-    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, board, openQuestions, question } = page;
+    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, familyLinearIssues, board, openQuestions, question } = page;
+    const hasPendingLinearRun = Object.entries(useThreadRuns()).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
+    useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting: hasPendingLinearRun });
+    const hasLinearIssues = familyLinearIssues.issues.length > 0;
+    const hasLinearTickets = familyLinearIssues.issues.length > 0 || familyLinearIssues.canEdit;
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const parent = breadcrumbParent(thread, stackParent);
     // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
@@ -87,6 +96,17 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [isSharing, setIsSharing] = useState(false);
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
+    const reviewRun = useThreadRun(RUN_KIND.requestReview);
+    const isReviewing = reviewRun?.status === 'pending';
+    useRunOutcome(reviewRun, (run) => {
+        const reviewThread = run.result?.threadId;
+        toast.success(String(run.result?.sentence ?? 'Review requested.'));
+
+        if (typeof reviewThread === 'string') {
+            router.visit(show.url(reviewThread));
+        }
+    });
+    useRunFailure(reviewRun, (run) => toast.error('Could not request a review', { description: run.message ?? 'Try again in a moment.' }));
     const [isRenaming, setIsRenaming] = useState(false);
     const [draftTitle, setDraftTitle] = useState('');
     const [titleError, setTitleError] = useState<string | null>(null);
@@ -127,6 +147,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         asksPerson: openQuestions.find(({ forName }) => forName !== null)?.forName,
         ownRequest,
         isHeldForCoOwner,
+        isWaitingForReview: page.publicReview !== null,
         isWorking: composer.state === 'working' || isQueued,
         rows: board?.rows,
         isWaitingForStart: board?.isWaitingForStart,
@@ -264,6 +285,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         </h1>
                         {/* The title keeps about 16rem: where the header is narrow the pill goes to the line below, a long one sooner. */}
                         <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
+                        {hasLinearTickets && !hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="size-10 sm:hidden" />}
                         <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, pullRequest: hasPullRequestFamily ? null : pullRequest, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
                         <span className="contents max-sm:hidden">
                             <VisibilityBadge thread={thread} />
@@ -304,6 +326,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
+                {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
                 {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} className="max-sm:hidden" />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
@@ -351,6 +374,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
             {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            <ThreadLifecycleStrip threadId={thread.id} />
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}
@@ -386,7 +411,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 body="Yak starts a new review task for the latest commit on this PR."
                 confirmLabel="Confirm"
                 destructive={false}
-                busy={isBusy}
+                busy={isBusy || isReviewing}
                 confirmTestId="thread-request-review-confirm"
                 onConfirm={() => runConfirmed(requestReview.url(thread.id))}
             />

@@ -41,14 +41,6 @@ struct ConnectView: View {
             field
             message
             buttons
-            if showsFooter {
-                Text("Your browser opens, you approve this Mac, and you come back here signed in.")
-                    .font(.system(size: 13.5))
-                    .foregroundStyle(Theme.textMuted)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(3)
-                    .padding(.top, 14)
-            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 60)
@@ -160,26 +152,19 @@ struct ConnectView: View {
             .accessibilityHidden(true)
     }
 
-    private var showsFooter: Bool {
-        switch state {
-        case .empty, .checking, .found, .notYak, .insecureAddress: true
-        default: false
-        }
-    }
-
     // MARK: Buttons
 
     @ViewBuilder private var buttons: some View {
         switch state {
         case .empty, .checking, .notYak, .insecureAddress:
-            primaryButton("Sign in with your browser", isEnabled: false)
+            primaryButton("Sign in", isEnabled: false)
         case .opening:
             HStack(spacing: 8) {
-                primaryButton("Sign in with your browser", isEnabled: false)
+                primaryButton("Sign in", isEnabled: false)
                 cancelButton
             }
         case .found:
-            primaryButton("Sign in with your browser", showsLink: true)
+            primaryButton("Sign in", showsLink: true)
         case .noAnswer:
             primaryButton("Try again")
         case .tooOld, .appTooOld:

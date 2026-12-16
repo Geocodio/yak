@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -60,7 +61,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "xnrrt5m3",
+                            "id": "5pgjjhjv",
                             "title": "Widgets design tokens",
                             "repo": "acme/app",
                             "step": null,
@@ -122,8 +123,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 1
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -136,6 +145,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -263,7 +274,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -277,7 +289,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -571,8 +584,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
             "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
@@ -778,7 +793,7 @@
             ],
             "subThreads": [
                 {
-                    "id": "xnrrt5m3",
+                    "id": "5pgjjhjv",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",
@@ -812,7 +827,7 @@
             "rows": [
                 {
                     "key": "neque-enim-nostrum-consequatur-perspiciatis",
-                    "threadId": "xnrrt5m3",
+                    "threadId": "5pgjjhjv",
                     "position": null,
                     "name": "Widgets design tokens",
                     "title": "Widgets design tokens",
@@ -869,19 +884,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "78614b0feb8f20b7734c44f2c8f3bdf4",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -1081,7 +1104,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "xnrrt5m3",
+                    "id": "5pgjjhjv",
                     "name": "neque-enim-nostrum-consequatur-perspiciatis",
                     "title": "Widgets design tokens",
                     "kind": "implement",

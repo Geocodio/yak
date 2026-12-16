@@ -10,6 +10,7 @@ dataset('thread form requests', [
     'store stack child' => ['post', 'threads.stack.children.store', ['name' => '']],
     'update stack limit' => ['patch', 'threads.stack.limit', ['limit' => 'nope']],
     'open pull request' => ['post', 'threads.pull-request.store', ['acknowledged_private_publish' => 'nope']],
+    'link linear issue' => ['post', 'threads.linear-issues.store', ['issue' => '']],
     'teleport request' => ['post', 'threads.teleport-request.store', ['acknowledged_private_publish' => 'nope']],
 ]);
 

@@ -44,6 +44,21 @@ it('runs the command from the workspace and stores the last line through stdin',
         ->and($calls[3]['arguments']['command'][2])->toContain('umask 077')->toContain('mv -f')->not->toContain('test-key-123');
 });
 
+it('stores a fixed value without running anything', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    $key = new ApiTestKeyConfig('Seeded key', null, 'query', 'api_key', 'seeded-key-123');
+
+    expect(app(ApiTestKey::class)->value($this->thread, $key))->toBe('seeded-key-123');
+
+    $calls = ($this->exec)();
+    expect($calls)->toHaveCount(3)
+        ->and($calls[2]['arguments']['stdin'])->toBe('seeded-key-123')
+        ->and($calls[2]['arguments']['command'][2])->toContain('mv -f');
+});
+
 it('keeps two keys apart', function (): void {
     $other = new ApiTestKeyConfig('Read key', 'php artisan make:key --read', 'bearer', null);
     foreach ([$this->absent, $this->absent, Process::result('key-one'), Process::result(), $this->absent, $this->absent, Process::result('key-two'), Process::result()] as $result) {
@@ -203,6 +218,15 @@ it('gives up when the lock cannot be had within the command limit plus a margin'
 
     expect(fn () => app(ApiTestKey::class)->value($this->thread, $this->key))
         ->toThrow(TestKeyUnavailable::class, 'Another request is still making it.');
+});
+
+it('adds the base64 form and the user and password of a stored Basic key, so every redaction hides them', function (): void {
+    $this->sandboxes->queueExecResult(Process::result(base64_encode('sk_live_user:secretpass') . "\n" . base64_encode('ab:longer_part') . "\n"));
+
+    expect(app(ApiTestKey::class)->allStored($this->thread))->toBe([
+        'sk_live_user:secretpass', base64_encode('sk_live_user:secretpass'), 'sk_live_user', 'secretpass',
+        'ab:longer_part', base64_encode('ab:longer_part'), 'longer_part',
+    ]);
 });
 
 it('reads every stored key in one exec and tolerates an absent folder', function (): void {

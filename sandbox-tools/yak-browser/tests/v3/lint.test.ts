@@ -431,7 +431,7 @@ test('warns when most shots are code', () => {
 
 test('rejects step without a visual before it', () => {
   const s = withShots([{ do: [{ scroll_to: 'body' }] }, { do: [{ step: 2 }] }]);
-  assert.ok(lintScriptStatic(s).some((e) => e.includes('step needs a show in this shot or the previous one')));
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('step needs a show in this shot or in an earlier shot that only steps through it')));
 });
 
 test('step is fine after a show in the same shot', () => {
@@ -472,4 +472,26 @@ test('context: show file must exist and be self-contained', () => {
 test('code needs lines', () => {
   const s = withShots([{ do: [{ code: 'app/X.php' }] }]);
   assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: code needs lines, at most 18'));
+});
+
+test('a step carries through step-only shots after a show, and not past a page shot', () => {
+  const ok = withShots([{ do: [{ run: 'ls' }] }, { do: [{ show: 'visuals/t.html' }] }, { do: [{ step: 2 }] }, { do: [{ step: 3 }] }]);
+  assert.deepStrictEqual(lintScriptStatic(ok), []);
+  const broken = withShots([{ do: [{ show: 'visuals/t.html' }] }, { do: [{ scroll_to: 'body' }] }, { do: [{ step: 2 }] }]);
+  assert.ok(lintScriptStatic(broken).some((e) => e.includes('shots[2].do[0]: step needs a show')));
+});
+
+test('the example actions the recording prompt teaches lint clean', () => {
+  const s = withShots([
+    { do: [{ navigate: '/orders/42' }, { scroll_to: '#total' }], focus: '#total' },
+    { do: [{ request: 'Order total', compare: true }] },
+    { do: [{ run: 'acme export --format csv orders.csv', highlight: ['orders.csv'] }] },
+    { do: [{ code: 'app/Orders/Totals.php', lines: '12-24', diff: true }] },
+    { do: [{ show: 'visuals/order-flow.svg' }] },
+    { do: [{ step: 2 }] },
+    { do: [{ step: 3 }] },
+  ]);
+  assert.deepStrictEqual(lintScriptStatic(s), []);
+  const known = new Set(['Order total']);
+  assert.deepStrictEqual(lintScriptStatic(s, { requestNames: known, comparable: known }).filter((e) => e.includes('request')), []);
 });

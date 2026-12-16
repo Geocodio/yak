@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 3,
@@ -116,8 +117,16 @@
                         "avatarUrl": null,
                         "count": 2
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 2,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -130,6 +139,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -257,7 +268,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -266,20 +278,21 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -335,7 +348,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "07007378-c7e1-4ade-9128-245ed35e8f8d",
+                "uuid": "a33d9c27-81ea-47e5-84f7-e7fe80ab6502",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -376,7 +389,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "c0fb18ef-be93-4765-a760-28f69a8cd75a",
+                "uuid": "d034a757-a953-4d7f-9316-bb994b49c7b3",
                 "text": "Change something",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -612,10 +625,12 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
-            "bp4bk78t": "message-07007378-c7e1-4ade-9128-245ed35e8f8d"
+            "xt4vrw3j": "message-a33d9c27-81ea-47e5-84f7-e7fe80ab6502"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -680,19 +695,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": 8,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -736,7 +759,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "07007378-c7e1-4ade-9128-245ed35e8f8d",
+                        "uuid": "a33d9c27-81ea-47e5-84f7-e7fe80ab6502",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -797,7 +820,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "07007378-c7e1-4ade-9128-245ed35e8f8d",
+                        "uuid": "a33d9c27-81ea-47e5-84f7-e7fe80ab6502",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -843,7 +866,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c0fb18ef-be93-4765-a760-28f69a8cd75a",
+                        "uuid": "d034a757-a953-4d7f-9316-bb994b49c7b3",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -876,7 +899,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "c0fb18ef-be93-4765-a760-28f69a8cd75a",
+                        "uuid": "d034a757-a953-4d7f-9316-bb994b49c7b3",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"
@@ -1106,8 +1129,16 @@
                         "avatarUrl": null,
                         "count": 2
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 2,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         }
     },
     "savedAt": "2026-03-02T09:33:02Z"

@@ -97,7 +97,7 @@ it('authorizes the own thread channels of an embed session', function (string $c
     $response = $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel])->assertOk();
 
     expect($response->json('auth'))->toStartWith('test-key:');
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('refuses a thread hidden from the embed user on its channels', function (string $channelPrefix) {
     useRealBroadcaster();
@@ -106,7 +106,7 @@ it('refuses a thread hidden from the embed user on its channels', function (stri
 
     actingAsEmbed($session);
     $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channelPrefix . $hidden->public_id])->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.']);
+})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
 
 it('runs card actions with drive rights', function (string $name, string $method, string $template, array $payload) {
     Http::fake();
@@ -138,6 +138,7 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.restore.retry', 'POST', '/threads/{thread}/restore/retry', []],
     ['threads.seen', 'POST', '/threads/{thread}/seen', []],
     ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
+    ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
 

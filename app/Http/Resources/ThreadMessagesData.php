@@ -42,7 +42,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type Card from ChannelCard
  *
  * @phpstan-type AnsweredQuestions array{questions: list<array{header: string, question: string, options: list<array{label: string, description: string|null, chosen: bool}>, other: string|null, skipped: bool}>, note: string|null, leftToClaude: bool, cancelled: bool}
- * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
+ * @phpstan-type NoteSetCard array{notes: list<array{id: int, number: int, surface: 'code'|'shared_file'|'app'|'api_response', path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, artifactId?: string, version?: int, where: string, quote: string, body: string, author: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}}>}
  * @phpstan-type MessageRow array{sandboxMemory?: ?array{kind: 'restarted'|'raised'|'warned', title: string, body: string, processes: list<array{command: string, count: int, memory: string}>, footer: string}, decision?: ?array{id: int, role: 'request'|'both'|'pick'|'mix'|'withdrawn'}, noteSet?: ?NoteSetCard, answeredQuestions?: ?AnsweredQuestions, review?: ?ReviewRow, channelCard?: ?Card, id: string, uuid: ?string, text: string, authorName: ?string, authorInitials: string, via: ?array{key: string, label: string, reference: ?string, url: ?string}, isReply: bool, isRetry: bool, retryNumber: ?int, model: ?string, effort: ?string, state: 'pending'|'read'|'cancelled', canEditText: bool, intent: ?string, sendKey: ?string, mode: 'steer'|'queue'|null, sentAt: string, readAfterSequence: ?int, attachmentIds: list<int>, bodyHtml: string, attachments: list<array<string, mixed>>, author?: ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}, email?: array{noteHtml: string, forwarded: ?array{from: ?string, date: ?string, subject: ?string, bodyHtml: string}}}
  */
 final class ThreadMessagesData
@@ -122,8 +122,8 @@ final class ThreadMessagesData
                     ? ($run->task?->attachments->where('context', TaskAttachment::CONTEXT_REQUEST)->whereNull('thread_turn_message_id') ?? [])
                     : [])->unique('id')->values();
             $attachments = array_values($files->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all());
-            // A task whose first attempt failed before its turn started has a retry as its first run, so that run shows the request.
-            $isRetry = $run->kind === TaskRunKind::Retry && ! $firstRunIds->contains($run->id);
+            // Only the prompt that starts a retry is the retry row; anything a person sends during it is their own message. A task whose first attempt failed before its turn started has a retry as its first run, so that run shows the request.
+            $isRetry = $row->kind === TurnMessageKind::Prompt && $run->kind === TaskRunKind::Retry && ! $firstRunIds->contains($run->id);
 
             if ($isRetry) {
                 $files = collect();
@@ -465,7 +465,7 @@ final class ThreadMessagesData
      * A stored note set as the conversation shows it: where each note points in words, never the stored lines. The
      * author of a note is named later, once for the whole page, by {@see withNoteAuthors()}.
      *
-     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}>}|null  $card
+     * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}>}|null  $card
      * @return NoteSetCard|null
      */
     private static function noteSet(?array $card): ?array
@@ -503,6 +503,19 @@ final class ThreadMessagesData
                     'version' => $note['version'],
                     'where' => NoteSetText::where($note),
                     'quote' => $note['quote'],
+                    'body' => $note['body'],
+                    'author' => null,
+                ],
+                'api_response' => [
+                    'id' => $note['id'],
+                    'number' => $note['number'],
+                    'surface' => 'api_response',
+                    'path' => $note['path'],
+                    'side' => 'file',
+                    'startLine' => 0,
+                    'endLine' => 0,
+                    'where' => NoteSetText::where($note),
+                    'quote' => '',
                     'body' => $note['body'],
                     'author' => null,
                 ],

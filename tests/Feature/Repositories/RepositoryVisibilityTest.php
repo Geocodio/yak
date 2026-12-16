@@ -150,7 +150,7 @@ it('schedules the full run hourly and the unknown run every minute', function ()
 it('stores the visibility when a repo is added', function (): void {
     fakeGitHubVisibility(['visibility' => 'public']);
     linkGitHubPerson();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'Api',
@@ -333,7 +333,7 @@ it('refreshes after a rename through the webhook', function (): void {
 
 it('refuses a selected repo that is not a plain owner/name', function (string $name): void {
     linkGitHubPerson();
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
 
     $this->post(route('repos.store'), [
         'name' => 'Api', 'selected_github_repo' => $name, 'git_url' => 'https://github.com/acme/api.git',

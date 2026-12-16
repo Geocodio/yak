@@ -31,7 +31,7 @@ use Throwable;
  * Only local `$ref` pointers are followed, each at most 20 hops, and a reference that points back at itself ends. The
  * parsed result is cached by the git blob hashes of the file in the working tree and at the merge base.
  *
- * @phpstan-type ApiEndpointParameter array{name: string, in: 'query'|'path'|'header', isRequired: bool, description: string, options: list<string>, isOptionsCut: bool, isList: bool, isRepeated: bool, hint: string}
+ * @phpstan-type ApiEndpointParameter array{name: string, in: 'query'|'path'|'header', isRequired: bool, description: string, options: list<string>, isOptionsCut: bool, isList: bool, isRepeated: bool, hint: string, isChanged: ?bool}
  * @phpstan-type ApiBodyExample array{name: string, value: string, isCut: bool}
  * @phpstan-type ApiEndpoint array{method: string, path: string, summary: string, isChanged: ?bool, isCut: bool, parameters: list<ApiEndpointParameter>, bodyTypes: list<string>, isUploadOnly: bool, bodyExamples: list<ApiBodyExample>}
  * @phpstan-type ApiEndpointsAnswer array{state: 'ready'|'none'|'invalid'|'asleep', file: ?string, error: ?string, isCut: bool, endpoints: list<ApiEndpoint>}
@@ -100,6 +100,11 @@ done
 exit 3
 BASH;
 
+    /** Arguments: the port and the path the app serves the document at. Prints the document, at most 5 MB. */
+    private const SERVED_SCRIPT = <<<'BASH'
+exec curl -fsS --max-time 15 --max-filesize 5242880 -H 'Accept: application/json, application/yaml, */*' "http://127.0.0.1:$1$2"
+BASH;
+
     /** Arguments: the checkout, the merge base and the path. Prints the blob id, the size and, when it fits, the file. */
     private const BASE_SCRIPT = <<<'BASH'
 cd "$1" || exit 125
@@ -139,8 +144,14 @@ BASH;
      */
     private function read(Thread $thread, ?string $appName): array
     {
-        $api = $this->manifest($thread)?->app($appName)?->api;
+        $manifest = $this->manifest($thread);
+        $app = $manifest?->app($appName);
+        $api = $app?->api;
         $configured = $api?->openApiPath === null ? null : preg_replace('#\A(\./)+#', '', $api->openApiPath);
+
+        if ($manifest !== null && $app !== null && $configured !== null && str_starts_with($configured, '/')) {
+            return $this->readServed($thread, $manifest->portFor($app), $configured, $api->basePath);
+        }
 
         if ($configured !== null && ! $this->isInsideRepository($configured)) {
             return $this->answer('invalid', $configured, 'The OpenAPI path in the preview settings must point to a file inside the repository.');
@@ -180,12 +191,50 @@ BASH;
     }
 
     /**
+     * The OpenAPI document the running app serves at `$path`, such as a spec the app generates. It has no copy at the
+     * merge base, so no endpoint is marked as changed.
+     *
+     * @return ApiEndpointsAnswer
+     */
+    private function readServed(Thread $thread, int $port, string $path, ?string $basePath): array
+    {
+        $result = $this->run($thread, self::SERVED_SCRIPT, [(string) $port, $path]);
+
+        if ($result->exitCode() === TimeLimit::TIMED_OUT || $result->exitCode() === 28) {
+            return $this->answer('invalid', $path, 'Reading the OpenAPI file took too long.');
+        }
+
+        if ($result->exitCode() === 63) {
+            return $this->answer('invalid', $path, 'The OpenAPI file is larger than 5 MB.');
+        }
+
+        if ($result->exitCode() === 7) {
+            return $this->answer('none', null, "The app is not running, so Yak cannot read {$path}.");
+        }
+
+        if ($result->failed()) {
+            return $this->answer('none', null, "The app does not serve {$path}.");
+        }
+
+        $content = $result->output();
+
+        if (strlen($content) > self::MAXIMUM_BYTES) {
+            return $this->answer('invalid', $path, 'The OpenAPI file is larger than 5 MB.');
+        }
+
+        $key = 'openapi-endpoints:' . self::CACHE_VERSION . ':' . sha1((string) json_encode([$path, $this->blobId($content), null, $basePath]));
+
+        return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($path, $content, null, $basePath));
+    }
+
+    /**
      * @return ApiEndpointsAnswer
      */
     private function build(string $file, string $content, ?string $baseContent, ?string $configuredBasePath): array
     {
         // The merge base is read and let go of first, so only one parsed document is held at a time.
-        $baseHashes = $this->documentHashes($file, $baseContent);
+        $base = $this->documentHashes($file, $baseContent);
+        $baseHashes = $base['operations'] ?? null;
 
         try {
             $document = $this->parse($file, $content);
@@ -221,7 +270,7 @@ BASH;
                 $changeKey = strtoupper($method) . ' ' . $path;
                 $current = $baseHashes === null ? null : $this->operationHash($document, $pathParameters, $operation, $budget);
 
-                [$parameters, $isParametersCut] = $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : [], $answerOptions);
+                [$parameters, $isParametersCut] = $this->parameters($document, $pathParameters, is_array($operation['parameters'] ?? null) ? array_values($operation['parameters']) : [], $answerOptions, $base === null ? null : ($base['parameters'][$changeKey] ?? []), $budget);
 
                 $endpoint = [
                     'method' => strtoupper($method),
@@ -256,7 +305,7 @@ BASH;
      * The hash of each operation of a document, or null when the merge base has no usable file. An operation that
      * does not fit the budget of the document has a null hash.
      *
-     * @return array<string, ?string>|null
+     * @return array{operations: array<string, ?string>, parameters: array<string, array<string, ?string>>}|null
      */
     private function documentHashes(string $file, ?string $content): ?array
     {
@@ -276,6 +325,7 @@ BASH;
 
         $budget = self::DOCUMENT_BUDGET;
         $hashes = [];
+        $parameterHashes = [];
 
         foreach ($document['paths'] as $path => $rawItem) {
             $item = $this->dereference($document, $rawItem);
@@ -283,12 +333,23 @@ BASH;
 
             foreach (self::METHODS as $method) {
                 if (is_array($item[$method] ?? null)) {
-                    $hashes[strtoupper($method) . ' ' . $path] = $this->operationHash($document, $pathParameters, $item[$method], $budget);
+                    $key = strtoupper($method) . ' ' . $path;
+                    $hashes[$key] = $this->operationHash($document, $pathParameters, $item[$method], $budget);
+                    $parameterHashes[$key] = [];
+
+                    foreach ($this->mergedParameters($document, $pathParameters, is_array($item[$method]['parameters'] ?? null) ? array_values($item[$method]['parameters']) : []) as $id => $parameter) {
+                        // Only the first 200 parameters of an operation are ever compared.
+                        if (count($parameterHashes[$key]) >= self::MAXIMUM_PARAMETERS) {
+                            break;
+                        }
+
+                        $parameterHashes[$key][$id] = $this->parameterHash($document, $parameter, $budget);
+                    }
                 }
             }
         }
 
-        return $hashes;
+        return ['operations' => $hashes, 'parameters' => $parameterHashes];
     }
 
     /**
@@ -357,27 +418,18 @@ BASH;
      * @param  array<array-key, mixed>  $document
      * @param  list<mixed>  $pathLevel
      * @param  list<mixed>  $operationLevel
+     * @param  array<string, ?string>|null  $baseHashes  the parameter hashes of this operation at the merge base; null when there is no base file
      * @return array{0: list<ApiEndpointParameter>, 1: bool} the parameters (at most 200) and whether some were left out
      */
-    private function parameters(array $document, array $pathLevel, array $operationLevel, int &$answerOptions): array
+    private function parameters(array $document, array $pathLevel, array $operationLevel, int &$answerOptions, ?array $baseHashes, int &$budget): array
     {
-        $merged = [];
-
-        foreach ([...$pathLevel, ...$operationLevel] as $raw) {
-            $parameter = $this->dereference($document, $raw);
-            $name = $parameter['name'] ?? null;
-            $in = $parameter['in'] ?? null;
-
-            if (is_string($name) && in_array($in, ['query', 'path', 'header'], true)) {
-                $merged["{$in}:{$name}"] = $parameter;
-            }
-        }
+        $merged = $this->mergedParameters($document, $pathLevel, $operationLevel);
 
         $parameters = [];
         $isCut = false;
         $endpointOptions = self::ENDPOINT_OPTIONS;
 
-        foreach ($merged as $parameter) {
+        foreach ($merged as $id => $parameter) {
             if (count($parameters) >= self::MAXIMUM_PARAMETERS) {
                 $isCut = true;
 
@@ -403,10 +455,54 @@ BASH;
                 'isList' => $isArray && ($parameter['explode'] ?? null) === false,
                 'isRepeated' => $isArray && ($parameter['explode'] ?? null) !== false,
                 'hint' => $this->hint($schema, $valueSchema, $isArray),
+                'isChanged' => match (true) {
+                    $baseHashes === null => false,
+                    ! array_key_exists($id, $baseHashes) => true,
+                    default => ($current = $this->parameterHash($document, $parameter, $budget)) === null || $baseHashes[$id] === null ? null : $baseHashes[$id] !== $current,
+                },
             ];
         }
 
         return [$parameters, $isCut];
+    }
+
+    /**
+     * The parameters of an operation by `in:name`, an operation's own replacing one of its path.
+     *
+     * @param  array<array-key, mixed>  $document
+     * @param  list<mixed>  $pathLevel
+     * @param  list<mixed>  $operationLevel
+     * @return array<string, array<array-key, mixed>>
+     */
+    private function mergedParameters(array $document, array $pathLevel, array $operationLevel): array
+    {
+        $merged = [];
+
+        foreach ([...$pathLevel, ...$operationLevel] as $raw) {
+            $parameter = $this->dereference($document, $raw);
+            $name = $parameter['name'] ?? null;
+            $in = $parameter['in'] ?? null;
+
+            if (is_string($name) && in_array($in, ['query', 'path', 'header'], true)) {
+                $merged["{$in}:{$name}"] = $parameter;
+            }
+        }
+
+        return $merged;
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $document
+     * @param  array<array-key, mixed>  $parameter
+     */
+    private function parameterHash(array $document, array $parameter, int &$budget): ?string
+    {
+        $local = min(self::OPERATION_BUDGET, $budget);
+        $before = $local;
+        $resolved = $this->resolved($document, $parameter, [], $local);
+        $budget -= $before - max($local, 0);
+
+        return $local < 0 ? null : md5((string) json_encode($resolved, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR));
     }
 
     /**

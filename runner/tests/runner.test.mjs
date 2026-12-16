@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHarness, start, SECRET } from './helpers/fake-sdk.mjs';
+import { createHarness, start, SECRET, yakToolDefinitions } from './helpers/fake-sdk.mjs';
 
 const finish = async (run) => { run.release(); run.send({ type: 'end' }); return run.exited; };
 
@@ -159,9 +159,9 @@ test('it passes the yak server in options.mcpServers', async () => {
   await finish(run);
 });
 
-test('it offers only the Yak tools the start line leaves in, and none in a run without a thread', async () => {
+test('it offers only the Yak tools the start line lists, and none in a run without a thread or from an older PHP', async () => {
   const thread = createHarness();
-  thread.send(start({ hiddenYakTools: ['finish_run'] }));
+  thread.send(start({ yakTools: yakToolDefinitions.filter((entry) => entry.name !== 'finish_run') }));
   await thread.tick();
   assert.equal(thread.calls.options.mcpServers.yak.instance.tools.some((entry) => entry.name === 'finish_run'), false);
   await finish(thread);
@@ -171,6 +171,13 @@ test('it offers only the Yak tools the start line leaves in, and none in a run w
   await oneShot.tick();
   assert.equal(oneShot.calls.options.mcpServers, undefined);
   await finish(oneShot);
+
+  const older = createHarness();
+  older.send(start({ yakTools: undefined }));
+  await older.tick();
+  assert.equal(older.calls.options.mcpServers, undefined);
+  assert.equal(older.lines().filter((line) => line.event === 'yak_tools_missing').length, 1);
+  await finish(older);
 });
 
 test('it routes a tool_result command to the pending call', async () => {

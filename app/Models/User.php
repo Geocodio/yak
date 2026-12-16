@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use NotificationChannels\WebPush\HasPushSubscriptions;
@@ -26,9 +27,15 @@ use Throwable;
 /**
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
+ * @property Carbon|null $changelog_seen_at
+ * @property Carbon|null $changelog_popout_dismissed_at
+ * @property string|null $github_access_token
+ * @property string|null $github_refresh_token
+ * @property Carbon|null $github_access_token_expires_at
+ * @property Carbon|null $github_refresh_token_expires_at
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -51,9 +58,15 @@ class User extends Authenticatable
             'has_seen_task_detail_intro_at' => 'datetime',
             'has_seen_setup_card_at' => 'datetime',
             'has_seen_pr_review_intro_at' => 'datetime',
+            'changelog_seen_at' => 'datetime',
+            'changelog_popout_dismissed_at' => 'datetime',
             'direct_messages_enabled' => 'boolean',
             'is_admin' => 'boolean',
             'github_linked_at' => 'datetime',
+            'github_access_token' => 'encrypted',
+            'github_refresh_token' => 'encrypted',
+            'github_access_token_expires_at' => 'datetime',
+            'github_refresh_token_expires_at' => 'datetime',
             'password' => 'hashed',
             'push_event_preferences' => 'array',
         ];
@@ -166,6 +179,14 @@ class User extends Authenticatable
     {
         /** @var Collection<int, PushDevice> */
         return $this->pushSubscriptions()->where('is_enabled', true)->get();
+    }
+
+    /**
+     * Whether the person has a Mac that is not revoked.
+     */
+    public function hasMacDevice(): bool
+    {
+        return $this->devices()->liveMacs()->exists();
     }
 
     /**

@@ -27,6 +27,7 @@ export function initialEventState(): ThreadEventState {
         limitCards: [],
         setup: [],
         repositories: {},
+        apiRequestCards: {},
         agents: {},
         notesVersion: 0,
         apiRequestsVersion: 0,
@@ -142,6 +143,16 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
 
             return { ...next, repositories: { ...state.repositories, [data.repo]: { sequence: state.repositories[data.repo]?.sequence ?? event.sequence, data } } };
         }
+        case 'api_requests.card': {
+            const data = event.data as ThreadEventEnvelope<'api_requests.card'>['data'];
+
+            const key = String(data.turnId);
+
+            // A redraw only changes what the card says; it stays where the last send of its turn ended.
+            const sequence = data.isRedraw === true ? (state.apiRequestCards[key]?.sequence ?? event.sequence) : event.sequence;
+
+            return { ...next, apiRequestCards: { ...state.apiRequestCards, [key]: { sequence, data } } };
+        }
         case 'agent.started':
         case 'agent.progress':
         case 'agent.finished': {
@@ -207,7 +218,12 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
             return next;
         }
         case 'connection':
-            // The same state when nothing changed, so a poll's status updates never re-render the conversation.
+            // Only the first catch-up is "catching-up". A later one refreshes a feed that already caught up, so the page
+            // keeps what it shows; the same state when nothing changed, so a poll's status never re-renders the conversation.
+            if (action.connection === 'catching-up' && state.connection !== 'connecting') {
+                return state;
+            }
+
             return state.connection === action.connection ? state : { ...state, connection: action.connection };
         case 'reset':
             return { ...initialEventState(), ...action.state };

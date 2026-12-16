@@ -7,10 +7,12 @@ use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -49,7 +51,7 @@ function messageFor(YakTask $task, array $runAttributes = []): ThreadTurnMessage
 }
 
 it('names a Slack requester who maps to a Yak user and credits the Slack source', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     config()->set('yak.channels.slack', ['driver' => 'slack', 'bot_token' => 'xoxb-test-token', 'signing_secret' => 'test-slack-signing-secret']);
     (new ChannelServiceProvider(app()))->boot();
@@ -95,7 +97,7 @@ it('has no via for a dashboard message', function () {
 });
 
 it('credits a Linear reply to the person who replied, not the starter', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $starter = User::factory()->create(['name' => 'Starter Person']);
     $replier = User::factory()->create(['name' => 'Second Person', 'email' => 'second@example.com']);
     $root = YakTask::factory()->success()->create([
@@ -116,7 +118,7 @@ it('credits a Linear reply to the person who replied, not the starter', function
 });
 
 it('stores the replier name only when no Yak user matches', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $starter = User::factory()->create();
     $root = YakTask::factory()->success()->create([
         'source' => 'linear', 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x', 'started_by_user_id' => $starter->id,
@@ -168,6 +170,23 @@ it('shows a retry as a slim row without the request text', function () {
         ->and($messages[2])->toMatchArray(['isRetry' => true, 'retryNumber' => 2, 'text' => '']);
 });
 
+it('shows what a person sends during a retry instead of folding it into the retry row', function () {
+    $task = YakTask::factory()->create(['description' => 'Fix the CI audit failure']);
+    messageFor($task);
+    $retry = messageFor($task, ['kind' => TaskRunKind::Retry]);
+    $answered = ['questions' => [['header' => 'npm crash', 'question' => 'How should I handle it?', 'options' => [], 'other' => 'Why does it crash?', 'skipped' => false]], 'note' => null, 'leftToClaude' => false, 'cancelled' => false];
+    ThreadTurnMessage::factory()->create([
+        'task_run_id' => $retry->task_run_id, 'kind' => TurnMessageKind::Steer, 'text' => "How should I handle it?\nWhy does it crash?",
+        'author_name' => 'Ada Lovelace', 'answered_questions' => $answered,
+    ]);
+
+    $messages = ThreadMessagesData::for(Thread::query()->findOrFail($task->thread_id));
+
+    expect($messages[1])->toMatchArray(['isRetry' => true, 'retryNumber' => 1])
+        ->and($messages[2])->toMatchArray(['isRetry' => false, 'retryNumber' => null, 'text' => "How should I handle it?\nWhy does it crash?", 'authorName' => 'Ada Lovelace'])
+        ->and($messages[2]['answeredQuestions']['questions'][0]['other'])->toBe('Why does it crash?');
+});
+
 it('lets the driver of an ownerless team thread share it and become its owner', function () {
     $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => null]);
     $user = User::factory()->create();
@@ -205,7 +224,7 @@ it('serves the share dialog data to the driver of an ownerless team thread but n
 });
 
 it('keeps the requester as the fallback driver when the replier has no Yak user', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $starter = User::factory()->create();
     $replier = User::factory()->create();
     $root = YakTask::factory()->success()->create(['source' => 'linear', 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x', 'started_by_user_id' => $starter->id]);
@@ -218,7 +237,7 @@ it('keeps the requester as the fallback driver when the replier has no Yak user'
 });
 
 it('does not make a co-owner who replies in Slack the requester', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $requester = User::factory()->create();
     $coOwner = User::factory()->create(['slack_user_id' => 'U_CO']);
     $root = YakTask::factory()->success()->create(['source' => 'slack', 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x', 'started_by_user_id' => $requester->id]);
@@ -349,7 +368,7 @@ function failingParticipants(): void
 }
 
 it('answering a parked question still resumes the task when recording the participant fails', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $task = YakTask::factory()->withClarificationQuestions()->create(['source' => 'linear', 'mode' => TaskMode::Fix]);
     failingParticipants();
 

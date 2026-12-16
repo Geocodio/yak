@@ -1,0 +1,28 @@
+{
+    "name": "yak-desktop",
+    "productName": "Yak",
+    "version": "0.1.0",
+    "private": true,
+    "description": "Desktop shell for Yak: tabs around Yak's own web pages",
+    "main": "out/main/index.js",
+    "scripts": {
+        "dev": "electron-vite dev",
+        "build": "electron-vite build",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "@types/react": "^19.0.0",
+        "@types/react-dom": "^19.0.0",
+        "@vitejs/plugin-react": "^4.3.0",
+        "electron": "^45.7.0",
+        "electron-builder": "^26.18.0",
+        "electron-vite": "^5.0.0",
+        "react": "^19.0.0",
+        "react-dom": "^19.0.0",
+        "typescript": "^5.6.0",
+        "vitest": "^3.0.0"
+    },
+    "dependencies": {
+        "electron-updater": "^6.8.11"
+    }
+}

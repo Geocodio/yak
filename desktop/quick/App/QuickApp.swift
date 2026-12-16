@@ -33,7 +33,11 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     private var messagePanel: MessagePanel?
     private var menuTasks: MenuTasksModel?
     private var menuBar: MenuBarController?
-    private let threadOpening: any ThreadOpening = BrowserThreadOpening()
+    private var notifications: DesktopNotifications?
+    private let notificationPoster = UserNotificationPoster()
+    private let threadOpening: any ThreadOpening = MainWindowThreadOpening()
+    private var desktopLink: DesktopLinkServer?
+    private var desktopLinkWatcher: Task<Void, Never>?
     private let hotkeyCenter = HotkeyCenter()
     private var galleryWindow: NSWindow?
     private var wakeObserver: (any NSObjectProtocol)?
@@ -71,15 +75,23 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             NSApplication.shared.terminate(nil)
             return
         }
+        QuickSettings().registerLoginItemOnFirstRun(MainAppLoginItem())
         let services = AppServices.make()
         let sessions = services.sessions
         self.services = services
-        connectWindow = ConnectWindowController(makeModel: { services.makeConnectModel() })
+        let opening = threadOpening
+        connectWindow = ConnectWindowController(
+            makeModel: { [weak self] in
+                services.makeConnectModel(didConnect: { instance in
+                    opening.open(path: "/", in: instance)
+                    Task { await self?.desktopLink?.announceAfterConnect() }
+                })
+            })
         let hotkeyCenter = hotkeyCenter
         settingsWindow = SettingsWindowController(
             model: SettingsModel(
                 sessions: sessions, settings: QuickSettings(), loginItem: MainAppLoginItem(),
-                registerHotkey: { hotkeyCenter.register($0) }),
+                registerHotkey: { hotkeyCenter.register($0) }, notifications: notificationPoster),
             addInstallation: { [weak self] in self?.showConnect() })
         hotkeyCenter.onPress = { [weak self] in self?.hotkeyPressed() }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -95,6 +107,14 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         messagePanel = MessagePanel(messages: messages, perform: { [weak self] in self?.perform($0) })
         let tasks = MenuTasksModel(sessions: sessions)
         menuTasks = tasks
+        let desktopNotifications = DesktopNotifications(
+            sessions: sessions, poster: notificationPoster, events: { await $0.desktopEvents() },
+            open: { path, installation in opening.open(path: path, in: installation) },
+            setNeedsYouCount: { [weak tasks] in tasks?.setNeedsYouCount($0, $1) },
+            refresh: { [weak tasks] in tasks?.refreshNow($0) },
+            setChannelLive: { [weak tasks] in tasks?.setChannelLive($0, $1) })
+        notifications = desktopNotifications
+        notificationPoster.onClick = { [weak desktopNotifications] in desktopNotifications?.handleClick(userInfo: $0) }
         menuBar = MenuBarController(model: tasks, actions: menuActions(tasks: tasks))
         Task {
             // The stored installations are known after a read from disk, so the hotkey works while the Yaks answer.
@@ -102,10 +122,35 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
             // The messages listen before the sessions start, so a task that goes out at launch is heard.
             messages.start()
             tasks.start()
+            desktopNotifications.start()
             makePanelIfNeeded()
             registerHotkey()
             if sessions.installations.isEmpty { showConnect() }
+            await startDesktopLink(sessions: sessions, services: services)
             await sessions.start()
+        }
+    }
+
+    /// Answers the main window app on the desktop socket. A change of the installations or of how one is doing is
+    /// passed on to it.
+    private func startDesktopLink(sessions: QuickSessions, services: AppServices) async {
+        let bundle = Bundle.main
+        let logger = Logger(subsystem: bundle.bundleIdentifier ?? "quick", category: "desktopLink")
+        let handler = DesktopLinkHandler(
+            sessions: sessions, openConnect: { [weak self] in self?.showConnect() },
+            flushDrafts: { [weak self] in await self?.panel?.flush() },
+            terminate: { Self.terminateOutsideTask() })
+        let server = DesktopLinkServer(
+            handler: handler,
+            peerCheck: PeerCheck(
+                teamIdentifier: bundle.object(forInfoDictionaryKey: "YakTeamIdentifier") as? String,
+                shellBundleIdentifier: bundle.object(forInfoDictionaryKey: "YakShellBundleIdentifier") as? String),
+            folder: services.supportFolder, logger: logger)
+        desktopLink = server
+        await server.start()
+        let changes = sessions.sessionChanges()
+        desktopLinkWatcher = Task {
+            for await _ in changes { await server.announceIfListChanged() }
         }
     }
 
@@ -249,6 +294,8 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         hotkeyCenter.unregister()
         menuBar?.remove()
+        desktopLinkWatcher?.cancel()
+        desktopLink?.stop()
     }
 
     /// What the hotkey does: closes the open window; otherwise opens the Connect window when there is no installation

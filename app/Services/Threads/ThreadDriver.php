@@ -668,7 +668,7 @@ class ThreadDriver
         }
 
         if ($type === 'rate_limit_event' && $run->claude_account_id !== null) {
-            app(UsageReadings::class)->record($run->claude_account_id, $line, $at);
+            app(UsageReadings::class)->record($run->claude_account_id, $line, $at, $thread->model);
         }
 
         $this->applyChange($thread, $run, $tracker, $tracker->apply($line, $at), $events);

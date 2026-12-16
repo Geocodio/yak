@@ -8,6 +8,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\RetryYakJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
@@ -81,6 +82,7 @@ it('ends a green CI run with a response after the pull request action', function
         'linear_agent_session_id' => 'session-green',
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     (new ProcessCIResultJob($task, true))->handle();
 
@@ -96,7 +98,7 @@ it('ends a green CI run with a response after the pull request action', function
 
 it('ends a final CI failure with an error and cancels the CI step', function (): void {
     Http::fake(['*' => Http::response(['data' => ['success' => true]])]);
-    Queue::fake([RetryYakJob::class]);
+    Queue::fake([RetryYakJob::class])->except(ProcessWebhookJob::class);
     config()->set('yak.max_attempts', 1);
 
     Repository::factory()->create(['slug' => 'org/lin-repo']);
@@ -108,6 +110,7 @@ it('ends a final CI failure with an error and cancels the CI step', function ():
         'linear_agent_session_id' => 'session-red',
         'attempts' => 2,
     ]);
+    linkLinearIssue($task);
 
     SessionPlan::build($task, SessionPlanStage::AwaitingCi);
 
@@ -121,7 +124,7 @@ it('ends a final CI failure with an error and cancels the CI step', function ():
 
 it('posts a CI retry as a thought and shows the retry attempt in the plan', function (): void {
     Http::fake(['*' => Http::response(['data' => ['success' => true]])]);
-    Queue::fake([RetryYakJob::class]);
+    Queue::fake([RetryYakJob::class])->except(ProcessWebhookJob::class);
     config()->set('yak.max_attempts', 3);
 
     Repository::factory()->create(['slug' => 'org/lin-repo']);
@@ -132,6 +135,7 @@ it('posts a CI retry as a thought and shows the retry attempt in the plan', func
         'linear_agent_session_id' => 'session-retry',
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     (new ProcessCIResultJob($task, false, 'Tests failed'))->handle();
 
@@ -149,6 +153,7 @@ it('keeps a finished session complete when a notice arrives after success', func
         'source' => 'linear',
         'linear_agent_session_id' => 'session-done',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)->send($task, NotificationType::Error, 'The walkthrough video could not be rendered.');
 
@@ -164,6 +169,7 @@ it('marks the plan as in progress while the agent works', function (): void {
         'source' => 'linear',
         'linear_agent_session_id' => 'session-working',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)->send($task, NotificationType::Progress, 'Exploring the codebase.');
 
@@ -174,6 +180,7 @@ it('marks the plan as in progress while the agent works', function (): void {
 
 it('marks later steps as canceled when the agent answers without code changes', function (): void {
     $task = YakTask::factory()->success()->create(['source' => 'linear']);
+    linkLinearIssue($task);
 
     expect(planStatuses(SessionPlan::build($task, SessionPlanStage::Answered)))
         ->toBe(['completed', 'canceled', 'canceled']);
@@ -181,6 +188,7 @@ it('marks later steps as canceled when the agent answers without code changes', 
 
 it('builds no plan for research tasks', function (): void {
     $task = YakTask::factory()->create(['source' => 'linear', 'mode' => TaskMode::Research]);
+    linkLinearIssue($task);
 
     expect(SessionPlan::build($task, SessionPlanStage::Working))->toBeNull();
 });
@@ -190,6 +198,7 @@ it('leaves the pull request plan alone when the result of a PR task is reported'
         'source' => 'linear',
         'pr_url' => 'https://github.com/org/lin-repo/pull/7',
     ]);
+    linkLinearIssue($task);
     $answered = YakTask::factory()->success()->create(['source' => 'linear', 'pr_url' => null]);
 
     expect(SessionPlanStage::forTask($task, NotificationType::Result))->toBeNull()

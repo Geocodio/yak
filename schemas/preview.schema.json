@@ -107,8 +107,8 @@
         "openapi": {
           "type": "string",
           "maxLength": 500,
-          "pattern": "^(?!/)(?!.*\\.\\.)[A-Za-z0-9_./-]+$",
-          "description": "Path of the OpenAPI file inside the repository. Without it Yak looks for openapi.yml, openapi.yaml and openapi.json in the root, docs/ and resources/."
+          "pattern": "^(?!.*\\.\\.)/?[A-Za-z0-9_./-]+$",
+          "description": "Path of the OpenAPI file inside the repository, or a path the running app serves it at when it starts with a slash, such as /openapi.json. Without it Yak looks for openapi.yml, openapi.yaml and openapi.json in the root, docs/ and resources/."
         },
         "base_path": {
           "type": "string",
@@ -136,27 +136,46 @@
               "command": {
                 "type": "string",
                 "maxLength": 2000,
-                "description": "Runs in the sandbox and prints the key, nothing else.",
+                "description": "Runs in the sandbox and prints the key, nothing else. Use this or value.",
                 "pattern": "\\S"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 4096,
+                "description": "The key itself, such as one the app's seeders make. Use this or command.",
+                "pattern": "^[!-~]+$"
               },
               "in": {
                 "enum": [
                   "query",
                   "header",
-                  "bearer"
+                  "bearer",
+                  "basic"
                 ],
                 "description": "Where the key goes in a request."
               },
               "name": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9_-]{1,64}$",
-                "description": "The query or header name. Required for query and header, not used for bearer."
+                "description": "The query or header name. Required for query and header, not used for bearer and basic."
               }
             },
             "required": [
               "label",
-              "command",
               "in"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "value"
+                ]
+              }
             ],
             "if": {
               "properties": {

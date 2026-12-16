@@ -12,8 +12,10 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
+use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
+use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
@@ -49,11 +51,15 @@ class YakPromptBuilder
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
-        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread)] as $section) {
+        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread)] as $section) {
+            if ($section === null) {
+                continue;
+            }
+
             $prompt = str_contains($prompt, $section) ? $prompt : rtrim($prompt) . "\n\n" . $section;
         }
 
-        return $isLimited ? $prompt : $prompt . self::installationTools();
+        return $isLimited ? $prompt : $prompt . self::installationTools(hasForwardedVariables: $task->repository?->isPublicOnGitHub() !== true);
     }
 
     /**
@@ -95,12 +101,17 @@ class YakPromptBuilder
         return $open;
     }
 
-    /** The tools this installation adds to every sandbox, or an empty string when it adds none. */
-    private static function installationTools(): string
+    /**
+     * The tools this installation adds to every sandbox, or an empty string when it adds none. The sandbox of a
+     * public repository has the forwarded variables removed, so its prompt does not name them.
+     */
+    private static function installationTools(bool $hasForwardedVariables): string
     {
         $description = trim((string) config('yak.sandbox.base_extras_description'));
+        $variables = $hasForwardedVariables ? IncusSandboxManager::passthroughNames() : [];
 
-        return $description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}";
+        return ($description === '' ? '' : "\n\nINSTALLATION TOOLS: Every sandbox of this installation also has: {$description}")
+            . ($variables === [] ? '' : "\n\nINSTALLATION VARIABLES: The sandbox environment already holds " . implode(', ', array_map(fn (string $name): string => "`{$name}`", $variables)) . '. Use them as they are for private registries (GitHub Packages, npm) and never replace them with `gh auth token`: the Yak bot token cannot read GitHub Packages.');
     }
 
     /** A stored command renders only when it is a single line without backticks or control characters. */

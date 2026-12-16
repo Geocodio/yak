@@ -70,6 +70,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
 | `yak-render` | 1 | 900 s | walkthrough renders |
 | `yak-deployments` | 2 | 900 s | branch deployments |
+| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |
 | `yak-poll` | 1 | 600 s | polling |
 
 ## Steering and tool calls
@@ -89,7 +90,15 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `set_merge_order` | `MultiRepoToolRouter` (`MergeOrder`) | Records the order to merge the PRs |
 | `propose_plan`, `update_steps`, `set_checklist`, `report_joint_test`, `offer_choice`, `request_walkthrough` | `PlanToolRouter` | Plans with several sub-threads, steps, the checklist, the joint test, a choice between two pages and the walkthrough request |
 | `request_refresh` | `RefreshToolRouter` | Runs the refresh commands from `.yak/` |
+| `send_api_request` | `ApiRequestToolRouter` | Sends a request to the thread's running app and answers with the stored, redacted response |
 | `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
+| `link_linear_issue` | `LinearToolRouter` | Links a Linear ticket to the thread family and brings it up to date |
+
+**One catalog, two ways in.** The tools are classes in `app/Mcp/Tools`, listed in `YakToolCatalog`. A thread gets them through the runner (the list arrives in `start.yakTools`, and `YakToolRouter` runs the call). Claude Code on a computer gets the same tools from `yak mcp`, which relays JSON-RPC to `/api/cli/v1/mcp` (`YakServer`) with the device token. Threads of a public repository do not get the cross-thread tools.
+
+**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool merges, pushes the default branch or deploys, and none waits on an outside API. Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
+
+**Waiting.** `wait_for_thread` holds a call for up to 90 seconds in a thread, because the runner keeps the call open through a pending answer. From a computer a call lasts at most 10 seconds and then answers "Still running. Call wait_for_thread again", so no web worker is held for long.
 
 ## Credentials
 
@@ -122,7 +131,7 @@ Teleport uses the same store. Moving a thread to the user's computer commits the
 
 ## Realtime
 
-`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. When `VITE_REVERB_APP_KEY` is empty there is no socket and the thread page polls every 3 seconds while the tab is visible.
+`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
 
 ## Channels and drivers
 
@@ -162,7 +171,7 @@ Active states (`TaskStatus::activeValues`) are `pending`, `running`, `awaiting_c
 
 There are two preview mechanisms.
 
-- **Thread preview.** `ThreadPreviewWaker` runs the dev server inside the thread's own sandbox, reading `.yak/preview.yml` from the primary repository. Each thread gets a single-label host `t-<random10>.<hostname suffix>` (`ThreadPreviewHosts`). A request through the ingress hits `/internal/threads/preview/wake`, which wakes the sandbox, starts the dev server and waits up to `YAK_THREADS_PREVIEW_HOLD_SECONDS` (10). A closed thread, a thread on the user's computer or a destroyed sandbox is never woken by a view.
+- **Thread preview.** `ThreadPreviewWaker` runs the dev server inside the thread's own sandbox, reading `.yak/preview.yml` from the primary repository. Each thread gets a single-label host `t-<random10>.<hostname suffix>` (`ThreadPreviewHosts`). A request through the ingress hits `/internal/threads/preview/wake`, which answers at once and queues `WakeThreadPreviewJob` to wake the sandbox and start the dev server while the waking page polls. A closed thread, a thread on the user's computer or a destroyed sandbox is never woken by a view.
 - **Branch deployment.** Every open PR on an opted-in repository gets its own Incus container cloned from the repository template, at `<repo>-<branch>.<hostname suffix>` (`DeploymentStatus`: pending, starting, running, hibernated, destroying, destroyed, failed). `DeploymentWaker` wakes a hibernated deployment on request. The `yak-deployments` queue and the `deployments:*` scheduled jobs hibernate idle deployments (`YAK_DEPLOYMENTS_IDLE_MINUTES`, 15), cap running ones (`YAK_DEPLOYMENTS_RUNNING_CAP`, 6), destroy old ones (`YAK_DEPLOYMENTS_DESTROY_DAYS`, 7) and recover stuck ones. Caddy provides wildcard TLS and forward-auth; share links are time-boxed tokens stored as hashes. Deployment state is mirrored to GitHub's Deployments API.
 
 Both serve previews only. Merging a PR deploys nothing. See [Previews](previews.md).

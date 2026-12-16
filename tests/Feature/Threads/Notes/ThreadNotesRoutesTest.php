@@ -2,10 +2,13 @@
 
 use App\Enums\NoteState;
 use App\Events\ThreadEventBroadcast;
+use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\ThreadEvent;
 use App\Models\ThreadNote;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/NoteTestHelpers.php';
 
@@ -142,4 +145,63 @@ it('trims the note body but not the pinned lines', function () {
 
     postNote($thread, $priya, notePayload("  padded body \n", 5, ['  x  ']))->assertCreated()->assertJsonPath('note.body', 'padded body');
     postNote($thread, $priya, notePayload('   ', 9, ['y']))->assertUnprocessable();
+});
+
+it('puts a removed note back as it was for its author, once, while the undo time lasts', function () {
+    [$thread, $priya, $jonas] = notesWorld();
+    $note = postNote($thread, $priya)->json('note');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $note['id']]))->assertNoContent();
+
+    $this->actingAs($jonas)->postJson(route('threads.notes.restore', [$thread, $note['id']]))->assertStatus(410);
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $note['id']]))
+        ->assertCreated()
+        ->assertJsonPath('note.id', $note['id'])
+        ->assertJsonPath('note.number', $note['number'])
+        ->assertJsonPath('note.body', $note['body'])
+        ->assertJsonPath('note.state', 'ready');
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $note['id']]))->assertStatus(410);
+    postNote($thread, $priya)->assertCreated()->assertJsonPath('note.number', 2);
+});
+
+it('keeps a removed note out of a send that happens before Undo', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    $first = postNote($thread, $priya)->json('note.id');
+    postNote($thread, $priya, notePayload(body: 'Second note.'))->assertCreated();
+
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $first]))->assertNoContent();
+    sendNotes($thread, $priya)->assertOk();
+
+    expect(ThreadNote::query()->pluck('body')->all())->toBe(['Second note.']);
+});
+
+it('cannot put a note back in a thread that was closed meanwhile', function () {
+    [$thread, $priya] = notesWorld();
+    $id = postNote($thread, $priya)->json('note.id');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNoContent();
+
+    $thread->forceFill(['status' => 'closed'])->save();
+
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $id]))->assertStatus(409)->assertJsonPath('message', 'This thread is closed.');
+    expect(ThreadNote::query()->count())->toBe(0);
+});
+
+it('pictures an app note again when it comes back without its picture', function () {
+    Queue::fake([CaptureAppNoteScreenshotJob::class]);
+    [$thread, $priya] = appNotesWorld();
+    $id = postNote($thread, $priya, appNotePayload())->json('note.id');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNoContent();
+
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $id]))->assertCreated();
+
+    Queue::assertPushed(CaptureAppNoteScreenshotJob::class, 2);
+});
+
+it('cannot put a note back once the undo time is over', function () {
+    [$thread, $priya] = notesWorld();
+    $id = postNote($thread, $priya)->json('note.id');
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $id]))->assertNoContent();
+
+    $this->travel(ThreadNotes::UNDO_SECONDS + 1)->seconds();
+
+    $this->actingAs($priya)->postJson(route('threads.notes.restore', [$thread, $id]))->assertStatus(410)->assertJsonPath('message', ThreadNotes::UNDO_TOO_LATE_SENTENCE);
 });

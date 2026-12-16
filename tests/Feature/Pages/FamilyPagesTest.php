@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\MessageDelivery;
@@ -14,6 +15,7 @@ use App\Enums\TurnState;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\CoOwnerRequest;
+use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
@@ -22,6 +24,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
+use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\ThreadView;
 use App\Models\User;
@@ -135,6 +138,18 @@ it('saves a main thread with a plan whose public part waits for a person to chec
     savePage('thread/families/public-text-check', $parent);
 });
 
+it('saves the page of a public sub-thread whose brief waits for a person to check it', function (): void {
+    Storage::fake('artifacts');
+    Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
+    $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    $parent->tasks()->update(['description' => 'Retry failed list uploads in the API and the CLI.']);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
+    $cli = named(Thread::query()->where('name', 'cli')->sole(), 'pbr00001');
+    PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole()->forceFill(['public_id' => 'chk00001', 'text' => 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.'])->save();
+
+    savePage('thread/families/public-brief-review', $cli);
+});
+
 it('saves a main thread that offers two pages to compare', function (): void {
     Storage::fake('artifacts');
     $parent = named(planParent(['title' => 'Add the invite page']), 'thread01');
@@ -240,7 +255,15 @@ it('saves a thread whose added repositories failed to clone or were denied, and 
     $publisher = app(RepositoryCardPublisher::class);
     $publisher->publish($failed);
     $publisher->publish($done);
-    $publisher->publishDenied($thread->id, 'acme/secret', 'context', 'Needs the schema', 'Repository not found');
+    User::factory()->create(['name' => 'Mia Admin', 'email' => 'mia@example.com', 'is_admin' => true]);
+    $facts = ['description' => 'Loads vendor CSV exports into the warehouse on a schedule.', 'isPrivate' => true, 'language' => 'Python', 'defaultBranch' => 'main', 'pushedAt' => '2026-11-01T10:00:00+00:00'];
+    $notInYak = new RepositoryAccessResult(false, 'acme/secret is not connected to Yak yet. An admin can connect it.', 'not_in_yak', $facts);
+    $publisher->publishDenied($thread->id, 'acme/secret', 'context', 'Needs the schema', $notInYak);
+    $publisher->publishDenied($thread->id, 'acme/asked', 'changes', null, $notInYak, ['id' => 99, 'name' => 'Jane Cooper'], '2026-12-15T15:12:00+00:00');
+    $publisher->publishDenied($thread->id, 'acme/ghost', 'changes', null, new RepositoryAccessResult(false, 'Install the Yak GitHub app on acme/ghost, or ask an admin.', 'app_missing'));
+    $publisher->publishDenied($thread->id, 'acme/docs', 'changes', null, $notInYak);
+    test()->travelTo('2026-12-15 15:14:00');
+    $publisher->publishConnected($thread->id, 'acme/docs');
 
     savePage('thread/families/added-repositories', $thread);
 });
@@ -457,6 +480,18 @@ it('saves the start page of a person with several repositories', function (): vo
     ClaudeAccount::factory()->default()->create(['owner_user_id' => test()->jane->id, 'validated_at' => now()]);
 
     SavedPage::matches('families/start', test()->get(route('threads.new')));
+});
+
+it('saves a thread with Linear tickets, and one that holds a ticket for an answer', function (): void {
+    LinearOauthConnection::factory()->create();
+    $thread = named(Thread::factory()->create(['title' => 'Add team invites', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    YakTask::factory()->create(['thread_id' => $thread->id]);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ENG-101', 'title' => 'Invite teammates by email', 'state_name' => 'In Progress', 'state_type' => 'started', 'assignee_name' => 'Jane Cooper', 'refreshed_at' => now()]);
+    ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ENG-102', 'title' => 'Show pending invites', 'state_name' => 'Done', 'state_type' => 'completed', 'assignee_name' => null, 'refreshed_at' => now()]);
+    savePage('thread/families/linear-tickets', $thread);
+
+    ThreadLinearIssue::query()->where('identifier', 'ENG-102')->update(['check_state' => 'asking']);
+    savePage('thread/families/linear-check', $thread);
 });
 
 it('saves a thread without a repository, and the same with a page that it shared', function (): void {

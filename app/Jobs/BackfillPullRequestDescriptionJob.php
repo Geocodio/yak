@@ -74,7 +74,7 @@ class BackfillPullRequestDescriptionJob implements ShouldBeUnique, ShouldQueue
             throw new \RuntimeException('Yak could not confirm its own bot login, so the pull request\'s author cannot be checked.');
         }
 
-        if (! OwnedPullRequest::isAuthoredBy($pullRequest, $botLogin)) {
+        if (! OwnedPullRequest::isYours($pullRequest, $botLogin, $fullName, $this->prNumber)) {
             Log::channel('yak')->warning('BackfillPullRequestDescriptionJob: the description was not rebuilt because the pull request\'s author is not Yak\'s bot', [
                 'repo' => $this->repoSlug,
                 'pr_number' => $this->prNumber,

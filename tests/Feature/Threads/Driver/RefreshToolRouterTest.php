@@ -6,7 +6,6 @@ use App\Enums\ThreadSandboxState;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\RefreshToolRouter;
 use App\Services\Threads\RefreshTriggers;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -28,9 +27,9 @@ function queueRouterRefresh(string $yaml, string $files, array $commandResults =
     }
 }
 
-function refreshRouter(?YakToolRouter $inner = null): RefreshToolRouter
+function refreshRouter(): YakToolRouter
 {
-    return new RefreshToolRouter($inner ?? Mockery::mock(YakToolRouter::class), app(RefreshTriggers::class));
+    return app(YakToolRouter::class);
 }
 
 function refreshCall(): YakToolCall
@@ -78,13 +77,10 @@ it('with nothing to refresh it says so', function () {
     expect($result->isError)->toBeFalse()->and($result->content)->toContain('Nothing to refresh');
 });
 
-it('a tool other than request_refresh passes to the inner router', function () {
+it('a tool other than request_refresh reaches the rest of the chain', function () {
     $thread = refreshRouterThread();
     $call = new YakToolCall('c2', 'other_tool', []);
-    $inner = Mockery::mock(YakToolRouter::class);
-    $inner->shouldReceive('handle')->once()->with($thread, $call)->andReturn(new YakToolResult(false, 'inner'));
-
-    expect(refreshRouter($inner)->handle($thread, $call)->content)->toBe('inner');
+    expect(refreshRouter()->handle($thread, $call)->isError)->toBeTrue();
 });
 
 it('the credentials reach the exec environment and not the agent', function () {
@@ -103,8 +99,9 @@ it('reports a failure to run without leaking the exception', function () {
     $thread = refreshRouterThread();
     $refresh = Mockery::mock(RefreshTriggers::class);
     $refresh->shouldReceive('run')->andThrow(new RuntimeException('tok_secret exploded'));
+    app()->instance(RefreshTriggers::class, $refresh);
 
-    $result = (new RefreshToolRouter(Mockery::mock(YakToolRouter::class), $refresh))->handle($thread, refreshCall());
+    $result = refreshRouter()->handle($thread, refreshCall());
 
     expect($result)->toEqual(new YakToolResult(true, 'The refresh could not run.'));
 });

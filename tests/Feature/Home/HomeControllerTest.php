@@ -16,6 +16,20 @@ test('a guest sees the landing page', function () {
         ->assertSee(route('login'));
 });
 
+test('a guest in the desktop app is sent to the login page', function () {
+    $this->withHeader('User-Agent', 'Mozilla/5.0 AppleWebKit Chrome/140 Electron/45 YakDesktop/1.0.0')
+        ->get('/')
+        ->assertRedirect(route('login'));
+});
+
+test('a signed-in person in the desktop app still sees the welcome page', function () {
+    $this->actingAs(User::factory()->create());
+
+    $this->withHeader('User-Agent', 'Mozilla/5.0 YakDesktop/1.0.0')
+        ->get('/')
+        ->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
+});
+
 test('a person with no visible threads sees the welcome page with an empty checklist', function () {
     $this->actingAs(User::factory()->create());
 

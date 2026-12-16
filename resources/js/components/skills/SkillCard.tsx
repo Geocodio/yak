@@ -1,5 +1,5 @@
 import { Badge, Button, Toggle } from '@geocodio/console-ui';
-import { ExternalLink } from 'lucide-react';
+import { CircleAlert, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import type { AvailableSkillRow, BundledSkillRow, InstalledSkillRow } from '@/types/skills';
 
 type InstalledCardProps = {
@@ -112,6 +112,27 @@ export function SkillCard(props: SkillCardProps) {
                 <Button variant="secondary" pending={props.installing} pendingLabel="Installing…" onClick={props.onInstall} data-testid={`install-${skill.key}`}>
                     Install
                 </Button>
+            </div>
+        </div>
+    );
+}
+
+/** A plugin whose install is running or failed: it joins the installed list the moment Install is pressed. */
+export function SkillRunCard({ name, detail, status, message, onRetry, onRemove }: { name: string; detail?: string; status: 'pending' | 'failed'; message?: string | null; onRetry?: () => void; onRemove?: () => void }) {
+    const isFailed = status === 'failed';
+
+    return (
+        <div className={`flex flex-col gap-2 rounded-card border border-hair p-4 shadow-card ${isFailed ? 'bg-fail-soft' : 'bg-panel'}`} data-testid={`skill-run-${name}`} role={isFailed ? 'alert' : 'status'}>
+            <div className="flex items-start justify-between gap-3">
+                <span className="text-[13.5px] font-semibold">{name}</span>
+                {isFailed
+                    ? <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-fail"><CircleAlert size={13} aria-hidden="true" />Not installed</span>
+                    : <span className="inline-flex items-center gap-1.5 rounded-pill bg-panel-2 px-2 py-0.5 text-[11.5px] font-medium text-muted"><Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />Installing…</span>}
+            </div>
+            <p className={`flex-1 text-[12.5px] leading-snug ${isFailed ? 'text-body' : 'text-muted'}`}>{isFailed ? message : detail}</p>
+            <div className="flex items-center justify-end gap-2 border-t border-dashed border-hair pt-2.5">
+                {isFailed && onRetry && <Button variant="secondary" icon={<RefreshCw size={13} />} onClick={onRetry}>Retry</Button>}
+                {onRemove && <Button variant="tertiary" className="text-fail" onClick={onRemove}>{isFailed ? 'Dismiss' : 'Remove'}</Button>}
             </div>
         </div>
     );

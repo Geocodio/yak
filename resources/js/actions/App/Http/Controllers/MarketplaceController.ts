@@ -35,7 +35,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::refresh
-* @see app/Http/Controllers/MarketplaceController.php:34
+* @see app/Http/Controllers/MarketplaceController.php:24
 * @route '/marketplaces/refresh'
 */
 export const refresh = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -50,7 +50,7 @@ refresh.definition = {
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::refresh
-* @see app/Http/Controllers/MarketplaceController.php:34
+* @see app/Http/Controllers/MarketplaceController.php:24
 * @route '/marketplaces/refresh'
 */
 refresh.url = (options?: RouteQueryOptions) => {
@@ -59,7 +59,7 @@ refresh.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::refresh
-* @see app/Http/Controllers/MarketplaceController.php:34
+* @see app/Http/Controllers/MarketplaceController.php:24
 * @route '/marketplaces/refresh'
 */
 refresh.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -69,7 +69,7 @@ refresh.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::destroy
-* @see app/Http/Controllers/MarketplaceController.php:25
+* @see app/Http/Controllers/MarketplaceController.php:19
 * @route '/marketplaces/{name}'
 */
 export const destroy = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -84,7 +84,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::destroy
-* @see app/Http/Controllers/MarketplaceController.php:25
+* @see app/Http/Controllers/MarketplaceController.php:19
 * @route '/marketplaces/{name}'
 */
 destroy.url = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -111,7 +111,7 @@ destroy.url = (args: { name: string | number } | [name: string | number ] | stri
 
 /**
 * @see \App\Http\Controllers\MarketplaceController::destroy
-* @see app/Http/Controllers/MarketplaceController.php:25
+* @see app/Http/Controllers/MarketplaceController.php:19
 * @route '/marketplaces/{name}'
 */
 destroy.delete = (args: { name: string | number } | [name: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

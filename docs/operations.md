@@ -54,6 +54,7 @@ All queues use Redis. The workers run inside the container under Supervisor.
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
+| `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 
 The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
@@ -78,7 +79,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). |
-| `yak:healthcheck` | every 15 minutes | Run the health checks and alert Slack on failure. |
+| `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
 | `yak:scan-ci` | every 2 hours | Scan CI logs for flaky tests and create fix tasks. |
 | `yak:cleanup` | hourly | Expire unanswered clarifications and remind about open ones. |
 | `yak:cleanup-sandboxes` | hourly | Delete leftover sandbox containers from aborted runs. |

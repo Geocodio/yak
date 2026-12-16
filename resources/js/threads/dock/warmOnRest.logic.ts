@@ -8,3 +8,8 @@ export const WARMING_PANELS = ['preview', 'terminal'];
 export function isWarmDue(lastWarmedAt: number | undefined, now: number): boolean {
     return lastWarmedAt === undefined || now - lastWarmedAt >= WARM_INTERVAL_MILLISECONDS;
 }
+
+/** True when resting on a panel's button should warm the preview: a thread without a repository has no app to start, so it stays asleep. */
+export function warmsOnRest(panelId: string, isWithoutRepository: boolean): boolean {
+    return WARMING_PANELS.includes(panelId) && !isWithoutRepository;
+}

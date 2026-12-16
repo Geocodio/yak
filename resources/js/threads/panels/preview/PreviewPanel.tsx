@@ -13,6 +13,8 @@ import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
 import { AppPreviewView } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
+import { TextPageView } from './TextPageView';
+import { TextViewSwitch } from './TextViewSwitch';
 import { PreviewCard, PreviewStateCard } from './PreviewStateCard';
 import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
@@ -20,7 +22,9 @@ import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
 import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
-import { addressFor, isDesktopSafari, type DeviceWidth } from './previewState';
+import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
+import { RequestsView } from './requests/RequestsView';
+import { ViewSwitch } from './ViewSwitch';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
 
@@ -73,7 +77,7 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
@@ -85,6 +89,12 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const selectedId = chosenId ?? (choiceFile === null ? 'app' : `file:${choiceFile.id}`);
     useEffect(() => rememberTarget(thread.id, chosenId), [thread.id, chosenId]);
     const { isLayerOn } = useMultiplayer(thread);
+    const [view, setView] = useState<PreviewView>(() => previewViewFor(typeof window === 'undefined' ? '' : window.location.search, rememberedPreviewView(thread.id)));
+    const chooseView = (next: PreviewView): void => {
+        onPersonNavigate?.();
+        setView(next);
+        rememberPreviewView(thread.id, next);
+    };
     const selected = targetFor(targets, selectedId);
     const target = preview.targets.find((candidate) => candidate.threadId === (selected.threadId ?? thread.id)) ?? preview.targets[0];
     const openNoteCounts = useMemo(() => {
@@ -104,17 +114,27 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     useEffect(() => {
         if (previewRequest !== null && previewRequest !== undefined) {
             setSelectedId(previewRequest.target);
-            if (previewRequest.target === 'app') {
-                const own = preview.targets.find((candidate) => candidate.threadId === thread.id) ?? preview.targets[0];
+            if (previewRequest.target === 'app' || previewRequest.apiRequestId !== undefined) {
+                const ownerId = previewRequest.target.startsWith('thread:') ? previewRequest.target.slice('thread:'.length) : thread.id;
+                const own = preview.targets.find((candidate) => candidate.threadId === ownerId) ?? preview.targets[0];
                 const requested = own.apps.find((candidate) => (previewRequest.app == null ? candidate.isDefault : candidate.name === previewRequest.app));
 
-                if (requested !== undefined && requested.url !== null) {
+                // The API view needs no running app: the request's own app is selected even when it has no URL.
+                if (requested !== undefined && (requested.url !== null || previewRequest.apiRequestId !== undefined)) {
                     rememberApp(own.threadId, requested.name);
                     setChosenApps((chosen) => ({ ...chosen, [own.threadId]: requested.name }));
                 }
             }
             if (previewRequest.path !== undefined && previewRequest.path !== null) {
                 setPath(previewRequest.path);
+            }
+            // A request opens the API view; a page of the app, such as the page of a note, opens the page.
+            if (previewRequest.apiRequestId !== undefined) {
+                setView('requests');
+                rememberPreviewView(thread.id, 'requests');
+            } else if (previewRequest.path !== undefined && previewRequest.path !== null) {
+                setView('page');
+                rememberPreviewView(thread.id, 'page');
             }
         }
     }, [previewRequest?.id]);
@@ -176,10 +196,14 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
     const isEmpty = !hasRepository && selected.kind === 'app';
-    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty);
+    // The API view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
+    // An app without an API has no API view: the browser shows instead, and the choice returns with an app that has one.
+    const isRequestsShown = view === 'requests' && app?.hasApi === true && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
+    const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty && !isRequestsShown);
     const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
     const [reloadKey, setReloadKey] = useState(0);
+    const [isTextRaw, setIsTextRaw] = useState(false);
     const [isLiveShown, setIsLiveShown] = useState(false);
 
     useEffect(() => {
@@ -198,12 +222,15 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const isReady = status.state === 'ready' && status.url !== null;
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
     const address = baseUrl === null ? null : addressFor(baseUrl, path);
-    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app';
+    const textLanguage = textPageLanguage(path);
+    const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
             apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app?.name ?? ''} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
+            viewSwitch={((selected.kind === 'app' && !isEmpty) || selected.kind === 'thread') && app?.hasApi === true ? <ViewSwitch view={view} onChange={chooseView} /> : null}
+            isRequestsShown={isRequestsShown}
             host={host}
             path={path}
             onPathChange={setPath}
@@ -212,6 +239,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             onDeviceChange={setDevice}
             openUrl={isReady ? address : null}
             isEnabled={isReady}
+            docsUrl={docsUrl}
+            textSwitch={isReady && textLanguage !== null ? <TextViewSwitch isRaw={isTextRaw} onChange={setIsTextRaw} /> : null}
             {...switches}
         />
     );
@@ -254,6 +283,26 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 />
             ) : isEmpty ? (
                 <PreviewCard testId="preview-empty" icon={<FileText size={17} aria-hidden="true" />} title="No page yet" subtitle="Pages that Yak shares here open in this panel." />
+            ) : isRequestsShown ? (
+                <>
+                    {toolbarFor({})}
+                    <RequestsView
+                        key={`${target.threadId}:${app?.name ?? 'default'}`}
+                        thread={thread}
+                        targetThreadId={target.threadId}
+                        canDrive={canDrive}
+                        notes={notes}
+                        openRequestId={previewRequest?.target === selected.id ? (previewRequest.apiRequestId ?? null) : null}
+                        openResponseId={previewRequest?.target === selected.id ? (previewRequest.apiResponseId ?? null) : null}
+                        openCompareWithId={previewRequest?.target === selected.id ? (previewRequest.apiCompareWithId ?? null) : null}
+                        openToken={previewRequest?.id ?? 0}
+                        onAskYak={onAskYak}
+                        follow={follow}
+                        appName={app?.name ?? 'default'}
+                        host={host}
+                        version={apiRequestsVersion}
+                    />
+                </>
             ) : (
                 <>
             <ReportSpot spot={isReady && address !== null && !useFallback ? { target: selected.id, path } : null} />
@@ -283,7 +332,11 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                             <SafariFallback url={address} host={host} notesLine={isNotesOnApp ? <AppNotesUnavailable reason="safari" appNotes={appNotes} variant="inline" /> : null} />
                         ) : (
                             <div className="relative flex min-h-0 flex-1 flex-col">
-                                <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                {textLanguage === null ? (
+                                    <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                ) : (
+                                    <TextPageView src={address} language={textLanguage} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} isRaw={isTextRaw} />
+                                )}
                                 {livePill}
                             </div>
                         )
@@ -305,13 +358,6 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     )}
                 </>
             )}
-
-            <p className="flex shrink-0 items-center justify-between gap-3 border-t border-hair px-3 py-2 text-[11.5px] text-muted">
-                <span>Embedded from this thread&apos;s sandbox. Yak removes the frame headers so any app can show up here.</span>
-                <a href={docsUrl} target="_blank" rel="noreferrer" className="shrink-0 text-accent-text hover:underline">
-                    Preview docs
-                </a>
-            </p>
                 </>
             )}
 

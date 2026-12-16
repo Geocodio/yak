@@ -14,6 +14,7 @@ use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -25,6 +26,7 @@ use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
@@ -45,13 +47,18 @@ class ThreadNotes
     /** How old a sent set with no stored request must be before a later send gives its notes back. */
     private const int UNSTORED_SET_SECONDS = 120;
 
+    /** How long a removed note can be put back; the list offers Undo for a shorter time, so a slow request still lands. */
+    public const int UNDO_SECONDS = 30;
+
+    public const string UNDO_TOO_LATE_SENTENCE = 'This note can no longer be put back.';
+
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
     /**
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
      * their colour, and the next number comes from the thread, so a removed number is never reused.
      *
-     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}  $anchor
+     * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}|array{responseId: string}  $anchor
      *
      * @throws ThreadActionRefused
      */
@@ -129,6 +136,7 @@ class ThreadNotes
                 'lines' => $anchor['lines'],
             ],
             NoteSurface::SharedFile => $this->storedSharedFileAnchor($thread, $anchor),
+            NoteSurface::ApiResponse => $this->storedApiResponseAnchor($thread, (string) $anchor['responseId']),
             NoteSurface::App => (isset($anchor['app']) ? ['app' => (string) $anchor['app']] : []) + [
                 'path' => (string) $anchor['path'],
                 'selector' => (string) $anchor['selector'],
@@ -145,6 +153,25 @@ class ThreadNotes
                 'screenshotAttachmentId' => null,
             ],
         };
+    }
+
+    /**
+     * What the response looked like when the note was left: the browser sends only the id.
+     *
+     * @return array{responseId: string, requestName: string, method: string, path: string, status: ?int, codeFingerprint: ?string}
+     */
+    private function storedApiResponseAnchor(Thread $thread, string $responseId): array
+    {
+        $response = ThreadApiResponse::query()->notBaseBranch()->with('request:id,name')->whereIn('thread_id', $thread->idsWithSubThreads())->whereHas('request', fn ($query) => $query->where('is_kept', true))->where('public_id', $responseId)->firstOrFail();
+
+        return [
+            'responseId' => $response->public_id,
+            'requestName' => (string) $response->request?->name,
+            'method' => $response->method,
+            'path' => $response->path,
+            'status' => $response->status,
+            'codeFingerprint' => $response->code_fingerprint,
+        ];
     }
 
     /**
@@ -394,8 +421,47 @@ class ThreadNotes
     {
         $this->assertIsAuthor($note, $actor);
         $this->assertChanged($this->changeable($note)->delete());
+        Cache::put($this->undoKey($note->thread_id, $note->id), $note->getAttributes(), self::UNDO_SECONDS);
 
         $this->publishChange($note->thread_id);
+    }
+
+    /**
+     * Puts a note its author removed moments ago back as it was, with its id and number. Numbers are never handed out
+     * twice, so the number is still free. A note removed before a Send comes back ready for the next one. An app note
+     * whose picture was not taken yet is pictured again.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function restore(Thread $thread, int $noteId, User $actor): ThreadNote
+    {
+        if (! $thread->isOpen()) {
+            throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
+        }
+
+        $key = $this->undoKey($thread->id, $noteId);
+        /** @var array<string, mixed>|null $attributes */
+        $attributes = Cache::get($key);
+
+        if (! is_array($attributes) || (int) ($attributes['author_user_id'] ?? 0) !== $actor->id || ThreadNote::query()->whereKey($noteId)->exists()) {
+            throw new ThreadActionRefused('undo_too_late', self::UNDO_TOO_LATE_SENTENCE, [], 410);
+        }
+
+        ThreadNote::query()->insert($attributes);
+        Cache::forget($key);
+        $this->publishChange($thread->id);
+        $note = ThreadNote::query()->findOrFail($noteId);
+
+        if ($note->surface === NoteSurface::App && $note->appAnchor()['screenshotAttachmentId'] === null) {
+            CaptureAppNoteScreenshotJob::dispatch($note->id);
+        }
+
+        return $note;
+    }
+
+    private function undoKey(int $threadId, int $noteId): string
+    {
+        return "thread-notes:{$threadId}:removed:{$noteId}";
     }
 
     private function putBackToReady(Thread $thread, string $sendKey): void

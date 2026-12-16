@@ -5,7 +5,7 @@ A menu bar app for macOS 15 or later (Apple Silicon) that starts tasks on one or
 ## Setup
 
 1. Install Xcode (the version in `../../ios/.xcode-version`) and XcodeGen: `brew install xcodegen`.
-2. Copy `Config.example.xcconfig` to `Config.xcconfig` (gitignored) and fill in your team ID and a bundle identifier. Nothing in this folder holds a team ID or bundle identifier.
+2. Copy `Config.example.xcconfig` to `Config.xcconfig` (gitignored) and fill in your team ID, a bundle identifier and the bundle identifier of the main window app (`YAK_SHELL_BUNDLE_ID`). Nothing in this folder holds a team ID or bundle identifier.
 3. `xcodegen generate` creates `YakQuick.xcodeproj`.
 4. `xcodebuild -project YakQuick.xcodeproj -scheme YakQuick -allowProvisioningUpdates build`, or open the project in Xcode and run it. The icon appears in the menu bar with "Quit Yak".
 
@@ -20,6 +20,19 @@ A menu bar app for macOS 15 or later (Apple Silicon) that starts tasks on one or
 - `Sources/QuickCore/Sessions/`: `QuickSessions` runs one `InstanceSession` per installation and `InstallationHealth` says how each is doing. Models are `@MainActor @Observable` and take a session or a closure, never a window.
 - `App/`: the app, one folder per window as they are added (`Connect/` signs in with the browser). `Theme.swift` holds every color.
 - The logic of pairing and talking to a Yak is `YakKit` (`../../ios/Packages/YakKit`), shared with the iPhone app.
+
+## The main window link
+
+The main window app (`../shell`) never holds a token. It asks Yak Quick over a Unix socket, `~/Library/Application Support/<bundle id>/desktop.sock` (folder mode 0700, socket 0600), for the list of installations and for single-use sign-in codes (`App/DesktopLink/`, logic in `Sources/QuickCore/DesktopLink/`). One JSON object per line, at most 64 KiB; every request has an `id` that its answer repeats:
+
+- `{"id","type":"installations"}` answers `{"id","installations":[{"id","name","url","letter","state","previewHostSuffix"}],"defaultInstallation"}`; `state` is `ready`, `signedOut`, `unreachable` or `tooOld`.
+- `{"id","type":"sessionCode","installation","path"}` answers `{"id","redeemUrl","code"}` or `{"id","error"}` (`unknownInstallation`, `signedOut`, `unreachable`, `tooOld`, `refused`). A path must start with one slash; anything else is `refused` without a request to the server.
+- `{"id","type":"openConnect"}` answers `{"id","ok":true}` and shows the Connect window.
+- `{"id","type":"quit"}` writes the open window's text to disk, answers `{"id","ok":true}` and quits Yak Quick. The main window sends it before an update installs.
+- A line that is not understood answers `unknownRequest` or `badRequest`; a line over the limit answers `lineTooLong` and ends the connection. Yak Quick sends `{"type":"installationsChanged"}` (no id) when the list or a state changes (a sign-in, the network, a failing or recovering request, the default, a rename).
+- Answers on one connection are sent in order, so a slow code request delays the next answer on that connection. A code request waits at most 10 seconds for Yak. A peer that closes its writing side still gets the answers it asked for.
+
+A release build reads a peer only when its audit token passes the code-signing requirement `PeerRequirement.string`: the same team and the identifier `YAK_SHELL_BUNDLE_ID`, both read from `Info.plist` (`YakTeamIdentifier`, `YakShellBundleIdentifier`, filled from the build settings). A debug build, signed by whoever builds it, accepts a peer of the same user instead; the choice is made with `#if DEBUG`. A build without the two values starts no socket. Codes and tokens are never logged. `MainWindowThreadOpening` opens pages in the main window with `yak-desktop://open?installation=<uuid>&path=<path>` and uses the browser when no app handles that address. A notification click uses the same address with the thread path and a fragment such as `#card-question`; the main window focuses the open tab of that thread, moves it to the fragment, or opens a tab, also when the link arrived before the window was built. A thread page in the main window joins `presence-thread-viewing.<id>` while it is shown, so the server holds back a notification while the thread is open there. The by-hand list for notifications is in `../shell/README.md`.
 
 ## Signing and the Keychain
 
@@ -144,9 +157,25 @@ For each row, check both columns of the spec's table, with the set-up named:
 - VoiceOver: the icon's label, the rows of the menu, the messages (announced when they appear), the hotkey window's controls and the Settings window (the hotkey field reads its value and the hint).
 - Larger text: the hotkey window, Connect and Settings still show everything, nothing is cut off.
 
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab and stays on it, so others see you. It also joins `presence-thread-viewing.{id}` while it is shown, and the server holds back a notification while the person is on that channel. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the viewing channel, so a hidden page no longer stops notifications; it joins again the moment it shows.
+
+By hand: the notification items in `../shell/README.md` under "To check by hand" (Yak Quick's own part: the Settings line when the notification permission is denied, the installation prefix with two installations, and a notification after Wi-Fi off and on).
+
 ## Notes
 
 - The app keeps one copy of itself running: a second launch brings the first to the front and quits.
 - Files are in Application Support under the bundle identifier.
 - The Mac wake notification calls `QuickSessions.wake()`, which restarts sessions that could not read their token and lets every session catch up.
 - Signing in as a Mac needs a server that answers `macApp: true` on `instance`; an older server shows as too old.
+
+The release build of Yak Quick is embedded in the main window app by `desktop/shell/scripts/build-quick.sh`.

@@ -59,6 +59,7 @@ it('attaches a second failure with the same cause', function () {
         ->and($first->fresh()->deployments)->toHaveCount(2)
         ->and(Observation::where('kind', 'preview_repair.duplicate')->sole())
         ->yak_task_id->toBe($first->yak_task_id)
+        ->reference_url->not->toBeNull()
         ->metadata->toHaveKeys(['branch', 'phase', 'error']);
 });
 
@@ -96,7 +97,7 @@ it('skips a deployment already investigated at the same commit', function () {
 
     expect(app(PreviewFailureReporter::class)->report($deployment->fresh()))->toBeNull()
         ->and(YakTask::count())->toBe(1)
-        ->and(Observation::where('kind', 'preview_repair.already_investigated')->exists())->toBeTrue();
+        ->and(Observation::where('kind', 'preview_repair.already_investigated')->sole()->reference_url)->toBe(route('deployments.show', $deployment));
 });
 
 it('stops at three repair tasks per repository per day', function () {

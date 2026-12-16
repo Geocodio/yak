@@ -50,6 +50,13 @@ class ThreadNoteController extends Controller
         return response()->json(['note' => ThreadNotesData::itemFor($thread, $updated->refresh(), $user)]);
     }
 
+    public function restore(Request $request, Thread $thread, int $noteId, ThreadNotes $notes): JsonResponse
+    {
+        $user = $request->user() ?? abort(401);
+
+        return response()->json(['note' => ThreadNotesData::itemFor($thread, $notes->restore($thread, $noteId, $user), $user)], 201);
+    }
+
     public function destroy(Request $request, Thread $thread, ThreadNote $note, ThreadNotes $notes): Response
     {
         $notes->remove($note, $request->user() ?? abort(401));

@@ -61,17 +61,21 @@ public final class SettingsModel {
     public private(set) var signOutQuestion: SignOutQuestion?
     public private(set) var notice: String?
     public private(set) var failedToSwitchLoginItem = false
+    /// True when the person turned notifications off for this app in System Settings.
+    public private(set) var notificationsAreOff = false
 
     @ObservationIgnored private let sessions: QuickSessions
     @ObservationIgnored private let settings: QuickSettings
     @ObservationIgnored private let loginItem: any LoginItemControl
     @ObservationIgnored private let registerHotkey: (Hotkey) -> HotkeyProblem?
+    @ObservationIgnored private let notifications: (any NotificationPosting)?
 
     /// `registerHotkey` makes a hotkey the global one and says why it could not; the old one then still works.
     public init(
         sessions: QuickSessions, settings: QuickSettings, loginItem: any LoginItemControl,
-        registerHotkey: @escaping (Hotkey) -> HotkeyProblem?
+        registerHotkey: @escaping (Hotkey) -> HotkeyProblem?, notifications: (any NotificationPosting)? = nil
     ) {
+        self.notifications = notifications
         self.sessions = sessions
         self.settings = settings
         self.loginItem = loginItem
@@ -115,6 +119,14 @@ public final class SettingsModel {
         loginItemState = loginItem.state
         if loginItemState == .enabled { failedToSwitchLoginItem = false }
     }
+
+    /// Reads the notification permission again, for when the person changed it in System Settings.
+    public func refreshNotifications() async {
+        guard let notifications else { return }
+        notificationsAreOff = await notifications.permission() == .denied
+    }
+
+    public func openNotificationSettings() { notifications?.openSystemSettings() }
 
     public func setOpensAtLogin(_ isOn: Bool) {
         do {

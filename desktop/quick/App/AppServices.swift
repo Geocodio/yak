@@ -9,6 +9,8 @@ struct AppServices {
     let sessions: QuickSessions
     let instances: InstanceStore
     let files: any FileStore
+    /// Application Support under the bundle id: the files of the app and the desktop socket.
+    let supportFolder: URL
     private let appVersion: String
     private let systemDescription: String
 
@@ -36,11 +38,12 @@ struct AppServices {
             networkUpdates: { NetworkPathWatcher().updates() })
         sessions.removed = { await uploads.remove($0) }
         return AppServices(
-            sessions: sessions, instances: instances, files: files, appVersion: version, systemDescription: system)
+            sessions: sessions, instances: instances, files: files, supportFolder: support, appVersion: version,
+            systemDescription: system)
     }
 
-    /// A model for one opening of the Connect window.
-    func makeConnectModel() -> ConnectModel {
+    /// A model for one opening of the Connect window. `didConnect` runs after the new installation is stored.
+    func makeConnectModel(didConnect: @escaping @MainActor (Instance) -> Void) -> ConnectModel {
         let version = appVersion
         let system = systemDescription
         let pairing = Pairing(
@@ -58,6 +61,10 @@ struct AppServices {
         return ConnectModel(
             pairing: pairing, device: { DeviceDescription.thisMac(appVersion: version) },
             allowsLocalHTTP: allowsLocalHTTP, openURL: { NSWorkspace.shared.open($0) },
-            connected: { await sessions.add($0) })
+            connected: { instance in
+                await sessions.add(instance)
+                // `add` ignores a sign-in that a newer one replaced; the main window opens only for one that stays.
+                if sessions.installations.contains(where: { $0.id == instance.id }) { didConnect(instance) }
+            })
     }
 }

@@ -214,3 +214,13 @@ private func jsonBody<Response>(_ endpoint: Endpoint<Response>) throws -> [Strin
     let access = try JSONDecoder().decode(RepositoryAccess.self, from: try Fixtures.data("thread-repository-access"))
     #expect(access.allowed || access.reason != nil)
 }
+
+@Test func decodesTheDesktopChannelFixtures() throws {
+    let notification = try JSONDecoder().decode(DesktopNotification.self, from: Fixtures.data("desktop-notification"))
+    #expect(notification.kind == "thread" && notification.needsYouCount == 0)
+    #expect(
+        try JSONDecoder().decode(ChannelAuthorization.self, from: Fixtures.data("broadcasting-auth-desktop"))
+            .channelData == nil)
+    #expect(try JSONDecoder().decode(Me.self, from: Fixtures.data("me-mac")).desktopChannel != nil)
+    #expect(try JSONDecoder().decode(Me.self, from: Fixtures.data("me")).desktopChannel == nil)
+}

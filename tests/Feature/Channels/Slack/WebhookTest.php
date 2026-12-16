@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -119,7 +120,7 @@ it('responds to Slack URL verification challenge', function () {
 
 it('creates a task from a valid @yak mention', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->default()->create(['slug' => 'my-app']);
@@ -153,7 +154,7 @@ it('creates a task from a valid @yak mention', function () {
 
 it('generates external_id as SLACK-{date}-{sequence}', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->default()->create();
@@ -191,7 +192,7 @@ it('generates external_id as SLACK-{date}-{sequence}', function () {
 
 it('creates a research task from research: prefix', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->default()->create();
@@ -213,7 +214,7 @@ it('creates a research task from research: prefix', function () {
 
 it('classifies a question as Research mode via the intent classifier', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     config(['yak.intent_classifier.enabled' => true]);
     TaskIntentClassifier::fake(['research']);
@@ -236,7 +237,7 @@ it('classifies a question as Research mode via the intent classifier', function 
 
 it('skips the classifier when research: prefix is present', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
     config(['yak.intent_classifier.enabled' => true]);
     TaskIntentClassifier::fake()->preventStrayPrompts();
@@ -264,7 +265,7 @@ it('skips the classifier when research: prefix is present', function () {
 
 it('detects explicit repo from in {repo}: syntax', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->create(['slug' => 'acme/api']);
@@ -286,7 +287,7 @@ it('detects explicit repo from in {repo}: syntax', function () {
 
 it('enters awaiting_clarification when no repo specified and multiple active repos (slack)', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->create(['slug' => 'other-repo']);
@@ -315,7 +316,7 @@ it('enters awaiting_clarification when no repo specified and multiple active rep
 
 it('omits the repo list from the clarification text (buttons carry it)', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->create(['slug' => 'acme/one']);
@@ -341,7 +342,7 @@ it('omits the repo list from the clarification text (buttons carry it)', functio
 
 it('uses single active repo without clarification for slack', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->create(['slug' => 'only-repo']);
@@ -365,7 +366,7 @@ it('uses single active repo without clarification for slack', function () {
 
 it('starts a new run when @yak is mentioned in the thread of an expired co-owner task', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->create(['slug' => 'only-repo']);
@@ -385,7 +386,7 @@ it('starts a new run when @yak is mentioned in the thread of an expired co-owner
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertJsonPath('handled', 'task_created');
+    ])->assertWebhookJsonPath('handled', 'task_created');
 
     $newTask = YakTask::where('id', '!=', $expired->id)->first();
     expect($newTask->slack_thread_ts)->toBe('1111.2222');
@@ -400,7 +401,7 @@ it('starts a new run when @yak is mentioned in the thread of an expired co-owner
 
 it('dispatches acknowledgment notification on task pickup', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->default()->create();
 
@@ -426,7 +427,7 @@ it('dispatches acknowledgment notification on task pickup', function () {
 
 it('answers the single pending question from a thread reply', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Option A', 'Option B'])->toArray()])->create([
         'source' => 'slack',
@@ -449,7 +450,7 @@ it('answers the single pending question from a thread reply', function () {
 
 it('points a thread reply to the form when several questions are pending', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions()->create([
         'source' => 'slack',
@@ -473,7 +474,7 @@ it('points a thread reply to the form when several questions are pending', funct
 
 it('ignores thread reply when no task is awaiting clarification', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     // Task exists but is running (not awaiting clarification)
     YakTask::factory()->running()->create([
@@ -501,7 +502,7 @@ it('ignores thread reply when no task is awaiting clarification', function () {
 
 it('resolves repo from clarification reply using full slug', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
 
@@ -535,7 +536,7 @@ it('resolves repo from clarification reply using full slug', function () {
 
 it('resolves repo from clarification reply using partial name', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
 
@@ -567,7 +568,7 @@ it('resolves repo from clarification reply using partial name', function () {
 
 it('resolves repo from clarification reply with spaces instead of hyphens', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/marketing-site', 'is_active' => true]);
 
@@ -603,7 +604,7 @@ it('prefers exact full-slug match over a shorter slug that appears as a substrin
     // resolver now exact-matches the full slug before falling back to
     // substring containment.
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/web', 'is_active' => true]);
     Repository::factory()->create(['slug' => 'acme/web-app', 'is_active' => true]);
@@ -636,7 +637,7 @@ it('prefers exact full-slug match over a shorter slug that appears as a substrin
 
 it('re-prompts when repo clarification reply does not match any option', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'source' => 'slack',
@@ -673,7 +674,7 @@ it('re-prompts when repo clarification reply does not match any option', functio
 
 it('answers an agent question from a thread reply without touching the repo', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Option A', 'Option B'])->toArray()])->create([
         'source' => 'slack',
@@ -755,7 +756,7 @@ function useRealSlackSenderPolicy(array $users = []): void
 
 it('creates a task from a direct message to Yak', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     useRealSlackSenderPolicy();
 
     Repository::factory()->default()->create(['slug' => 'my-app']);
@@ -779,7 +780,7 @@ it('creates a task from a direct message to Yak', function () {
 
 it('ignores guests and Slack Connect users everywhere', function (string $userId, string $body) {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     useRealSlackSenderPolicy([
         'U_EXTERNAL' => ['team_id' => 'T_OTHER_ORG'],
         'U_GUEST' => ['is_restricted' => true],
@@ -800,7 +801,7 @@ it('ignores guests and Slack Connect users everywhere', function (string $userId
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['skipped' => 'not_workspace_member']);
+    ])->assertSuccessful()->assertWebhookJson(['skipped' => 'not_workspace_member']);
 
     expect(YakTask::count())->toBe(1);
     Queue::assertNothingPushed();
@@ -817,7 +818,7 @@ it('ignores guests and Slack Connect users everywhere', function (string $userId
 
 it('ignores a sender whose payload names another organization', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     useRealSlackSenderPolicy();
 
     $body = slackMentionPayload('fix the login bug', ['event' => ['user_team' => 'T_OTHER_ORG']]);
@@ -827,14 +828,14 @@ it('ignores a sender whose payload names another organization', function () {
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['skipped' => 'not_workspace_member']);
+    ])->assertSuccessful()->assertWebhookJson(['skipped' => 'not_workspace_member']);
 
     expect(YakTask::count())->toBe(0);
 });
 
 it('lets workspace members mention Yak with the real sender policy', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     useRealSlackSenderPolicy();
 
     Repository::factory()->default()->create(['slug' => 'my-app']);
@@ -853,7 +854,7 @@ it('lets workspace members mention Yak with the real sender policy', function ()
 
 it('treats a failed Slack lookup as an external user', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     app()->instance(SenderPolicy::class, new SenderPolicy);
     Http::fake(['*' => Http::response(['ok' => false, 'error' => 'ratelimited'])]);
 
@@ -864,14 +865,14 @@ it('treats a failed Slack lookup as an external user', function () {
         'HTTP_X-Slack-Request-Timestamp' => $headers['X-Slack-Request-Timestamp'],
         'HTTP_X-Slack-Signature' => $headers['X-Slack-Signature'],
         'CONTENT_TYPE' => 'application/json',
-    ])->assertSuccessful()->assertJson(['skipped' => 'not_workspace_member']);
+    ])->assertSuccessful()->assertWebhookJson(['skipped' => 'not_workspace_member']);
 
     expect(YakTask::count())->toBe(0);
 });
 
 it('does not create a task from an edited direct message', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->default()->create(['slug' => 'my-app']);
@@ -890,7 +891,7 @@ it('does not create a task from an edited direct message', function () {
 
 it('answers a pending question from a reply inside a direct message thread', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Option A', 'Option B'])->toArray()])->create([
         'source' => 'slack',
@@ -913,7 +914,7 @@ it('answers a pending question from a reply inside a direct message thread', fun
 
 it('ignores bot messages to prevent loops', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $body = (string) json_encode([
         'type' => 'event_callback',
@@ -946,7 +947,7 @@ it('ignores bot messages to prevent loops', function () {
 
 it('deduplicates Slack event retries using event_id', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
 
     Repository::factory()->default()->create(['slug' => 'my-app']);
@@ -1038,7 +1039,7 @@ it('SlackNotificationDriver skips when bot token is missing', function () {
 
 it('posts a help card when the mention is just @yak with no body', function () {
     Http::fake(['*' => Http::response(['ok' => true])]);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('yak.channels.slack.bot_token', 'xoxb-help');
     config()->set('yak.channels.slack.signing_secret', 'test-secret');
     (new ChannelServiceProvider(app()))->boot();
@@ -1060,7 +1061,7 @@ it('posts a help card when the mention is just @yak with no body', function () {
 
 it('posts a help card when the mention is @yak help', function () {
     Http::fake(['*' => Http::response(['ok' => true])]);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('yak.channels.slack.bot_token', 'xoxb-help');
     config()->set('yak.channels.slack.signing_secret', 'test-secret');
     (new ChannelServiceProvider(app()))->boot();
@@ -1142,7 +1143,7 @@ it('does not DM the user on subsequent App Home opens', function () {
 
 it('does not treat normal task descriptions as help queries', function () {
     Http::fake(['*' => Http::response(['ok' => true])]);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('yak.channels.slack.bot_token', 'xoxb-help');
     config()->set('yak.channels.slack.signing_secret', 'test-secret');
     (new ChannelServiceProvider(app()))->boot();
@@ -1160,7 +1161,7 @@ it('does not treat normal task descriptions as help queries', function () {
 
 it('records the Slack requester as starter and responsible', function () {
     $secret = enableSlackChannel();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Cache::flush();
     Http::fake([
         'slack.com/api/users.info*' => Http::response(['ok' => true, 'user' => ['profile' => ['display_name' => 'Slack Person']]]),
