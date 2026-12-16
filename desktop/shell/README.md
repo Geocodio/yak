@@ -46,7 +46,7 @@ npm run build
 npm run build && npx electron-builder --config electron-builder.config.cjs --mac --arm64
 ```
 
-A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does.
+A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does. "Check for Updates…" in the Yak menu checks at once and answers in a dialog: up to date, downloading, ready (with "Restart to Update"), or failed; a copy without a feed says it does not check.
 
 ### Proving an update
 
@@ -129,6 +129,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
+- [ ] "Check for Updates…" says "up to date" on the newest version, "downloading" right after a release, and offers "Restart to Update" once it is ready.
 - [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).
 - [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window, no Dock icon and no focus taken. Cmd+Q from a copy run from the disk image (never staged) just quits.
 - [ ] Open at login is still on after an update.

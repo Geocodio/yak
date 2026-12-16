@@ -8,13 +8,20 @@ export type UpdaterLike = {
     autoDownload: boolean;
     autoInstallOnAppQuit: boolean;
     setFeedURL(options: { provider: 'generic'; url: string }): void;
-    checkForUpdates(): Promise<unknown>;
+    checkForUpdates(): Promise<{ isUpdateAvailable: boolean; updateInfo: { version: string } } | null>;
     quitAndInstall(): void;
     on(event: 'update-downloaded', listener: (info: { version: string }) => void): unknown;
     on(event: 'error', listener: (error: Error) => void): unknown;
 };
 
-export type AutoUpdates = { restartToUpdate(): void; stop(): void };
+/** What a check the person asked for found: shown in a dialog by the "Check for Updates…" menu item. */
+export type CheckOutcome =
+    | { kind: 'ready'; version: string }
+    | { kind: 'downloading'; version: string }
+    | { kind: 'upToDate' }
+    | { kind: 'failed' };
+
+export type AutoUpdates = { restartToUpdate(): void; checkNow(): Promise<CheckOutcome>; stop(): void };
 
 /** Yak Quick saves its open window and quits before an update replaces the app; the installer would otherwise leave it running. */
 export async function prepareUpdateInstall(quickLink: { quit(): Promise<void> }): Promise<void> {
@@ -70,11 +77,29 @@ export function startAutoUpdates(
     check();
     const timer = setInterval(check, CHECK_INTERVAL_MS);
 
+    let pendingCheck: Promise<CheckOutcome> | null = null;
+    const checkNow = async (): Promise<CheckOutcome> => {
+        // A downloaded update needs no new check: it is ready, or Squirrel is still staging it.
+        if (downloadedVersion !== null) return hasReported ? { kind: 'ready', version: downloadedVersion } : { kind: 'downloading', version: downloadedVersion };
+        try {
+            const result = await updater.checkForUpdates();
+            if (result === null) return { kind: 'failed' };
+            if (!result.isUpdateAvailable) return { kind: 'upToDate' };
+            // A download that finished while the check ran is already reported.
+            if (hasReported && downloadedVersion !== null) return { kind: 'ready', version: downloadedVersion };
+            return { kind: 'downloading', version: result.updateInfo.version };
+        } catch {
+            return { kind: 'failed' };
+        }
+    };
+
     return {
         restartToUpdate: () => {
             // quitAndInstall before staging registers a native listener per call.
             if (isStaged) updater.quitAndInstall();
         },
+        // A second click while a check runs waits for the same answer.
+        checkNow: () => (pendingCheck ??= checkNow().finally(() => (pendingCheck = null))),
         stop: () => clearInterval(timer),
     };
 }
