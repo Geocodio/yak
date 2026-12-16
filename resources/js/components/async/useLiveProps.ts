@@ -45,18 +45,17 @@ export function useLiveProps({ channel, props, isWaiting }: Options): void {
             router.reload({ only });
         };
         // An event sent before the subscription is confirmed is lost, so a waiting page reads once it is in.
-        const subscription = echo
-            .private(channel)
-            .subscribed(() => {
-                if (isWaitingRef.current) {
-                    router.reload({ only: propsRef.current });
-                }
-            })
-            .listen('.remote.changed', onChanged);
+        const onSubscribed = () => {
+            if (isWaitingRef.current) {
+                router.reload({ only: propsRef.current });
+            }
+        };
+        const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen('.remote.changed', onChanged);
         listenersByChannel.set(channel, (listenersByChannel.get(channel) ?? 0) + 1);
 
         return () => {
             subscription.stopListening('.remote.changed', onChanged);
+            subscription.stopListening('.pusher:subscription_succeeded', onSubscribed);
             const remaining = (listenersByChannel.get(channel) ?? 1) - 1;
 
             if (remaining <= 0) {
