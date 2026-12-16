@@ -9,10 +9,12 @@ private final class FakeSessions: DesktopLinkSessions {
     var rows: [DesktopLinkInstallation] = []
     var defaultID: UUID?
     var failure: APIFailure?
+    var isReadable = true
     private(set) var minted: [(installation: UUID, path: String)] = []
 
     func linkInstallations() async -> [DesktopLinkInstallation] { rows }
     var defaultInstallationID: UUID? { defaultID }
+    func isStoreReadable() async -> Bool { isReadable }
 
     func mintCode(for installation: UUID, path: String) async throws(APIFailure) -> DesktopSessionCode {
         minted.append((installation, path))
@@ -51,6 +53,13 @@ private final class FakeSessions: DesktopLinkSessions {
         let answer = try await ask("installations")
         #expect((answer["installations"] as? [[String: Any]])?.count == 1)
         #expect(answer["defaultInstallation"] as? String == installation.uuidString)
+    }
+
+    @Test func anUnreadableStoreIsReported() async throws {
+        sessions.isReadable = false
+        #expect(try await ask("installations")["isStoreReadable"] as? Bool == false)
+        sessions.isReadable = true
+        #expect(try await ask("installations")["isStoreReadable"] as? Bool == true)
     }
 
     @Test func aCodeIsMintedForTheAskedPath() async throws {

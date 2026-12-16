@@ -88,7 +88,7 @@ public struct DesktopLinkInstallation: Equatable, Sendable, Encodable {
 
 /// What Yak Quick writes: one JSON object and a newline.
 public enum DesktopLinkAnswer: Sendable {
-    case installations(id: String, [DesktopLinkInstallation], defaultInstallation: UUID?)
+    case installations(id: String, [DesktopLinkInstallation], defaultInstallation: UUID?, isStoreReadable: Bool = true)
     case sessionCode(id: String, redeemUrl: String, code: String)
     case ok(id: String)
     case error(id: String?, DesktopLinkErrorCode)
@@ -98,15 +98,18 @@ public enum DesktopLinkAnswer: Sendable {
         let id: String
         let installations: [DesktopLinkInstallation]
         let defaultInstallation: UUID?
+        /// False when the stored list could not be read: the list is then empty without anything being unpaired.
+        let isStoreReadable: Bool
 
         func encode(to encoder: any Encoder) throws {
             var container = encoder.container(keyedBy: Keys.self)
             try container.encode(id, forKey: .id)
             try container.encode(installations, forKey: .installations)
             try container.encode(defaultInstallation, forKey: .defaultInstallation)
+            try container.encode(isStoreReadable, forKey: .isStoreReadable)
         }
 
-        private enum Keys: String, CodingKey { case id, installations, defaultInstallation }
+        private enum Keys: String, CodingKey { case id, installations, defaultInstallation, isStoreReadable }
     }
     private struct CodeBody: Encodable {
         let id: String
@@ -131,9 +134,10 @@ public enum DesktopLinkAnswer: Sendable {
         encoder.outputFormatting = [.sortedKeys]
         let body: Data?
         switch self {
-        case .installations(let id, let rows, let defaultInstallation):
+        case .installations(let id, let rows, let defaultInstallation, let isStoreReadable):
             body = try? encoder.encode(
-                InstallationsBody(id: id, installations: rows, defaultInstallation: defaultInstallation))
+                InstallationsBody(
+                    id: id, installations: rows, defaultInstallation: defaultInstallation, isStoreReadable: isStoreReadable))
         case .sessionCode(let id, let redeemUrl, let code):
             body = try? encoder.encode(CodeBody(id: id, redeemUrl: redeemUrl, code: code))
         case .ok(let id): body = try? encoder.encode(OkBody(id: id))

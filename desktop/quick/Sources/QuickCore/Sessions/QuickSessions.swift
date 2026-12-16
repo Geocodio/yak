@@ -132,6 +132,9 @@ public final class QuickSessions {
         await eraseReplaced()
     }
 
+    /// False when the stored installation list could not be decoded: `installations` is then empty without any being unpaired.
+    public func isStoreReadable() async -> Bool { await instances.isListReadable }
+
     /// Starts a session for every stored installation at the same time, watches the network and asks the installations
     /// that are too old again every half hour.
     public func start() async {

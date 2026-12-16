@@ -7,6 +7,8 @@ import YakKit
 public protocol DesktopLinkSessions: AnyObject {
     func linkInstallations() async -> [DesktopLinkInstallation]
     var defaultInstallationID: UUID? { get }
+    /// False when the stored installations could not be read, so an empty list does not mean nothing is paired.
+    func isStoreReadable() async -> Bool
     func mintCode(for installation: UUID, path: String) async throws(APIFailure) -> DesktopSessionCode
 }
 
@@ -32,7 +34,8 @@ public final class DesktopLinkHandler {
     /// Changes whenever the list the main window sees changes, so a notice is sent only for a real change.
     public func listSnapshot() async -> Data {
         await DesktopLinkAnswer.installations(
-            id: "", sessions.linkInstallations(), defaultInstallation: sessions.defaultInstallationID
+            id: "", sessions.linkInstallations(), defaultInstallation: sessions.defaultInstallationID,
+            isStoreReadable: sessions.isStoreReadable()
         ).line
     }
 
@@ -40,7 +43,8 @@ public final class DesktopLinkHandler {
         switch request {
         case .installations:
             return await .installations(
-                id: id, sessions.linkInstallations(), defaultInstallation: sessions.defaultInstallationID)
+                id: id, sessions.linkInstallations(), defaultInstallation: sessions.defaultInstallationID,
+                isStoreReadable: sessions.isStoreReadable())
         case .openConnect:
             openConnect()
             return .ok(id: id)
