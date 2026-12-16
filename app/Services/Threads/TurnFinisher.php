@@ -24,7 +24,6 @@ class TurnFinisher
 {
     public function __construct(
         private readonly AccountConcurrency $concurrency,
-        private readonly ThreadSandbox $sandbox,
         private readonly SessionFileSync $sessions,
         private readonly ThreadArtifacts $artifacts,
     ) {}
@@ -97,7 +96,6 @@ class TurnFinisher
                 if ($to === TurnState::Completed) {
                     $this->isolated(fn () => $this->artifacts->openPullRequestIfRequested($thread, $run));
                 }
-                $this->isolated(fn () => $this->sandbox->pauseIfIdle($thread));
             };
         }
 
