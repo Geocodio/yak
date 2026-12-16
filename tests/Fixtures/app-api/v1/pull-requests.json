@@ -12,7 +12,10 @@
     "openCount": 2,
     "pullRequests": [
         {
+            "authorIsYak": false,
+            "authorLogin": null,
             "canAskToFix": false,
+            "canConnectGitHub": false,
             "ci": {
                 "checks": [
                     {
@@ -40,7 +43,10 @@
             "url": "https://github.com/example/api/pull/41"
         },
         {
+            "authorIsYak": false,
+            "authorLogin": null,
             "canAskToFix": true,
+            "canConnectGitHub": false,
             "ci": {
                 "checks": [
                     {
