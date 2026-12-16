@@ -22,14 +22,17 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     // Stored `diff.updated` events replay in the catch-up; only those after the feed first goes live mean a new diff.
-    const diffBase = useRef<{ threadId: string; version: number } | null>(null);
-    if (diffBase.current?.threadId !== threadId) {
-        diffBase.current = null;
+    // After a move to another thread the first render still holds the old feed, so the baseline waits for this feed to show it is not live yet.
+    const diffBase = useRef<{ threadId: string; hasSeenNotLive: boolean; version: number | null }>({ threadId, hasSeenNotLive: false, version: null });
+    if (diffBase.current.threadId !== threadId) {
+        diffBase.current = { threadId, hasSeenNotLive: false, version: null };
     }
-    if (diffBase.current === null && events.connection === 'live') {
-        diffBase.current = { threadId, version: events.diffVersion };
+    if (events.connection !== 'live') {
+        diffBase.current.hasSeenNotLive = true;
+    } else if (diffBase.current.hasSeenNotLive && diffBase.current.version === null) {
+        diffBase.current.version = events.diffVersion;
     }
-    const liveDiffVersion = diffBase.current === null ? 0 : events.diffVersion - diffBase.current.version;
+    const liveDiffVersion = diffBase.current.version === null ? 0 : Math.max(0, events.diffVersion - diffBase.current.version);
     useRefreshThreadProps(livePropsSignature(threadId, { ...events, diffVersion: liveDiffVersion }));
     useEffect(() => {
         if (liveDiffVersion > 0) {
