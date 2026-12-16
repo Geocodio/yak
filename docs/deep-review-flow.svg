@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 640" width="960" height="640" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>How a deep review runs: fast review, planner, usage check, lead with specialists, second review</title>
+  <style>
+    .bg { fill: #ffffff; }
+    .box { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; }
+    .lead { fill: #ffffff; stroke: #8c959f; stroke-width: 1.5; }
+    .step { fill: #f6f8fa; stroke: #d0d7de; stroke-width: 1; }
+    .done { fill: #dafbe1; stroke: #4ac26b; stroke-width: 1; }
+    .h { fill: #1f2328; font-size: 15px; font-weight: 600; }
+    .t { fill: #1f2328; font-size: 13px; }
+    .m { fill: #59636e; font-size: 12px; }
+    .n { fill: #ffffff; font-size: 12px; font-weight: 700; }
+    .num { fill: #1f2328; }
+    .line { stroke: #8c959f; stroke-width: 1.5; fill: none; }
+    .dash { stroke: #8c959f; stroke-width: 1.5; fill: none; stroke-dasharray: 4 4; }
+    .head { fill: #8c959f; }
+    .fable { fill: #fbefff; stroke: #c297ff; }
+    .opus { fill: #ddf4ff; stroke: #54aeff; }
+    .sonnet { fill: #dafbe1; stroke: #4ac26b; }
+    .chip { stroke-width: 1; }
+    .chipt { fill: #1f2328; font-size: 12px; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .box, .step { fill: #151b23; stroke: #3d444d; }
+      .lead { fill: #0d1117; stroke: #656c76; }
+      .done { fill: #12261e; stroke: #2f6f43; }
+      .h, .t, .chipt { fill: #f0f6fc; }
+      .m { fill: #9198a1; }
+      .num { fill: #f0f6fc; }
+      .n { fill: #0d1117; }
+      .line, .dash { stroke: #656c76; }
+      .head { fill: #656c76; }
+      .fable { fill: #271c3a; stroke: #8957e5; }
+      .opus { fill: #0c2d4a; stroke: #1f6feb; }
+      .sonnet { fill: #12261e; stroke: #2f6f43; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path class="head" d="M0 0 L10 5 L0 10 z"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="960" height="640"/>
+
+  <!-- Row 1 -->
+  <rect class="box" x="30" y="24" width="230" height="64" rx="8"/>
+  <text class="h" x="46" y="50">Pull request</text>
+  <text class="m" x="46" y="70">opened, ready or re-requested</text>
+
+  <rect class="box" x="300" y="24" width="250" height="64" rx="8"/>
+  <text class="h" x="316" y="50">Fast review</text>
+  <text class="m" x="316" y="70">posts the first review on GitHub</text>
+
+  <rect class="box" x="590" y="24" width="340" height="64" rx="8"/>
+  <text class="h" x="606" y="50">Planner</text>
+  <text class="m" x="606" y="70">does a deep pass run, and with whom?</text>
+
+  <path class="line" d="M260 56 H296" marker-end="url(#arrow)"/>
+  <path class="line" d="M550 56 H586" marker-end="url(#arrow)"/>
+
+  <!-- Triggers -->
+  <rect class="box" x="590" y="112" width="340" height="168" rx="8"/>
+  <text class="t" x="606" y="136" font-weight="600">Any one of these starts it</text>
+  <text class="t" x="606" y="160">•  the fast review found a must-fix</text>
+  <text class="t" x="606" y="182">•  the fast review asked for a closer look</text>
+  <text class="t" x="606" y="204">•  1,000 or more changed lines of code</text>
+  <text class="m" x="620" y="222">tests, docs, lockfiles and generated files not counted</text>
+  <text class="t" x="606" y="246">•  it touches a concern from risk-profile.yml,</text>
+  <text class="t" x="620" y="266">or Yak cannot tell how risky it is</text>
+  <path class="line" d="M760 88 V108" marker-end="url(#arrow)"/>
+
+  <!-- No trigger -->
+  <rect class="done" x="300" y="148" width="250" height="56" rx="8"/>
+  <text class="t" x="316" y="172" font-weight="600">No trigger</text>
+  <text class="m" x="316" y="192">the first review stands</text>
+  <path class="dash" d="M590 176 H554" marker-end="url(#arrow)"/>
+
+  <!-- Usage check -->
+  <rect class="box" x="590" y="304" width="340" height="72" rx="8"/>
+  <text class="t" x="606" y="330" font-weight="600">Shared Claude account at 80% or more</text>
+  <text class="t" x="606" y="350">of its 5-hour window? Wait for the reset,</text>
+  <text class="m" x="606" y="368">then start within 1 to 10 minutes</text>
+  <path class="line" d="M760 280 V300" marker-end="url(#arrow)"/>
+
+  <!-- Lead -->
+  <rect class="lead" x="30" y="232" width="520" height="388" rx="10"/>
+  <text class="h" x="50" y="262">Lead agent</text>
+  <text class="m" x="140" y="262">Opus, one sandbox at the reviewed commit</text>
+  <path class="line" d="M590 340 H554" marker-end="url(#arrow)"/>
+
+  <!-- Step 1 -->
+  <rect class="step" x="50" y="280" width="480" height="124" rx="8"/>
+  <circle class="num" cx="70" cy="302" r="10"/><text class="n" x="66" y="306">1</text>
+  <text class="t" x="90" y="306" font-weight="600">Dispatch every specialist at once</text>
+  <text class="m" x="90" y="324">every deep review</text>
+  <rect class="chip fable" x="90" y="332" width="74" height="22" rx="11"/><text class="chipt" x="102" y="347">logic ×2</text>
+  <rect class="chip opus" x="170" y="332" width="68" height="22" rx="11"/><text class="chipt" x="182" y="347">security</text>
+  <rect class="chip sonnet" x="244" y="332" width="48" height="22" rx="11"/><text class="chipt" x="256" y="347">tests</text>
+  <rect class="chip sonnet" x="298" y="332" width="92" height="22" rx="11"/><text class="chipt" x="310" y="347">conventions</text>
+  <text class="m" x="90" y="374">when the change touches their area</text>
+  <rect class="chip opus" x="90" y="378" width="48" height="22" rx="11"/><text class="chipt" x="102" y="393">data</text>
+  <rect class="chip opus" x="144" y="378" width="88" height="22" rx="11"/><text class="chipt" x="156" y="393">deployment</text>
+  <rect class="chip opus" x="238" y="378" width="106" height="22" rx="11"/><text class="chipt" x="250" y="393">compatibility</text>
+  <rect class="chip opus" x="350" y="378" width="100" height="22" rx="11"/><text class="chipt" x="362" y="393">performance</text>
+
+  <!-- Step 2 -->
+  <rect class="step" x="50" y="420" width="480" height="56" rx="8"/>
+  <circle class="num" cx="70" cy="442" r="10"/><text class="n" x="66" y="446">2</text>
+  <text class="t" x="90" y="446" font-weight="600">Merge</text>
+  <text class="m" x="90" y="465">every candidate plus the fast review's findings; a union, not a vote</text>
+
+  <!-- Step 3 -->
+  <rect class="step" x="50" y="484" width="480" height="56" rx="8"/>
+  <circle class="num" cx="70" cy="506" r="10"/><text class="n" x="66" y="510">3</text>
+  <text class="t" x="90" y="510" font-weight="600">Prove, one at a time, most severe first</text>
+  <text class="m" x="90" y="529">run it in the sandbox; when nothing can run, trace it file by file</text>
+
+  <!-- Step 4 -->
+  <rect class="step" x="50" y="548" width="480" height="56" rx="8"/>
+  <circle class="num" cx="70" cy="570" r="10"/><text class="n" x="66" y="574">4</text>
+  <text class="t" x="90" y="574" font-weight="600">Reply with one JSON result</text>
+  <text class="m" x="90" y="593">every candidate with its outcome; the workspace left clean</text>
+
+
+  <!-- Publish -->
+  <rect class="done" x="590" y="520" width="340" height="100" rx="8"/>
+  <text class="h" x="606" y="546">Second review on GitHub</text>
+  <text class="m" x="606" y="568">proven findings and questions as line comments,</text>
+  <text class="m" x="606" y="586">replies on the first review's threads,</text>
+  <text class="m" x="606" y="604">and the verdict for both reviews together</text>
+  <path class="line" d="M530 576 H586" marker-end="url(#arrow)"/>
+
+  <!-- Legend -->
+  <rect class="chip fable" x="590" y="410" width="14" height="14" rx="7"/><text class="m" x="612" y="422">Fable</text>
+  <rect class="chip opus" x="664" y="410" width="14" height="14" rx="7"/><text class="m" x="686" y="422">Opus</text>
+  <rect class="chip sonnet" x="736" y="410" width="14" height="14" rx="7"/><text class="m" x="758" y="422">Sonnet</text>
+  <text class="m" x="590" y="448">On a critical change, logic and security</text>
+  <text class="m" x="590" y="466">run 3 times, each reading the files in a</text>
+  <text class="m" x="590" y="484">different order.</text>
+</svg>
