@@ -61,6 +61,8 @@ test('reports oauth as not configured when the client id is missing', function (
 });
 
 test('exposes a human-readable expiry and disconnected-ago alongside the ISO values', function () {
+    $this->freezeSecond();
+
     $connection = LinearOauthConnection::factory()->disconnected()->create(['expires_at' => now()->addDay()]);
 
     $this->get(route('settings.linear'))
