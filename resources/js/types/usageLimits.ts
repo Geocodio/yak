@@ -41,11 +41,16 @@ export type UsageAccount = {
     blockedThreads: number | null;
     readAt: string | null;
     hasFiveHour: boolean;
-    current: { fiveHour: UsageMeter | null; sevenDay: UsageMeter | null };
+    current: { fiveHour: UsageMeter | null; sevenDay: UsageMeter | null; fable: UsageMeter | null };
     pace: UsagePace | null;
     weeks: UsageWeek[];
     windows: UsageWindow[];
     weeklySeries: { at: string; percent: number }[];
+    /** When a shared account at its limit resets, so a person can cover it until then; null when it is covered or not at a limit. */
+    coverUntil: string | null;
+    cover: { accountName: string; ownerName: string; isMine: boolean; until: string; canStop: boolean } | null;
+    /** The shared accounts this account of the person's covers now. */
+    covering: { sharedName: string; until: string }[];
 };
 
 export type UsageLimitsPage = {
@@ -53,6 +58,8 @@ export type UsageLimitsPage = {
     historyDays: number;
     firstSampleAt: string | null;
     hasOwnAccount: boolean;
+    /** The person's own accounts that can cover a shared one. */
+    coverAccountIds: number[];
     accounts: UsageAccount[];
 };
 

@@ -133,10 +133,11 @@
         "historyDays": 35,
         "firstSampleAt": null,
         "hasOwnAccount": false,
+        "coverAccountIds": [],
         "accounts": []
     },
     "url": "/usage",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
         "userActionRuns",

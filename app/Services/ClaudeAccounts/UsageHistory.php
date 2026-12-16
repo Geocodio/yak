@@ -33,7 +33,7 @@ class UsageHistory
      *     readAt: ?string,
      *     firstSampleAt: ?string,
      *     hasFiveHour: bool,
-     *     current: array{fiveHour: ?Meter, sevenDay: ?Meter},
+     *     current: array{fiveHour: ?Meter, sevenDay: ?Meter, fable: ?Meter},
      *     pace: ?Pace,
      *     weeks: list<Week>,
      *     windows: list<FiveHourWindow>,
@@ -65,6 +65,7 @@ class UsageHistory
             'current' => [
                 'fiveHour' => $hasFiveHour ? $this->meter($fiveHourAll->last(), $now) : null,
                 'sevenDay' => $currentSevenDay,
+                'fable' => $this->meter($samples->last(fn (ClaudeAccountUsageSample $sample): bool => $sample->window === UsageWindow::Fable), $now),
             ],
             'pace' => $currentSevenDay === null || $currentSevenDay['isReset'] ? null : $this->pace($currentSevenDay, $now),
             'weeks' => $weeks,

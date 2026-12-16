@@ -153,7 +153,7 @@ class OneShotRuns
                     }
 
                     if (! $entry->fromBroker && ($line['type'] ?? null) === 'rate_limit_event') {
-                        app(UsageReadings::class)->record($account, $line, CarbonImmutable::now());
+                        app(UsageReadings::class)->record($account, $line, CarbonImmutable::now(), $request->model);
                     }
 
                     $change = $tracker->apply($line, CarbonImmutable::now());

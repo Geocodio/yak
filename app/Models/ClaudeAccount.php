@@ -39,6 +39,9 @@ use Throwable;
  * @property CarbonImmutable|null $last_used_at
  * @property CarbonImmutable|null $usage_limit_resets_at
  * @property float|null $usage_utilisation
+ * @property string|null $fable_usage_scope
+ * @property int|null $covered_by_account_id
+ * @property CarbonImmutable|null $covered_until
  */
 #[Hidden(['secret'])]
 class ClaudeAccount extends Model
@@ -74,6 +77,7 @@ class ClaudeAccount extends Model
             'expires_at' => 'immutable_datetime',
             'last_used_at' => 'immutable_datetime',
             'usage_limit_resets_at' => 'immutable_datetime',
+            'covered_until' => 'immutable_datetime',
             'usage_utilisation' => 'float',
         ];
     }
@@ -84,6 +88,27 @@ class ClaudeAccount extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_user_id');
+    }
+
+    /**
+     * The person's own account that stands in for this shared account while it waits for its usage limit.
+     *
+     * @return BelongsTo<ClaudeAccount, $this>
+     */
+    public function coveredBy(): BelongsTo
+    {
+        return $this->belongsTo(ClaudeAccount::class, 'covered_by_account_id');
+    }
+
+    /**
+     * The account that runs reviews and other unattended work in this one's place: its cover until the cover ends,
+     * else itself. Threads never use a cover.
+     */
+    public function standIn(): self
+    {
+        $cover = $this->covered_until?->isFuture() ? $this->coveredBy : null;
+
+        return $cover !== null && $cover->isUsable() ? $cover : $this;
     }
 
     public function isSystem(): bool
