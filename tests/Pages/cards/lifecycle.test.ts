@@ -46,7 +46,14 @@ test.describe('closing and deleting a thread', () => {
         });
 
         await expect(page.getByTestId('thread-black-hole')).toBeAttached();
+        // The thread's row in the sidebar fades and folds away while the black hole is still on screen.
+        await page.waitForFunction(() => {
+            const row = document.querySelector<HTMLElement>('[data-testid="thread-row-thread01"]');
+
+            return document.querySelector('[data-testid="thread-black-hole"]') !== null && row !== null && Number(getComputedStyle(row).opacity) === 0;
+        });
         await expect(page).toHaveURL('/');
+        await expect(page.getByTestId('thread-row-thread01')).toHaveCount(0);
         await expect(page.getByTestId('welcome-page')).toBeVisible();
         await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
         await expect(page.getByTestId('app-content')).toBeVisible();

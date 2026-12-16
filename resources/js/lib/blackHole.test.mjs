@@ -29,3 +29,12 @@ test('the whole black hole plays in under two seconds', () => {
     assert.ok(duration >= BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime);
     assert.ok(duration < 2000);
 });
+
+test('the sidebar row fades, then folds, and is gone as the core closes', async () => {
+    const { rowKeyframes, rowLeaveDelay } = await import('./blackHole.ts');
+    const frames = rowKeyframes(28);
+
+    assert.equal(rowLeaveDelay() + BLACK_HOLE.rowFadeTime + BLACK_HOLE.rowFoldTime, blackHoleDuration());
+    assert.deepEqual(frames.map((frame) => frame.height), ['28px', '28px', '0px']);
+    assert.equal(frames[1].opacity, 0);
+});

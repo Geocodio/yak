@@ -1,4 +1,4 @@
-import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreKeyframes, ringKeyframes, swallowKeyframes } from '@/lib/blackHole';
+import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreKeyframes, ringKeyframes, rowKeyframes, rowLeaveDelay, swallowKeyframes } from '@/lib/blackHole';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -15,13 +15,40 @@ function swallowedElement(): HTMLElement | null {
 }
 
 /**
+ * The thread's rows in the thread lists (the sidebar, and the phone's sheet when it is open) leave with the page: they
+ * fade and fold away as the core closes, so the list closes the gap before it drops the thread. The rows stay hidden a
+ * moment after the next page is on screen, which is time enough for the list to fetch again without the thread.
+ */
+function foldRows(threadId: string): { animations: Animation[]; release: () => void } {
+    const rows = [...document.querySelectorAll<HTMLElement>(`[data-testid="thread-row-${CSS.escape(threadId)}"]`)].filter((row) => row.offsetHeight > 0);
+    const animations = rows.map((row) => {
+        row.style.overflow = 'hidden';
+
+        return row.animate(rowKeyframes(row.offsetHeight), {
+            duration: BLACK_HOLE.rowFadeTime + BLACK_HOLE.rowFoldTime,
+            delay: rowLeaveDelay(),
+            easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+            fill: 'forwards',
+        });
+    });
+
+    return {
+        animations,
+        release: () => window.setTimeout(() => {
+            animations.forEach((animation) => animation.cancel());
+            rows.forEach((row) => row.style.removeProperty('overflow'));
+        }, BLACK_HOLE.rowHoldAfter),
+    };
+}
+
+/**
  * Plays the close of a thread: the page spirals into a black hole of contour
- * rings. Resolves when the core has closed, with a release that shows the page
+ * rings while the thread's row leaves the sidebar. Resolves when the core has closed, with a release that shows the page
  * again; call it once the next page is on screen, because the thread page can
  * stay mounted when the close leads to its parent thread. Under reduced motion,
  * in a hidden tab, or with nothing to swallow, it resolves at once.
  */
-export async function swallowThread(): Promise<BlackHoleRelease> {
+export async function swallowThread(threadId: string): Promise<BlackHoleRelease> {
     const target = swallowedElement();
 
     if (target === null || document.hidden || prefersReducedMotion() || typeof target.animate !== 'function') {
@@ -75,6 +102,7 @@ export async function swallowThread(): Promise<BlackHoleRelease> {
         ...rings.map(({ path, ring }) => path.animate(ringKeyframes(ring.opacity), { duration: BLACK_HOLE.ringTime, delay: ring.delay, easing: 'cubic-bezier(0.55, 0.05, 0.7, 0.2)', fill: 'forwards' })),
         core.animate(coreKeyframes(), { duration: total, easing: 'ease-in-out', fill: 'forwards' }),
     ];
+    const rows = foldRows(threadId);
 
     let isReleased = false;
     const release: BlackHoleRelease = () => {
@@ -85,10 +113,11 @@ export async function swallowThread(): Promise<BlackHoleRelease> {
         animations.forEach((animation) => animation.cancel());
         target.style.transformOrigin = originalOrigin;
         overlay.remove();
+        rows.release();
     };
 
     // A cancelled animation rejects `finished`; the close goes on either way.
-    await Promise.allSettled(animations.map((animation) => animation.finished));
+    await Promise.allSettled([...animations, ...rows.animations].map((animation) => animation.finished));
 
     return release;
 }

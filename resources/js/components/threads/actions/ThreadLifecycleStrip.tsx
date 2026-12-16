@@ -31,7 +31,7 @@ function goTo(result: Record<string, unknown> | null): void {
  * rings before it leaves for the parent or home. A close that stays on the page (the thread was closed from
  * elsewhere) just says so.
  */
-async function leaveClosedThread(result: Record<string, unknown> | null): Promise<void> {
+async function leaveClosedThread(threadId: string, result: Record<string, unknown> | null): Promise<void> {
     const redirectTo = redirectOf(result);
 
     if (redirectTo === null) {
@@ -41,7 +41,7 @@ async function leaveClosedThread(result: Record<string, unknown> | null): Promis
         return;
     }
 
-    const release = await swallowThread();
+    const release = await swallowThread(threadId);
     toast.success('Thread closed.');
     refreshThreadList();
     router.visit(redirectTo, { onFinish: release });
@@ -85,7 +85,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     const closeRun = useThreadRun(RUN_KIND.close);
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
-    useRunOutcome(closeRun, (run) => void leaveClosedThread(run.result));
+    useRunOutcome(closeRun, (run) => void leaveClosedThread(threadId, run.result));
     useRunOutcome(deleteRun, (run) => goTo(run.result));
     useDeleteWatcher(deleteRun?.status === 'pending');
 

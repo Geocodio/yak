@@ -19,6 +19,11 @@ export const BLACK_HOLE = {
     ringTurn: 140,
     coreSize: 54,
     collapseTime: 380,
+    /** The closed thread's row in the sidebar fades, then folds away, and is gone as the core closes. */
+    rowFadeTime: 320,
+    rowFoldTime: 260,
+    /** How long the folded row stays hidden after the next page is on screen, for the list to drop it. */
+    rowHoldAfter: 3000,
 } as const;
 
 export type BlackHoleRing = { d: string; delay: number; opacity: number; width: number };
@@ -87,4 +92,21 @@ export function blackHoleDuration(): number {
     const swallow = BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime;
 
     return Math.max(rings, swallow) + BLACK_HOLE.collapseTime;
+}
+
+/** When the sidebar row starts to leave, so that its fold ends with the core. */
+export function rowLeaveDelay(): number {
+    return Math.max(0, blackHoleDuration() - BLACK_HOLE.rowFadeTime - BLACK_HOLE.rowFoldTime);
+}
+
+/** The sidebar row leaving: it fades and slides towards the page first, then folds its height to nothing. */
+export function rowKeyframes(height: number): Keyframe[] {
+    const total = BLACK_HOLE.rowFadeTime + BLACK_HOLE.rowFoldTime;
+    const faded = Number((BLACK_HOLE.rowFadeTime / total).toFixed(3));
+
+    return [
+        { opacity: 1, transform: 'translateX(0)', height: `${height}px`, offset: 0 },
+        { opacity: 0, transform: 'translateX(8px)', height: `${height}px`, offset: faded },
+        { opacity: 0, transform: 'translateX(8px)', height: '0px', offset: 1 },
+    ];
 }
