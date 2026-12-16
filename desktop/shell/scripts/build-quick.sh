@@ -3,6 +3,8 @@
 set -euo pipefail
 quick="$(cd "$(dirname "$0")/../../quick" && pwd)"
 output="$(cd "$(dirname "$0")/.." && pwd)/build/quick"
+# Build intermediates stay between runs (CI caches this folder); the product is copied out.
+derived="$quick/.build/DerivedData"
 
 if [ ! -f "$quick/Config.xcconfig" ]; then
     echo "missing $quick/Config.xcconfig: copy Config.example.xcconfig and fill in your values" >&2
@@ -13,7 +15,7 @@ cd "$quick"
 xcodegen generate
 rm -rf "$output"
 mkdir -p "$output"
-arguments=(-project YakQuick.xcodeproj -scheme YakQuick -configuration Release -derivedDataPath "$output/derived")
+arguments=(-project YakQuick.xcodeproj -scheme YakQuick -configuration Release -derivedDataPath "$derived")
 # YAK_VERSION stamps the marketing version. A Developer ID identity signs by hand, which needs no
 # provisioning profile; without one Xcode signs automatically.
 [ -n "${YAK_VERSION:-}" ] && arguments+=("MARKETING_VERSION=$YAK_VERSION")
@@ -23,5 +25,4 @@ else
     arguments+=(-allowProvisioningUpdates)
 fi
 xcodebuild "${arguments[@]}" build
-cp -R "$output/derived/Build/Products/Release/Yak Quick.app" "$output/Yak Quick.app"
-rm -rf "$output/derived"
+cp -R "$derived/Build/Products/Release/Yak Quick.app" "$output/Yak Quick.app"
