@@ -259,11 +259,11 @@ it('starts the queued turn from the after-turn job', function () {
         ->and($new->first()->prompt)->toContain('Then update the docs');
 });
 
-it('keeps the sandbox awake between two requests and pauses it when nothing waits', function (bool $requestWaits) {
+it('keeps the sandbox awake after a turn, whether or not a request waits', function (bool $requestWaits) {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     $sandboxes = fakeAfterTurnCollaborators();
-    $sandboxes['sandbox']->shouldReceive('pauseIfIdle')->times($requestWaits ? 0 : 1);
+    $sandboxes['sandbox']->shouldNotReceive('pauseIfIdle');
     [$task, $run, $thread] = endedTurn(state: TurnState::Running);
     $thread->forceFill(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet'])->save();
 

@@ -50,17 +50,17 @@ beforeEach(function () {
     RecordingFinishJob::$throws = null;
 });
 
-it('finishes the turn in the thread sandbox, then pauses it and runs afterTurn', function () {
+it('finishes the turn in the thread sandbox, leaves it awake for a reply and runs afterTurn', function () {
     $collaborators = fakeAfterTurnCollaborators();
     [, $run] = endedTurn();
 
     runFinisher($run, RecordingFinishJob::class);
 
     expect(RecordingFinishJob::$events)->toBe(['finishTurn:yak-thread-test', 'afterTurn']);
-    $collaborators['sandbox']->shouldHaveReceived('pauseIfIdle')->once();
+    $collaborators['sandbox']->shouldNotHaveReceived('pauseIfIdle');
 });
 
-it('holds the sandbox awake for the whole job and lets go before its own pause', function () {
+it('holds the sandbox awake for the whole job, then lets go without pausing it', function () {
     $collaborators = fakeAfterTurnCollaborators();
     [, $run] = endedTurn();
     $calls = [];
@@ -74,7 +74,7 @@ it('holds the sandbox awake for the whole job and lets go before its own pause',
 
     runFinisher($run, RecordingFinishJob::class);
 
-    expect($calls)->toBe(['holdAwake', 'ensureAwake', 'releaseHold', 'pauseIfIdle']);
+    expect($calls)->toBe(['holdAwake', 'ensureAwake', 'releaseHold']);
 });
 
 it('releases and does not finish while the sandbox cannot wake', function () {
@@ -88,7 +88,7 @@ it('releases and does not finish while the sandbox cannot wake', function () {
     $job->assertReleased(60);
     expect(RecordingFinishJob::$events)->toBe(['afterTurn'])
         ->and($task->refresh()->status)->toBe(TaskStatus::Running);
-    $collaborators['sandbox']->shouldHaveReceived('pauseIfIdle')->once();
+    $collaborators['sandbox']->shouldNotHaveReceived('pauseIfIdle');
 });
 
 it('does not finish a task that is already terminal', function () {
@@ -100,7 +100,7 @@ it('does not finish a task that is already terminal', function () {
     expect(RecordingFinishJob::$events)->toBe(['afterTurn']);
 });
 
-it('reports a failure raised while finishing and still pauses the sandbox', function () {
+it('reports a failure raised while finishing and leaves the sandbox to the idle sweep', function () {
     $collaborators = fakeAfterTurnCollaborators();
     RecordingFinishJob::$throws = new RuntimeException('push rejected');
     [$task, $run] = endedTurn();
@@ -109,7 +109,7 @@ it('reports a failure raised while finishing and still pauses the sandbox', func
 
     expect(RecordingFinishJob::$events)->toBe(['finishTurn:yak-thread-test', 'reportFailure:push rejected', 'afterTurn'])
         ->and($task->refresh()->status)->toBe(TaskStatus::Failed);
-    $collaborators['sandbox']->shouldHaveReceived('pauseIfIdle')->once();
+    $collaborators['sandbox']->shouldNotHaveReceived('pauseIfIdle');
 });
 
 it('reports a queue failure through reportFailure', function () {
