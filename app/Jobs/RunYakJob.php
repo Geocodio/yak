@@ -241,7 +241,12 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         );
 
         // -B so a retry before the first turn ran can take the branch over again.
-        $shell->run('', "cd {$workspacePath} && git checkout -B {$branchName} origin/{$defaultBranch}", timeout: 30);
+        $checkout = $shell->run('', "cd {$workspacePath} && git checkout -B {$branchName} origin/{$defaultBranch}", timeout: 30);
+
+        // A failed checkout leaves the sandbox on the default branch, where the turn's commits could never be pushed.
+        if ($checkout->exitCode() !== 0) {
+            throw new \RuntimeException("Could not check out the branch {$branchName}: " . trim($checkout->errorOutput()));
+        }
 
         $this->task->update(['branch_name' => $branchName]);
         $thread->forceFill(['branch' => $branchName])->save();
