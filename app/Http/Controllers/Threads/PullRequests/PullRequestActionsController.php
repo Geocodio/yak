@@ -38,7 +38,7 @@ class PullRequestActionsController extends Controller
             $thread,
             MergePullRequestJob::kindFor($pullRequest->id),
             $user,
-            fn (ActionRun $run) => MergePullRequestJob::dispatch($run->id, $user->id, $pullRequest->id, (string) $request->validated('head_sha'), is_string($method) ? $method : null, $isBypass),
+            fn (ActionRun $run) => MergePullRequestJob::dispatch($run->id, $user->id, $pullRequest->id, (string) $request->validated('head_sha'), is_string($method) ? $method : null, $isBypass, $request->boolean('force')),
         );
 
         return response()->json(ActionRunData::for($run), 202);

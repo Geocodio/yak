@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 
 /**
  * Merging sends the head commit the page showed, so Yak merges only what the person saw. `bypass` is a separate
- * explicit flag; the job only honours it when GitHub says the person may skip the rules.
+ * explicit flag; the job only honours it when GitHub says the person may skip the rules. `force` merges past Yak's own failing-check rule on a base with no required checks, and past nothing GitHub enforces.
  */
 class MergePullRequestRequest extends FormRequest
 {
@@ -21,6 +21,7 @@ class MergePullRequestRequest extends FormRequest
             'head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
             'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
             'bypass' => ['nullable', 'boolean'],
+            'force' => ['nullable', 'boolean'],
         ];
     }
 }

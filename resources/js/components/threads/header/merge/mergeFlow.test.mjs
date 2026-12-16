@@ -97,3 +97,10 @@ test('merging several pull requests offers only the methods every repository all
     assert.deepEqual(commonMethods(rows).map(({ method, isAllowed }) => [method, isAllowed]), [['squash', false], ['merge', true], ['rebase', false]]);
     assert.equal(defaultCommonMethod(rows), 'merge');
 });
+
+test('an other blocker on a row stored as mergeable clears when the head or the merge state changes since the dialog opened', () => {
+    const atOpen = row(1, { headSha: 'a', mergeableState: 'unknown' });
+    assert.equal(blockerProgress([{ kind: 'other' }], atOpen, atOpen).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, mergeableState: 'clean' }, atOpen).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, headSha: 'b' }, atOpen).isAllCleared, true);
+});

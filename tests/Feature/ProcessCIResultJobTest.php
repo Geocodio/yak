@@ -11,9 +11,11 @@ use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
 use App\Models\GitHubInstallationToken;
 use App\Models\LinearOauthConnection;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\OptionalCheckFailures;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -566,6 +568,21 @@ test('first failure dispatches RetryYakJob with failure output', function () {
         return $retryJob->task->id === $task->id
             && $retryJob->failureOutput === 'Tests failed: 3 errors in AuthTest';
     });
+});
+
+test('a failure of optional checks only is a pass even while a newer run owns the branch', function () {
+    Queue::fake();
+    Http::fake(['https://api.github.com/repos/org/my-repo/commits/abc123/check-runs*' => Http::response(['check_runs' => []])]);
+    $optional = $this->mock(OptionalCheckFailures::class);
+    $optional->shouldReceive('areAllOptional')->once()->andReturnTrue();
+    Repository::factory()->create(['slug' => 'org/my-repo']);
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-OPTIONAL', 'source' => 'manual']);
+    YakTask::factory()->running()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-OPTIONAL', 'source' => 'manual', 'parent_task_id' => $task->id]);
+
+    (new ProcessCIResultJob($task, false, "## lint (https://ci.example/1)\nstyle", 'abc123'))->handle();
+
+    Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed === true);
+    expect(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
 test('first failure sets task status to retrying and increments attempts', function () {

@@ -29,6 +29,7 @@ export type MergeResult = {
     reason: string | null;
     blockers: MergeBlocker[];
     canBypass: boolean;
+    canMergeAnyway: boolean;
     bypassRole: string | null;
     url: string | null;
 };

@@ -39,7 +39,7 @@ export function methodLabel(row: Pick<PullRequestRow, 'merge'>, method: MergeMet
     return row.merge.methods?.find((candidate) => candidate.method === method)?.label ?? 'Merge';
 }
 
-type Facts = Pick<PullRequestRow, 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
+type Facts = Pick<PullRequestRow, 'headSha' | 'hasConflicts' | 'mergeableState' | 'isDraft' | 'requiredChecks' | 'ci' | 'approval' | 'merge'>;
 
 /** Whether the facts of the pull request no longer show this blocker. */
 function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
@@ -52,6 +52,9 @@ function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boole
             return row.mergeableState !== 'behind';
         case 'draft':
             return !row.isDraft;
+        case 'other':
+            // GitHub named no fact for it (still computing, a rule it does not list): new facts since the dialog opened are the signal to try again.
+            return row.headSha !== baseline.headSha || row.mergeableState !== baseline.mergeableState;
         case 'missing_approval':
             return row.approval.approvedBy.length > baseline.approval.approvedBy.length;
         default:
@@ -65,7 +68,7 @@ function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boole
  * that became mergeable since.
  */
 export function isCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
-    return (row.merge.isMergeable && !baseline.merge.isMergeable) || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || !looksCleared(blocker, baseline, baseline)));
+    return (row.merge.isMergeable && !baseline.merge.isMergeable) || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || blocker.kind === 'other' || !looksCleared(blocker, baseline, baseline)));
 }
 
 /** What the meter and the footer button read. */

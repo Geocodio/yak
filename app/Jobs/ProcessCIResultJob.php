@@ -19,6 +19,7 @@ use App\Services\Push\PullRequestPush;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\OptionalCheckFailures;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
@@ -146,6 +147,14 @@ class ProcessCIResultJob implements ShouldQueue
                 return;
             }
 
+            // Failures of checks the base branch does not require are no reason to fix anything: go on as if CI passed.
+            if (! $this->passed && $this->onlyOptionalChecksFailed()) {
+                TaskLogger::info($this->task, 'Only optional checks failed, continuing as passed');
+                self::dispatch($this->task, true, $this->output, $this->commitSha);
+
+                return;
+            }
+
             // A newer run still working the branch owns it from here, so this
             // run settles without a retry that would race it. A failure is
             // queued as feedback: the newer run may push nothing, and the
@@ -168,14 +177,6 @@ class ProcessCIResultJob implements ShouldQueue
             }
 
             TaskLogger::info($this->task, self::RESULT_LOG_MESSAGE, ['passed' => $this->passed]);
-
-            // Failures of checks the base branch does not require are no reason to fix anything: go on as if CI passed.
-            if (! $this->passed && $this->onlyOptionalChecksFailed()) {
-                TaskLogger::info($this->task, 'Only optional checks failed, continuing as passed');
-                self::dispatch($this->task, true, $this->output, $this->commitSha);
-
-                return;
-            }
 
             $this->recordCiResult();
             app(ThreadPullRequestSync::class)->recordPrimaryCiStatus($this->task, $this->passed ? 'passing' : 'failing', $this->commitSha);
@@ -201,9 +202,14 @@ class ProcessCIResultJob implements ShouldQueue
     private function onlyOptionalChecksFailed(): bool
     {
         $repository = Repository::where('slug', $this->task->repo)->first();
-        $names = self::failedCheckNames((string) $this->output);
 
-        return $repository !== null && $names !== [] && app(OptionalCheckFailures::class)->areAllOptional($repository, $names, $this->task->pullRequestNumber());
+        if ($repository === null || $this->commitSha === null || self::failedCheckNames((string) $this->output) === []) {
+            return false;
+        }
+
+        $checks = CiCheckDetails::collect(app(GitHubAppService::class), $repository->github_full_name, $this->commitSha, $this->output);
+
+        return app(OptionalCheckFailures::class)->areAllOptional($repository, $checks, $this->task->pullRequestNumber());
     }
 
     /**

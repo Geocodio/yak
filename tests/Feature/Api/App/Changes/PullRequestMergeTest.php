@@ -3,6 +3,7 @@
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -57,5 +58,13 @@ it('refuses without a GitHub token and for a thread with no pull request', funct
     $this->owner->forceFill(['github_access_token' => 'gho_person'])->save();
     $this->api->update(['pull_request_state' => 'merged']);
     $this->postJson($this->path, [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'merge_not_clean');
+    Queue::assertNothingPushed();
+});
+
+it('answers 403 to a person who can see the thread but not drive it', function () {
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+
+    $this->postJson($this->path, [], $this->headers)->assertForbidden();
+
     Queue::assertNothingPushed();
 });

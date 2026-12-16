@@ -34,6 +34,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     init(model: MenuTasksModel, actions: Actions) {
         self.model = model
         self.actions = actions
+        model.onMergeStopped = { [actions] row in actions.open(row) }
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         super.init()
         menu.delegate = self

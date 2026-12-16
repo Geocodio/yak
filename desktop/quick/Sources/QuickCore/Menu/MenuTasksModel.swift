@@ -28,6 +28,9 @@ public final class MenuTasksModel {
         var outboxTask: Task<Void, Never>?
     }
 
+    /// Opens the thread of a row whose accepted merge ended without merging (the job stopped, needed a token or failed).
+    @ObservationIgnored public var onMergeStopped: (@MainActor (ActiveTaskRow) -> Void)?
+    @ObservationIgnored private var mergeWatchers: [String: Task<Void, Never>] = [:]
     /// When each merge was accepted. A merge whose row is still "Ready to merge" after two minutes has failed.
     @ObservationIgnored private var mergeStarted: [String: Date] = [:]
     @ObservationIgnored private let sessions: QuickSessions
@@ -65,6 +68,8 @@ public final class MenuTasksModel {
         watcher = nil
         ticker?.cancel()
         ticker = nil
+        for watcher in mergeWatchers.values { watcher.cancel() }
+        mergeWatchers = [:]
         for id in Array(known.keys) { forget(id) }
     }
 
@@ -128,11 +133,40 @@ public final class MenuTasksModel {
         let outcome = await PullRequestActions(threadID: threadID, client: client).merge()
         if outcome == .merging {
             refreshNow(row.installation, ignoringPause: true)
+            watchMerge(row, threadID: threadID, client: client)
         } else {
-            mergingRows.remove(row.id)
-            mergeStarted[row.id] = nil
+            endMerge(row)
         }
         return outcome
+    }
+
+    private func endMerge(_ row: ActiveTaskRow) {
+        mergingRows.remove(row.id)
+        mergeStarted[row.id] = nil
+        mergeWatchers[row.id]?.cancel()
+        mergeWatchers[row.id] = nil
+    }
+
+    /// Follows the run of an accepted merge. A run that ends without merging never takes the row off the list, so its
+    /// spinner would run for two minutes: it ends at once and the thread opens, where the reason is shown.
+    private func watchMerge(_ row: ActiveTaskRow, threadID: String, client: APIClient) {
+        mergeWatchers[row.id]?.cancel()
+        let clock = clock
+        mergeWatchers[row.id] = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await clock.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.mergingRows.contains(row.id) else { return }
+                guard let run = (try? await client.send(.pullRequests(threadID)))?.mergeAllRun, run.status != "pending"
+                else { continue }
+                if run.status == "done", run.outcome == "merged" {
+                    self.refreshNow(row.installation, ignoringPause: true)
+                } else {
+                    self.endMerge(row)
+                    self.onMergeStopped?(row)
+                }
+                return
+            }
+        }
     }
 
     // MARK: Following the installations

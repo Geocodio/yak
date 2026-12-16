@@ -24,7 +24,7 @@ type Started =
     | { runId: number; type: 'merge-all'; origin: ConfettiOrigin | null; isHandled: boolean }
     | { runId: number; type: 'change'; rowId: number; action: Exclude<PullRequestActionKind, 'merge'>; isHandled: boolean };
 
-type MergeOptions = { method: MergeMethod | null; bypass?: boolean; trigger?: Element | null; chain?: number[]; isResumed?: boolean };
+type MergeOptions = { method: MergeMethod | null; bypass?: boolean; force?: boolean; trigger?: Element | null; chain?: number[]; isResumed?: boolean };
 
 export type PullRequestFlow = {
     thread: ThreadData;
@@ -143,13 +143,13 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
 
     const fail = (title: string) => (caught: unknown) => toast.error(title, { description: caught instanceof Error ? caught.message : 'Try again in a moment.' });
 
-    const startMerge = useCallback((row: PullRequestRow, { method, bypass = false, trigger = null, chain = [] }: MergeOptions) => {
+    const startMerge = useCallback((row: PullRequestRow, { method, bypass = false, force = false, trigger = null, chain = [] }: MergeOptions) => {
         if (row.headSha === null) {
             return;
         }
 
         const origin = originOf(trigger);
-        post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: row.headSha, ...(method === null ? {} : { method }), ...(bypass ? { bypass: true } : {}) })
+        post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: row.headSha, ...(method === null ? {} : { method }), ...(bypass ? { bypass: true } : {}), ...(force ? { force: true } : {}) })
             .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin, chain, method, isHandled: false }))
             .catch(fail('Could not start the merge'));
         setDialog(null);

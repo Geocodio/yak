@@ -16,7 +16,8 @@ use Illuminate\Support\Sleep;
  * Merges one pull request as a person, only the commit they saw. Asks GitHub for the merge state first, merges at
  * once when GitHub says it is clean (or unstable with only optional checks failing), and otherwise answers with
  * the blockers and the fix for each, never merging. A bypass merge needs the explicit flag and GitHub's word that
- * the person may skip the rules.
+ * the person may skip the rules. On a base without required checks a failing check is a blocker of Yak's own (GitHub
+ * would merge); `force` merges past exactly that, and past nothing GitHub enforces.
  *
  * @phpstan-type Blocker array{kind: 'failing_check'|'conflicts'|'behind'|'missing_approval'|'draft'|'other', label: string, detail: string, fix: 'ask_yak'|'update_branch'|'request_review'|null}
  * @phpstan-type MergeResult array{
@@ -29,6 +30,7 @@ use Illuminate\Support\Sleep;
  *     reason: string|null,
  *     blockers: list<Blocker>,
  *     canBypass: bool,
+ *     canMergeAnyway: bool,
  *     bypassRole: string|null,
  *     url: string|null,
  * }
@@ -50,7 +52,7 @@ class PullRequestMerger
     /**
      * @return MergeResult
      */
-    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass): array
+    public function attempt(User $user, ThreadRepository $row, string $seenHeadSha, ?string $requestedMethod, bool $bypass, bool $force = false): array
     {
         $repoName = Repository::githubNameFor($row->repo);
         $number = (int) $row->pull_request_number;
@@ -85,9 +87,10 @@ class PullRequestMerger
 
         if ($blockers !== []) {
             $canBypass = $state['canBypass'];
+            $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
-            if (! $bypass || ! $canBypass) {
-                return $this->result($row, 'blocked', ['blockers' => $blockers, 'canBypass' => $canBypass, 'bypassRole' => $canBypass ? $this->bypassRole($state['viewerPermission']) : null, 'headSha' => $state['headSha']]);
+            if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
+                return $this->result($row, 'blocked', ['blockers' => $blockers, 'canBypass' => $canBypass, 'canMergeAnyway' => $canMergeAnyway, 'bypassRole' => $canBypass ? $this->bypassRole($state['viewerPermission']) : null, 'headSha' => $state['headSha']]);
             }
         }
 
@@ -121,7 +124,7 @@ class PullRequestMerger
      */
     private function blockers(array $state): array
     {
-        $failing = array_values(array_filter($state['checks'], fn (array $check): bool => $check['isRequired'] && $check['isFailing']));
+        $failing = $this->failingChecks($state);
         $running = array_values(array_filter($state['checks'], fn (array $check): bool => $check['isRequired'] && $check['isRunning']));
         $status = $state['mergeStateStatus'];
 
@@ -169,6 +172,33 @@ class PullRequestMerger
     }
 
     /**
+     * The failing checks that stop a merge: the required ones, or every failing one when no check is required (a base
+     * without branch protection, where GitHub itself would merge a red pull request).
+     *
+     * @param  array{checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @return list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>
+     */
+    private function failingChecks(array $state): array
+    {
+        $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
+
+        return array_values(array_filter($state['checks'], fn (array $check): bool => $check['isFailing'] && ($check['isRequired'] || ! $hasRequired)));
+    }
+
+    /**
+     * Whether GitHub lets the pull request merge and only Yak's own failing-check rule stands in the way.
+     *
+     * @param  array{isDraft: bool, mergeStateStatus: string, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     */
+    private function isOnlyYaksOwnBlocker(array $state): bool
+    {
+        return ! $state['isDraft']
+            && in_array($state['mergeStateStatus'], self::MERGEABLE, true)
+            && ! array_any($state['checks'], fn (array $check): bool => $check['isRequired'])
+            && $this->failingChecks($state) !== [];
+    }
+
+    /**
      * @param  array{squash: bool, merge: bool, rebase: bool, deletesBranchOnMerge: bool}|null  $settings
      */
     private function method(?array $settings, User $user, ?string $requested): string
@@ -191,7 +221,7 @@ class PullRequestMerger
 
     /**
      * @param  'merged'|'head_moved'|'blocked'|'refused'|'needs_token'  $outcome
-     * @param  array{method?: string|null, branchDeleted?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, bypassRole?: string|null}  $fields
+     * @param  array{method?: string|null, branchDeleted?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, canMergeAnyway?: bool, bypassRole?: string|null}  $fields
      * @return MergeResult
      */
     private function result(ThreadRepository $row, string $outcome, array $fields = []): array
@@ -206,6 +236,7 @@ class PullRequestMerger
             'reason' => null,
             'blockers' => [],
             'canBypass' => false,
+            'canMergeAnyway' => false,
             'bypassRole' => null,
             'url' => $row->pull_request_url,
             ...$fields,

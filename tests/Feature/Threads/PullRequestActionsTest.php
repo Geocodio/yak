@@ -18,6 +18,7 @@ use App\Services\Remote\RemoteRead;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryMergeSettings;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -53,6 +54,11 @@ function failedCheck(string $name, bool $isRequired): array
     return ['__typename' => 'CheckRun', 'name' => $name, 'status' => 'COMPLETED', 'conclusion' => 'FAILURE', 'detailsUrl' => 'https://ci.example/1', 'isRequired' => $isRequired];
 }
 
+function passedCheck(string $name, bool $isRequired): array
+{
+    return ['__typename' => 'CheckRun', 'name' => $name, 'status' => 'COMPLETED', 'conclusion' => 'SUCCESS', 'detailsUrl' => 'https://ci.example/2', 'isRequired' => $isRequired];
+}
+
 function runMerge(array $world, string $sha = 'abc123def', ?string $method = null, bool $bypass = false): ActionRun
 {
     $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
@@ -83,7 +89,7 @@ it('merges a clean pull request at once with the seen commit and the default met
 
 it('merges an unstable pull request when only optional checks fail', function () {
     $world = mergeWorld();
-    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [failedCheck('lint', false)])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [passedCheck('tests', true), failedCheck('lint', false)])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
 
     expect(runMerge($world)->result['outcome'])->toBe('merged');
 });
@@ -317,6 +323,24 @@ it('queues each action from its request and makes no outside call', function (st
     'request review' => ['threads.pull-requests.request-review', ['reviewers' => ['ana']]],
 ]);
 
+it('answers 403 to a person who can see the thread but not drive it, and queues nothing', function (string $route, array $payload) {
+    $world = mergeWorld();
+    Queue::fake();
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canDrive')->andReturnFalse());
+    $parameters = ['thread' => $world['thread'], 'row' => $world['row']->id];
+
+    $this->actingAs($world['user'])->postJson($route === 'threads.pull-requests.merge-all' ? route($route, ['thread' => $world['thread']]) : route($route, $parameters), $payload)->assertForbidden();
+
+    Queue::assertNothingPushed();
+})->with([
+    'merge' => ['threads.pull-requests.merge', ['head_sha' => 'abc123def']],
+    'merge all' => ['threads.pull-requests.merge-all', ['heads' => [1 => 'abc123def']]],
+    'draft' => ['threads.pull-requests.draft', []],
+    'ready' => ['threads.pull-requests.ready', []],
+    'update branch' => ['threads.pull-requests.update-branch', ['head_sha' => 'abc123def']],
+    'request review' => ['threads.pull-requests.request-review', ['reviewers' => ['ana']]],
+]);
+
 it('a second merge click joins the pending run instead of queueing another', function () {
     $world = mergeWorld();
     Queue::fake();
@@ -433,6 +457,7 @@ it('does not start a CI fix when only checks the base branch does not require fa
     'optional check fails' => [['present' => true, 'names' => ['tests']], false],
     'required check fails' => [['present' => true, 'names' => ['tests', 'coverage']], true],
     'required checks unknown' => [['present' => true, 'names' => []], true],
+    'a required check reported as a commit status' => [['present' => true, 'names' => ['tests', 'ci/legacy-status']], true],
     'no required checks' => [['present' => false, 'names' => []], true],
 ]);
 
@@ -529,4 +554,54 @@ it('says who started a run and whether the viewer is that person', function () {
     $world['thread']->forceFill(['visibility' => 'team'])->save();
     $this->actingAs($other)->getJson(route('threads.pull-requests.show', $world['thread']))
         ->assertJsonPath('pullRequests.0.actionRuns.merge.startedBy', ['name' => $world['user']->name, 'isYou' => false]);
+});
+
+it('blocks while required checks are running, even when GitHub says the pull request is unstable', function () {
+    $world = mergeWorld();
+    $running = ['__typename' => 'CheckRun', 'name' => 'tests', 'status' => 'IN_PROGRESS', 'conclusion' => null, 'detailsUrl' => null, 'isRequired' => true];
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [$running]))]);
+
+    $result = runMerge($world)->result;
+
+    expect($result['outcome'])->toBe('blocked')
+        ->and($result['blockers'][0]['label'])->toBe('Required checks are running');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+});
+
+it('refuses a pull request that is already merged or closed', function (string $state) {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['state' => $state]))]);
+
+    $result = runMerge($world)->result;
+
+    expect($result['outcome'])->toBe('refused')
+        ->and($result['reason'])->toBe('This pull request is already ' . strtolower($state) . '.');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+})->with(['MERGED', 'CLOSED']);
+
+it('blocks a red pull request on a base without required checks, and merges it anyway only on force', function () {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [failedCheck('lint', false)])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
+
+    $blocked = runMerge($world)->result;
+
+    expect($blocked)->toMatchArray(['outcome' => 'blocked', 'canMergeAnyway' => true, 'canBypass' => false])
+        ->and($blocked['blockers'][0])->toMatchArray(['kind' => 'failing_check', 'fix' => 'ask_yak']);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, true))->handle();
+
+    expect($run->refresh()->result['outcome'])->toBe('merged');
+});
+
+it('does not let force skip what GitHub enforces', function () {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED'], 'WRITE', [failedCheck('lint', false)]))]);
+
+    $run = ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user']);
+    (new MergePullRequestJob($run->id, $world['user']->id, $world['row']->id, 'abc123def', null, false, true))->handle();
+
+    expect($run->refresh()->result)->toMatchArray(['outcome' => 'blocked', 'canMergeAnyway' => false]);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
 });

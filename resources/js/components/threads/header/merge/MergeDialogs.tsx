@@ -126,8 +126,14 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
     };
 
     const fix = ((): { button: ReactNode; hint: string } | null => {
-        if (isCleared || blocker.fix === null) {
+        if (isCleared) {
             return null;
+        }
+
+        if (blocker.fix === null) {
+            return blocker.kind === 'other'
+                ? { hint: 'Asks GitHub for the merge again.', button: <ActionButton size="sm" aria-describedby={hintId} onClick={(event) => flow.startMerge(row, { method: flow.dialog?.method ?? defaultMethod(row), trigger: event.currentTarget })} data-testid="blocker-try-again"><RefreshCw size={13} aria-hidden />Try again</ActionButton> }
+                : null;
         }
 
         if (isRunning) {
@@ -281,10 +287,17 @@ function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: Pu
                         Bypass and merge
                     </ActionButton>
                 ) : (
+                    <>
+                        {dialog.result?.canMergeAnyway === true && (
+                            <ActionButton onClick={(event) => flow.startMerge(row, { method, force: true, trigger: event.currentTarget })} data-testid="merge-anyway">
+                                Merge anyway
+                            </ActionButton>
+                        )}
                     <ActionButton variant="go" disabled={!progress.isAllCleared} onClick={(event) => flow.startMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-when-clear">
                         {progress.isAllCleared ? <GitMerge size={13} strokeWidth={2.4} aria-hidden /> : <Lock size={13} strokeWidth={2.4} aria-hidden />}
                         {methodLabel(row, method)}
                     </ActionButton>
+                    </>
                 )}
             </Footer>
         </Shell>

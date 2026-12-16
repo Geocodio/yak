@@ -10,19 +10,24 @@ use Throwable;
  * Whether every failing check is one the base branch does not require. A failure like that cannot stop a merge,
  * so it does not start a CI fix. Only the default branch's required checks are known here, so a pull request into
  * another branch, or one whose base GitHub cannot name, never counts as optional. The same goes when GitHub cannot say
- * which checks are required.
+ * which checks are required, and when a required check is not seen passing among the check runs (a required check
+ * reported as a commit status never appears there, so its failure could hide behind the optional ones).
+ *
+ * Calls GitHub: run it in a job, never in a web request.
  */
 class OptionalCheckFailures
 {
     public function __construct(private readonly AppService $github) {}
 
     /**
-     * @param  list<string>  $failingCheckNames
+     * @param  list<array{name: string, state: string}>  $checks  every check run of the commit with its state
      * @param  int|null  $pullRequestNumber  the open pull request, when there is one; none means it will open against the default branch
      */
-    public function areAllOptional(Repository $repository, array $failingCheckNames, ?int $pullRequestNumber = null): bool
+    public function areAllOptional(Repository $repository, array $checks, ?int $pullRequestNumber = null): bool
     {
-        if ($failingCheckNames === [] || (int) config('yak.channels.github.installation_id') === 0) {
+        $failing = array_column(array_filter($checks, fn (array $check): bool => $check['state'] === 'failing'), 'name');
+
+        if ($failing === [] || (int) config('yak.channels.github.installation_id') === 0) {
             return false;
         }
 
@@ -43,10 +48,12 @@ class OptionalCheckFailures
         }
 
         // `present` without names (a ruleset, or a rule GitHub does not list) cannot be matched against a check.
-        if (! $required['present'] || $required['names'] === []) {
+        if (! $required['present'] || $required['names'] === [] || array_intersect($failing, $required['names']) !== []) {
             return false;
         }
 
-        return array_intersect($failingCheckNames, $required['names']) === [];
+        $passing = array_column(array_filter($checks, fn (array $check): bool => $check['state'] === 'passing'), 'name');
+
+        return array_diff($required['names'], $passing) === [];
     }
 }

@@ -15,7 +15,7 @@ class MergePullRequestJob extends ThreadActionJob
 {
     public const KIND = 'pull-request.merge';
 
-    public function __construct(int $actionRunId, public readonly int $userId, public readonly int $rowId, public readonly string $seenHeadSha, public readonly ?string $method, public readonly bool $bypass)
+    public function __construct(int $actionRunId, public readonly int $userId, public readonly int $rowId, public readonly string $seenHeadSha, public readonly ?string $method, public readonly bool $bypass, public readonly bool $force = false)
     {
         parent::__construct($actionRunId);
     }
@@ -40,6 +40,7 @@ class MergePullRequestJob extends ThreadActionJob
             $this->seenHeadSha,
             $this->method,
             $this->bypass,
+            $this->force,
         );
 
         $run->succeed($result);

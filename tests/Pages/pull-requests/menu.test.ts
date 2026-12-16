@@ -202,6 +202,26 @@ test.describe('the dialogs of a merge that did not go through', () => {
         await expect(page.getByTestId('blocker-running-behind')).toContainText('Updating');
     });
 
+    test('blocked: Merge anyway shows only when Yak alone blocks, and sends force', async ({ yak, page }) => {
+        await mergeAndFinish(yak, page, 'merge-blocked', () => {
+            Object.assign(menuData(yak).pullRequests[0].actionRuns.merge.result, { canBypass: false, canMergeAnyway: true });
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 98, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await page.getByTestId('merge-anyway').click();
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ force: true });
+    });
+
+    test('blocked: a blocker GitHub did not name offers Try again, which merges again', async ({ yak, page }) => {
+        await mergeAndFinish(yak, page, 'merge-blocked', () => {
+            Object.assign(menuData(yak).pullRequests[0].actionRuns.merge.result, { canBypass: false, blockers: [{ kind: 'other', label: 'GitHub is still working out the merge state', detail: 'Try again in a moment.', fix: null }] });
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 99, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await page.getByTestId('blocker-try-again').click();
+
+        expect((await yak.waitForSent('POST', /\/merge$/)).body).toMatchObject({ head_sha: '418418418418418418418418abcdef01' });
+    });
+
     test('blocked: Request review lists the people of the install and sends the ones ticked', async ({ yak, page }) => {
         await mergeAndFinish(yak, page, 'merge-blocked', () => {
             menuData(yak).pullRequests[0].actionRuns.merge.result.canBypass = false;
