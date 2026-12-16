@@ -5,15 +5,27 @@
         "tone": "danger"
     },
     "canDrive": true,
+    "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fd0e515ef",
     "expectations": [
         "example/api opens first",
         "example/web waits for it"
     ],
+    "hasGitHubToken": false,
+    "mergeAllRun": null,
     "openCount": 2,
     "pullRequests": [
         {
+            "actionRuns": [],
+            "approval": {
+                "approvedBy": [],
+                "canMarkReviewed": false,
+                "changesRequestedBy": [],
+                "isReviewedByYou": false,
+                "requestedReviewers": []
+            },
             "authorIsYak": false,
             "authorLogin": null,
+            "branch": "yak/retry-failed-uploads",
             "canAskToFix": false,
             "canConnectGitHub": false,
             "ci": {
@@ -30,21 +42,46 @@
                 "totalChecks": 1
             },
             "closedAt": null,
+            "hasConflicts": false,
             "hasUnansweredChecks": false,
+            "headSha": null,
+            "isDraft": false,
+            "merge": {
+                "defaultMethod": null,
+                "deletesBranchOnMerge": false,
+                "isMergeable": false,
+                "methods": null,
+                "position": 1
+            },
             "mergeAfter": null,
+            "mergeableState": null,
             "number": 41,
+            "optionalFailures": [],
             "repo": "example/api",
             "repoInitials": "AP",
+            "requiredChecks": null,
             "role": "primary",
             "rowId": "<volatile:int>",
             "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. example/api#41 Retry failed uploads (this pull request)\n2. example/web#12 Retry failed uploads\n   Merge after example/api#41\n\nMerge order is a suggestion. Yak does not merge pull requests.",
             "state": "open",
             "title": "Retry failed uploads",
-            "url": "https://github.com/example/api/pull/41"
+            "url": "https://github.com/example/api/pull/41",
+            "yakReview": {
+                "status": "none"
+            }
         },
         {
+            "actionRuns": [],
+            "approval": {
+                "approvedBy": [],
+                "canMarkReviewed": false,
+                "changesRequestedBy": [],
+                "isReviewedByYou": false,
+                "requestedReviewers": []
+            },
             "authorIsYak": false,
             "authorLogin": null,
+            "branch": "yak/retry-failed-uploads",
             "canAskToFix": true,
             "canConnectGitHub": false,
             "ci": {
@@ -61,21 +98,37 @@
                 "totalChecks": 1
             },
             "closedAt": null,
+            "hasConflicts": false,
             "hasUnansweredChecks": false,
+            "headSha": null,
+            "isDraft": false,
+            "merge": {
+                "defaultMethod": null,
+                "deletesBranchOnMerge": false,
+                "isMergeable": false,
+                "methods": null,
+                "position": 2
+            },
             "mergeAfter": {
                 "number": 41,
                 "reason": "It uses the new upload endpoint.",
                 "repo": "example/api"
             },
+            "mergeableState": null,
             "number": 12,
+            "optionalFailures": [],
             "repo": "example/web",
             "repoInitials": "WE",
+            "requiredChecks": null,
             "role": "changes",
             "rowId": "<volatile:int>",
             "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. example/api#41 Retry failed uploads\n2. example/web#12 Retry failed uploads (this pull request)\n   Merge after example/api#41\n\nMerge order is a suggestion. Yak does not merge pull requests.",
             "state": "open",
             "title": "Retry failed uploads",
-            "url": "https://github.com/example/web/pull/12"
+            "url": "https://github.com/example/web/pull/12",
+            "yakReview": {
+                "status": "none"
+            }
         }
     ],
     "state": "blocked",

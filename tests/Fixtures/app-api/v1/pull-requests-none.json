@@ -5,10 +5,13 @@
         "tone": "info"
     },
     "canDrive": true,
+    "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fb2c3d4e5",
     "expectations": [
         "example/api opens first",
         "example/docs gets none, it is context"
     ],
+    "hasGitHubToken": false,
+    "mergeAllRun": null,
     "openCount": 0,
     "pullRequests": [],
     "state": "none",

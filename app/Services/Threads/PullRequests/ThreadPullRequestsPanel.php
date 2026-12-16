@@ -3,17 +3,33 @@
 namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AppService;
+use App\Http\Controllers\Settings\GitHubAccountController;
+use App\Http\Resources\ActionRunData;
+use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Jobs\Threads\ChangePullRequestJob;
+use App\Jobs\Threads\MergeAllPullRequestsJob;
+use App\Jobs\Threads\MergePullRequestJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiffRepository;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadStateRule;
 use Illuminate\Support\Str;
 
 /**
  * The read model of the Pull requests panel. The array shape below is the
  * source of truth for `resources/js/types/thread-pull-requests.ts`.
+ *
+ * `actionRuns` holds the latest run (finished within 30 minutes, or pending) of each pull request action, started by
+ * the routes `threads.pull-requests.{merge,draft,ready,update-branch,request-review}`; `mergeAllRun` the one of
+ * `threads.pull-requests.merge-all`. Their `result` shapes are documented on the jobs that write them.
+ *
+ * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
+ * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
  */
 class ThreadPullRequestsPanel
 {
@@ -31,7 +47,10 @@ class ThreadPullRequestsPanel
      *     openCount: int,
      *     totalCount: int,
      *     canDrive: bool,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool}>,
+     *     hasGitHubToken: bool,
+     *     connectGitHubUrl: string,
+     *     mergeAllRun: ?ActionRunShape,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -45,6 +64,11 @@ class ThreadPullRequestsPanel
         $pullRequests = [];
         $previousOpen = null;
         $botLogin = $this->github->knownAppBotLogin();
+        $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique())->get()->keyBy('slug');
+        $runs = ActionRunData::forKinds($thread, ['pull-request.*'], 30);
+        $yakReviewing = ThreadList::yakReviewingRows($rows);
+        $login = $viewer?->github_login === null ? null : strtolower($viewer->github_login);
+        $openPosition = 0;
         $isStarterWithoutToken = $viewer !== null && ! $thread->isOfAutomation() && $thread->rootThread()->created_by_user_id === $viewer->id && $viewer->github_access_token === null;
 
         foreach ($rows as $row) {
@@ -69,17 +93,18 @@ class ThreadPullRequestsPanel
                     'reason' => $row->merge_reason,
                 ] : null,
                 'siblingBlock' => $this->siblingBlock->render($thread, $row),
-                'canAskToFix' => $canDrive && $isOpen && $row->ci_status === 'failing',
+                'canAskToFix' => $canDrive && $isOpen && ($this->isFailing($row) || $row->pull_request_mergeable_state === 'dirty'),
                 'authorLogin' => $row->pull_request_author_login,
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
+                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), isset($yakReviewing[$row->id]), $isOpen ? ++$openPosition : null, $runs),
             ];
 
             $previousOpen = $isOpen ? $row : $previousOpen;
         }
 
         $state = $this->state($rows->all(), $openCount);
-        $failing = $rows->first(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && $row->ci_status === 'failing');
+        $failing = $rows->first(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && $this->isFailing($row));
 
         return [
             'state' => $state,
@@ -87,10 +112,126 @@ class ThreadPullRequestsPanel
             'openCount' => $openCount,
             'totalCount' => $rows->count(),
             'canDrive' => $canDrive,
+            'hasGitHubToken' => $viewer?->github_access_token !== null,
+            'connectGitHubUrl' => GitHubAccountController::connectUrl(route('threads.show', $thread, false)),
+            'mergeAllRun' => $runs[MergeAllPullRequestsJob::KIND] ?? null,
             'pullRequests' => $pullRequests,
             'withoutPullRequest' => $this->withoutPullRequest($thread),
             'expectations' => $this->expectations($thread),
         ];
+    }
+
+    /**
+     * What the menu needs to merge, mark ready or fix one pull request, read from what Yak stores and caches.
+     *
+     * @param  array<string, ActionRunShape>  $runs
+     * @return MergeFacts
+     */
+    private function mergeFacts(ThreadRepository $row, Thread $thread, ?User $viewer, ?string $login, ?Repository $repository, bool $isYakReviewing, ?int $position, array $runs): array
+    {
+        $head = $row->pull_request_head_sha;
+        $reviews = $row->pull_request_reviews ?? [];
+        $isReviewedByYou = $login !== null && $head !== null && (
+            (($reviews[$login]['state'] ?? null) === 'approved' && ($reviews[$login]['commitSha'] ?? $head) === $head)
+            || (($row->pull_request_reviewed_marks ?? [])[$login] ?? null) === $head
+        );
+        $onHead = fn (array $review): bool => $head === null || ($review['commitSha'] ?? $head) === $head;
+        $isOpen = $row->hasOpenPullRequest();
+        $settings = $isOpen ? RepositoryMergeSettings::forPage($row->repo, $thread) : null;
+        $checks = $isOpen && $repository !== null ? $this->requiredChecks($row, $repository) : ['required' => null, 'optionalFailures' => []];
+        $facts = [
+            'state' => 'open',
+            'ciStatus' => PullRequestLinkData::fromRow($row)['ciStatus'],
+            'mergeableState' => $row->pull_request_mergeable_state,
+            'hasRequiredChecks' => (bool) $row->base_has_required_checks,
+            'isYakReviewRunning' => false,
+            'isReviewedByViewer' => false,
+            'isReviewRequestedFromViewer' => false,
+            'hasChangesRequested' => false,
+            'requestedReviewers' => [],
+        ];
+        $rowRuns = [];
+
+        foreach (ChangePullRequestJob::ACTIONS as $action) {
+            $key = ChangePullRequestJob::kindFor($action, $row->id);
+
+            if (isset($runs[$key])) {
+                $rowRuns[$action] = $runs[$key];
+            }
+        }
+
+        if (isset($runs[MergePullRequestJob::kindFor($row->id)])) {
+            $rowRuns['merge'] = $runs[MergePullRequestJob::kindFor($row->id)];
+        }
+
+        return [
+            'branch' => $row->branch,
+            'isDraft' => $row->pull_request_is_draft,
+            'headSha' => $head,
+            'mergeableState' => $row->pull_request_mergeable_state,
+            'hasConflicts' => $row->pull_request_mergeable_state === 'dirty',
+            'requiredChecks' => $checks['required'],
+            'optionalFailures' => $checks['optionalFailures'],
+            'yakReview' => ['status' => $isYakReviewing ? 'running' : 'none'],
+            'approval' => [
+                'approvedBy' => array_keys(array_filter($reviews, fn (array $review): bool => $review['state'] === 'approved' && $onHead($review))),
+                'changesRequestedBy' => array_keys(array_filter($reviews, fn (array $review): bool => $review['state'] === 'changes_requested')),
+                'requestedReviewers' => $row->pull_request_requested_reviewers ?? [],
+                'isReviewedByYou' => $isReviewedByYou,
+                'canMarkReviewed' => $isOpen && $login !== null && $head !== null && ! $isReviewedByYou && $row->pull_request_author_login !== null && strcasecmp($row->pull_request_author_login, $login) === 0,
+            ],
+            'merge' => [
+                'isMergeable' => $isOpen && ! $row->pull_request_is_draft && ThreadStateRule::canMergeNow($facts),
+                'position' => $position,
+                'methods' => $settings === null ? null : array_map(fn (string $method): array => ['method' => $method, 'label' => match ($method) {
+                    'squash' => 'Squash and merge',
+                    'merge' => 'Create a merge commit',
+                    default => 'Rebase and merge',
+                }, 'isAllowed' => $settings[$method]], RepositoryMergeSettings::METHODS),
+                'defaultMethod' => RepositoryMergeSettings::defaultMethod($settings, $viewer),
+                'deletesBranchOnMerge' => (bool) ($settings['deletesBranchOnMerge'] ?? false),
+            ],
+            'actionRuns' => $rowRuns,
+        ];
+    }
+
+    /**
+     * "11 of 11 required" and the names of the failing checks that are not required, from the cached branch protection.
+     *
+     * @return array{required: ?array{passed: int, total: int}, optionalFailures: list<string>}
+     */
+    private function requiredChecks(ThreadRepository $row, Repository $repository): array
+    {
+        $fetched = RepositoryRemoteReads::requiredChecks($repository);
+
+        if (! is_array($fetched['data'])) {
+            return ['required' => null, 'optionalFailures' => []];
+        }
+
+        /** @var array{present: bool, names: list<string>} $protection */
+        $protection = $fetched['data'];
+        $names = $protection['names'];
+        $failing = array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name');
+
+        if (! $protection['present']) {
+            return ['required' => null, 'optionalFailures' => $failing];
+        }
+
+        if ($names === []) {
+            return ['required' => null, 'optionalFailures' => []];
+        }
+
+        $passed = count(array_filter($row->ci_checks ?? [], fn (array $check): bool => in_array($check['name'], $names, true) && $check['state'] === 'passing'));
+
+        return ['required' => ['passed' => $passed, 'total' => count($names)], 'optionalFailures' => array_values(array_diff($failing, $names))];
+    }
+
+    /**
+     * Failing checks that block a merge. GitHub's `unstable` on a base that requires checks means only optional ones fail.
+     */
+    private function isFailing(ThreadRepository $row): bool
+    {
+        return $row->ci_status === 'failing' && ! ($row->base_has_required_checks && $row->pull_request_mergeable_state === 'unstable');
     }
 
     /**
@@ -109,7 +250,7 @@ class ThreadPullRequestsPanel
 
         $open = array_filter($rows, fn (ThreadRepository $row): bool => $row->hasOpenPullRequest());
 
-        if (array_filter($open, fn (ThreadRepository $row): bool => $row->ci_status === 'failing') !== []) {
+        if (array_filter($open, fn (ThreadRepository $row): bool => $this->isFailing($row)) !== []) {
             return 'blocked';
         }
 

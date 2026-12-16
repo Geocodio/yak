@@ -90,6 +90,10 @@ final class ThreadActionRefused extends RuntimeException
 
     public const SENSITIVE_CONNECTION = 'sensitive_connection';
 
+    public const MERGE_NOT_CLEAN = 'merge_not_clean';
+
+    public const GITHUB_TOKEN_NEEDED = 'github_token_needed';
+
     /**
      * @param  array<string, mixed>  $details
      */

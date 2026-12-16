@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -143,7 +143,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "delectus-veritatis-asperiores-minus",
+            "name": "cupiditate-laudantium",
             "title": "Add the invite page",
             "repo": "acme/app",
             "kind": "general",
@@ -242,7 +242,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "id distinctio",
+            "accountName": "quibusdam commodi",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -257,7 +257,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Ut quis cum sed ea nihil ipsa.",
+                "text": "Consequatur earum aut consectetur cupiditate quae ut sit.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -286,7 +286,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Ut quis cum sed ea nihil ipsa.</p>\n",
+                "bodyHtml": "<p>Consequatur earum aut consectetur cupiditate quae ut sit.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -297,11 +297,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9ZKAG3NZ3KNA19FQMN10HNM",
+                "id": "01MA00K7VF94BRCZ8NEJSN88XM",
                 "name": "one-page.html",
                 "kind": "report",
-                "sizeBytes": 287366,
-                "url": "/files/01M9ZKAG3NZ3KNA19FQMN10HNM",
+                "sizeBytes": 2803982,
+                "url": "/files/01MA00K7VF94BRCZ8NEJSN88XM",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -312,11 +312,11 @@
                 "versions": []
             },
             {
-                "id": "01M9ZKAG3NZ3KNA19FQMN10HNN",
+                "id": "01MA00K7VGZE7ZPG5ME17M6BVS",
                 "name": "steps.html",
                 "kind": "report",
-                "sizeBytes": 2506130,
-                "url": "/files/01M9ZKAG3NZ3KNA19FQMN10HNN",
+                "sizeBytes": 4650338,
+                "url": "/files/01MA00K7VGZE7ZPG5ME17M6BVS",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -397,7 +397,7 @@
                     "older": []
                 }
             ],
-            "accountName": "id distinctio",
+            "accountName": "quibusdam commodi",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -578,7 +578,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -639,7 +639,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9ZKAG3NZ3KNA19FQMN10HNM",
+                            "artifactId": "01MA00K7VF94BRCZ8NEJSN88XM",
                             "fileName": "one-page.html"
                         },
                         "variants": {
@@ -677,7 +677,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "id distinctio",
+                "name": "quibusdam commodi",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -786,7 +786,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "id distinctio",
+            "parentAccountName": "quibusdam commodi",
             "usage": {
                 "turnCount": 0,
                 "costUsd": 0,

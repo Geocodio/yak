@@ -30,6 +30,7 @@ class RepositoryCiRetry
         private readonly HeldEvents $heldEvents,
         private readonly DefaultBranchCi $defaultBranchCi,
         private readonly ChildOutcomeRecorder $subThreads,
+        private readonly OptionalCheckFailures $optionalChecks,
     ) {}
 
     /**
@@ -78,6 +79,11 @@ class RepositoryCiRetry
         }
 
         $row->recordChecks('failing', $commitSha);
+
+        // Checks the base branch does not require cannot stop a merge, so they do not spend a fix.
+        if ($repository !== null && $this->optionalChecks->areAllOptional($repository, array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name'))) {
+            return;
+        }
 
         if ($row->ci_retry_count < (int) config('yak.max_attempts')) {
             $row->increment('ci_retry_count');

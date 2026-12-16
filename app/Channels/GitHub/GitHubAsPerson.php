@@ -1,0 +1,226 @@
+<?php
+
+namespace App\Channels\GitHub;
+
+use App\Exceptions\GitHubNeedsToken;
+use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * GitHub calls made with a person's own user token, so GitHub accepts or refuses them under that person's rights.
+ * Only queued jobs use it. A missing token, or one GitHub answers 401 to, throws {@see GitHubNeedsToken}; the
+ * refused token is forgotten so the person is asked to connect again.
+ *
+ * @phpstan-type PullRequestState array{
+ *     nodeId: string,
+ *     state: string,
+ *     isDraft: bool,
+ *     headSha: string,
+ *     mergeStateStatus: string,
+ *     reviewDecision: string|null,
+ *     canBypass: bool,
+ *     viewerPermission: string|null,
+ *     requiredApprovals: int|null,
+ *     approvals: list<string>,
+ *     changesRequestedBy: list<string>,
+ *     checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>,
+ * }
+ * @phpstan-type Outcome array{ok: bool, status: int, message: string|null}
+ */
+class GitHubAsPerson
+{
+    private const TIMEOUT_SECONDS = 20;
+
+    private const PULL_REQUEST_QUERY = <<<'GRAPHQL'
+query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) {
+    viewerPermission
+    pullRequest(number: $number) {
+      id
+      state
+      isDraft
+      headRefOid
+      mergeStateStatus
+      reviewDecision
+      viewerCanMergeAsAdmin
+      baseRef { branchProtectionRule { requiredApprovingReviewCount } }
+      latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
+      commits(last: 1) {
+        nodes {
+          commit {
+            statusCheckRollup {
+              contexts(first: 100) {
+                nodes {
+                  __typename
+                  ... on CheckRun { name status conclusion detailsUrl isRequired(pullRequestNumber: $number) }
+                  ... on StatusContext { context state targetUrl isRequired(pullRequestNumber: $number) }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+GRAPHQL;
+
+    public function __construct(private readonly GitHubUserTokens $tokens) {}
+
+    /**
+     * The pull request as GitHub shows it to this person, or null when it does not exist.
+     *
+     * @return PullRequestState|null
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function pullRequest(User $user, string $repoFullName, int $number): ?array
+    {
+        [$owner, $name] = explode('/', $repoFullName, 2) + [1 => ''];
+        $json = $this->graphql($user, self::PULL_REQUEST_QUERY, ['owner' => $owner, 'name' => $name, 'number' => $number])->json();
+        $repository = $json['data']['repository'] ?? null;
+        $pullRequest = $repository['pullRequest'] ?? null;
+
+        if (! is_array($pullRequest)) {
+            return null;
+        }
+
+        $reviews = $pullRequest['latestOpinionatedReviews']['nodes'] ?? [];
+        $checks = [];
+
+        foreach ($pullRequest['commits']['nodes'][0]['commit']['statusCheckRollup']['contexts']['nodes'] ?? [] as $context) {
+            $isCheckRun = ($context['__typename'] ?? '') === 'CheckRun';
+            $conclusion = $isCheckRun ? ($context['conclusion'] ?? null) : ($context['state'] ?? null);
+            $isRunning = $isCheckRun ? ($context['status'] ?? '') !== 'COMPLETED' : in_array($context['state'] ?? '', ['PENDING', 'EXPECTED'], true);
+
+            $checks[] = [
+                'name' => (string) ($isCheckRun ? ($context['name'] ?? '') : ($context['context'] ?? '')),
+                'isFailing' => ! $isRunning && in_array($conclusion, ['FAILURE', 'TIMED_OUT', 'CANCELLED', 'STARTUP_FAILURE', 'ACTION_REQUIRED', 'ERROR'], true),
+                'isRunning' => $isRunning,
+                'isRequired' => (bool) ($context['isRequired'] ?? false),
+                'url' => $context[$isCheckRun ? 'detailsUrl' : 'targetUrl'] ?? null,
+            ];
+        }
+
+        return [
+            'nodeId' => (string) $pullRequest['id'],
+            'state' => (string) $pullRequest['state'],
+            'isDraft' => (bool) $pullRequest['isDraft'],
+            'headSha' => (string) $pullRequest['headRefOid'],
+            'mergeStateStatus' => (string) $pullRequest['mergeStateStatus'],
+            'reviewDecision' => $pullRequest['reviewDecision'] ?? null,
+            'canBypass' => (bool) ($pullRequest['viewerCanMergeAsAdmin'] ?? false),
+            'viewerPermission' => $repository['viewerPermission'] ?? null,
+            'requiredApprovals' => $pullRequest['baseRef']['branchProtectionRule']['requiredApprovingReviewCount'] ?? null,
+            'approvals' => $this->loginsWithState($reviews, 'APPROVED'),
+            'changesRequestedBy' => $this->loginsWithState($reviews, 'CHANGES_REQUESTED'),
+            'checks' => $checks,
+        ];
+    }
+
+    /**
+     * Merges with the head commit the person saw: GitHub answers 409 when the head moved since.
+     *
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function merge(User $user, string $repoFullName, int $number, string $expectedHeadSha, string $method): array
+    {
+        return $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->put("https://api.github.com/repos/{$repoFullName}/pulls/{$number}/merge", ['sha' => $expectedHeadSha, 'merge_method' => $method])));
+    }
+
+    /**
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function setDraft(User $user, string $pullRequestNodeId, bool $isDraft): array
+    {
+        $mutation = $isDraft ? 'convertPullRequestToDraft' : 'markPullRequestReadyForReview';
+        $response = $this->graphql($user, "mutation(\$id: ID!) { {$mutation}(input: {pullRequestId: \$id}) { pullRequest { isDraft } } }", ['id' => $pullRequestNodeId]);
+        $error = $response->json('errors.0.message');
+
+        return ['ok' => $response->successful() && $error === null, 'status' => $response->status(), 'message' => is_string($error) ? $error : null];
+    }
+
+    /**
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function updateBranch(User $user, string $repoFullName, int $number, string $expectedHeadSha): array
+    {
+        return $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->put("https://api.github.com/repos/{$repoFullName}/pulls/{$number}/update-branch", ['expected_head_sha' => $expectedHeadSha])));
+    }
+
+    /**
+     * @param  list<string>  $logins
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function requestReviewers(User $user, string $repoFullName, int $number, array $logins): array
+    {
+        return $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->post("https://api.github.com/repos/{$repoFullName}/pulls/{$number}/requested_reviewers", ['reviewers' => $logins])));
+    }
+
+    /**
+     * @param  array<string, mixed>  $variables
+     *
+     * @throws GitHubNeedsToken
+     */
+    private function graphql(User $user, string $query, array $variables): Response
+    {
+        return $this->send($user, fn (PendingRequest $client): Response => $client->post('https://api.github.com/graphql', ['query' => $query, 'variables' => $variables]));
+    }
+
+    /**
+     * @param  callable(PendingRequest): Response  $call
+     *
+     * @throws GitHubNeedsToken
+     */
+    private function send(User $user, callable $call): Response
+    {
+        $token = $this->tokens->for($user) ?? throw new GitHubNeedsToken;
+
+        try {
+            $response = $call(Http::withToken($token)->acceptJson()->timeout(self::TIMEOUT_SECONDS)->withHeaders(['X-GitHub-Api-Version' => '2022-11-28']));
+        } catch (ConnectionException) {
+            return new Response(new \GuzzleHttp\Psr7\Response(503, [], '{"message":"GitHub did not answer."}'));
+        }
+
+        if ($response->status() === 401) {
+            $this->tokens->forgetIfStill($user, $token);
+
+            throw new GitHubNeedsToken;
+        }
+
+        return $response;
+    }
+
+    /**
+     * @return Outcome
+     */
+    private function outcome(Response $response): array
+    {
+        $message = $response->json('message');
+
+        return ['ok' => $response->successful(), 'status' => $response->status(), 'message' => is_string($message) ? $message : null];
+    }
+
+    /**
+     * @param  list<array{state: string, author: array{login: string}|null}>  $reviews
+     * @return list<string>
+     */
+    private function loginsWithState(array $reviews, string $state): array
+    {
+        return array_values(array_map(
+            fn (array $review): string => (string) ($review['author']['login'] ?? ''),
+            array_filter($reviews, fn (array $review): bool => $review['state'] === $state),
+        ));
+    }
+}

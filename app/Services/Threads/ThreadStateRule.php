@@ -189,6 +189,16 @@ class ThreadStateRule
     }
 
     /**
+     * Whether GitHub lets this pull request merge now: a mergeable verdict and no required check failing.
+     *
+     * @param  PullRequestFacts  $pr
+     */
+    public static function canMergeNow(array $pr): bool
+    {
+        return in_array($pr['mergeableState'], self::MERGEABLE, true) && self::hasPassedRequiredChecks($pr);
+    }
+
+    /**
      * Whether the checks that block a merge passed. A failing check counts as passed only when the base branch
      * requires checks and GitHub still lets the pull request merge, so the failure is one of the optional checks.
      *

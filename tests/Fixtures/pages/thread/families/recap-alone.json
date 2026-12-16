@@ -157,8 +157,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -366,7 +366,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8606d2c4-2a41-4e06-b2fd-a7365e1fd34e",
+                "uuid": "aa192a2b-9ff4-4350-828c-c1446a2b6cca",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -407,7 +407,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "528a9e5a-688f-44b2-bc1a-92a8b6c2f433",
+                "uuid": "70e00fac-2a50-4e86-afd3-74680728af03",
                 "text": "Change something",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -648,7 +648,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "fqpaxaes": "message-8606d2c4-2a41-4e06-b2fd-a7365e1fd34e"
+            "961h0kg5": "message-aa192a2b-9ff4-4350-828c-c1446a2b6cca"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -730,7 +730,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -777,7 +777,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8606d2c4-2a41-4e06-b2fd-a7365e1fd34e",
+                        "uuid": "aa192a2b-9ff4-4350-828c-c1446a2b6cca",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -838,7 +838,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8606d2c4-2a41-4e06-b2fd-a7365e1fd34e",
+                        "uuid": "aa192a2b-9ff4-4350-828c-c1446a2b6cca",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -884,7 +884,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "528a9e5a-688f-44b2-bc1a-92a8b6c2f433",
+                        "uuid": "70e00fac-2a50-4e86-afd3-74680728af03",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -917,7 +917,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "528a9e5a-688f-44b2-bc1a-92a8b6c2f433",
+                        "uuid": "70e00fac-2a50-4e86-afd3-74680728af03",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

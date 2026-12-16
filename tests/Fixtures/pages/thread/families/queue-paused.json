@@ -7,7 +7,7 @@
             "user": {
                 "id": 4,
                 "name": "Jonas Lund",
-                "email": "shields.thad@example.org",
+                "email": "carroll.ali@example.org",
                 "initials": "JL",
                 "isAdmin": false
             }
@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "d8ecb747-a811-41cf-b684-2a24bb27d068"
+            "id": "b9b26cf5-a9e1-468b-b862-90731e914d05"
         },
         "embed": null,
         "threadList": {
@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -143,7 +143,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "provident-necessitatibus-autem",
+            "name": "sint-aut-iure-voluptates",
             "title": "Add the export to the reports page",
             "repo": "acme/widgets",
             "kind": "general",
@@ -236,7 +236,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "delectus sunt",
+            "accountName": "non quibusdam",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -265,7 +265,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "28b7a9a2-8d62-4052-8d02-34495bf9dba5",
+                "uuid": "de63d88f-8233-451b-9b1e-43ab7830f489",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -291,7 +291,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "1b7055a2-160e-4591-a606-4042249fbed1",
+                "sendKey": "4770b5dd-a58a-4ff6-aff4-4a23a3535598",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -304,7 +304,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f03397da-5236-4ad8-b4cf-b6c9849b31c2",
+                "uuid": "5984300d-96ac-4062-b991-0fb03584cc18",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -325,7 +325,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "7d32cd51-0dc3-4131-a473-567f07f466f2",
+                "sendKey": "adbf6494-6a7e-4da7-82a3-da42b1b7bd02",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -338,7 +338,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fc912ccd-a210-45fe-a6ae-a017610ced87",
+                "uuid": "22643a62-d38d-47c5-8447-7e6426bd7020",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -359,7 +359,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "c1feb817-2dbd-48b1-9fcd-b81fd313f6d7",
+                "sendKey": "46cb984a-aeca-4722-8fd8-563c92e69f3a",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -443,7 +443,7 @@
                     "older": []
                 }
             ],
-            "accountName": "delectus sunt",
+            "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -584,7 +584,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "m7fz2p3f": "message-28b7a9a2-8d62-4052-8d02-34495bf9dba5"
+            "xfxqmnpn": "message-de63d88f-8233-451b-9b1e-43ab7830f489"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -704,7 +704,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -863,7 +863,7 @@
                     "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "28b7a9a2-8d62-4052-8d02-34495bf9dba5",
+                        "uuid": "de63d88f-8233-451b-9b1e-43ab7830f489",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -906,7 +906,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "delectus sunt",
+                "name": "non quibusdam",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Priya Nair",
@@ -1001,7 +1001,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "delectus sunt",
+            "parentAccountName": "non quibusdam",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

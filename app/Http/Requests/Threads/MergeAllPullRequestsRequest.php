@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Requests\Threads;
+
+use App\Services\Threads\PullRequests\RepositoryMergeSettings;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Merge all sends, for every open pull request, the head commit the page showed (`heads`, keyed by row id).
+ */
+class MergeAllPullRequestsRequest extends FormRequest
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'heads' => ['required', 'array', 'min:1', 'max:50'],
+            'heads.*' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
+            'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
+        ];
+    }
+}

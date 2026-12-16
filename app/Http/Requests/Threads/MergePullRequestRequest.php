@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Http\Requests\Threads;
+
+use App\Services\Threads\PullRequests\RepositoryMergeSettings;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * Merging sends the head commit the page showed, so Yak merges only what the person saw. `bypass` is a separate
+ * explicit flag; the job only honours it when GitHub says the person may skip the rules.
+ */
+class MergePullRequestRequest extends FormRequest
+{
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        return [
+            'head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
+            'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
+            'bypass' => ['nullable', 'boolean'],
+        ];
+    }
+}
