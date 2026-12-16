@@ -218,7 +218,12 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
             return next;
         }
         case 'connection':
-            // The same state when nothing changed, so a poll's status updates never re-render the conversation.
+            // Only the first catch-up is "catching-up". A later one refreshes a feed that already caught up, so the page
+            // keeps what it shows; the same state when nothing changed, so a poll's status never re-renders the conversation.
+            if (action.connection === 'catching-up' && state.connection !== 'connecting') {
+                return state;
+            }
+
             return state.connection === action.connection ? state : { ...state, connection: action.connection };
         case 'reset':
             return { ...initialEventState(), ...action.state };
