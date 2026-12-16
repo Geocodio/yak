@@ -1,7 +1,7 @@
 import { expect, test, type Yak } from '../support/yak.ts';
 
 const square = (size: number, color: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><rect width="${size}" height="${size}" fill="${color}"/></svg>`;
-const file = (id: number, path: string, status: string, isBinary = true) => ({ id, repo: 'acme/app', path, oldPath: null, status, additions: null, deletions: null, isBinary, isTooLarge: false });
+const file = (id: number, path: string, status: string, isBinary = true, sizeBytes: number | null = null) => ({ id, repo: 'acme/app', path, oldPath: null, status, additions: null, deletions: null, isBinary, sizeBytes, isTooLarge: false });
 
 /** The saved diff gets image files, and the server answers each image with a small picture of its own size. */
 async function openImages(yak: Yak, page: import('playwright/test').Page, files: ReturnType<typeof file>[], pictures: Record<string, string | { size: number }> = {}): Promise<void> {
@@ -53,9 +53,9 @@ test('shows only the after side of an added image and only the before side of a 
 });
 
 test('says a binary file that is not an image is binary, and an image over the cap is too large with a link to the raw file', async ({ yak, page }) => {
-    await openImages(yak, page, [file(1, 'data/blob.bin', 'modified'), file(2, 'big/photo.png', 'added')], { 'after:big/photo.png': { size: 12_582_912 } });
+    await openImages(yak, page, [file(1, 'data/blob.bin', 'modified', true, 49_152), file(2, 'big/photo.png', 'added')], { 'after:big/photo.png': { size: 12_582_912 } });
 
-    await expect(page.getByTestId('changes-file-card').nth(0)).toContainText('Binary file');
+    await expect(page.getByTestId('changes-file-card').nth(0)).toContainText('Binary file, 48.0 KB');
     await expect(page.getByTestId('changes-file-card').nth(0).getByTestId('image-diff')).toHaveCount(0);
     const large = page.getByTestId('changes-file-card').nth(1);
     await expect(large.getByTestId('image-too_large')).toContainText('Image too large to preview (12 MB)');

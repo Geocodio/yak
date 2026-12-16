@@ -930,6 +930,7 @@
                         "additions": 3,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]

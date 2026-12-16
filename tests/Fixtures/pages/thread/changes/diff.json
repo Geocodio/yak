@@ -799,6 +799,7 @@
                         "additions": 1,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -810,6 +811,7 @@
                         "additions": 3,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -821,6 +823,7 @@
                         "additions": 0,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -832,6 +835,7 @@
                         "additions": 1,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]
@@ -1042,6 +1046,7 @@
                         "additions": 3,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -1053,6 +1058,7 @@
                         "additions": 3,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -1064,6 +1070,7 @@
                         "additions": 3,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]

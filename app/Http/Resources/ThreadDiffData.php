@@ -28,7 +28,7 @@ final class ThreadDiffData
      *     throwawayFilesCount: int,
      *     isTurnRunning: bool,
      *     repositories: list<array{repo: string, role: value-of<RepositoryRole>, isThrowaway: bool, baseSha: string, headSha: string, filesCount: int, additions: int, deletions: int, branch: ?string, pullRequestUrl: ?string}>,
-     *     files: list<array{id: int, repo: string, path: string, oldPath: ?string, status: value-of<DiffFileStatus>, additions: ?int, deletions: ?int, isBinary: bool, isTooLarge: bool}>,
+     *     files: list<array{id: int, repo: string, path: string, oldPath: ?string, status: value-of<DiffFileStatus>, additions: ?int, deletions: ?int, isBinary: bool, sizeBytes: ?int, isTooLarge: bool}>,
      * }}
      */
     public static function build(Thread $thread): array
@@ -83,6 +83,7 @@ final class ThreadDiffData
                 'additions' => $file->additions,
                 'deletions' => $file->deletions,
                 'isBinary' => $file->is_binary,
+                'sizeBytes' => $file->size_bytes,
                 'isTooLarge' => $file->is_too_large,
             ];
         }
