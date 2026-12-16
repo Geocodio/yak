@@ -1,7 +1,10 @@
 <?php
 
 use App\Models\LinearOauthConnection;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 
 const TEST_YAK_ACTOR_ID = 'yak-actor-id';
@@ -82,5 +85,30 @@ function postLinearWebhook(string $body, string $secret, string $eventHeader = '
         'HTTP_Linear-Signature' => $signature,
         'HTTP_Linear-Event' => $eventHeader,
         'CONTENT_TYPE' => 'application/json',
+    ]);
+}
+
+/**
+ * Links a Linear ticket to the task's thread, creating the thread when the task has none. The ticket and its agent
+ * session default to the ones the task carries.
+ *
+ * @param  array<string, mixed>  $attributes
+ */
+function linkLinearIssue(YakTask $task, array $attributes = []): ThreadLinearIssue
+{
+    if ($task->thread_id === null) {
+        $task->update(['thread_id' => Thread::factory()->create()->id]);
+    }
+
+    $context = json_decode((string) $task->context, true);
+
+    return ThreadLinearIssue::factory()->create([
+        'thread_id' => Thread::query()->withoutGlobalScopes()->find($task->thread_id)->rootThread()->id,
+        'linear_issue_id' => is_array($context) && ! empty($context['linear_issue_id']) ? $context['linear_issue_id'] : (string) $task->external_id,
+        'agent_session_id' => $task->linear_agent_session_id,
+        'origin' => 'started_thread',
+        'state_type' => null,
+        'state_name' => null,
+        ...$attributes,
     ]);
 }

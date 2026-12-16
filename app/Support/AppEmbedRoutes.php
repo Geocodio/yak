@@ -65,6 +65,9 @@ final class AppEmbedRoutes
         'threads.pull-request.store',
 
         'threads.clarification-answers.store',
+        // The review card of a public sub-thread: send its text or leave it out.
+        'threads.public-text.send',
+        'threads.public-text.leave-out',
         'threads.open-questions.answer',
         'threads.open-questions.dismiss',
         'threads.repository-answer.store',

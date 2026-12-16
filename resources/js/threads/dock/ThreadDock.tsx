@@ -1,11 +1,12 @@
-import { cn } from '@geocodio/console-ui';
-import { AppWindow, Bot, Files, Terminal, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { Tooltip, cn } from '@geocodio/console-ui';
+import { AppWindow, Bot, ChevronRight, Files, Terminal, type LucideIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { FollowChip } from '@/threads/panels/preview/FollowChip';
-import { REST_MILLISECONDS, WARMING_PANELS, warmThread } from '@/threads/dock/warmOnRest';
+import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmOnRest';
+import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { ThreadData } from '@/types/threads';
 
 const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot };
@@ -52,7 +53,7 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         title={panel.label}
                         data-testid={`thread-dock-toggle-${panel.id}`}
                         onClick={() => onSelect(isActive ? null : panel.id)}
-                        {...(WARMING_PANELS.includes(panel.id) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
+                        {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
                         className={cn(
                             'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] @min-[62rem]:px-2.5',
                             isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
@@ -76,8 +77,38 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
     );
 }
 
-/** The open view, to the right of the conversation. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
-export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps }) {
+/** How long the dock and the conversation take to trade width; the conversation and the rail in `Threads/Show` move with the same duration. */
+const DOCK_MOTION_MILLISECONDS = 280;
+
+/**
+ * The view the dock shows and whether it stands open. A closing view stays mounted while it slides shut; an opening view mounts shut and opens
+ * two frames later, so its width has a start to move from.
+ */
+function useDockMotion(active: Panel | null): { shown: Panel | null; isOpen: boolean } {
+    const [lastShown, setLastShown] = useState(active);
+    const [isOpen, setIsOpen] = useState(active !== null);
+
+    useEffect(() => {
+        if (active !== null) {
+            setLastShown(active);
+            let frame = requestAnimationFrame(() => {
+                frame = requestAnimationFrame(() => setIsOpen(true));
+            });
+
+            return () => cancelAnimationFrame(frame);
+        }
+
+        setIsOpen(false);
+        const timer = setTimeout(() => setLastShown(null), DOCK_MOTION_MILLISECONDS);
+
+        return () => clearTimeout(timer);
+    }, [active]);
+
+    return { shown: active ?? lastShown, isOpen: active !== null && isOpen };
+}
+
+/** The open view, to the right of the conversation, with the handle on its divider that gives the conversation its full width back. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
+export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; onClose: () => void }) {
     useEffect(() => {
         if (active === null) {
             return;
@@ -91,32 +122,57 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps }: { active
     }, [active]);
 
     const { isLayerOn } = useMultiplayer(panelProps.thread);
+    const { shown, isOpen } = useDockMotion(active);
     const notes = panelProps.notes;
     const follow = panelProps.follow ?? null;
 
-    if (active === null) {
+    if (shown === null) {
         return null;
     }
 
-    const hasTray = notes !== undefined && (active.id === 'files' || active.id === 'preview');
+    const hasTray = notes !== undefined && (shown.id === 'files' || shown.id === 'preview');
     // A turn works through a set that is not waiting in the queue; a set that waits is not being worked on yet.
     const runningSendKey = notes !== undefined && panelProps.thread.runnerState === 'busy' ? (notes.notes.find((note) => note.state === 'sent' && note.sendKey !== null && !notes.waitingSendKeys.includes(note.sendKey))?.sendKey ?? null) : null;
 
     return (
-        <section
-            className={cn('dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:border-l', isPhoneVisible ? 'flex' : 'hidden')}
-            aria-label={active.label}
-            data-testid="thread-dock"
-            data-following-person-id={follow?.person.id ?? undefined}
-            data-person-colour={follow?.person.colour ?? undefined}
-        >
-            {follow !== null && active.id === 'files' && (
-                <div className="flex shrink-0 items-center border-b border-hair px-3 py-1.5" data-follow-bar data-testid="live-follow-row">
-                    <FollowChip person={follow.person} onStop={follow.onStop} />
-                </div>
-            )}
-            <active.component {...panelProps} />
-            {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
-        </section>
+        <>
+            <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
+                <Tooltip label="Show full thread">
+                    <button
+                        type="button"
+                        aria-label="Show full thread"
+                        onClick={onClose}
+                        data-testid="thread-dock-close"
+                        className="absolute top-1/2 -left-[13px] grid h-11 w-[26px] -translate-y-1/2 cursor-pointer place-items-center rounded-pill border border-hair bg-panel text-muted shadow-[0_1px_3px_rgb(0_0_0/0.08)] transition-colors hover:bg-panel-2 hover:text-body"
+                    >
+                        <ChevronRight size={14} aria-hidden />
+                    </button>
+                </Tooltip>
+            </div>
+            <section
+                key={shown.id}
+                inert={!isOpen}
+                className={cn(
+                    'dock-follow relative min-h-0 min-w-0 flex-1 flex-col border-hair bg-panel lg:flex lg:overflow-hidden lg:border-l',
+                    'lg:transition-[flex-grow,flex-basis,opacity,border-color] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none',
+                    isOpen ? 'dock-view-enter lg:flex-[1_1_0px] lg:opacity-100' : // A closing view fades out before its width runs short, so its content never reflows into a sliver.
+                        'lg:flex-[0_0_0px] lg:border-l-transparent lg:opacity-0 lg:[transition-duration:280ms,280ms,100ms,280ms]',
+                    isPhoneVisible ? 'flex' : 'hidden',
+                )}
+                aria-label={shown.label}
+                data-testid="thread-dock"
+                data-open={isOpen}
+                data-following-person-id={follow?.person.id ?? undefined}
+                data-person-colour={follow?.person.colour ?? undefined}
+            >
+                {follow !== null && shown.id === 'files' && (
+                    <div className="flex shrink-0 items-center border-b border-hair px-3 py-1.5" data-follow-bar data-testid="live-follow-row">
+                        <FollowChip person={follow.person} onStop={follow.onStop} />
+                    </div>
+                )}
+                <shown.component {...panelProps} />
+                {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes.notes} waitingSendKeys={notes.waitingSendKeys} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onSend={notes.send} />}
+            </section>
+        </>
     );
 }

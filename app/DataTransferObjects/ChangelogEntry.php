@@ -16,6 +16,8 @@ final readonly class ChangelogEntry
         public ChangelogKind $kind,
         public ?string $icon,
         public ?string $image,
+        public ?string $link,
+        public ?string $linkLabel,
         public array $bulletsHtml,
         public CarbonImmutable $releasedAt,
     ) {}

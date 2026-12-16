@@ -24,6 +24,7 @@ it('names the newest unseen feature and counts the others, ignoring fixes', func
             ->where('changelogPopout.title', 'Example feature gamma')
             ->where('changelogPopout.lineHtml', fn (string $html) => str_contains($html, 'One point.'))
             ->where('changelogPopout.imageUrl', null)
+            ->where('changelogPopout.link', ['href' => '/automations', 'label' => 'Automations'])
             ->where('changelogPopout.moreCount', 1)
             ->where('changelogPopout.releasedAt', fn (string $value) => str_starts_with($value, '2026-12-12')));
 });

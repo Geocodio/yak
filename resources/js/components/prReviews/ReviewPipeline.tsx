@@ -289,7 +289,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
     const [showAll, setShowAll] = useState(false);
     const [geometry, setGeometry] = useState<Geometry | null>(null);
     const canvasRef = useRef<HTMLDivElement>(null);
-    const isLive = pipeline.state === 'running';
+    const isLive = pipeline.state === 'running' || pipeline.state === 'queued';
     const now = useLiveNow(isLive);
     const isDeep = hasDeepReview(pipeline);
     const ids = useMemo(() => new Set(nodeIds(pipeline)), [pipeline]);
@@ -413,7 +413,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
             ]
                 .filter(Boolean)
                 .join(' · ');
-    const pill = pipeline.state === 'running' ? <StatusPill tone="info" label="Running" pulse /> : pipeline.state === 'failed' ? <StatusPill tone="fail" label={lead.state === 'failed' ? 'Deep review failed' : 'Failed'} /> : <StatusPill tone="ok" label="Done" />;
+    const pill = pipeline.state === 'queued' ? <StatusPill tone="idle" label="Queued" pulse /> : pipeline.state === 'running' ? <StatusPill tone="info" label="Running" pulse /> : pipeline.state === 'failed' ? <StatusPill tone="fail" label={lead.state === 'failed' ? 'Deep review failed' : 'Failed'} /> : <StatusPill tone="ok" label="Done" />;
     const checkLine = ({ running: 'In progress', failed: 'Did not finish', skipped: 'No check', waiting: 'Waiting', done: conclusionLabel(check.conclusion) } as const)[check.state];
 
     return (
@@ -449,7 +449,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                     </svg>
                     <div data-grid className="relative z-[2] grid grid-cols-[minmax(115px,124fr)_minmax(112px,121fr)_minmax(140px,150fr)_minmax(96px,104fr)_minmax(146px,158fr)_minmax(132px,142fr)_minmax(143px,154fr)] gap-x-[12px] gap-y-[58px] @[1100px]:gap-x-[22px] @[1200px]:gap-x-[29px]">
                         <div className="col-start-1 row-start-1 flex min-w-0">
-                            <Node id="first" state={first.state} name="First review" title={model(first.model) ?? undefined} line2={<ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
+                            <Node id="first" state={first.state} name="First review" title={model(first.model) ?? undefined} line2={first.state === 'waiting' ? 'Waiting' : <ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
                         </div>
                         <div className="col-start-2 row-start-1 flex min-w-0">
                             <Node

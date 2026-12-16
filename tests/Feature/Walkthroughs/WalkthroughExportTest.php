@@ -178,6 +178,7 @@ it('writes before the recording turn starts, and a failed write does not stop th
     $execs = collect(app(SandboxManager::class)->calls)->where('operation', 'exec');
     expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1)
         ->and($execs->count())->toBe(2)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->count())->toBe(1)
         ->and(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
 })->with([false, true]);
 
@@ -208,7 +209,8 @@ it('a recording turn that a person starts gets the export first, and its answers
 
     app(ThreadMessageSender::class)->send($thread->refresh(), User::factory()->create(), new ThreadMessageInput('Record', null, 'record_walkthrough', null, MessageDelivery::Steer, null));
 
-    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1);
+    expect(writtenFile(app(SandboxManager::class), 'requests.json'))->toHaveCount(1)
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->count())->toBe(1);
 
     $before = count(app(SandboxManager::class)->calls);
     app(ApiToolAnswer::class)->send(answeredResponse(keptRequest($thread, ['name' => 'Second'])));
@@ -254,7 +256,7 @@ it('a failing export never stops the answer, the discard or the turn', function 
 it('the real answer path rewrites the export during a recording', function (): void {
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
-    $response = ThreadApiResponse::factory()->inState(ApiResponseState::Sending)->create(['thread_api_request_id' => keptRequest($this->thread)->id, 'sent_by' => ApiRequestSender::Yak, 'path' => '/v1/orders', 'client_key' => 'call-9']);
+    $response = ThreadApiResponse::factory()->inState(ApiResponseState::Sending)->create(['thread_api_request_id' => keptRequest($this->thread)->id, 'sent_by' => ApiRequestSender::Yak, 'path' => '/v1/orders', 'client_key' => '00000000-0000-4000-8000-000000000009']);
 
     app(ApiRequests::class)->conclude($response, ApiResponseState::Sending, ApiResponseState::Answered, ['status' => 200, 'response_body' => '{}', 'body_bytes' => 2]);
 

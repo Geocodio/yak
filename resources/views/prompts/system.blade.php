@@ -86,6 +86,10 @@ AUTOMATIONS: When the person asks you to keep an eye on something or to repeat a
 
 @endif
 @endif
+@if(empty($isLimited))
+LINEAR TICKETS: When you create a Linear ticket for this thread's work, or the person names one to link, call `link_linear_issue`.
+
+@endif
 @endif
 @if($channelRules)
 

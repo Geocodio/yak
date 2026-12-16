@@ -16,7 +16,7 @@ use Illuminate\Support\Collection;
  * running node for a task that is no longer live.
  *
  * @phpstan-type Pipeline array{
- *   state: 'running'|'done'|'failed',
+ *   state: 'queued'|'running'|'done'|'failed',
  *   first: array{state: string, model: ?string, steps: ?int, costUsd: ?float, startedAt: ?string, finishedAt: ?string},
  *   decision: array{state: string, result: null|'yes'|'not_needed'|'off'|'failed', reasons: list<string>},
  *   postFirst: array{state: string, at: ?string, event: ?string},
@@ -104,7 +104,7 @@ final class PrReviewPipelineData
     }
 
     /**
-     * The run has no review row yet: the first review is running, or it failed before it posted.
+     * The run has no review row yet: it waits for a worker, the first review is running, or it failed before it posted.
      *
      * @return Pipeline|null
      */
@@ -117,10 +117,11 @@ final class PrReviewPipelineData
         }
 
         $later = $isLive ? 'waiting' : 'skipped';
+        $isQueued = $status === TaskStatus::Pending;
 
         return [
-            'state' => $isLive ? 'running' : 'failed',
-            'first' => ['state' => $isLive ? 'running' : 'failed', 'model' => null, 'steps' => null, 'costUsd' => null, 'startedAt' => ($task->started_at ?? $task->created_at)?->toIso8601String(), 'finishedAt' => null],
+            'state' => $isQueued ? 'queued' : ($isLive ? 'running' : 'failed'),
+            'first' => ['state' => $isQueued ? 'waiting' : ($isLive ? 'running' : 'failed'), 'model' => null, 'steps' => null, 'costUsd' => null, 'startedAt' => $isQueued ? null : ($task->started_at ?? $task->created_at)?->toIso8601String(), 'finishedAt' => null],
             'decision' => ['state' => $later, 'result' => null, 'reasons' => []],
             'postFirst' => ['state' => $later, 'at' => null, 'event' => null],
             'lead' => ['state' => $later, 'model' => null, 'steps' => null, 'stepLimit' => (int) config('yak.max_turns'), 'costUsd' => null, 'startedAt' => null, 'finishedAt' => null, 'failure' => null],

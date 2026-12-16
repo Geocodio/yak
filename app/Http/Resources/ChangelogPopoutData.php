@@ -13,7 +13,7 @@ final class ChangelogPopoutData
 {
     /**
      * @param  Collection<int, ChangelogEntry>  $unseenFeatures  newest first, not empty
-     * @return array{title: string, lineHtml: string, imageUrl: string|null, moreCount: int, releasedAt: string}
+     * @return array{title: string, lineHtml: string, imageUrl: string|null, link: array{href: string, label: string}|null, moreCount: int, releasedAt: string}
      */
     public static function from(Collection $unseenFeatures): array
     {
@@ -23,6 +23,7 @@ final class ChangelogPopoutData
             'title' => $newest->title,
             'lineHtml' => $newest->bulletsHtml[0] ?? '',
             'imageUrl' => $newest->imageUrl(),
+            'link' => ChangelogEntryData::from($newest)['link'],
             'moreCount' => $unseenFeatures->count() - 1,
             'releasedAt' => $newest->releasedAt->toIso8601String(),
         ];

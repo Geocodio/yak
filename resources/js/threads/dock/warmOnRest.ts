@@ -2,7 +2,7 @@ import { csrfToken } from '@/lib/csrfToken';
 import { warm } from '@/routes/threads/preview';
 import { isWarmDue } from './warmOnRest.logic';
 
-export { REST_MILLISECONDS, WARMING_PANELS } from './warmOnRest.logic';
+export { REST_MILLISECONDS, WARMING_PANELS, warmsOnRest } from './warmOnRest.logic';
 
 const lastWarmedAt = new Map<string, number>();
 

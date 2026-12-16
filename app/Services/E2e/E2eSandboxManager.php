@@ -50,6 +50,11 @@ final class E2eSandboxManager implements SandboxManager
         $this->record($thread);
     }
 
+    public function pushRecorder(Thread $thread): void
+    {
+        $this->fake($thread)->pushRecorder($thread);
+    }
+
     public function setMemoryLimit(Thread $thread, string $limit): void
     {
         $this->fake($thread)->setMemoryLimit($thread, $limit);

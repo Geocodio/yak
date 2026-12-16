@@ -119,7 +119,7 @@ export function totalCost(pipeline: PrReviewPipeline): number | null {
 
 /** The last moment the run is known to have moved, or null while it runs. */
 export function endedAt(pipeline: PrReviewPipeline): string | null {
-    if (pipeline.state === 'running') {
+    if (pipeline.state === 'running' || pipeline.state === 'queued') {
         return null;
     }
 
@@ -142,6 +142,10 @@ export function summary(pipeline: PrReviewPipeline): string {
     const { first, decision, lead, merge, prove, postDeep } = pipeline;
     const runs = pipeline.specialists.flatMap((specialist) => specialist.runs);
     const reported = runs.filter((run) => run.state === 'done' || run.state === 'failed').length;
+
+    if (pipeline.state === 'queued') {
+        return 'Queued.';
+    }
 
     if (first.state === 'running') {
         return 'The first review is running.';

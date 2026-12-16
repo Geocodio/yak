@@ -93,6 +93,24 @@ test('healthcheck command fails when checks are unhealthy', function () {
         ->assertFailed();
 });
 
+test('healthcheck command exits successfully on failing checks with --exit-zero', function () {
+    Process::fake([
+        'pgrep *' => Process::result(exitCode: 1),
+        '*claude *' => Process::result(output: 'claude v1.0.0'),
+    ]);
+
+    $this->artisan('yak:healthcheck', ['--exit-zero' => true])
+        ->assertSuccessful();
+});
+
+test('scheduled healthcheck does not exit non-zero on failing checks', function () {
+    $event = collect(app(Schedule::class)->events())->first(
+        fn ($event) => str_contains($event->command ?? '', 'yak:healthcheck')
+    );
+
+    expect($event->command)->toContain('--exit-zero');
+});
+
 test('healthcheck command posts to slack on failure when configured', function () {
     Process::fake([
         'pgrep *' => Process::result(exitCode: 1),

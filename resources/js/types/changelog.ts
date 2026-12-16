@@ -1,3 +1,6 @@
+/** The page an entry is about. */
+export type ChangelogLink = { href: string; label: string };
+
 /** Mirrors ChangelogEntryData in app/Http/Resources/ChangelogEntryData.php. */
 export type ChangelogEntryData = {
     slug: string;
@@ -5,6 +8,7 @@ export type ChangelogEntryData = {
     kind: 'feature' | 'fix';
     icon: string | null;
     imageUrl: string | null;
+    link: ChangelogLink | null;
     bulletsHtml: string[];
     releasedAt: string;
 };
@@ -30,6 +34,7 @@ export type ChangelogPopoutData = {
     title: string;
     lineHtml: string;
     imageUrl: string | null;
+    link: ChangelogLink | null;
     moreCount: number;
     releasedAt: string;
 };
