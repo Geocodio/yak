@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Channels\GitHub\PullRequestAuthor;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\RepositoryRole;
@@ -175,9 +176,14 @@ class CreatePullRequestJob implements ShouldQueue
         ];
 
         // An approval needs GitHub's status and message when the PR is refused.
-        $prResponse = $this->approvedRequest !== null
-            ? $gitHub->openPullRequest($installationId, $repository->github_full_name, $prData)
-            : $gitHub->createPullRequest($installationId, $repository->github_full_name, $prData);
+        $person = PullRequestAuthor::forTask($this->task);
+        ['pull' => $prResponse, 'asPerson' => $asPerson] = app(PullRequestAuthor::class)->open(
+            $person,
+            fn (?string $userToken): array => $this->approvedRequest !== null
+                ? $gitHub->openPullRequest($installationId, $repository->github_full_name, $prData, $userToken)
+                : $gitHub->createPullRequest($installationId, $repository->github_full_name, $prData, $userToken),
+            $this->task,
+        );
 
         if (! isset($prResponse['number'], $prResponse['html_url'])) {
             $error = $prResponse['message'] ?? json_encode($prResponse);
@@ -192,6 +198,8 @@ class CreatePullRequestJob implements ShouldQueue
 
         $prNumber = $prResponse['number'];
         $prUrl = $prResponse['html_url'];
+
+        $this->bestEffort(fn () => app(PullRequestAuthor::class)->assignWhenOpenedByBot($gitHub, $person, $asPerson, $installationId, $repository->github_full_name, (int) $prNumber));
 
         $labels = ['yak'];
         if ($this->isLargeChange) {

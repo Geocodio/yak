@@ -1,8 +1,10 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Channels\GitHub\PullRequestAuthor;
 use App\DataTransferObjects\AgentSummaryParts;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
@@ -11,6 +13,7 @@ use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskLog;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -302,4 +305,84 @@ it('opens no pull request for a branch that changes nothing', function () {
 
     expect($web->refresh()->pull_request_number)->toBeNull();
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/pulls'));
+});
+
+/** Opens the web repo's pull request through the real GitHub service with the given fake for the pulls POST. */
+function openWebPullRequestAs(?User $starter, mixed $pullsAnswer, array $threadAttributes = [], ?Thread $thread = null): ThreadRepository
+{
+    Queue::fake();
+    config()->set('yak.channels.github.installation_id', 99999);
+    GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test', 'expires_at' => now()->addHour()]);
+    [$fixtureThread, , $web] = publishFixture();
+    $fixtureThread->forceFill(['created_by_user_id' => $starter?->id] + $threadAttributes)->save();
+    $web->forceFill(['branch' => 'yak/rename', 'ci_status' => 'passing'])->save();
+    Http::fake([
+        '*pulls?*' => Http::response([]),
+        '*compare/*' => Http::response(['files' => [['filename' => 'a.php']]]),
+        '*/pulls' => $pullsAnswer,
+        '*/assignees/*' => Http::response('', 204),
+        '*/issues/9/assignees' => Http::response(['ok' => true], 201),
+    ]);
+
+    (new OpenRepositoryPullRequestJob($web->id))->handle(app(GitHubAppService::class), app(ThreadPullRequestSync::class));
+
+    return $web->refresh();
+}
+
+function pullsPostTokens(): array
+{
+    return Http::recorded()
+        ->filter(fn (array $pair): bool => $pair[0]->method() === 'POST' && str_ends_with($pair[0]->url(), '/pulls'))
+        ->map(fn (array $pair): string => $pair[0]->header('Authorization')[0])
+        ->values()->all();
+}
+
+function starterWithToken(): User
+{
+    return User::factory()->withGitHub(1, 'alice')->create(['github_access_token' => 'ghu_alice', 'github_access_token_expires_at' => now()->addHour()]);
+}
+
+function createdAnswer(): mixed
+{
+    return Http::response(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9'], 201);
+}
+
+it("opens the pull request with the starter's token", function () {
+    $web = openWebPullRequestAs(starterWithToken(), createdAnswer());
+
+    expect($web->pull_request_number)->toBe(9)->and(pullsPostTokens())->toBe(['Bearer ghu_alice']);
+    Http::recorded()->each(fn (array $pair) => expect($pair[0]->method() === 'POST' && str_ends_with($pair[0]->url(), '/pulls') ? true : ! in_array('Bearer ghu_alice', $pair[0]->header('Authorization'), true))->toBeTrue());
+    Http::assertNotSent(fn (Request $request): bool => str_ends_with($request->url(), '/assignees'));
+});
+
+it('opens as the bot for an automation thread', function () {
+    openWebPullRequestAs(starterWithToken(), createdAnswer(), ['source' => ThreadSource::Automation]);
+
+    expect(pullsPostTokens())->toBe(['Bearer ghs_test']);
+});
+
+it("uses a sub-thread's root thread starter", function () {
+    Queue::fake();
+    $starter = starterWithToken();
+    $root = Thread::factory()->create(['created_by_user_id' => $starter->id]);
+    $child = Thread::factory()->child($root)->create(['created_by_user_id' => User::factory()->create()->id]);
+
+    expect(PullRequestAuthor::forThread($child)->id)->toBe($starter->id);
+});
+
+it("falls back to the bot when GitHub refuses the person's token", function () {
+    $answers = Http::sequence()->push(['message' => 'Forbidden'], 403)->push(['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9'], 201);
+    $web = openWebPullRequestAs(starterWithToken(), $answers);
+
+    expect($web->pull_request_number)->toBe(9)->and(pullsPostTokens())->toBe(['Bearer ghu_alice', 'Bearer ghs_test']);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/9/assignees') && $request['assignees'] === ['alice']);
+    expect(TaskLog::query()->where('message', 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.')->exists())->toBeTrue();
+});
+
+it('opens as the bot and assigns a starter with no token', function () {
+    $starter = User::factory()->withGitHub(1, 'alice')->create();
+    openWebPullRequestAs($starter, createdAnswer());
+
+    expect(pullsPostTokens())->toBe(['Bearer ghs_test']);
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/9/assignees') && $request['assignees'] === ['alice']);
 });
