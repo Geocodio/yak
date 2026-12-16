@@ -80,7 +80,7 @@ Text that does not start with a flag or a thread number becomes the first messag
 What happens:
 
 1. Yak finds the repo from your git remotes. If the repo is not on Yak you see "This repo is not on Yak, so the session cannot move. Add it to Yak first."
-2. The command picks the session: `--session <id>`, else the newest session for this folder (it asks "Teleport the most recent session, ...?").
+2. The command picks the session: `--session <id>`, else `CLAUDE_SESSION_ID`. `/yak:yak` always passes the id of the session it runs in. The command never guesses: without an id it stops with "Which session should move? Pass --session <id>." and lists the recent sessions in this folder.
 3. It prepares your working tree (see below), then pushes the branch to GitHub, uploads the session, and asks Yak to start the thread.
 4. The output ends with "Yak has the thread. This session is now read-only." and "Continue at <thread url>".
 
@@ -244,6 +244,7 @@ On macOS this creates a small app named "Yak Link" in `~/Applications`. On Linux
 | `The code was denied, so nothing was saved.` | The approval page said "This is not me". Run `yak login` again if that was a mistake. |
 | `This repo is not on Yak, so the session cannot move.` | Add the repo to Yak first ([repositories.md](repositories.md)). |
 | `No Claude session found for this folder. Pass --session <id>.` | Run it from the folder the session started in, or pass the id. |
+| `Which session should move? Pass --session <id>. Recent sessions in this folder: ...` | No session id was given. Pass one of the listed ids. |
 | `a merge is in progress, finish or abort it first` (or rebase) | Finish or abort the operation, then retry. |
 | `HEAD is detached, switch to a branch first` | Check out a branch. |
 | `Could not push <branch> to <repo>. Nothing was uploaded and Yak did not take the thread` | Check that you can push to the repo on GitHub, then retry. |
