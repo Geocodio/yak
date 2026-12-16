@@ -97,6 +97,10 @@ export class InstallationsController {
         if ('error' in answer) return;
         const { dependencies } = this;
         const { installationSet, tabs, persistence } = dependencies;
+        // Yak Quick answers an empty list when its store could not be read, as well as when nothing is paired: with tabs or
+        // saved installations around, an empty list is treated like an error answer. Onboarding, with nothing to lose, goes on.
+        const hasSomethingToLose = tabs.state.tabs.length > 0 || Object.keys(persistence.current.installations).length > 0;
+        if (answer.installations.length === 0 && hasSomethingToLose) return;
         const isFirstList = !this.isListKnown;
         this.isListKnown = true;
         const { removed } = installationSet.apply(answer);
@@ -107,7 +111,8 @@ export class InstallationsController {
         ]);
         const goneSet = new Set(gone);
         tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
-        for (const id of gone) void dependencies.clearInstallationData(id);
+        // Stored data goes only for an installation that was in the previous list; an id known only from the saved window loses its tabs, not its sign-in.
+        for (const id of removed) void dependencies.clearInstallationData(id);
         // A changed list may mean the person signed in: tabs that show "Signed out" try again.
         dependencies.resumeSignedOut();
         persistence.current = dropUnknownInstallations(persistence.current, knownIds);
