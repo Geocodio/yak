@@ -43,19 +43,36 @@ class CoverSharedAccount
     }
 
     /**
-     * Whether the person may cover the shared account with this account of theirs.
+     * Whether the person may cover the shared account with this account of theirs. A cover that is on can only be
+     * replaced by someone who may stop it.
      */
     public function canCover(User $user, ClaudeAccount $shared, ClaudeAccount $cover): bool
     {
         return $shared->isSystem()
             && $cover->owner_user_id === $user->id
             && $cover->isUsable()
+            && (! $this->isCovered($shared) || $this->canStop($user, $shared))
             && $this->limitResetsAt($shared) !== null;
     }
 
-    public function start(ClaudeAccount $shared, ClaudeAccount $cover): void
+    /**
+     * Starts the cover unless another one began since the request was checked; says whether it started.
+     */
+    public function start(ClaudeAccount $shared, ClaudeAccount $cover): bool
     {
-        $shared->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => $this->limitResetsAt($shared)])->save();
+        $isUnchanged = static fn ($query) => $shared->covered_by_account_id === null
+            ? $query->whereNull('covered_by_account_id')->orWhere('covered_until', '<=', now())
+            : $query->where('covered_by_account_id', $shared->covered_by_account_id);
+
+        return ClaudeAccount::query()
+            ->whereKey($shared->id)
+            ->where($isUnchanged)
+            ->update(['covered_by_account_id' => $cover->id, 'covered_until' => $this->limitResetsAt($shared)]) === 1;
+    }
+
+    public function isCovered(ClaudeAccount $shared): bool
+    {
+        return $shared->covered_by_account_id !== null && (bool) $shared->covered_until?->isFuture();
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\CoverSharedAccount;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\User;
@@ -72,4 +73,27 @@ it('stands in for the shared account only while the cover lasts and the covering
 
     $this->shared->forceFill(['covered_until' => now()->subMinute()])->save();
     expect($this->shared->fresh()->standIn()->is($this->shared))->toBeTrue();
+});
+
+it('does not let another person replace a cover that is on, but lets its owner switch accounts', function (): void {
+    limitShared($this->shared);
+    $this->shared->forceFill(['covered_by_account_id' => $this->work->id, 'covered_until' => now()->addHours(3)])->save();
+    $other = User::factory()->create();
+    $theirs = ClaudeAccount::factory()->create(['owner_user_id' => $other->id]);
+
+    $this->actingAs($other)->post(route('usage.cover.store', $this->shared), ['account_id' => $theirs->id])->assertForbidden();
+    expect($this->shared->fresh()->covered_by_account_id)->toBe($this->work->id);
+
+    $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
+    $this->actingAs($this->user)->post(route('usage.cover.store', $this->shared), ['account_id' => $personal->id])->assertRedirect();
+    expect($this->shared->fresh()->covered_by_account_id)->toBe($personal->id);
+});
+
+it('does not start a cover when another began since the request was checked', function (): void {
+    limitShared($this->shared);
+    $stale = $this->shared->fresh();
+    $this->shared->forceFill(['covered_by_account_id' => ClaudeAccount::factory()->create()->id, 'covered_until' => now()->addHours(3)])->save();
+
+    expect(app(CoverSharedAccount::class)->start($stale, $this->work))->toBeFalse()
+        ->and($this->shared->fresh()->covered_by_account_id)->not->toBe($this->work->id);
 });
