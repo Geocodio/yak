@@ -36,7 +36,7 @@ class RequestGitHubLink extends YakTool
     protected function run(Request $request, ToolCaller $caller): Response
     {
         $thread = $caller->requireThread($this->name());
-        $reason = rtrim(trim((string) $request->get('reason')), '.');
+        $reason = rtrim(trim((string) preg_replace('/\s+/u', ' ', (string) $request->get('reason'))), '.');
 
         if ($reason === '' || mb_strlen($reason) > self::MAX_REASON) {
             throw new ToolRefused('Give the reason as a short phrase of at most ' . self::MAX_REASON . ' characters, for example "re-run the failed lint job on #412".');
@@ -51,7 +51,7 @@ class RequestGitHubLink extends YakTool
         $person = $identity->kind === 'read' ? $identity->person : null;
 
         if ($person === null) {
-            throw new ToolRefused('The person of this turn has no Yak account, so there is no GitHub account to connect. Tell them to ask someone with an account.');
+            throw new ToolRefused("Yak can't act on GitHub as the person who asked for this turn. Tell them.");
         }
 
         ThreadGitHubLinkRequest::query()->updateOrCreate(

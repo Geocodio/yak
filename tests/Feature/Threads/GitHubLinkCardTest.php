@@ -50,7 +50,7 @@ beforeEach(function () {
 it('the tool opens one card for the turn\'s unlinked person and a second call updates the reason', function () {
     startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
 
-    [$isError, $text] = requestGitHubLink($this->priya, $this->thread, ['reason' => '  re-run the failed lint job on #412. ']);
+    [$isError, $text] = requestGitHubLink($this->priya, $this->thread, ['reason' => 're-run the failed lint job on #412. ']);
     [$isErrorAgain] = requestGitHubLink($this->priya, $this->thread, ['reason' => 'comment on #412']);
 
     $card = ThreadGitHubLinkRequest::query()->sole();
@@ -119,4 +119,21 @@ it('linking does not continue a thread whose last word is someone else\'s', func
     expect($card->refresh()->state)->toBe('done')
         ->and(($this->turnCount)())->toBe($before)
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('collapses whitespace in the reason', function () {
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
+
+    requestGitHubLink($this->priya, $this->thread, ['reason' => 're-run the failed lint job on #412. ']);
+
+    expect(ThreadGitHubLinkRequest::query()->sole()->reason)->toBe('re-run the failed lint job on #412');
+});
+
+it('the tool answers neutrally when gh is read-only and no person is known', function () {
+    $this->priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => null])->save();
+    startRecapTurn($this->thread, recapAsk($this->thread, $this->priya, 'Re-run the lint job'));
+
+    [$isError, $text] = requestGitHubLink($this->priya, $this->thread, ['reason' => 're-run the lint job']);
+
+    expect($isError)->toBeTrue()->and($text)->toBe("Yak can't act on GitHub as the person who asked for this turn. Tell them.");
 });
