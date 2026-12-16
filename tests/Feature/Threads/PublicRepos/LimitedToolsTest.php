@@ -83,7 +83,7 @@ it('passes every tool to the inner router for a thread without limits', function
 it('knows every Yak tool as allowed or refused', function (): void {
     preg_match_all("/define\('([a-z_]+)'/", (string) file_get_contents(base_path('runner/lib/yak-tools.mjs')), $matches);
     $names = [...$matches[1], 'connection_call'];
-    $refused = ['add_repository', 'connection_call', 'find_threads', 'propose_automation', 'read_thread', 'send_api_request'];
+    $refused = ['add_repository', 'connection_call', 'find_threads', 'link_linear_issue', 'propose_automation', 'read_thread', 'send_api_request'];
 
     expect($names)->toContain('request_details')
         ->and(array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS)))->toEqualCanonicalizing($refused)

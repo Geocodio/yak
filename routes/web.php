@@ -136,6 +136,7 @@ use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
+use App\Http\Controllers\Threads\ThreadLinearIssueController;
 use App\Http\Controllers\Threads\ThreadListController;
 use App\Http\Controllers\Threads\ThreadListViewController;
 use App\Http\Controllers\Threads\ThreadLogController;
@@ -572,6 +573,16 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.environment.show');
     Route::post('threads/{thread}/pull-request', [ThreadPullRequestController::class, 'store'])
         ->name('threads.pull-request.store');
+    Route::get('threads/{thread}/linear-issues/search', [ThreadLinearIssueController::class, 'search'])
+        ->name('threads.linear-issues.search');
+    Route::post('threads/{thread}/linear-issues', [ThreadLinearIssueController::class, 'store'])
+        ->name('threads.linear-issues.store');
+    Route::post('threads/{thread}/linear-issues/create', [ThreadLinearIssueController::class, 'create'])
+        ->name('threads.linear-issues.create');
+    Route::delete('threads/{thread}/linear-issues/{row}', [ThreadLinearIssueController::class, 'destroy'])
+        ->name('threads.linear-issues.destroy');
+    Route::post('threads/{thread}/linear-issues/{row}/answer', [ThreadLinearIssueController::class, 'answer'])
+        ->name('threads.linear-issues.answer');
 
     // Realtime.
     Route::get('threads/{thread}/events', [ThreadEventController::class, 'index'])

@@ -45,6 +45,7 @@ import ThreadRunLogController from './ThreadRunLogController'
 import LocalTurnsController from './LocalTurnsController'
 import ThreadEnvironmentController from './ThreadEnvironmentController'
 import ThreadPullRequestController from './ThreadPullRequestController'
+import ThreadLinearIssueController from './ThreadLinearIssueController'
 import ThreadEventController from './ThreadEventController'
 import ThreadShareController from './ThreadShareController'
 import ThreadAccessRequestController from './ThreadAccessRequestController'
@@ -108,6 +109,7 @@ const Threads = {
     LocalTurnsController: Object.assign(LocalTurnsController, LocalTurnsController),
     ThreadEnvironmentController: Object.assign(ThreadEnvironmentController, ThreadEnvironmentController),
     ThreadPullRequestController: Object.assign(ThreadPullRequestController, ThreadPullRequestController),
+    ThreadLinearIssueController: Object.assign(ThreadLinearIssueController, ThreadLinearIssueController),
     ThreadEventController: Object.assign(ThreadEventController, ThreadEventController),
     ThreadShareController: Object.assign(ThreadShareController, ThreadShareController),
     ThreadAccessRequestController: Object.assign(ThreadAccessRequestController, ThreadAccessRequestController),

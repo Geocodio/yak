@@ -19,7 +19,10 @@ use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadCloser;
@@ -81,7 +84,8 @@ class PublicTextChecks
 
         $rootId = $to->rootThread()->id;
 
-        $check = DB::transaction(function () use ($from, $to, $kind, $text, $rootId): PublicTextCheck {
+        $isNew = false;
+        $check = DB::transaction(function () use ($from, $to, $kind, $text, $rootId, &$isNew): PublicTextCheck {
             $waitingBrief = $kind === PublicTextCheckKind::Brief
                 ? PublicTextCheck::query()->where('to_thread_id', $to->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Waiting)->lockForUpdate()->first()
                 : null;
@@ -91,6 +95,8 @@ class PublicTextChecks
 
                 return $waitingBrief;
             }
+
+            $isNew = true;
 
             return PublicTextCheck::query()->create([
                 'root_thread_id' => $rootId,
@@ -104,7 +110,36 @@ class PublicTextChecks
 
         ThreadPageRevision::bump($rootId);
 
+        // A revised brief is the same wait, so only a new text tells the person.
+        if ($isNew) {
+            DB::afterCommit(fn () => $this->tellDecider($check, $to));
+        }
+
         return $check;
+    }
+
+    /**
+     * Tells the person whose request the text belongs to that it waits for them, in the same way a question does: a
+     * push to the sub-thread page, unless they have that page open. Without a requester it is the owner of the main
+     * thread, the person both pages name.
+     */
+    private function tellDecider(PublicTextCheck $check, Thread $child): void
+    {
+        rescue(function () use ($check, $child): void {
+            $person = User::query()->find(ActiveRequester::personIdFor($child, $child->tasks()->orderBy('id')->get()) ?? $child->rootThread()->owner_user_id);
+
+            if ($person === null) {
+                return;
+            }
+
+            $title = match ($check->kind) {
+                PublicTextCheckKind::Brief => 'Brief to review',
+                PublicTextCheckKind::Rerun => 'New try to review',
+                default => 'Message to review',
+            };
+
+            app(ThreadPush::class)->send(PushEvent::NeedsYou, $child, [$person], (string) $child->title, "public-text-{$check->id}", null, $title);
+        });
     }
 
     /** Whether the brief of the sub-thread still waits for a person. */

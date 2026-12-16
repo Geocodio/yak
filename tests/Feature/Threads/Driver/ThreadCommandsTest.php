@@ -86,7 +86,7 @@ it('hides the Yak tools that refuse every call in this kind of thread', function
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread', 'send_api_request']],
+    }, ['finish_run', 'add_repository', 'find_threads', 'link_linear_issue', 'propose_automation', 'read_thread', 'send_api_request']],
 ]);
 
 it('starts the runner without partial messages when streaming is switched off', function () {
