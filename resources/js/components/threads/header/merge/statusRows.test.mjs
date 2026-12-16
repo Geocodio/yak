@@ -32,3 +32,9 @@ test('a draft shows its checks and that nobody reviews it', () => {
 test('a row under several pull requests says who approved and how many optional checks failed', () => {
     assert.deepEqual(rowSummary(row({ optionalFailures: ['a'], approval: { ...row().approval, isReviewedByYou: true } })), { text: 'You approved · 1 optional failed', tone: 'ok' });
 });
+
+test('a CI answer without a per-check list shows that answer', () => {
+    const line = (status) => statusLines(row({ requiredChecks: null, ci: { status, passedChecks: 0, totalChecks: 0 } }))[0];
+    assert.deepEqual([line('passing'), line('failing'), line('running')].map(({ label, note }) => [label, note]), [['Checks passed', undefined], ['Checks failed', undefined], ['Checks running', undefined]]);
+    assert.equal(statusLines(row({ requiredChecks: null, ci: null }))[0].label, 'No checks');
+});
