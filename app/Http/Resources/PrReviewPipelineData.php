@@ -20,7 +20,7 @@ use Illuminate\Support\Collection;
  *   first: array{state: string, model: ?string, steps: ?int, costUsd: ?float, startedAt: ?string, finishedAt: ?string},
  *   decision: array{state: string, result: null|'yes'|'not_needed'|'off'|'failed', reasons: list<string>},
  *   postFirst: array{state: string, at: ?string, event: ?string},
- *   lead: array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string},
+ *   lead: array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: int, until: string}|null},
  *   specialists: list<array{name: string, model: string, state: string, reason: ?string,
  *     runs: list<array{id: string, run: int, state: string, steps: ?int, stepLimit: int, startedAt: ?string, finishedAt: ?string, candidates: ?int}>}>,
  *   merge: array{state: string, candidates: ?int},
@@ -124,7 +124,7 @@ final class PrReviewPipelineData
             'first' => ['state' => $isQueued ? 'waiting' : ($isLive ? 'running' : 'failed'), 'model' => null, 'steps' => null, 'costUsd' => null, 'startedAt' => $isQueued ? null : ($task->started_at ?? $task->created_at)?->toIso8601String(), 'finishedAt' => null],
             'decision' => ['state' => $later, 'result' => null, 'reasons' => []],
             'postFirst' => ['state' => $later, 'at' => null, 'event' => null],
-            'lead' => ['state' => $later, 'model' => null, 'steps' => null, 'stepLimit' => (int) config('yak.max_turns'), 'costUsd' => null, 'startedAt' => null, 'finishedAt' => null, 'failure' => null],
+            'lead' => ['state' => $later, 'model' => null, 'steps' => null, 'stepLimit' => (int) config('yak.max_turns'), 'costUsd' => null, 'startedAt' => null, 'finishedAt' => null, 'failure' => null, 'held' => null],
             'specialists' => [],
             'merge' => ['state' => $later, 'candidates' => null],
             'prove' => ['state' => $later, 'total' => null, 'done' => 0, 'current' => null, 'candidates' => []],
@@ -170,7 +170,7 @@ final class PrReviewPipelineData
             'repository_off' => ['state' => 'done', 'result' => 'off', 'reasons' => ['This repository has the deep review off.']],
             'planner_failed' => ['state' => 'done', 'result' => 'failed', 'reasons' => ['Yak could not plan a deep review, so the first review stands alone.']],
             default => ['state' => 'done', 'result' => 'not_needed', 'reasons' => [
-                sprintf('the change is small (%d lines, the limit is %d)', (int) ($decision['changed_lines'] ?? 0), (int) ($decision['large_change_lines'] ?? 0)),
+                sprintf('the change is small (%d lines of code, the limit is %d)', (int) ($decision['changed_lines'] ?? 0), (int) ($decision['large_change_lines'] ?? 0)),
                 'it touches no risk area',
                 'the first review found nothing that blocks the merge',
                 'the first review did not ask for a closer look',
@@ -181,7 +181,7 @@ final class PrReviewPipelineData
     /**
      * @param  array<string, mixed>|null  $deep
      * @param  array<string, mixed>|null  $plan
-     * @return array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string}
+     * @return array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: int, until: string}|null}
      */
     private static function lead(string $state, ?array $deep, ?array $plan, bool $hasDeep): array
     {
@@ -199,6 +199,11 @@ final class PrReviewPipelineData
             'startedAt' => self::string($deep['started_at'] ?? null),
             'finishedAt' => self::string($deep['finished_at'] ?? null),
             'failure' => $failure,
+            'held' => $state === 'waiting' && is_array($plan['held'] ?? null) ? [
+                'account' => (string) ($plan['held']['account'] ?? ''),
+                'percent' => (int) ($plan['held']['percent'] ?? 0),
+                'until' => (string) ($plan['held']['until'] ?? ''),
+            ] : null,
         ];
     }
 

@@ -10,6 +10,8 @@ export type SetupProps = {
     hasDevice: boolean;
     latestDeviceName: string | null;
     needsYakAccount: boolean;
+    hasLinkedGitHub: boolean;
+    opensPullRequestsAsYou: boolean;
     installCommand: string;
     loginCommand: string;
     manualInstallCommands: string[];

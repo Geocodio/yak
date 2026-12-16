@@ -57,7 +57,7 @@ export const severityColor = (percent: number): string => `var(--${severity(perc
 
 // -------------------------------------------------------------------- meters
 
-export type MeterKey = 'five_hour' | 'seven_day';
+export type MeterKey = 'five_hour' | 'seven_day' | 'fable';
 export type MeterView = {
     key: MeterKey;
     label: string;
@@ -78,13 +78,17 @@ function meterView(key: MeterKey, meter: UsageMeter, now: number): MeterView {
           ? `Resets in ${formatSpan((resetsAt - now) / MINUTE)}, at ${clockTime(resetsAt)}`
           : `Resets ${weekdayAt(resetsAt)}, in ${formatSpan((resetsAt - now) / MINUTE)}`;
 
-    return { key, label: key === 'five_hour' ? '5-hour limit' : 'Weekly limit', percent, isReset, resetText, atLimit: !isReset && (meter.percent >= 100 || meter.status === 'rejected') };
+    return { key, label: METER_LABELS[key], percent, isReset, resetText, atLimit: !isReset && (meter.percent >= 100 || meter.status === 'rejected') };
 }
 
+const METER_LABELS: Record<MeterKey, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit', fable: 'Fable limit' };
+
+/** The meters of an account: 5-hour, weekly, and the Fable limit when the account reports one. */
 export function meterViews(account: UsageAccount, now: number): MeterView[] {
     return [
         account.hasFiveHour && account.current.fiveHour !== null ? meterView('five_hour', account.current.fiveHour, now) : null,
         account.current.sevenDay !== null ? meterView('seven_day', account.current.sevenDay, now) : null,
+        account.current.fable ? meterView('fable', account.current.fable, now) : null,
     ].filter((view): view is MeterView => view !== null);
 }
 
@@ -97,8 +101,9 @@ export type CardState = {
     atLimit: boolean;
 };
 
+/** The Fable limit stops only work on Fable, so the card's chip and state follow the 5-hour and weekly limits. */
 export function cardState(account: UsageAccount, now: number): CardState {
-    const views = meterViews(account, now);
+    const views = meterViews(account, now).filter((view) => view.key !== 'fable');
     const isStopped = account.status !== 'active';
     const readAt = account.readAt === null ? null : parse(account.readAt);
     const ageMinutes = readAt === null ? 0 : Math.max(0, (now - readAt) / MINUTE);
@@ -461,4 +466,25 @@ export function nearestSnap(snaps: { x: number }[], x: number): number {
     });
 
     return best;
+}
+
+// ---------------------------------------------------------------------- cover
+
+/** The clock time a cover lasts until, as the dialog and the callouts say it: "14:30", or "Sat 01:00" on another day. */
+export function coverUntilText(until: string, now: number): string {
+    const at = parse(until);
+    const sameDay = new Date(at).toDateString() === new Date(now).toDateString();
+
+    return sameDay ? clockTime(at) : `${weekdayName(at)} ${clockTime(at)}`;
+}
+
+/** A one-line summary of an account's use for the cover dialog, e.g. "5-hour 18% · weekly 53% · Fable 64%". */
+export function usageSummary(account: UsageAccount, now: number): string {
+    const views = meterViews(account, now);
+
+    if (views.length === 0) {
+        return 'No reading yet';
+    }
+
+    return views.map((view) => `${{ five_hour: '5-hour', seven_day: 'weekly', fable: 'Fable' }[view.key]} ${view.percent}%`).join(' · ').replace(/^./, (first) => first.toUpperCase());
 }

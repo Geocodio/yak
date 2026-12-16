@@ -1,6 +1,7 @@
 import { Badge, Button } from '@geocodio/console-ui';
 import { ArrowDown, ArrowUp, ChevronRight, ExternalLink, GitBranch } from 'lucide-react';
 import { useState } from 'react';
+import { connect as githubConnect } from '@/routes/settings/github';
 import type { PullRequestRow } from '@/types/thread-pull-requests';
 import { checksBadge, checksLabel, durationLabel } from './pullRequestsState';
 import { SiblingBlockPreview } from './SiblingBlockPreview';
@@ -40,6 +41,17 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                                 {row.number !== null ? `#${row.number}` : 'PR'}
                                 <ExternalLink size={10} aria-hidden />
                             </a>
+                            {(row.authorIsYak || row.authorLogin !== null) && (
+                                <span className="text-[12px] text-muted" data-testid={`pull-request-author-${testKey}`}>
+                                    by {row.authorIsYak ? 'Yak' : row.authorLogin}
+                                    {row.canConnectGitHub && (
+                                        <>
+                                            {' · '}
+                                            <a href={githubConnect.url({ query: { return: window.location.pathname + window.location.search } })} className="text-accent-text hover:underline" data-testid={`pull-request-connect-github-${testKey}`}>Connect GitHub</a>
+                                        </>
+                                    )}
+                                </span>
+                            )}
                             <Badge tone={row.state === 'merged' ? 'accent' : row.state === 'open' ? 'ok' : 'neutral'}>{STATE_LABEL[row.state]}</Badge>
                         </div>
                         <p className="mt-0.5 text-[13px] text-body">{row.title}</p>

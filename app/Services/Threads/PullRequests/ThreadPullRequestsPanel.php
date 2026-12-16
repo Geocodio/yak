@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiffRepository;
@@ -20,6 +21,7 @@ class ThreadPullRequestsPanel
         private readonly MergeOrder $mergeOrder,
         private readonly SiblingBlock $siblingBlock,
         private readonly ThreadAccess $access,
+        private readonly AppService $github,
     ) {}
 
     /**
@@ -29,7 +31,7 @@ class ThreadPullRequestsPanel
      *     openCount: int,
      *     totalCount: int,
      *     canDrive: bool,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -42,9 +44,12 @@ class ThreadPullRequestsPanel
         $openCount = $rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->count();
         $pullRequests = [];
         $previousOpen = null;
+        $botLogin = $this->github->knownAppBotLogin();
+        $isStarterWithoutToken = $viewer !== null && ! $thread->isOfAutomation() && $thread->rootThread()->created_by_user_id === $viewer->id && $viewer->github_access_token === null;
 
         foreach ($rows as $row) {
             $isOpen = $row->hasOpenPullRequest();
+            $authorIsYak = $row->pull_request_author_login !== null && strcasecmp($row->pull_request_author_login, $botLogin) === 0;
 
             $pullRequests[] = [
                 'rowId' => $row->id,
@@ -65,6 +70,9 @@ class ThreadPullRequestsPanel
                 ] : null,
                 'siblingBlock' => $this->siblingBlock->render($thread, $row),
                 'canAskToFix' => $canDrive && $isOpen && $row->ci_status === 'failing',
+                'authorLogin' => $row->pull_request_author_login,
+                'authorIsYak' => $authorIsYak,
+                'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
             ];
 
             $previousOpen = $isOpen ? $row : $previousOpen;

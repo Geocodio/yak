@@ -2,6 +2,7 @@
 
 namespace App\Services\PullRequestDescription;
 
+use App\Channels\GitHub\YakPullRequests;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Models\Thread;
@@ -51,6 +52,24 @@ final readonly class OwnedPullRequest
         }
 
         return new self(null, YakTask::query()->withoutGlobalScopes()->where('thread_id', $row->thread_id)->latest('id')->first(), $row);
+    }
+
+    /**
+     * Whether the pull request is Yak's to write to: its author is Yak's bot, or Yak opened it as the person who
+     * started the work. An account that only carries the bot's login without being the app never counts.
+     *
+     * @param  array<string, mixed>  $pullRequest  as `getPullRequest` returns it
+     */
+    public static function isYours(array $pullRequest, string $botLogin, string $repoFullName, int $number): bool
+    {
+        if (self::isAuthoredBy($pullRequest, $botLogin)) {
+            return true;
+        }
+
+        $login = (string) ($pullRequest['user']['login'] ?? '');
+
+        return strcasecmp(Str::chopEnd($login, '[bot]'), Str::chopEnd($botLogin, '[bot]')) !== 0
+            && YakPullRequests::isYaks($repoFullName, $number, $login);
     }
 
     /**

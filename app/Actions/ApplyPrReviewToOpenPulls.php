@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\Models\Repository;
 
 /**
@@ -21,7 +22,7 @@ class ApplyPrReviewToOpenPulls
     {
         $installationId = (int) config('yak.channels.github.installation_id');
         $github = app(GitHubAppService::class);
-        $yakBot = config('yak.pr_review.self_review_enabled') ? null : $github->appBotLogin();
+        $skipsYaks = ! config('yak.pr_review.self_review_enabled');
 
         $prs = $github->listOpenPullRequests($installationId, $repository->github_full_name);
 
@@ -30,7 +31,7 @@ class ApplyPrReviewToOpenPulls
         $skipped = 0;
 
         foreach ($prs as $pr) {
-            if ((bool) ($pr['draft'] ?? false) || (string) ($pr['user']['login'] ?? '') === $yakBot
+            if ((bool) ($pr['draft'] ?? false) || ($skipsYaks && YakPullRequests::isYaks($repository->github_full_name, (int) ($pr['number'] ?? 0), (string) ($pr['user']['login'] ?? '')))
                 || app(EnqueuePrReview::class)->originSkipReason($repository, $pr) !== null) {
                 $skipped++;
 

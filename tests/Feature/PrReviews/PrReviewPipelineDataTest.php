@@ -104,7 +104,7 @@ test('a first review alone explains why no deep review ran', function () {
         ->and($pipeline['first']['model'])->toBe('sonnet')
         ->and($pipeline['decision']['result'])->toBe('not_needed')
         ->and($pipeline['decision']['reasons'])->toBe([
-            'the change is small (30 lines, the limit is 400)',
+            'the change is small (30 lines of code, the limit is 400)',
             'it touches no risk area',
             'the first review found nothing that blocks the merge',
             'the first review did not ask for a closer look',

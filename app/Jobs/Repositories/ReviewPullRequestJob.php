@@ -4,6 +4,7 @@ namespace App\Jobs\Repositories;
 
 use App\Actions\EnqueuePrReview;
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\Exceptions\RepositoryActionRefused;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -42,7 +43,7 @@ class ReviewPullRequestJob extends RepositoryActionJob
         }
 
         $isReviewable = ($pullRequest['state'] ?? '') === 'open' && ! ($pullRequest['draft'] ?? true)
-            && strcasecmp((string) ($pullRequest['user']['login'] ?? ''), $github->appBotLogin()) !== 0;
+            && ! YakPullRequests::isYaks($repository->github_full_name, $number, (string) ($pullRequest['user']['login'] ?? ''));
 
         if (! $isReviewable) {
             throw new RepositoryActionRefused("Pull request #{$number} is not open for review.");

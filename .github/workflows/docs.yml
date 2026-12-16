@@ -7,6 +7,11 @@ on:
       - 'docs/**'
       - 'docs-site/**'
       - '.github/workflows/docs.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - 'docs-site/**'
+      - '.github/workflows/docs.yml'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +20,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: docs
+  group: ${{ github.event_name == 'pull_request' && format('docs-{0}', github.ref) || 'docs' }}
   cancel-in-progress: false
 
 env:
@@ -45,11 +50,13 @@ jobs:
         run: npm run build
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: docs-site/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     environment:

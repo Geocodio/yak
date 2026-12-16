@@ -3,6 +3,8 @@ package cmd
 import (
 	"bytes"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -233,5 +235,76 @@ func TestProtocolTooOldPrintsServerMessageOnly(t *testing.T) {
 	s.MinProtocol = 2
 	if code := Run(h.ctx, []string{"whoami"}); code != 1 || !strings.Contains(h.errb.String(), "too old") {
 		t.Fatalf("exit %d %s", code, h.errb)
+	}
+}
+
+func autoUpdateHarness(t *testing.T, settings *string) (*harness, string) {
+	t.Helper()
+	s := fakeyak.New(t)
+	h := newHarness(t, s)
+	home := t.TempDir()
+	h.ctx.Env = func(k string) string {
+		if k == "CLAUDE_CONFIG_DIR" {
+			return home
+		}
+		return ""
+	}
+	path := filepath.Join(home, "settings.json")
+	if settings != nil {
+		if err := os.WriteFile(path, []byte(*settings), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.approveOnSleep(s, 2)
+	if code := Run(h.ctx, []string{"login", "--url", s.URL()}); code != 0 {
+		t.Fatalf("exit %d, stderr %s", code, h.errb)
+	}
+	return h, path
+}
+
+func TestLoginTurnsOnPluginAutoUpdate(t *testing.T) {
+	in := `{"theme":"dark","extraKnownMarketplaces":{"yak":{"source":{"source":"github","repo":"Acme/yak"}},"other":{"x":1.50}}}`
+	h, path := autoUpdateHarness(t, &in)
+	got, _ := os.ReadFile(path)
+	for _, want := range []string{`"autoUpdate": true`, `"repo": "Acme/yak"`, `"theme": "dark"`, `1.50`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+	if !strings.HasSuffix(string(got), "}\n") || !strings.Contains(h.out.String(), "Auto-update is on for the Yak plugin.") {
+		t.Errorf("file %q output %q", got, h.out)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode %v", info.Mode())
+	}
+}
+
+func TestLoginLeavesAlreadyOnAutoUpdateAlone(t *testing.T) {
+	in := `{"extraKnownMarketplaces":{"yak":{"source":{},"autoUpdate":true}}}`
+	h, path := autoUpdateHarness(t, &in)
+	got, _ := os.ReadFile(path)
+	if string(got) != in || strings.Contains(h.out.String(), "uto-update") {
+		t.Errorf("file %q output %q", got, h.out)
+	}
+}
+
+func TestLoginHintsWhenAutoUpdateCannotBeSet(t *testing.T) {
+	missing := `{"theme":"dark"}`
+	noSource := `{"extraKnownMarketplaces":{"yak":{}}}`
+	bad := `{not json`
+	for name, in := range map[string]*string{"no file": nil, "no yak": &missing, "no source": &noSource, "bad json": &bad} {
+		t.Run(name, func(t *testing.T) {
+			h, path := autoUpdateHarness(t, in)
+			got, err := os.ReadFile(path)
+			if in == nil && err == nil {
+				t.Errorf("file was created: %s", got)
+			}
+			if in != nil && string(got) != *in {
+				t.Errorf("file changed: %s", got)
+			}
+			if !strings.Contains(h.out.String(), "Turn on auto-update for the Yak plugin in Claude Code: /plugin, Marketplaces, yak.") {
+				t.Errorf("no hint: %q", h.out)
+			}
+		})
 	}
 }

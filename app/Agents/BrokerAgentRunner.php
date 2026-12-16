@@ -14,7 +14,8 @@ use App\Services\Threads\OneShotRuns;
 
 /**
  * Runs PR review and repo setup through the broker as one-shot runs, on an
- * unattended account (the request's, else the repository's, else the global one).
+ * unattended account (the request's, else the repository's, else the global one), or on the person's account
+ * that covers it while it waits for its usage limit.
  */
 class BrokerAgentRunner implements AgentRunner
 {
@@ -26,7 +27,7 @@ class BrokerAgentRunner implements AgentRunner
     public function run(AgentRunRequest $request): AgentRunResult
     {
         $task = $request->task;
-        $account = $request->account ?? ($task === null ? null : $this->resolver->systemAccountFor($task->repo));
+        $account = ($request->account ?? ($task === null ? null : $this->resolver->systemAccountFor($task->repo)))?->standIn();
 
         if ($task === null || $account === null) {
             return AgentRunResult::failure('No Claude account is available for this run. Add a system account in the account settings.', '{}');

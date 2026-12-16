@@ -65,6 +65,20 @@ test('shows the pull requests of a multi-repository thread in merge order, a fai
     expect(sent.body).toMatchObject({ order: [2, 1] });
 });
 
+test('says who opened each pull request and offers the starter to connect GitHub when Yak opened it', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
+        const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
+        Object.assign(rows[0], { authorLogin: 'yak-app[bot]', authorIsYak: true, canConnectGitHub: true });
+        Object.assign(rows[1], { authorLogin: 'jane-cooper', authorIsYak: false, canConnectGitHub: false });
+    });
+
+    const yakRow = page.getByTestId('pull-request-author-acme/api');
+    await expect(yakRow).toContainText('by Yak · Connect GitHub');
+    await expect(yakRow.getByRole('link', { name: 'Connect GitHub' })).toHaveAttribute('href', /\/settings\/github\/connect\?return=/);
+    await expect(page.getByTestId('pull-request-author-acme/web')).toHaveText('by jane-cooper');
+    await expect(page.getByTestId('pull-request-connect-github-acme/web')).toHaveCount(0);
+});
+
 test('says that there are no pull requests yet, and what to expect', async ({ yak, page }) => {
     await yak.open(repositories);
 

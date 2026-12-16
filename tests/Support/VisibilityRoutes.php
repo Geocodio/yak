@@ -241,6 +241,8 @@ class VisibilityRoutes
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
+            // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.
+            'usage.cover.store', 'usage.cover.destroy',
             // The product changelog is the same for everyone; the visit time is stored on the viewer only.
             'changelog', 'changelog.latest', 'changelog.dismiss',
             'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',

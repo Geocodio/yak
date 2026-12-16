@@ -47,6 +47,15 @@ class AppService
         return $this->confirmedAppBotLogin() ?? (string) config('yak.channels.github.app_bot_login');
     }
 
+    /** The bot login without asking GitHub: the override, the cached slug login, else the default. For request paths. */
+    public function knownAppBotLogin(): string
+    {
+        $explicit = (string) config('yak.channels.github.app_bot_login_override', '');
+        $cached = Cache::get('github-app-bot-login');
+
+        return $explicit !== '' ? $explicit : (is_string($cached) && $cached !== '' ? $cached : (string) config('yak.channels.github.app_bot_login'));
+    }
+
     /**
      * The explicit override when set, else the slug-based login GitHub confirmed (cached or fresh),
      * else null. Callers that must not act on a guessed login use this one.
@@ -346,15 +355,18 @@ class AppService
      * @param  array<string, mixed>  $prData
      * @return array<string, mixed>
      */
-    public function createPullRequest(int $installationId, string $repoSlug, array $prData): array
+    public function createPullRequest(int $installationId, string $repoSlug, array $prData, #[\SensitiveParameter] ?string $userToken = null): array
     {
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
-        $token = $this->getInstallationToken($installationId);
-
-        $response = Http::withToken($token)
+        $response = Http::withToken($userToken ?? $this->getInstallationToken($installationId))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->withOptions(['allow_redirects' => ['strict' => true]])
             ->post("https://api.github.com/repos/{$repoSlug}/pulls", $prData);
+
+        if ($userToken !== null && in_array($response->status(), [401, 403, 404], true)) {
+            $response->throw();
+        }
 
         /** @var array<string, mixed> */
         return $response->json();
@@ -367,12 +379,16 @@ class AppService
      * @param  array<string, mixed>  $prData
      * @return array<string, mixed>
      */
-    public function openPullRequest(int $installationId, string $repoSlug, array $prData): array
+    public function openPullRequest(int $installationId, string $repoSlug, array $prData, #[\SensitiveParameter] ?string $userToken = null): array
     {
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
+        $client = $userToken === null
+            ? $this->installationClient($installationId)
+            : Http::withToken($userToken)->withHeaders(['Accept' => 'application/vnd.github+json'])->withOptions(['allow_redirects' => ['strict' => true]]);
+
         /** @var array<string, mixed> */
-        return $this->installationClient($installationId)
+        return $client
             ->post("https://api.github.com/repos/{$repoSlug}/pulls", $prData)
             ->throw()
             ->json();
