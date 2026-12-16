@@ -140,6 +140,7 @@ test('RunYakReviewJob tells the source exactly once when the review fails', func
 });
 
 test('a review stopped by the Claude usage limit tells the source so, with the reset time', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 09:00:00', 'UTC'));
     $stop = TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-16 12:30:00', 'UTC'));
     $fake = (new FakeAgentRunner)->queueResult(AgentRunResult::classifiedFailure($stop, 'usage_limit'));
     $this->app->instance(AgentRunner::class, $fake);

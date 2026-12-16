@@ -57,12 +57,17 @@ class StopMessage
     }
 
     /**
-     * The step that points at the task's page. Without a link (a public repository, or a task with no page) it
-     * names the task's reference, which opens at `/tasks/{reference}` for someone who has Yak.
+     * The step that points at the task's page. Where the page is left out (a public repository) it names the
+     * task's reference instead, which opens at `/tasks/{reference}` for someone who has Yak. A task with no page
+     * gets neither.
      */
     private static function pageStep(YakTask $task, TaskStop $stop, string $place, ?string $url): string
     {
-        $link = $url === null ? ". Yak reference: `{$task->public_id}`" : ": {$url}";
+        $link = match (true) {
+            $url !== null => ": {$url}",
+            TaskPageUrl::for($task) !== null => ". Yak reference: `{$task->public_id}`",
+            default => '.',
+        };
 
         if ($place === 'review' && TaskStop::isUsageLimitStop($stop)) {
             return "Yak won't start again by itself. Once the limit resets, comment `/yak review` on the pull request to run the review again{$link}";

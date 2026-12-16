@@ -166,7 +166,9 @@ it('returns a failure for a usage limit', function () {
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 
     expect($result->isError)->toBeTrue()
-        ->and($result->resultSummary)->toContain('usage limit');
+        ->and($result->resultSummary)->toContain('usage limit')
+        ->and($result->failureCategory())->toBe('usage_limit')
+        ->and($result->stop()->summary)->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets on Sun 8 Nov at 11:08 UTC.");
 });
 
 it('marks the account invalid when authentication fails', function () {
@@ -175,7 +177,9 @@ it('marks the account invalid when authentication fails', function () {
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 
     expect($result->isError)->toBeTrue()
-        ->and($this->account->fresh()->status)->toBe(ClaudeAccountStatus::Invalid);
+        ->and($this->account->fresh()->status)->toBe(ClaudeAccountStatus::Invalid)
+        ->and($result->failureCategory())->toBe('auth_failed')
+        ->and($result->stop()->summary)->toBe("Claude rejected Yak's account, so Yak stopped before finishing.");
 });
 
 it('fails when the runner exits before the turn ends', function () {

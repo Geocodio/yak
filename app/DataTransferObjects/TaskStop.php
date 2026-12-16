@@ -111,7 +111,12 @@ final readonly class TaskStop
      */
     public static function claudeAccountUnavailable(bool $rejected, string $detail, ?CarbonImmutable $resetsAt = null): self
     {
-        $resets = $resetsAt === null ? '' : ' The limit resets at ' . $resetsAt->utc()->format('H:i') . ' UTC.';
+        $resetsUtc = $resetsAt?->utc();
+        $resets = match (true) {
+            $resetsUtc === null => '',
+            $resetsUtc->isSameDay(CarbonImmutable::now('UTC')) => ' The limit resets at ' . $resetsUtc->format('H:i') . ' UTC.',
+            default => ' The limit resets on ' . $resetsUtc->format('D j M \a\t H:i') . ' UTC.',
+        };
 
         return new self(
             StopKind::YakStopped,

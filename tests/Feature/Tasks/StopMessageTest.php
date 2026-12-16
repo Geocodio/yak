@@ -73,17 +73,27 @@ test('a review says review and a setup run says run', function () {
         ->toBe("Summary.\n\nPress Retry on the run, or write a note there, and Yak will try again: " . route('repos.runs.show', [$repository, $setup]));
 });
 
-test('a task with no page gets the step with its reference instead of a link', function () {
+test('a task with no page gets the step without a link or a reference', function () {
     $task = YakTask::factory()->create(['source' => 'dashboard', 'thread_id' => null]);
 
     expect(StopMessage::forDirectMessage($task, stopFor(StopKind::YakStopped)))
-        ->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again. Yak reference: `{$task->public_id}`");
+        ->toBe("Summary.\n\nPress Retry on the thread, or write a note there, and Yak will try again.");
 });
 
 test('a review stopped by the Claude usage limit says so on a public pull request, with its reference and no link', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 09:00:00', 'UTC'));
     $review = YakTask::factory()->create(['source' => 'github', 'mode' => TaskMode::Review, 'repo' => 'acme/public-widgets', 'pr_number' => 7]);
     $stop = TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-16 12:30:00', 'UTC'));
 
     expect(StopMessage::forSourceChannel($review, $stop))
         ->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 12:30 UTC.\n\nYak won't start again by itself. Once the limit resets, comment `/yak review` on the pull request to run the review again. Yak reference: `{$review->public_id}`");
+});
+
+test('the Claude account stop names a rejected account, a reset later today, a reset on another day, or no reset', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-16 09:00:00', 'UTC'));
+
+    expect(TaskStop::claudeAccountUnavailable(true, 'detail')->summary)->toBe("Claude rejected Yak's account, so Yak stopped before finishing.")
+        ->and(TaskStop::claudeAccountUnavailable(false, 'detail')->summary)->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing.")
+        ->and(TaskStop::claudeAccountUnavailable(false, 'detail', CarbonImmutable::parse('2026-12-16 12:30:00', 'UTC'))->summary)->toEndWith('The limit resets at 12:30 UTC.')
+        ->and(TaskStop::claudeAccountUnavailable(false, 'detail', CarbonImmutable::parse('2026-12-19 01:00:00', 'UTC'))->summary)->toEndWith('The limit resets on Sat 19 Dec at 01:00 UTC.');
 });
