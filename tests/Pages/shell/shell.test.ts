@@ -148,6 +148,21 @@ test.describe('beside a thread', () => {
         await expect(panel).toHaveAttribute('aria-hidden', 'true');
     });
 
+    test('the handle on the divider gives the conversation its full width back', async ({ yak, page }) => {
+        await yak.open('thread/shell-stack');
+        const conversation = page.getByTestId('thread-conversation');
+
+        await page.getByTestId('thread-dock-toggle-preview').click();
+        await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+        await expect.poll(async () => (await conversation.boundingBox())?.width).toBe(380);
+        await page.getByRole('button', { name: 'Show full thread' }).click();
+
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+        await expect(page.getByTestId('thread-dock-toggle-preview')).toHaveAttribute('aria-pressed', 'false');
+        await expect.poll(async () => (await conversation.boundingBox())?.width).toBeGreaterThan(600);
+        await expect.poll(() => new URL(page.url()).hash).toBe('');
+    });
+
     for (const section of ['threads', 'operations']) {
         test(`the ${section} rail button opens the sidebar over a docked panel`, async ({ yak, page }) => {
             await yak.open('thread/shell-stack');

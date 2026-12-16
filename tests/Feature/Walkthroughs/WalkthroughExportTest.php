@@ -256,7 +256,7 @@ it('a failing export never stops the answer, the discard or the turn', function 
 it('the real answer path rewrites the export during a recording', function (): void {
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'finished_at' => null]);
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'source' => WalkthroughTurn::SOURCE, 'intent' => WalkthroughTurn::INTENT]);
-    $response = ThreadApiResponse::factory()->inState(ApiResponseState::Sending)->create(['thread_api_request_id' => keptRequest($this->thread)->id, 'sent_by' => ApiRequestSender::Yak, 'path' => '/v1/orders', 'client_key' => 'call-9']);
+    $response = ThreadApiResponse::factory()->inState(ApiResponseState::Sending)->create(['thread_api_request_id' => keptRequest($this->thread)->id, 'sent_by' => ApiRequestSender::Yak, 'path' => '/v1/orders', 'client_key' => '00000000-0000-4000-8000-000000000009']);
 
     app(ApiRequests::class)->conclude($response, ApiResponseState::Sending, ApiResponseState::Answered, ['status' => 200, 'response_body' => '{}', 'body_bytes' => 2]);
 

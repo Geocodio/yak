@@ -287,7 +287,7 @@ it('answers a review request at once and queues the job without calling GitHub',
     Queue::fake();
     $this->github->shouldNotReceive('getPullRequestOrFail');
 
-    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]))->assertRedirect();
+    $this->actingAs(User::factory()->admin()->create())->post(route('repos.approvals.review', [$this->repo, 7]))->assertRedirect();
     $this->post(route('repos.approvals.review', [$this->repo, 7]));
 
     Queue::assertPushed(ReviewPullRequestJob::class, 1);

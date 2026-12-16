@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     Queue::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->admin()->create();
     $this->thread = Thread::factory()->create(['repo' => 'acme/website', 'owner_user_id' => $this->user->id, 'created_by_user_id' => $this->user->id, 'branch' => null]);
 });
 
@@ -59,7 +59,7 @@ it('answers the repository search of the form without asking GitHub, and queues 
     config()->set('yak.channels.github.installation_id', 42);
     Http::preventStrayRequests();
 
-    $this->actingAs(User::factory()->admin()->create())->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('repos', []);
+    $this->actingAs($this->user)->getJson(route('repos.github-search'))->assertOk()->assertJsonPath('state', 'loading')->assertJsonPath('repos', []);
 
     Queue::assertPushed(RefreshRemoteReadJob::class, 1);
 });

@@ -88,6 +88,13 @@ function desktopCoverageAllowed(): array
             'session-store.checkpoint',
             'session-store.file',
         ],
+        'Display choices of the person (saved thread views, a dismissed changelog card); issues no credential' => [
+            'changelog.dismiss',
+            'threads.views.store',
+            'threads.views.update',
+            'threads.views.destroy',
+            'threads.views.hidden',
+        ],
         'Work inside a thread as the person; issues no credential that outlives the Mac' => [
             'pr-reviews.for-pr.rerun',
             'pr-reviews.for-pr.runs.rerun',
@@ -185,13 +192,6 @@ function desktopCoverageAllowed(): array
             'threads.teleport-request.store',
             'threads.title.update',
             'threads.wip-rescue.dismiss',
-        ],
-        'Saves how the person views the thread list or hides the changelog notice; issues no credential' => [
-            'changelog.dismiss',
-            'threads.views.destroy',
-            'threads.views.hidden',
-            'threads.views.store',
-            'threads.views.update',
         ],
         'Starts or ends a sandbox for a thread the person is typing; it holds no credential' => [
             'sandbox-warmups.release',
