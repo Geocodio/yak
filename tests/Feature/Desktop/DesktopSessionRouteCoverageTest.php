@@ -94,7 +94,7 @@ function desktopCoverageAllowed(): array
             'session-store.checkpoint',
             'session-store.file',
         ],
-        'Display choices of the person (saved thread views, a dismissed changelog card); issues no credential' => [
+        'Thread list filters (own or shared saved views) and a dismissed changelog card; grants no access, issues no credential' => [
             'changelog.dismiss',
             'threads.views.store',
             'threads.views.update',
