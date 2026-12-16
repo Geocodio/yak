@@ -31,6 +31,7 @@ use Illuminate\Support\Str;
  * @property string|null $branch
  * @property string|null $pull_request_url
  * @property bool $pull_request_opened_by_yak
+ * @property string|null $pull_request_author_login
  * @property int|null $pull_request_number
  * @property string|null $pull_request_state
  * @property string|null $pull_request_title
@@ -203,6 +204,7 @@ class ThreadRepository extends Model
         $this->forceFill([
             'pull_request_url' => null,
             'pull_request_opened_by_yak' => false,
+            'pull_request_author_login' => null,
             'pull_request_number' => null,
             'pull_request_state' => null,
             'pull_request_title' => null,

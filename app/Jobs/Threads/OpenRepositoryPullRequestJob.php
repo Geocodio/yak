@@ -76,7 +76,6 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
                 ['pull' => $pull, 'asPerson' => $asPerson] = app(PullRequestAuthor::class)->open(
                     $person,
                     fn (?string $userToken): array => $github->createPullRequest($installationId, $fullName, $prData, $userToken),
-                    $task,
                 );
                 $isOpenedNow = true;
             } catch (PullRequestHasNoChanges $exception) {

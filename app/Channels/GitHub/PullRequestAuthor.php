@@ -5,7 +5,6 @@ namespace App\Channels\GitHub;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\TaskLogger;
 use Illuminate\Http\Client\RequestException;
 
 /**
@@ -36,7 +35,7 @@ class PullRequestAuthor
      * @param  callable(?string): array<string, mixed>  $create
      * @return array{pull: array<string, mixed>, asPerson: bool}
      */
-    public function open(?User $person, callable $create, ?YakTask $logTo = null): array
+    public function open(?User $person, callable $create): array
     {
         $token = $person === null ? null : app(GitHubUserTokens::class)->for($person);
 
@@ -56,15 +55,7 @@ class PullRequestAuthor
             }
         }
 
-        $pull = $create(null);
-
-        if ($person !== null && $logTo !== null && isset($pull['number'])) {
-            TaskLogger::info($logTo, $person->github_id === null
-                ? 'Opened as Yak. Link GitHub in Settings to open pull requests as you.'
-                : 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.');
-        }
-
-        return ['pull' => $pull, 'asPerson' => false];
+        return ['pull' => $create(null), 'asPerson' => false];
     }
 
     /** Assigns the person to a pull request the bot opened, as best effort. */

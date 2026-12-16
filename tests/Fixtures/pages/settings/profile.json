@@ -46,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -136,7 +138,8 @@
             "directMessagesEnabled": true,
             "github": {
                 "login": "jane-cooper",
-                "linkedAt": "2026-03-02T09:30:00+00:00"
+                "linkedAt": "2026-03-02T09:30:00+00:00",
+                "opensPullRequestsAsYou": true
             },
             "emailToYak": {
                 "inboundAddress": "yak@yak.example.test",

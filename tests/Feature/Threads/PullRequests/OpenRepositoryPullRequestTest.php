@@ -13,7 +13,6 @@ use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Models\BranchDeployment;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
-use App\Models\TaskLog;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -376,7 +375,6 @@ it("falls back to the bot when GitHub refuses the person's token", function () {
 
     expect($web->pull_request_number)->toBe(9)->and(pullsPostTokens())->toBe(['Bearer ghu_alice', 'Bearer ghs_test']);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/9/assignees') && $request['assignees'] === ['alice']);
-    expect(TaskLog::query()->where('message', 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.')->exists())->toBeTrue();
 });
 
 it('opens as the bot and assigns a starter with no token', function () {
@@ -394,12 +392,6 @@ it('clears the stored token and opens as the bot when GitHub answers 401', funct
     $web = openWebPullRequestAs($starter, $answers);
 
     expect($web->pull_request_number)->toBe(9)->and($starter->refresh()->github_access_token)->toBeNull();
-});
-
-it('asks a person who never linked GitHub to link it', function () {
-    openWebPullRequestAs(User::factory()->create(), createdAnswer());
-
-    expect(TaskLog::query()->where('message', 'Opened as Yak. Link GitHub in Settings to open pull requests as you.')->exists())->toBeTrue();
 });
 
 it('does not retry as the bot when GitHub answers 422 to the starter', function () {

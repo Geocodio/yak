@@ -1,10 +1,10 @@
 ---
-title: Pull requests show who started the thread
+title: Pull requests now carry your name
 kind: feature
 icon: git-pull-request
 link: /settings/profile
 link_label: Profile
 ---
-- Pull requests from your threads now list you as the author on GitHub.
-- Link GitHub again in your profile to turn it on.
+- When Yak opens a pull request from your thread, GitHub lists you as the author.
+- If you linked GitHub before today, reconnect it on your profile.
 - Pull requests from automations still come from Yak.

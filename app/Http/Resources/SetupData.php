@@ -22,6 +22,8 @@ final class SetupData
      *     hasDevice: bool,
      *     latestDeviceName: string|null,
      *     needsYakAccount: bool,
+     *     hasLinkedGitHub: bool,
+     *     opensPullRequestsAsYou: bool,
      *     installCommand: string,
      *     loginCommand: string,
      *     manualInstallCommands: list<string>,
@@ -43,6 +45,8 @@ final class SetupData
             'hasDevice' => $latestDevice !== null,
             'latestDeviceName' => $latestDevice?->name,
             'needsYakAccount' => $user->isAdmin() && ($systemAccount === null || ! $systemAccount->isUsable()),
+            'hasLinkedGitHub' => $user->hasLinkedGitHub(),
+            'opensPullRequestsAsYou' => $user->github_access_token !== null,
             'installCommand' => "curl -fsSL {$instanceUrl}/install | sh",
             'loginCommand' => "yak login --url {$instanceUrl}",
             'manualInstallCommands' => [

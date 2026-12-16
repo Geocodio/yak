@@ -169,7 +169,7 @@ Settings has three groups: Account, Agent and Workspace.
 ### Account
 
 - **Profile**: your name and email address, the Slack direct messages switch, "Email to Yak" addresses, your linked GitHub account and account deletion. See [Notifications](notifications.md).
-- **GitHub account** (a card on the Profile page): connect your GitHub account so Yak can check your write access when you approve a change that needs a co-owner. Yak reads only your GitHub username and never acts on GitHub as you.
+- **GitHub account** (a card on the Profile page): connect your GitHub account so pull requests Yak opens from your threads list you as the author. Yak also uses it to check your write access when you approve a change that needs a co-owner. If the card says Reconnect needed, reconnect once.
 - **Claude accounts**: the accounts Yak runs your threads on. See [Claude accounts](claude-accounts.md).
 - **Devices**: the computers you paired with `yak login`, with a **Revoke computer** action for each, and an install command to add another one. See [Teleport](teleport.md).
 - **Notifications**: push on and off, the four toggles and your devices. See [Notifications](notifications.md).

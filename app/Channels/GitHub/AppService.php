@@ -47,6 +47,15 @@ class AppService
         return $this->confirmedAppBotLogin() ?? (string) config('yak.channels.github.app_bot_login');
     }
 
+    /** The bot login without asking GitHub: the override, the cached slug login, else the default. For request paths. */
+    public function knownAppBotLogin(): string
+    {
+        $explicit = (string) config('yak.channels.github.app_bot_login_override', '');
+        $cached = Cache::get('github-app-bot-login');
+
+        return $explicit !== '' ? $explicit : (is_string($cached) && $cached !== '' ? $cached : (string) config('yak.channels.github.app_bot_login'));
+    }
+
     /**
      * The explicit override when set, else the slug-based login GitHub confirmed (cached or fresh),
      * else null. Callers that must not act on a guessed login use this one.
