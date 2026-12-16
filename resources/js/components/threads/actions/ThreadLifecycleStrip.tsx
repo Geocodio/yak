@@ -8,15 +8,43 @@ import { closeThread, deleteThread } from '@/lib/threadLifecycle';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from '@/components/async/asyncState';
+import { swallowThread } from './threadBlackHole';
 import { RUN_KIND, deleteRunKind, useRunOutcome, useThreadRun } from './threadActionRuns';
 
 /** Where a finished close or delete sends the person: the run's own target, or nowhere when they were reading something else. */
-function goTo(result: Record<string, unknown> | null): void {
+function redirectOf(result: Record<string, unknown> | null): string | null {
     const redirectTo = result?.redirectTo;
 
-    if (typeof redirectTo === 'string' && redirectTo !== '') {
+    return typeof redirectTo === 'string' && redirectTo !== '' ? redirectTo : null;
+}
+
+function goTo(result: Record<string, unknown> | null): void {
+    const redirectTo = redirectOf(result);
+
+    if (redirectTo !== null) {
         router.visit(redirectTo);
     }
+}
+
+/**
+ * A close the person started from the thread's own page ends with the page falling into a black hole of contour
+ * rings before it leaves for the parent or home. A close that stays on the page (the thread was closed from
+ * elsewhere) just says so.
+ */
+async function leaveClosedThread(result: Record<string, unknown> | null): Promise<void> {
+    const redirectTo = redirectOf(result);
+
+    if (redirectTo === null) {
+        toast.success('Thread closed.');
+        refreshThreadList();
+
+        return;
+    }
+
+    const release = await swallowThread();
+    toast.success('Thread closed.');
+    refreshThreadList();
+    router.visit(redirectTo, { onFinish: release });
 }
 
 /**
@@ -57,11 +85,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     const closeRun = useThreadRun(RUN_KIND.close);
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
-    useRunOutcome(closeRun, (run) => {
-        toast.success('Thread closed.');
-        refreshThreadList();
-        goTo(run.result);
-    });
+    useRunOutcome(closeRun, (run) => void leaveClosedThread(run.result));
     useRunOutcome(deleteRun, (run) => goTo(run.result));
     useDeleteWatcher(deleteRun?.status === 'pending');
 

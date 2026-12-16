@@ -1,0 +1,36 @@
+/*
+ * The black hole a thread falls into when the person closes it (threadBlackHole.ts):
+ * the start screen's contour rings spiralling into a dark core. It sits above the
+ * page, never takes pointer events, and is removed when the next page is on screen.
+ */
+.black-hole {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    pointer-events: none;
+    overflow: hidden;
+    color: var(--accent-text);
+}
+
+.black-hole-rings {
+    position: absolute;
+    fill: none;
+    stroke: currentColor;
+    overflow: visible;
+}
+
+.black-hole-rings path {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.black-hole-core {
+    position: absolute;
+    border-radius: 50%;
+    transform: scale(0);
+    background: radial-gradient(circle, #050507 0, #050507 52%, #1a0d05 64%, transparent 72%);
+    box-shadow:
+        0 0 0 1.5px var(--accent),
+        0 0 18px 4px color-mix(in srgb, var(--accent) 55%, transparent),
+        0 0 46px 14px color-mix(in srgb, var(--accent) 22%, transparent);
+}

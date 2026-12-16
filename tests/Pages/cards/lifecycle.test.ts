@@ -37,4 +37,37 @@ test.describe('closing and deleting a thread', () => {
         await expect(page.getByTestId('job-failure')).toContainText('Could not delete the thread');
         await expect(page.getByTestId('job-failure')).toContainText('The sandbox could not be destroyed yet.');
     });
+
+    test('a close from the thread page swallows the page into a black hole, then goes home', async ({ yak, page }) => {
+        yak.serve('home/start');
+        await yak.open('thread/cards/with-pull-request', (props) => {
+            props.actionRuns = { 'thread.close': run('thread.close', 'done', { result: { redirectTo: '/' } }) };
+            props.flash = { ...props.flash, startedRunId: 21 };
+        });
+
+        await expect(page.getByTestId('thread-black-hole')).toBeAttached();
+        await expect(page).toHaveURL('/');
+        await expect(page.getByTestId('welcome-page')).toBeVisible();
+        await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
+        await expect(page.getByTestId('app-content')).toBeVisible();
+    });
+
+    test('under reduced motion a close goes home without the black hole', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        yak.serve('home/start');
+        await page.addInitScript(() => {
+            new MutationObserver(() => {
+                if (document.querySelector('[data-testid="thread-black-hole"]') !== null) {
+                    (window as unknown as { sawBlackHole: boolean }).sawBlackHole = true;
+                }
+            }).observe(document, { childList: true, subtree: true });
+        });
+        await yak.open('thread/cards/with-pull-request', (props) => {
+            props.actionRuns = { 'thread.close': run('thread.close', 'done', { result: { redirectTo: '/' } }) };
+            props.flash = { ...props.flash, startedRunId: 21 };
+        });
+
+        await expect(page.getByTestId('welcome-page')).toBeVisible();
+        expect(await page.evaluate(() => (window as unknown as { sawBlackHole?: boolean }).sawBlackHole === true)).toBe(false);
+    });
 });

@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreKeyframes, ringKeyframes, swallowKeyframes } from './blackHole.ts';
+
+test('the rings run from the edge of the field to the core, outermost first', () => {
+    const rings = blackHoleRings(500);
+
+    assert.equal(rings.length, BLACK_HOLE.rings);
+    assert.ok(rings.every((ring) => ring.d.startsWith('M') && ring.d.endsWith('Z')));
+    assert.deepEqual(rings.map((ring) => ring.delay), rings.map((_, index) => index * BLACK_HOLE.ringStagger));
+    assert.ok(rings[0].opacity < rings.at(-1).opacity, 'the outer rings are fainter');
+});
+
+test('the field covers the corners of the page it swallows', () => {
+    assert.ok(blackHoleRadius(1200, 800) > Math.hypot(600, 400));
+});
+
+test('the page, every ring and the core end out of sight', () => {
+    const swallowEnd = swallowKeyframes().at(-1);
+    assert.equal(swallowEnd.opacity, 0);
+    assert.match(swallowEnd.transform, /^scale\(0\)/);
+    assert.equal(ringKeyframes(0.5).at(-1).opacity, 0);
+    assert.equal(coreKeyframes().at(-1).transform, 'scale(0)');
+});
+
+test('the whole black hole plays in under two seconds', () => {
+    const duration = blackHoleDuration();
+
+    assert.ok(duration >= BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime);
+    assert.ok(duration < 2000);
+});
