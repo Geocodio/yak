@@ -52,7 +52,7 @@ final class WidgetReloads
         $macs = $this->liveMacs()->with('user')->get()->groupBy('user_id');
 
         foreach ($tokens->keys()->merge($macs->keys())->unique() as $userId) {
-            $user = $tokens->get($userId)?->first()?->device?->user ?? $macs->get($userId)?->first()?->user;
+            $user = $tokens->get($userId)?->first()->device->user ?? $macs->get($userId)?->first()?->user;
 
             if ($user === null) {
                 continue;
@@ -67,7 +67,7 @@ final class WidgetReloads
             }
 
             if ($macs->has($userId) && $this->isNew("needs-you-nudges:state:{$user->id}", $snapshot['needsYou'])) {
-                foreach ($macs->get($userId) as $mac) {
+                foreach ($macs->get($userId, []) as $mac) {
                     $this->nudge($mac);
                 }
             }
