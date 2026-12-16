@@ -105,6 +105,8 @@ export type ThreadPreviewApp = {
     url: string | null;
     path: string;
     isDefault: boolean;
+    /** The app's manifest has an `api` block: only then the panel offers the API view. */
+    hasApi: boolean;
 };
 
 /** The latest request the Preview card made of Claude. */

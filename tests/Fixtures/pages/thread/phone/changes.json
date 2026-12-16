@@ -247,7 +247,8 @@
                                 "name": "default",
                                 "url": "https://widgets.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -261,7 +262,8 @@
                         "name": "default",
                         "url": "https://widgets.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {

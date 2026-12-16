@@ -119,7 +119,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 const own = preview.targets.find((candidate) => candidate.threadId === ownerId) ?? preview.targets[0];
                 const requested = own.apps.find((candidate) => (previewRequest.app == null ? candidate.isDefault : candidate.name === previewRequest.app));
 
-                // Requests need no running app: the request's own app is selected even when it has no URL.
+                // The API view needs no running app: the request's own app is selected even when it has no URL.
                 if (requested !== undefined && (requested.url !== null || previewRequest.apiRequestId !== undefined)) {
                     rememberApp(own.threadId, requested.name);
                     setChosenApps((chosen) => ({ ...chosen, [own.threadId]: requested.name }));
@@ -128,7 +128,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             if (previewRequest.path !== undefined && previewRequest.path !== null) {
                 setPath(previewRequest.path);
             }
-            // A request opens Requests; a page of the app, such as the page of a note, opens the page.
+            // A request opens the API view; a page of the app, such as the page of a note, opens the page.
             if (previewRequest.apiRequestId !== undefined) {
                 setView('requests');
                 rememberPreviewView(thread.id, 'requests');
@@ -196,8 +196,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
     // Without a repository there is no app to run: the panel is for the pages that Yak shares.
     const isEmpty = !hasRepository && selected.kind === 'app';
-    // The Requests view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
-    const isRequestsShown = view === 'requests' && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
+    // The API view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
+    // An app without an API has no API view: the browser shows instead, and the choice returns with an app that has one.
+    const isRequestsShown = view === 'requests' && app?.hasApi === true && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
     const { status, restoring, requestRestore, requestRetry } = usePreviewStatus(target.threadId, initial, selected.kind !== 'file' && !isEmpty && !isRequestsShown);
     const [path, setPath] = useState(app?.path ?? '/');
     const [device, setDevice] = useState<DeviceWidth>('desktop');
@@ -228,7 +229,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             picker={picker}
             apps={apps.length >= 2 ? <AppSwitcher apps={apps} selectedName={app?.name ?? ''} onSelect={chooseApp} /> : null}
             following={follow === null ? null : <FollowChip person={follow.person} onStop={follow.onStop} />}
-            viewSwitch={(selected.kind === 'app' && !isEmpty) || selected.kind === 'thread' ? <ViewSwitch view={view} onChange={chooseView} /> : null}
+            viewSwitch={((selected.kind === 'app' && !isEmpty) || selected.kind === 'thread') && app?.hasApi === true ? <ViewSwitch view={view} onChange={chooseView} /> : null}
             isRequestsShown={isRequestsShown}
             host={host}
             path={path}
@@ -298,6 +299,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                         onAskYak={onAskYak}
                         follow={follow}
                         appName={app?.name ?? 'default'}
+                        host={host}
                         version={apiRequestsVersion}
                     />
                 </>

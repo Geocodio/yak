@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@geocodio/console-ui';
+import { KeyRound } from 'lucide-react';
 import type { ApiDraft } from '@/threads/api-requests/draft';
 import { endpointFor } from '@/threads/api-requests/endpointMatch';
 import { pathParameters, withSplitPath } from '@/threads/api-requests/requestPath';
@@ -20,6 +21,8 @@ type Props = {
     /** The person made this request, so its name can change and a changed send is another send of it. */
     isOwn: boolean;
     keys: ApiTestKeyItem[] | null;
+    /** The app's host, shown greyed in the address field. */
+    host: string | null;
     endpoints: ApiEndpointsResponse | null;
     pathValues: Record<string, string>;
     curlHost: string | null;
@@ -55,7 +58,7 @@ const tabs: { id: Tab; label: string }[] = [
 const opensOnBody = (method: string) => ['POST', 'PUT', 'PATCH'].includes(method);
 
 export function RequestEditor(props: Props) {
-    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, isLoading, shownStatus, keyFailure, canAskYak, onEdit } = props;
+    const { request, draft, isChanged, isOwn, keys, endpoints, pathValues, curlHost, problem, dataNotice, isSending, isClosed, isLoading, host, shownStatus, keyFailure, canAskYak, onEdit } = props;
     const isNew = request === null;
     const [tab, setTab] = useState<Tab>(opensOnBody(draft.method) && !isNew ? 'body' : 'parameters');
     const match = useMemo(() => {
@@ -150,6 +153,7 @@ export function RequestEditor(props: Props) {
                 <AddressBar
                     method={draft.method}
                     path={draft.path}
+                    host={host}
                     isNew={isNew}
                     isSending={isSending}
                     isDisabled={isClosed}
@@ -201,9 +205,15 @@ export function RequestEditor(props: Props) {
                             tabIndex={tab === id ? 0 : -1}
                             onClick={() => setTab(id)}
                             data-testid={`api-tab-${id}`}
-                            className={cn('-mb-px cursor-pointer border-b-2 px-2 py-1.5 text-[12.5px]', tab === id ? 'border-accent text-body' : 'border-transparent text-muted hover:text-body')}
+                            className={cn('-mb-px inline-flex cursor-pointer items-center gap-1.5 border-b-2 px-2 py-1.5 text-[12.5px]', tab === id ? 'border-accent text-body' : 'border-transparent text-muted hover:text-body')}
                         >
                             {label}
+                            {id === 'headers' && draft.keyLabel !== null && (
+                                <span className="inline-flex items-center gap-1 rounded-pill bg-panel-2 px-1.5 text-[12px] text-body" data-testid="api-key-chip">
+                                    <KeyRound size={11} aria-hidden="true" />
+                                    {draft.keyLabel}
+                                </span>
+                            )}
                         </button>
                     ))}
                 </div>

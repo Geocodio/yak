@@ -50,7 +50,7 @@ export type ApiRequestItem = {
 };
 
 /** A test key as the panel lists it. The value and the command that makes it never leave the server. */
-export type ApiTestKeyItem = { label: string; placement: 'query' | 'header' | 'bearer'; name: string | null };
+export type ApiTestKeyItem = { label: string; placement: 'query' | 'header' | 'bearer' | 'basic'; name: string | null };
 
 /** The exact request of one send; mirrors `ThreadApiRequestsData` (`ApiExactRequest`). */
 export type ApiExactRequest = {

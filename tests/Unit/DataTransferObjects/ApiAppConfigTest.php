@@ -99,7 +99,6 @@ it('rejects invalid api blocks at the top level and under an app', function (str
     expect(implode(';', parsePreviewApi("apps:\n  - name: web\n    api:\n{$indented}\n")))->toContain("apps.0.api.{$expected}");
 })->with([
     'parent path' => ['  openapi: ../x.yml', 'openapi: must be a path inside the repository'],
-    'absolute path' => ['  openapi: /etc/x', 'openapi: must be a path inside the repository'],
     'trailing line break' => ['  openapi: "x.yml\\n"', 'openapi: must be a path inside the repository'],
     'empty openapi' => ["  openapi: ''", 'openapi'],
     'empty base path' => ["  base_path: ''", 'base_path'],
@@ -151,4 +150,11 @@ it('keeps the schema as strict as the parser about empty strings', function () {
         ->and($matches($key['command']['pattern'], ''))->toBeFalse()
         ->and($matches($key['command']['pattern'], 'echo k'))->toBeTrue()
         ->and($schema['$defs']['api']['type'])->toBe('object');
+});
+
+it('accepts a basic key without a name', function () {
+    $result = (new RepositoryConfigParser)->parse('preview.yml', "port: 80\nhealth_probe_path: /\napi:\n  test_keys:\n    - {label: Basic key, value: 'sk_test_123:', in: basic}\n");
+
+    expect($result['errors'])->toBe([])
+        ->and(PreviewManifest::fromArray($result['data'])->app(null)->api->testKeys[0]->placement)->toBe('basic');
 });

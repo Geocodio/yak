@@ -100,6 +100,11 @@ done
 exit 3
 BASH;
 
+    /** Arguments: the port and the path the app serves the document at. Prints the document, at most 5 MB. */
+    private const SERVED_SCRIPT = <<<'BASH'
+exec curl -fsS --max-time 15 --max-filesize 5242880 -H 'Accept: application/json, application/yaml, */*' "http://127.0.0.1:$1$2"
+BASH;
+
     /** Arguments: the checkout, the merge base and the path. Prints the blob id, the size and, when it fits, the file. */
     private const BASE_SCRIPT = <<<'BASH'
 cd "$1" || exit 125
@@ -139,8 +144,14 @@ BASH;
      */
     private function read(Thread $thread, ?string $appName): array
     {
-        $api = $this->manifest($thread)?->app($appName)?->api;
+        $manifest = $this->manifest($thread);
+        $app = $manifest?->app($appName);
+        $api = $app?->api;
         $configured = $api?->openApiPath === null ? null : preg_replace('#\A(\./)+#', '', $api->openApiPath);
+
+        if ($manifest !== null && $app !== null && $configured !== null && str_starts_with($configured, '/')) {
+            return $this->readServed($thread, $manifest->portFor($app), $configured, $api->basePath);
+        }
 
         if ($configured !== null && ! $this->isInsideRepository($configured)) {
             return $this->answer('invalid', $configured, 'The OpenAPI path in the preview settings must point to a file inside the repository.');
@@ -177,6 +188,43 @@ BASH;
         $key = 'openapi-endpoints:' . self::CACHE_VERSION . ':' . sha1((string) json_encode([$file, $this->blobId($content), $base === null ? null : $this->blobId($base), $api?->basePath]));
 
         return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($file, $content, $base, $api?->basePath));
+    }
+
+    /**
+     * The OpenAPI document the running app serves at `$path`, such as a spec the app generates. It has no copy at the
+     * merge base, so no endpoint is marked as changed.
+     *
+     * @return ApiEndpointsAnswer
+     */
+    private function readServed(Thread $thread, int $port, string $path, ?string $basePath): array
+    {
+        $result = $this->run($thread, self::SERVED_SCRIPT, [(string) $port, $path]);
+
+        if ($result->exitCode() === TimeLimit::TIMED_OUT || $result->exitCode() === 28) {
+            return $this->answer('invalid', $path, 'Reading the OpenAPI file took too long.');
+        }
+
+        if ($result->exitCode() === 63) {
+            return $this->answer('invalid', $path, 'The OpenAPI file is larger than 5 MB.');
+        }
+
+        if ($result->exitCode() === 7) {
+            return $this->answer('none', null, "The app is not running, so Yak cannot read {$path}.");
+        }
+
+        if ($result->failed()) {
+            return $this->answer('none', null, "The app does not serve {$path}.");
+        }
+
+        $content = $result->output();
+
+        if (strlen($content) > self::MAXIMUM_BYTES) {
+            return $this->answer('invalid', $path, 'The OpenAPI file is larger than 5 MB.');
+        }
+
+        $key = 'openapi-endpoints:' . self::CACHE_VERSION . ':' . sha1((string) json_encode([$path, $this->blobId($content), null, $basePath]));
+
+        return Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($path, $content, null, $basePath));
     }
 
     /**
