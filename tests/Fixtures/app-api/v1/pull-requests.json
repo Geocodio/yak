@@ -131,6 +131,7 @@
             }
         }
     ],
+    "reviewerOptions": [],
     "state": "blocked",
     "totalCount": 2,
     "withoutPullRequest": []

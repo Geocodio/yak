@@ -693,7 +693,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
+    "version": "518288e6b8124fcf8b7cf2f25aae803c",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -934,6 +934,18 @@
             "canDrive": true,
             "hasGitHubToken": true,
             "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fthread01",
+            "reviewerOptions": [
+                {
+                    "login": "ana",
+                    "name": "Ana Silva",
+                    "avatarUrl": null
+                },
+                {
+                    "login": "ben",
+                    "name": "Ben Ortiz",
+                    "avatarUrl": null
+                }
+            ],
             "mergeAllRun": null,
             "pullRequests": [
                 {

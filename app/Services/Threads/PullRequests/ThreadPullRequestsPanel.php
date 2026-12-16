@@ -49,6 +49,7 @@ class ThreadPullRequestsPanel
      *     canDrive: bool,
      *     hasGitHubToken: bool,
      *     connectGitHubUrl: string,
+     *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
      *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
@@ -114,11 +115,31 @@ class ThreadPullRequestsPanel
             'canDrive' => $canDrive,
             'hasGitHubToken' => $viewer?->github_access_token !== null,
             'connectGitHubUrl' => GitHubAccountController::connectUrl(route('threads.show', $thread, false)),
+            'reviewerOptions' => $this->reviewerOptions($thread, $viewer),
             'mergeAllRun' => $runs[MergeAllPullRequestsJob::KIND] ?? null,
             'pullRequests' => $pullRequests,
             'withoutPullRequest' => $this->withoutPullRequest($thread),
             'expectations' => $this->expectations($thread),
         ];
+    }
+
+    /**
+     * The people of this install who can see the thread and have linked GitHub: who the viewer can ask for a review.
+     * One query on Yak's own users; GitHub is not called. The menu leaves out each pull request's author.
+     *
+     * @return list<array{login: string, name: string, avatarUrl: ?string}>
+     */
+    private function reviewerOptions(Thread $thread, ?User $viewer): array
+    {
+        $people = $this->access->peopleWhoCanSee($thread)
+            ->whereNotNull('github_login')
+            ->when($viewer !== null, fn ($query) => $query->whereKeyNot($viewer?->id))
+            ->orderBy('name')
+            ->get(['id', 'name', 'github_login', 'avatar_url'])
+            ->map(fn (User $person): array => ['login' => (string) $person->github_login, 'name' => $person->name, 'avatarUrl' => $person->avatar_url])
+            ->all();
+
+        return array_values($people);
     }
 
     /**

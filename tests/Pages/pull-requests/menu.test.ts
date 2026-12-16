@@ -202,6 +202,24 @@ test.describe('the dialogs of a merge that did not go through', () => {
         await expect(page.getByTestId('blocker-running-behind')).toContainText('Updating');
     });
 
+    test('blocked: Request review lists the people of the install and sends the ones ticked', async ({ yak, page }) => {
+        await mergeAndFinish(yak, page, 'merge-blocked', () => {
+            menuData(yak).pullRequests[0].actionRuns.merge.result.canBypass = false;
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/*/request-review', () => ({ id: 97, kind: 'pull-request.request-review:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await page.getByTestId('fix-request-review').click();
+
+        await expect(page.getByTestId('review-person-ben')).toBeVisible();
+        await expect(page.getByTestId('review-person-jane')).toHaveCount(0);
+        await shot(page, 'dialog-request-review');
+        await page.getByTestId('review-search').fill('ben');
+        await expect(page.getByTestId('review-person-ana')).toHaveCount(0);
+        await page.getByTestId('review-person-ben').check();
+        await page.getByTestId('review-send').click();
+
+        expect((await yak.waitForSent('POST', /\/request-review$/)).body).toEqual({ reviewers: ['ben'] });
+    });
+
     test('bypass: the same cards, a red panel naming the role, and Bypass and merge', async ({ yak, page }) => {
         await mergeAndFinish(yak, page, 'merge-blocked');
         const dialog = page.getByTestId('merge-dialog-bypass');

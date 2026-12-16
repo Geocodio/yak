@@ -22,6 +22,8 @@ beforeEach(function (): void {
     $this->jane = User::factory()->withGitHub(4242, 'jane')->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com', 'github_access_token' => 'gho_jane', 'last_merge_method' => 'squash']);
     $this->thread = Thread::factory()->create(['public_id' => 'thread01', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id, 'title' => 'Move invoices to cursor pagination', 'repo' => 'acme/api']);
     YakTask::factory()->create(['thread_id' => $this->thread->id, 'description' => 'Move invoices to cursor pagination', 'repo' => 'acme/api']);
+    User::factory()->withGitHub(4243, 'ben')->create(['name' => 'Ben Ortiz', 'email' => 'ben@example.com']);
+    User::factory()->withGitHub(4244, 'ana')->create(['name' => 'Ana Silva', 'email' => 'ana@example.com']);
     $this->actingAs($this->jane);
 });
 

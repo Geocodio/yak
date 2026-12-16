@@ -7,7 +7,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "wisozk.florian@example.com",
+                "email": "yschulist@example.org",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -143,8 +143,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "consequuntur-voluptates-eos",
-            "title": "Sed maiores ex qui adipisci.",
+            "name": "non-dolorem-facilis",
+            "title": "Enim explicabo repellendus.",
             "repo": "acme/widgets",
             "kind": "general",
             "status": "open",
@@ -175,7 +175,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Sed maiores ex qui adipisci.",
+                        "title": "Enim explicabo repellendus.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -265,8 +265,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "47e67503-be4a-4754-adbe-5556bb5e3f74",
-                "text": "Nihil consequatur blanditiis sed voluptas sint pariatur recusandae.",
+                "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
+                "text": "Eligendi et et dignissimos provident et voluptas neque.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Nihil consequatur blanditiis sed voluptas sint pariatur recusandae.</p>\n",
+                "bodyHtml": "<p>Eligendi et et dignissimos provident et voluptas neque.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -482,7 +482,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'nihil-dolorem-magni' not found or not configured in Yak.",
+            "errorLog": "Repository 'vitae-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -491,7 +491,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'nihil-dolorem-magni' not found or not configured in Yak.",
+            "detail": "Repository 'vitae-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -511,7 +511,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "v6mk7f9f": "message-47e67503-be4a-4754-adbe-5556bb5e3f74"
+            "3vrze01r": "message-fef227fe-6505-4578-ba37-981fb5b0f7a7"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -619,7 +619,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -666,7 +666,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "47e67503-be4a-4754-adbe-5556bb5e3f74",
+                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -727,7 +727,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "47e67503-be4a-4754-adbe-5556bb5e3f74",
+                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

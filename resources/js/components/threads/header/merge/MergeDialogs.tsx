@@ -5,6 +5,7 @@ import { IconBrandGithub } from '@tabler/icons-react';
 import { ArrowRight, Check, CircleX, FileEdit, GitBranch, GitMerge, ListOrdered, Lock, RefreshCw, ShieldOff, Sparkles, TriangleAlert, UserPlus, Users, X, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { YakMarkFace } from '@/components/brand/YakMark';
+import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { MergeBlocker, PullRequestRow } from '@/types/thread-pull-requests';
 import type { PullRequestFlow } from './PullRequestFlow';
 import { blockerProgress, defaultMethod, earlierOpen, methodLabel } from './mergeFlow';
@@ -68,12 +69,44 @@ const CLEARED_LABEL: Partial<Record<MergeBlocker['kind'], string>> = {
     draft: 'Ready for review',
 };
 
+/** The people of this install who can be asked for a review: a search box over a list to tick. Those already asked are marked and not offered. */
+function ReviewerList({ people, requested, picked, search, onSearch, onToggle }: { people: { login: string; name: string; avatarUrl: string | null }[]; requested: string[]; picked: string[]; search: string; onSearch: (value: string) => void; onToggle: (login: string) => void }) {
+    const needle = search.trim().toLowerCase();
+    const shown = people.filter((person) => needle === '' || person.name.toLowerCase().includes(needle) || person.login.toLowerCase().includes(needle));
+
+    return (
+        <div className="flex flex-col gap-1.5">
+            <input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search people" aria-label="Search people to ask for a review" autoFocus data-testid="review-search" className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand" />
+            <ul className="m-0 flex max-h-36 list-none flex-col overflow-y-auto p-0" data-testid="review-people">
+                {shown.map((person) => {
+                    const isRequested = requested.some((login) => login.toLowerCase() === person.login.toLowerCase());
+
+                    return (
+                        <li key={person.login}>
+                            <label className={cn('flex h-7 items-center gap-2 rounded-[6px] px-1.5 text-[12px] hover:bg-panel-2', isRequested ? 'cursor-default text-muted' : 'cursor-pointer text-body')}>
+                                <input type="checkbox" checked={isRequested || picked.includes(person.login)} disabled={isRequested} onChange={() => onToggle(person.login)} data-testid={`review-person-${person.login}`} />
+                                <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} size={18} />
+                                <span className="min-w-0 flex-1 truncate">{person.name}</span>
+                                <span className="font-mono text-[11px] text-muted">{isRequested ? 'Asked' : person.login}</span>
+                            </label>
+                        </li>
+                    );
+                })}
+                {shown.length === 0 && <li className="px-1.5 py-1 text-[12px] text-muted">Nobody matches</li>}
+            </ul>
+        </div>
+    );
+}
+
 type CardProps = { flow: PullRequestFlow; row: PullRequestRow; blocker: MergeBlocker; isCleared: boolean; isRunning: boolean };
 
 /** One thing in the way: an icon tile, what and why, and the fix with a hover line about what it does. */
 function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
     const [isPicking, setIsPicking] = useState(false);
     const [reviewers, setReviewers] = useState('');
+    const [picked, setPicked] = useState<string[]>([]);
+    const [search, setSearch] = useState('');
+    const people = (flow.data?.reviewerOptions ?? []).filter((person) => person.login.toLowerCase() !== row.authorLogin?.toLowerCase());
     const look = KIND_LOOK[blocker.kind];
     const Icon = isCleared ? Check : look.icon;
     const hintId = `fix-hint-${row.rowId}-${blocker.kind}`;
@@ -81,12 +114,14 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
     const requested = row.approval.requestedReviewers;
     const sendReview = (event: FormEvent) => {
         event.preventDefault();
-        const logins = reviewers.split(/[\s,]+/).map((login) => login.replace(/^@/, '')).filter(Boolean);
+        const logins = people.length > 0 ? picked : reviewers.split(/[\s,]+/).map((login) => login.replace(/^@/, '')).filter(Boolean);
 
         if (logins.length > 0) {
             flow.change(row, 'request-review', { reviewers: logins });
             setIsPicking(false);
             setReviewers('');
+            setPicked([]);
+            setSearch('');
         }
     };
 
@@ -140,17 +175,21 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
             </div>
             {isCleared ? <Chip tone="ok">Cleared</Chip> : isRequestingReview ? <span className="inline-flex items-center gap-1.5 pr-1 text-[12px] font-medium text-info"><Spinner />Requesting</span> : fix?.button}
             {isPicking && !isCleared && (
-                <form onSubmit={sendReview} className="col-span-2 col-start-2 flex items-center gap-2">
-                    <input
-                        value={reviewers}
-                        onChange={(event) => setReviewers(event.target.value)}
-                        placeholder="GitHub username"
-                        aria-label="GitHub username to ask for a review"
-                        autoFocus
-                        data-testid="review-reviewers"
-                        className="h-7 min-w-0 flex-1 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand"
-                    />
-                    <ActionButton type="submit" variant="brand" size="sm" data-testid="review-send">Send</ActionButton>
+                <form onSubmit={sendReview} className="col-span-2 col-start-2 flex flex-col gap-2" data-testid="review-picker">
+                    {people.length > 0 ? (
+                        <ReviewerList people={people} requested={requested} picked={picked} search={search} onSearch={setSearch} onToggle={(login) => setPicked((current) => (current.includes(login) ? current.filter((item) => item !== login) : [...current, login]))} />
+                    ) : (
+                        <input
+                            value={reviewers}
+                            onChange={(event) => setReviewers(event.target.value)}
+                            placeholder="GitHub username"
+                            aria-label="GitHub username to ask for a review"
+                            autoFocus
+                            data-testid="review-reviewers"
+                            className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand"
+                        />
+                    )}
+                    <ActionButton type="submit" variant="brand" size="sm" className="self-end" disabled={people.length > 0 && picked.length === 0} data-testid="review-send">Send</ActionButton>
                 </form>
             )}
             {fix !== null && fix.hint !== '' && !isPicking && (

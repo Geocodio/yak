@@ -92,6 +92,7 @@ export type ThreadPullRequestsData = {
     canDrive: boolean;
     hasGitHubToken: boolean;
     connectGitHubUrl: string;
+    reviewerOptions: { login: string; name: string; avatarUrl: string | null }[];
     mergeAllRun: PullRequestActionRun<MergeAllResult> | null;
     pullRequests: PullRequestRow[];
     withoutPullRequest: RepositoryWithoutPullRequest[];

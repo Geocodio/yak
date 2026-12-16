@@ -121,11 +121,11 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     return <MergeSplit label={methodLabel(row, method)} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={(trigger) => flow.requestMerge(row, { method, trigger })} testId="merge-button" />;
 }
 
-function ReadyButton({ row, flow, className }: { row: PullRequestRow; flow: PullRequestFlow; className?: string }) {
+function ReadyButton({ row, flow, className, variant = 'primary' }: { row: PullRequestRow; flow: PullRequestFlow; className?: string; variant?: 'primary' | 'default' }) {
     const isChanging = flow.isChanging(row, 'ready');
 
     return (
-        <ActionButton variant="primary" disabled={isChanging} className={className} onClick={() => flow.change(row, 'ready')} data-testid="ready-for-review">
+        <ActionButton variant={variant} disabled={isChanging} className={className} onClick={() => flow.change(row, 'ready')} data-testid="ready-for-review">
             {isChanging && <Spinner />}
             {isChanging ? 'Marking ready…' : 'Ready for review'}
         </ActionButton>
@@ -145,7 +145,7 @@ function DraftLine({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }
 function MergedBlock({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) {
     const run = runOf(row, 'merge');
     const result = run?.status === 'done' && run.result?.outcome === 'merged' ? run.result : null;
-    const details = [result?.branchDeleted === true ? 'Branch deleted' : null, flow.data?.openCount === 0 ? 'thread closed' : null].filter((part): part is string => part !== null);
+    const details = [result?.branchDeleted === true ? 'Branch deleted' : null, flow.data?.openCount === 0 ? 'Thread closed' : null].filter((part): part is string => part !== null);
 
     return (
         <div className="flex flex-col gap-2.5 p-3.5" data-testid="merged-summary">
@@ -154,7 +154,7 @@ function MergedBlock({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow
                 <span className="flex-1">{result !== null ? 'Merged by you' : 'Merged'}</span>
                 {run?.finishedAt != null && result !== null && <span className="text-[11.5px] text-muted">{formatAgo(run.finishedAt)}</span>}
             </div>
-            {details.length > 0 && <div className="pl-[23px] text-[11.5px] text-muted">{details.join(' · ').replace(/^./, (letter) => letter.toUpperCase())}</div>}
+            {details.length > 0 && <div className="pl-[23px] text-[11.5px] text-muted">{details.join(' · ')}</div>}
         </div>
     );
 }
@@ -252,7 +252,7 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRep
                     <span className="tnum shrink-0 font-mono text-muted">#{row.number}</span>
                     <span className="truncate">{row.title}</span>
                 </div>
-                <div className="truncate text-[11.5px] text-muted">
+                <div className="line-clamp-2 text-[11.5px] text-muted">
                     <span className="font-mono">{showRepository ? row.repo : row.repo.split('/').pop()}</span> · <span className={SUB_TONE[summary.tone]}>{summary.text}</span>
                 </div>
             </div>
@@ -260,7 +260,7 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRep
             {canDrive && row.state === 'open' && (
                 <span className="flex w-[6.5rem] shrink-0 justify-end">
                     {row.isDraft ? (
-                        <ReadyButton row={row} flow={flow} className="h-6 rounded-[5px] px-2 text-[11.5px]" />
+                        <ReadyButton row={row} flow={flow} variant="default" className="h-6 rounded-[5px] px-2 text-[11.5px]" />
                     ) : isMerging ? (
                         <ActionButton variant="go" size="sm" disabled data-testid={`merge-running-${row.number}`}>
                             <Spinner size={12} />

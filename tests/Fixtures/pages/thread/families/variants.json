@@ -297,11 +297,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01MA00K7VF94BRCZ8NEJSN88XM",
+                "id": "01MA02BB9H9BEH369STZF121K1",
                 "name": "one-page.html",
                 "kind": "report",
                 "sizeBytes": 2803982,
-                "url": "/files/01MA00K7VF94BRCZ8NEJSN88XM",
+                "url": "/files/01MA02BB9H9BEH369STZF121K1",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -312,11 +312,11 @@
                 "versions": []
             },
             {
-                "id": "01MA00K7VGZE7ZPG5ME17M6BVS",
+                "id": "01MA02BB9J4M7CZH5P7HNJGKRA",
                 "name": "steps.html",
                 "kind": "report",
                 "sizeBytes": 4650338,
-                "url": "/files/01MA00K7VGZE7ZPG5ME17M6BVS",
+                "url": "/files/01MA02BB9J4M7CZH5P7HNJGKRA",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -578,7 +578,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5f0c6be0eefdf34b7defd1cc6d0b432d",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -639,7 +639,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01MA00K7VF94BRCZ8NEJSN88XM",
+                            "artifactId": "01MA02BB9H9BEH369STZF121K1",
                             "fileName": "one-page.html"
                         },
                         "variants": {
