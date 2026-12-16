@@ -89,7 +89,8 @@ final class ThreadRequestData
 
     /**
      * The progress row of a public sub-thread whose brief a person reads before it starts: a Review step between
-     * Received and Picked up, current while the brief waits. Null for a thread that never had a brief to read. The app
+     * Received and Picked up. It is current while the brief waits, and after the brief is sent until an agent picks the task
+     * up, as Received is for any other thread. Null for a thread that never had a brief to read. The app
      * API keeps the standard steps, so only the Inertia page props use this.
      *
      * @param  ?ThreadProgress  $progress
@@ -110,7 +111,7 @@ final class ThreadRequestData
         $isWaiting = $states->contains(PublicTextCheckState::Waiting);
         $steps = array_map(fn (array $step): array => $isWaiting ? [...$step, 'state' => 'upcoming'] : $step, $progress['steps']);
         $received = [...$steps[0], 'state' => 'done'];
-        $review = ['key' => 'review', 'label' => 'Review', 'tooltip' => 'A person reads the brief before Yak starts, because the repository is public.', 'state' => $isWaiting ? 'current' : 'done'];
+        $review = ['key' => 'review', 'label' => 'Review', 'tooltip' => 'A person reads the brief before Yak starts, because the repository is public.', 'state' => $isWaiting ? 'current' : $steps[0]['state']];
 
         return ['steps' => [$received, $review, ...array_slice($steps, 1)]];
     }

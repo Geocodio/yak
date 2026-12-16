@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources\Redesign;
 
-use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Models\PublicTextCheck;
 use App\Models\Thread;
@@ -11,7 +10,7 @@ use App\Services\Threads\ActiveRequester;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * The brief that waits for a person before a public sub-thread starts, as its own page shows it. The person decides on
+ * The texts for a public sub-thread that wait for a person (its brief, a message or a new try), as its own page shows them. The person decides on
  * the main thread: the text is sent from there, so the card posts to the main thread and checks its right to drive.
  *
  * @phpstan-import-type PublicTextCheckRow from PublicTextCheckData
@@ -21,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
 final class ThreadPublicReviewData
 {
     /**
-     * Null unless the sub-thread is open and its brief waits.
+     * Null unless the sub-thread is open and a text for it waits.
      *
      * @return PublicReview|null
      */
@@ -31,7 +30,7 @@ final class ThreadPublicReviewData
             return null;
         }
 
-        $checks = PublicTextCheck::query()->where('to_thread_id', $thread->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Waiting)->orderBy('id')->get();
+        $checks = PublicTextCheck::query()->where('to_thread_id', $thread->id)->where('state', PublicTextCheckState::Waiting)->orderBy('id')->get();
 
         if ($checks->isEmpty()) {
             return null;

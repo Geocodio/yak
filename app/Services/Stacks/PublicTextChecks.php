@@ -120,12 +120,13 @@ class PublicTextChecks
 
     /**
      * Tells the person whose request the text belongs to that it waits for them, in the same way a question does: a
-     * push to the sub-thread page, unless they have that page open.
+     * push to the sub-thread page, unless they have that page open. Without a requester it is the owner of the main
+     * thread, the person both pages name.
      */
     private function tellDecider(PublicTextCheck $check, Thread $child): void
     {
         rescue(function () use ($check, $child): void {
-            $person = User::query()->find(ActiveRequester::personIdFor($child, $child->tasks()->orderBy('id')->get()));
+            $person = User::query()->find(ActiveRequester::personIdFor($child, $child->tasks()->orderBy('id')->get()) ?? $child->rootThread()->owner_user_id);
 
             if ($person === null) {
                 return;

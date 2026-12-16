@@ -411,9 +411,19 @@ class ThreadList
 
             if ($row['needsYouReason'] === null && $needyChildren !== []) {
                 $count = count($needyChildren);
+                $reviewKindsOfNeedy = [];
+
+                foreach ($needyChildren as $child) {
+                    $kind = $child['needsYouReason'] === NeedsYouReason::PublicText->value ? ($child['reviewKind'] ?? null) : null;
+
+                    if ($kind === 'brief' || $kind === 'message') {
+                        $reviewKindsOfNeedy[] = $kind;
+                    }
+                }
+
                 $row['needsYouReason'] = $needyChildren[0]['needsYouReason'];
                 $row['needsYouLabel'] = match (true) {
-                    $count === 1 && $needyChildren[0]['needsYouReason'] === NeedsYouReason::PublicText->value && ($needyChildren[0]['reviewKind'] ?? null) !== null => self::reviewSentence([$needyChildren[0]['reviewKind']]),
+                    count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),

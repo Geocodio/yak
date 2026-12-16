@@ -23,6 +23,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
+use App\Support\AppEmbedRoutes;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
@@ -79,15 +80,18 @@ it('shows the waiting brief on the sub-thread page, with a Review step and the s
         ->where('progress.steps.2.state', 'upcoming'));
 });
 
-it('leaves the review card and the Review step off once the brief was sent, and for a thread that never had one', function () {
+it('leaves the review card off once the brief was sent, and the Review step for a thread that never had one', function () {
     $child = reviewChild($this->parent, $this->owner);
     app(PublicTextChecks::class)->send(PublicTextCheck::query()->where('to_thread_id', $child->id)->sole(), "Helper\n\nMove the flag.", $this->owner);
 
+    // Until an agent picks the task up, Review is the step the sub-thread waits on, so the page still reads as queued.
     $this->actingAs($this->owner)->get("/threads/{$child->public_id}")->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('publicReview', null)
         ->where('request.status.label', 'Working')
+        ->where('progress.steps.0.state', 'done')
         ->where('progress.steps.1.key', 'review')
-        ->where('progress.steps.1.state', 'done'));
+        ->where('progress.steps.1.state', 'current')
+        ->where('progress.steps.2.state', 'upcoming'));
 
     $this->actingAs($this->owner)->get("/threads/{$this->parent->public_id}")->assertOk()->assertInertia(fn (Assert $page) => $page->where('publicReview', null));
 
@@ -140,7 +144,47 @@ it('says one brief to review on the main row, and marks the sub-thread row for r
     app(PublicTextChecks::class)->send(PublicTextCheck::query()->where('to_thread_id', $child->id)->sole(), "Helper\n\nMove the flag.", $this->owner);
     $after = ThreadList::for($this->owner, ThreadListFilter::Everyone);
 
-    expect(collect([...$after['needsYou'], ...$after['threads']])->firstWhere('id', $this->parent->public_id)['children'][0]['reviewKind'] ?? null)->toBeNull();
+    $mainAfter = collect([...$after['needsYou'], ...$after['threads']])->firstWhere('id', $this->parent->public_id);
+
+    expect($mainAfter)->not->toBeNull()
+        ->and($mainAfter['children'][0])->not->toHaveKey('reviewKind');
+});
+
+it('says how many briefs wait when several sub-threads wait for one', function () {
+    reviewChild($this->parent, $this->owner);
+    reviewChild($this->parent, $this->owner);
+
+    expect(ThreadList::for($this->owner, ThreadListFilter::Everyone)['needsYou'][0]['needsYouLabel'])->toBe('2 briefs to review');
+});
+
+it('shows a waiting message on the sub-thread page that its push opens, without holding the composer', function () {
+    $child = reviewChild($this->parent, $this->owner);
+    app(PublicTextChecks::class)->send(PublicTextCheck::query()->where('to_thread_id', $child->id)->sole(), "Helper\n\nMove the flag.", $this->owner);
+    app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Message, 'Also update the docs.');
+
+    $this->actingAs($this->owner)->get("/threads/{$child->public_id}")->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('publicReview.checks.0.kind', 'message')
+        ->where('request.status.label', 'Working'));
+});
+
+it('tells the owner of the main thread when the sub-thread has no requester', function () {
+    test()->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnFalse()->byDefault();
+    FakePushEndpoint::install()->subscription($this->owner);
+    Notification::fake();
+
+    $child = app(ChildSpawner::class)->spawn($this->parent, 'helper', "Helper: move the flag.\nKeep it small.", ThreadKind::Implement, null, repo: 'acme/open', title: 'Helper');
+    $child->forceFill(['created_by_user_id' => null])->save();
+    $child->tasks()->update(['started_by_user_id' => null]);
+    PublicTextCheck::query()->where('to_thread_id', $child->id)->delete();
+    Notification::fake();
+
+    app(PublicTextChecks::class)->ask($this->parent, $child, PublicTextCheckKind::Brief, "Helper\n\nMove the flag.");
+
+    expect(Notification::sent($this->owner, ThreadPushNotification::class))->toHaveCount(1);
+});
+
+it('lets the phone app send or leave out a text from the review card', function () {
+    expect(AppEmbedRoutes::ALLOWED)->toContain('threads.public-text.send', 'threads.public-text.leave-out');
 });
 
 it('tells the person who decides once, and not again for a revised brief', function () {

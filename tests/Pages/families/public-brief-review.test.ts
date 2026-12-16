@@ -45,6 +45,8 @@ test('sends the brief from the sub-thread page to the main thread, with the revi
 
     expect((await yak.waitForSent('POST', sendPath)).body).toEqual({ text: 'Retry a list upload three times on status 503.', revision: read });
     await expect(page.getByTestId('public-text-check')).toHaveCount(0);
+    // The card is gone, so the page says what happened.
+    await expect(page.getByTestId('public-review-announcement')).toHaveText('Sent.');
 });
 
 test('leaves the brief out with Do not send', async ({ yak, page }) => {
@@ -57,6 +59,7 @@ test('leaves the brief out with Do not send', async ({ yak, page }) => {
 
     await yak.waitForSent('POST', leavePath);
     await expect(page.getByTestId('public-text-check')).toHaveCount(0);
+    await expect(page.getByTestId('public-review-announcement')).toHaveText('Left out.');
 });
 
 test('shows the brief and a link to the main thread to somebody who cannot send it, and names who decides', async ({ yak, page }) => {
