@@ -14,7 +14,7 @@ class ThreadWaitState
 {
     public static function of(Thread $thread): string
     {
-        $fresh = Thread::query()->withoutGlobalScopes()->find($thread->id) ?? $thread;
+        $fresh = Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->first() ?? $thread;
         $run = TaskRun::query()->where('thread_id', $fresh->id)->latest('id')->first();
         $turn = $run === null ? 'none' : $run->id . ':' . (in_array($run->turn_state, ThreadTurns::ACTIVE_STATES, true) ? 'running' : $run->turn_state->value . ($run->endedInError() ? '-error' : ''));
 
@@ -26,7 +26,7 @@ class ThreadWaitState
      */
     public static function describe(Thread $thread): string
     {
-        $fresh = Thread::query()->withoutGlobalScopes()->find($thread->id) ?? $thread;
+        $fresh = Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->first() ?? $thread;
         $run = TaskRun::query()->where('thread_id', $fresh->id)->latest('id')->first();
         $title = ThreadText::oneLine($fresh->title !== '' ? $fresh->title : $fresh->name);
 
@@ -59,8 +59,8 @@ class ThreadWaitState
         $texts = [];
 
         foreach ($thread->open_questions ?? [] as $round) {
-            foreach ($round['questions'] ?? [] as $question) {
-                $texts[] = (string) ($question['text'] ?? '');
+            foreach ($round['questions'] as $question) {
+                $texts[] = $question['text'];
             }
         }
 

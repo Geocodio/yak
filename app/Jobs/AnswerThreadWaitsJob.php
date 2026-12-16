@@ -32,7 +32,10 @@ class AnswerThreadWaitsJob implements ShouldQueue
     {
         $waits = DB::table('thread_tool_calls')->whereNotNull('waits_for_thread_id')->whereNotNull('pending_at')->whereNull('answered_at')->get();
 
-        foreach ($waits as $wait) {
+        foreach ($waits as $row) {
+            /** @var object{id: int, thread_id: int, call_id: string, generation: int, waits_for_thread_id: int, wait_snapshot: string|null, wait_until: string|null} $wait */
+            $wait = $row;
+
             try {
                 $this->answerWait($wait, $answers, $requesters);
             } catch (Throwable $failure) {
@@ -42,9 +45,12 @@ class AnswerThreadWaitsJob implements ShouldQueue
         }
     }
 
+    /**
+     * @param  object{id: int, thread_id: int, call_id: string, generation: int, waits_for_thread_id: int, wait_snapshot: string|null, wait_until: string|null}  $wait
+     */
     private function answerWait(object $wait, YakToolAnswers $answers, ActiveRequester $requesters): void
     {
-        $thread = Thread::query()->withoutGlobalScopes()->find($wait->thread_id);
+        $thread = Thread::query()->withoutGlobalScopes()->whereKey($wait->thread_id)->first();
 
         if ($thread === null || $wait->generation !== $thread->runner_generation) {
             // Nobody reads this call any more; once its time has passed it leaves the scan for good.
@@ -55,7 +61,7 @@ class AnswerThreadWaitsJob implements ShouldQueue
             return;
         }
 
-        $target = Thread::query()->withoutGlobalScopes()->find($wait->waits_for_thread_id);
+        $target = Thread::query()->withoutGlobalScopes()->whereKey($wait->waits_for_thread_id)->first();
         $isExpired = $wait->wait_until !== null && now()->greaterThanOrEqualTo($wait->wait_until);
 
         if ($target !== null && ! $isExpired && ThreadWaitState::of($target) === $wait->wait_snapshot) {

@@ -69,12 +69,12 @@ class ThreadStatus extends YakTool
     {
         $parts = $thread->plan?->parts()->with('childThread')->orderBy('position')->get() ?? collect();
 
-        return $parts->map(fn ($part): string => 'Plan part ' . $part->name . ' (' . $part->repo . ')' . match (true) {
+        return array_values($parts->map(fn ($part): string => 'Plan part ' . $part->name . ' (' . $part->repo . ')' . match (true) {
             $part->left_out_at !== null => ': left out',
             $part->childThread === null => ': not started',
             ! ThreadReadAccess::mayRead($caller->person, $caller->thread, $part->childThread) => '',
             default => ': ' . StackListing::state($part->childThread),
-        })->all();
+        })->all());
     }
 
     /**

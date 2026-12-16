@@ -32,14 +32,14 @@ beforeEach(function () {
 });
 
 /** Routes the call as the runner's call and returns the router's result. */
-function waitCall(Thread $waiter, Thread $target, string $callId = 'call-1'): YakToolResult
+function waitCall(Thread $waiter, Thread $target, string $callId = '00000000-0000-4000-8000-000000000001'): YakToolResult
 {
     DB::table('thread_tool_calls')->insertOrIgnore(['thread_id' => $waiter->id, 'call_id' => $callId, 'generation' => $waiter->runner_generation, 'tool' => 'wait_for_thread', 'created_at' => now(), 'updated_at' => now()]);
 
     return app(YakToolRouter::class)->handle($waiter, new YakToolCall($callId, 'wait_for_thread', ['thread' => $target->public_id]));
 }
 
-function markPending(Thread $waiter, string $callId = 'call-1'): void
+function markPending(Thread $waiter, string $callId = '00000000-0000-4000-8000-000000000001'): void
 {
     DB::table('thread_tool_calls')->where('thread_id', $waiter->id)->where('call_id', $callId)->update(['pending_at' => now()]);
 }
@@ -112,7 +112,7 @@ it('refuses to wait for itself and for a thread that waits on the caller', funct
     waitCall($this->waiter, $this->target);
     markPending($this->waiter);
     [$targetThread] = [$this->target];
-    $mutual = waitCall($targetThread, $this->waiter, 'call-2');
+    $mutual = waitCall($targetThread, $this->waiter, '00000000-0000-4000-8000-000000000002');
 
     expect($mutual->isError)->toBeTrue()->and($mutual->content)->toContain('would wait on each other');
 });
@@ -145,8 +145,8 @@ it('lets a device wait end when the target changes during the wait', function ()
 });
 
 it('does not let a stale wait of the target block a new wait', function () {
-    waitCall($this->target, $this->waiter, 'old-call');
-    DB::table('thread_tool_calls')->where('call_id', 'old-call')->update(['waits_for_thread_id' => $this->waiter->id, 'wait_snapshot' => 'x', 'wait_until' => now()->subMinute(), 'pending_at' => now()->subMinutes(3)]);
+    waitCall($this->target, $this->waiter, '00000000-0000-4000-8000-0000000000aa');
+    DB::table('thread_tool_calls')->where('call_id', '00000000-0000-4000-8000-0000000000aa')->update(['waits_for_thread_id' => $this->waiter->id, 'wait_snapshot' => 'x', 'wait_until' => now()->subMinute(), 'pending_at' => now()->subMinutes(3)]);
 
     expect(waitCall($this->waiter, $this->target)->isPending)->toBeTrue();
 });
@@ -166,8 +166,8 @@ it('closes the wait of a thread that is gone or of an old generation once it exp
 });
 
 it('answers the later waits when answering an earlier one throws', function () {
-    waitCall($this->waiter, $this->target, 'call-1');
-    waitCall($this->waiter, $this->target, 'call-2');
+    waitCall($this->waiter, $this->target, '00000000-0000-4000-8000-000000000001');
+    waitCall($this->waiter, $this->target, '00000000-0000-4000-8000-000000000002');
     DB::table('thread_tool_calls')->where('thread_id', $this->waiter->id)->update(['pending_at' => now(), 'wait_until' => now()->subSecond()]);
 
     $answered = [];
@@ -175,12 +175,12 @@ it('answers the later waits when answering an earlier one throws', function () {
     $answers->shouldReceive('answer')->twice()->andReturnUsing(function (Thread $thread, string $callId) use (&$answered): void {
         $answered[] = $callId;
 
-        if ($callId === 'call-1') {
+        if ($callId === '00000000-0000-4000-8000-000000000001') {
             throw new RuntimeException('The broker refused the channel.');
         }
     });
 
     (new AnswerThreadWaitsJob)->handle($answers, app(ActiveRequester::class));
 
-    expect($answered)->toBe(['call-1', 'call-2']);
+    expect($answered)->toBe(['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002']);
 });

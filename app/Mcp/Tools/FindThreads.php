@@ -44,7 +44,7 @@ class FindThreads extends YakTool
         $callingRoot = $caller->thread?->rootThread();
 
         $candidates = Thread::query()->withoutGlobalScopes()->whereNull('root_thread_id')
-            ->when($callingRoot !== null, fn (Builder $threads) => $threads->whereKeyNot($callingRoot->id))
+            ->when($callingRoot, fn (Builder $threads, Thread $root) => $threads->whereKeyNot($root->id))
             ->tap(fn (Builder $threads) => $this->matching($threads, $query))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
             ->limit(self::CANDIDATES)->get();

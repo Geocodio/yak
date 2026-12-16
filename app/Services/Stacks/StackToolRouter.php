@@ -8,7 +8,6 @@ use App\Enums\EffortLevel;
 use App\Enums\ThreadKind;
 use App\Exceptions\StackRuleViolation;
 use App\Models\Thread;
-use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
@@ -21,10 +20,7 @@ class StackToolRouter implements YakToolRouter
 {
     public function __construct(
         private readonly YakToolRouter $inner,
-        private readonly StackRules $rules,
         private readonly ChildSpawner $spawner,
-        private readonly StackMessenger $messenger,
-        private readonly HeldEvents $heldEvents,
         private readonly ActiveRequester $requesters,
     ) {}
 
