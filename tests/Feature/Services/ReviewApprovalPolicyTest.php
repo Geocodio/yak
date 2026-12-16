@@ -89,6 +89,15 @@ it('holds a pull request Yak opened with no person behind the work', function (a
     'automation' => [fn () => ['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Automation]],
 ]);
 
+it('holds a pull request an automation thread also opened, next to a person\'s thread', function () {
+    foreach ([ThreadSource::Linear, ThreadSource::Automation] as $source) {
+        ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => $source]))
+            ->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
+    }
+
+    expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toBe(['Yak opened this pull request on its own.']);
+});
+
 it('treats a pull request a person asked Yak for like their own, Yak commits included', function (string $author) {
     config(['yak.git_user_email' => 'yak@noreply.github.com']);
     ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Linear]))
