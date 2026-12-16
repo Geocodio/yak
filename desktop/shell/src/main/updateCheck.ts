@@ -18,6 +18,13 @@ export function describeCheckOutcome(outcome: CheckOutcome | null, currentVersio
                 buttons: ['OK'],
                 restartButton: null,
             };
+        case 'cannotInstall':
+            return {
+                message: `Yak ${outcome.version} cannot install from here`,
+                detail: 'Move Yak to the Applications folder and open it from there to update.',
+                buttons: ['OK'],
+                restartButton: null,
+            };
         case 'upToDate':
             return { message: 'Yak is up to date', detail: `Version ${currentVersion} is the newest version.`, buttons: ['OK'], restartButton: null };
         case 'failed':

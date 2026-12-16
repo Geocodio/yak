@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import type { BuildSettings } from './buildSettings';
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+/** Squirrel stages a download within seconds; one that has waited this long will not be staged. */
+const STAGING_GIVE_UP_MS = 5 * 60 * 1000;
 
 /** The part of electron-updater's AppUpdater that this file uses. */
 export type UpdaterLike = {
@@ -18,6 +20,7 @@ export type UpdaterLike = {
 export type CheckOutcome =
     | { kind: 'ready'; version: string }
     | { kind: 'downloading'; version: string }
+    | { kind: 'cannotInstall'; version: string }
     | { kind: 'upToDate' }
     | { kind: 'failed' };
 
@@ -40,9 +43,11 @@ export function startAutoUpdates(
     updater: UpdaterLike = require('electron-updater').autoUpdater,
     // Electron's own autoUpdater fires when Squirrel has staged the update; an app run from a disk image or a translocated
     // path never gets there, and quitAndInstall then adds another native listener on every call and only waits.
-    staging: { onStaged: () => void; native?: { on(event: 'update-downloaded', listener: () => void): unknown } } = { onStaged: () => {} },
+    staging: { onStaged: () => void; native?: { on(event: 'update-downloaded' | 'error', listener: () => void): unknown } } = { onStaged: () => {} },
 ): AutoUpdates {
     let downloadedVersion: string | null = null;
+    let downloadedAt: number | null = null;
+    let hasStagingFailed = false;
     let isStaged = false;
     let hasReported = false;
     // The pages hear about an update only once it is downloaded and staged, so every install path can finish.
@@ -51,10 +56,15 @@ export function startAutoUpdates(
         hasReported = true;
         onUpdateReady(downloadedVersion);
     };
-    (staging.native ?? require('electron').autoUpdater).on('update-downloaded', () => {
+    const native = staging.native ?? require('electron').autoUpdater;
+    native.on('update-downloaded', () => {
         isStaged = true;
         staging.onStaged();
         reportWhenReady();
+    });
+    // Squirrel refuses to stage a copy on a read-only volume (the disk image) or a translocated path.
+    native.on('error', () => {
+        if (downloadedVersion !== null && !isStaged) hasStagingFailed = true;
     });
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = true;
@@ -66,6 +76,7 @@ export function startAutoUpdates(
             fs.appendFileSync(process.env.YAK_UPDATE_LOG, `update-downloaded ${info.version}\n`);
         }
         downloadedVersion = info.version;
+        downloadedAt ??= Date.now();
         reportWhenReady();
     });
     // A failed check (offline, feed down) is not worth interrupting anyone; the next interval tries again.
@@ -79,8 +90,12 @@ export function startAutoUpdates(
 
     let pendingCheck: Promise<CheckOutcome> | null = null;
     const checkNow = async (): Promise<CheckOutcome> => {
-        // A downloaded update needs no new check: it is ready, or Squirrel is still staging it.
-        if (downloadedVersion !== null) return hasReported ? { kind: 'ready', version: downloadedVersion } : { kind: 'downloading', version: downloadedVersion };
+        // A downloaded update needs no new check: it is ready, Squirrel is still staging it, or this copy cannot be updated.
+        if (downloadedVersion !== null) {
+            if (hasReported) return { kind: 'ready', version: downloadedVersion };
+            const hasWaitedTooLong = downloadedAt !== null && Date.now() - downloadedAt >= STAGING_GIVE_UP_MS;
+            return hasStagingFailed || hasWaitedTooLong ? { kind: 'cannotInstall', version: downloadedVersion } : { kind: 'downloading', version: downloadedVersion };
+        }
         try {
             const result = await updater.checkForUpdates();
             if (result === null) return { kind: 'failed' };

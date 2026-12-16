@@ -154,6 +154,27 @@ describe('checkNow', () => {
         expect(fake.checkForUpdates).toHaveBeenCalledTimes(1);
     });
 
+    it('aDownloadThatSquirrelRefusesCannotInstall', async () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.2.0' });
+        native.emit('error', new Error('Cannot update while running on a read-only volume'));
+
+        expect(await handle.checkNow()).toEqual({ kind: 'cannotInstall', version: '0.2.0' });
+    });
+
+    it('aDownloadNeverStagedCannotInstallAfterFiveMinutes', async () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.2.0' });
+
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1);
+        expect(await handle.checkNow()).toEqual({ kind: 'downloading', version: '0.2.0' });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await handle.checkNow()).toEqual({ kind: 'cannotInstall', version: '0.2.0' });
+
+        native.emit('update-downloaded');
+        expect(await handle.checkNow()).toEqual({ kind: 'ready', version: '0.2.0' });
+    });
+
     it('aSecondClickWaitsForTheSameCheck', async () => {
         const handle = start();
         let answer: (value: unknown) => void = () => {};

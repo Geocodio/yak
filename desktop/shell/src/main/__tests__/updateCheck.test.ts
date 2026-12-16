@@ -25,6 +25,13 @@ describe('describeCheckOutcome', () => {
         expect(dialog.restartButton).toBeNull();
     });
 
+    it('aCopyThatCannotInstallSaysWhereToMoveIt', () => {
+        const dialog = describeCheckOutcome({ kind: 'cannotInstall', version: '0.2.0' }, '0.1.1');
+        expect(dialog.message).toBe('Yak 0.2.0 cannot install from here');
+        expect(dialog.detail).toContain('Applications folder');
+        expect(dialog.restartButton).toBeNull();
+    });
+
     it('aFailureAndAMissingUpdaterSaySo', () => {
         expect(describeCheckOutcome({ kind: 'failed' }, '0.1.1').message).toBe('Yak could not check for updates');
         expect(describeCheckOutcome(null, '0.1.1').message).toBe('This copy of Yak does not check for updates');

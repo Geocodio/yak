@@ -46,7 +46,7 @@ npm run build
 npm run build && npx electron-builder --config electron-builder.config.cjs --mac --arm64
 ```
 
-A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does. "Check for Updates…" in the Yak menu checks at once and answers in a dialog: up to date, downloading, ready (with "Restart to Update"), or failed; a copy without a feed says it does not check.
+A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does. "Check for Updates…" in the Yak menu checks at once and answers in a dialog: up to date, downloading, ready (with "Restart to Update"), failed, or "cannot install from here" when Squirrel refuses to stage the copy (run from the disk image or a translocated path) or has not staged it 5 minutes after the download; a copy without a feed says it does not check.
 
 ### Proving an update
 
