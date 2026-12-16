@@ -12,7 +12,7 @@ claude plugin install yak@yak
 claude plugin update yak
 ```
 
-The install script described in [teleport.md](teleport.md#install) also puts a `yak` launcher at `~/.local/bin/yak`, so `yak` works in your own terminal and not only in Claude Code.
+The install script described in [teleport.md](teleport.md#install) also puts a `yak` launcher at `~/.local/bin/yak`, so `yak` works in your own terminal and not only in Claude Code. `yak login` turns on auto-update for the plugin; by hand: `/plugin`, Marketplaces, `yak`.
 
 The plugin carries one binary per platform: macOS on Apple silicon (`darwin-arm64`), macOS on Intel (`darwin-x86_64`) and Linux on x86_64 (`linux-x86_64`). A small shell script picks the right one. On any other platform it prints `yak does not support <os>/<arch>`. There is no Windows build.
 
