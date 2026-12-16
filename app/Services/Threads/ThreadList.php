@@ -167,7 +167,11 @@ class ThreadList
             $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
         }
 
-        return $review === null ? $response : [...$response, 'review' => $review];
+        if ($review !== null) {
+            $response['review'] = $review;
+        }
+
+        return $response;
     }
 
     /**
@@ -782,6 +786,30 @@ class ThreadList
     }
 
     /**
+     * The people the Mine tab lists a root thread for: the same clauses as `mine`, read from the thread's side.
+     *
+     * @return list<int>
+     */
+    public static function ownerIds(Thread $root): array
+    {
+        $ids = collect([$root->created_by_user_id])
+            ->merge(TaskRun::query()->where('thread_id', $root->id)->whereNotNull('driver_user_id')->pluck('driver_user_id'))
+            ->merge(YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->whereNotNull('started_by_user_id')->pluck('started_by_user_id'))
+            ->merge(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->whereNotNull('brief_by_user_id')->pluck('brief_by_user_id'))
+            ->merge(CoOwnerRequest::query()
+                ->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->select('id'))
+                ->where('status', CoOwnerRequestStatus::Pending)
+                ->pluck('asked_user_ids')->flatten());
+
+        if ($root->owner_user_id !== null && $root->visibility === ThreadVisibility::Private
+            && ThreadAccessRequest::query()->where('thread_id', $root->id)->where('status', ThreadAccessRequestStatus::Pending)->exists()) {
+            $ids->push($root->owner_user_id);
+        }
+
+        return $ids->filter()->map(fn (mixed $id): int => (int) $id)->unique()->values()->all();
+    }
+
+    /**
      * @param  Builder<Thread>  $query
      * @return Builder<Thread>
      */
@@ -967,6 +995,14 @@ class ThreadList
             ? $thread->repositories->concat($thread->children->flatMap(fn (Thread $child) => $child->repositories))
             : $thread->repositories;
 
+        $pullRequests = [];
+
+        foreach ($pullRequestRows as $repository) {
+            if ($repository->pull_request_number !== null && $repository->pull_request_url !== null) {
+                $pullRequests[] = self::pullRequestFacts($repository, $login, isset($yakReviewing[$repository->id]));
+            }
+        }
+
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
             'closedAt' => $thread->closed_at,
@@ -979,10 +1015,7 @@ class ThreadList
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'lastActivityAt' => $lastActivityAt,
             'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),
-            'pullRequests' => array_values($pullRequestRows
-                ->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_number !== null && $repository->pull_request_url !== null)
-                ->map(fn (ThreadRepository $repository) => self::pullRequestFacts($repository, $login, isset($yakReviewing[$repository->id])))
-                ->all()),
+            'pullRequests' => $pullRequests,
             'childStates' => $childStates,
         ], $now);
 

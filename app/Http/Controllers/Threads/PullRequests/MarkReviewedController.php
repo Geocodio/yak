@@ -33,7 +33,13 @@ class MarkReviewedController extends Controller
         abort_if($rows->isEmpty(), 404);
 
         foreach ($rows as $row) {
-            $row->pull_request_reviewed_marks = [...($row->pull_request_reviewed_marks ?? []), $login => $row->pull_request_head_sha];
+            $headSha = $row->pull_request_head_sha;
+
+            if ($headSha === null) {
+                continue;
+            }
+
+            $row->pull_request_reviewed_marks = [...($row->pull_request_reviewed_marks ?? []), $login => $headSha];
             $row->save();
         }
 
