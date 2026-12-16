@@ -10,7 +10,7 @@ use App\Models\ThreadRepository;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * A person's request to have Yak fix one repository's failing CI. It does not
+ * A person's request to have Yak fix one repository's failing CI, or its merge conflicts. It does not
  * spend the repository's automatic retry budget, and the job's uniqueness makes
  * a repeat a no-op.
  */
@@ -36,7 +36,9 @@ class AskToFix
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
         }
 
-        if ($row->ci_status !== 'failing') {
+        $hasConflicts = $row->pull_request_mergeable_state === 'dirty';
+
+        if ($row->ci_status !== 'failing' && ! $hasConflicts) {
             throw ThreadActionRefused::because(ThreadActionRefused::CI_NOT_FAILING, 'CI is not failing on this pull request.');
         }
 
@@ -45,7 +47,9 @@ class AskToFix
 
     private function failureOutput(ThreadRepository $row): ?string
     {
-        $sections = [];
+        $sections = $row->pull_request_mergeable_state === 'dirty'
+            ? ["## Merge conflicts\nThis pull request conflicts with its base branch. Merge the base branch in and resolve the conflicts."]
+            : [];
 
         foreach ($row->ci_checks ?? [] as $check) {
             if ($check['state'] === 'failing') {

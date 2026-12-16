@@ -7,7 +7,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "wisozk.ethelyn@example.com",
+                "email": "yschulist@example.org",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -143,8 +143,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
-            "title": "Libero cupiditate laudantium itaque.",
+            "name": "non-dolorem-facilis",
+            "title": "Enim explicabo repellendus.",
             "repo": "acme/widgets",
             "kind": "general",
             "status": "open",
@@ -175,7 +175,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Libero cupiditate laudantium itaque.",
+                        "title": "Enim explicabo repellendus.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -265,8 +265,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "24eae847-eefc-410f-8d87-6272ea953d44",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
+                "text": "Eligendi et et dignissimos provident et voluptas neque.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Eligendi et et dignissimos provident et voluptas neque.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -482,7 +482,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
+            "errorLog": "Repository 'vitae-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -491,7 +491,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
+            "detail": "Repository 'vitae-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -511,7 +511,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "zte3atk9": "message-24eae847-eefc-410f-8d87-6272ea953d44"
+            "3vrze01r": "message-fef227fe-6505-4578-ba37-981fb5b0f7a7"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -619,7 +619,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -666,7 +666,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "24eae847-eefc-410f-8d87-6272ea953d44",
+                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -727,7 +727,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "24eae847-eefc-410f-8d87-6272ea953d44",
+                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

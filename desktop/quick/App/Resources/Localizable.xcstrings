@@ -221,6 +221,16 @@
         }
       }
     },
+    "Merge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        }
+      }
+    },
     "Ready to merge" : {
       "localizations" : {
         "en" : {

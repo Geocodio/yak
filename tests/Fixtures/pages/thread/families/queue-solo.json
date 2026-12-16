@@ -116,8 +116,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -325,7 +325,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9da312a3-8a04-4806-bef8-0962acc6a964",
+                "uuid": "87574342-73f8-4adb-affb-7a5560cdda53",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -364,7 +364,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f8187918-b4c6-48cd-92fe-ad927658633d",
+                "uuid": "a8ad32b1-445c-445e-84ca-cc27827283ea",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -385,7 +385,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "8a36603b-e672-44b2-83b5-cac70510c6ea",
+                "sendKey": "26c27dac-51a0-4966-aa62-e6152a8bb7ad",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -605,7 +605,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "1y5mj2s6": "message-9da312a3-8a04-4806-bef8-0962acc6a964"
+            "e9kp3fjw": "message-87574342-73f8-4adb-affb-7a5560cdda53"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -684,7 +684,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",

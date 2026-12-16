@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -144,7 +144,7 @@
         "repos": [
             {
                 "slug": "acme/api",
-                "name": "Asperiores Nemo",
+                "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -152,7 +152,7 @@
             },
             {
                 "slug": "acme/cli",
-                "name": "Accusamus Praesentium",
+                "name": "Occaecati Nihil Quam",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -160,7 +160,7 @@
             },
             {
                 "slug": "acme/docs",
-                "name": "Officiis Sequi Quam",
+                "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -168,7 +168,7 @@
             },
             {
                 "slug": "acme/ops",
-                "name": "Ut At Magni",
+                "name": "Itaque Voluptatem Quis",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -176,7 +176,7 @@
             },
             {
                 "slug": "acme/sdk",
-                "name": "Adipisci Quia",
+                "name": "Ipsum Earum Vel",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -184,7 +184,7 @@
             },
             {
                 "slug": "acme/secret",
-                "name": "Voluptates Perspiciatis Sed",
+                "name": "Dicta Accusamus",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -192,7 +192,7 @@
             },
             {
                 "slug": "acme/web",
-                "name": "Sequi Vero Assumenda",
+                "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -200,7 +200,7 @@
             },
             {
                 "slug": "beta/docs",
-                "name": "Qui Dolore",
+                "name": "Laboriosam Ad",
                 "setupStatus": "ready",
                 "setupStep": null,
                 "isPublic": false,
@@ -211,7 +211,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "nobis et",
+                    "name": "eius tempore",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -350,7 +350,7 @@
         "follows": null
     },
     "url": "/threads/new",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",

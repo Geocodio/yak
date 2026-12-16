@@ -110,8 +110,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -197,7 +197,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "aperiam-tenetur-sit",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Write a short report",
             "repo": "workspace",
             "kind": "general",
@@ -305,7 +305,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Voluptatem error magnam eveniet aliquid reprehenderit ut occaecati.",
+                "text": "Et autem sint laboriosam et.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -334,7 +334,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Voluptatem error magnam eveniet aliquid reprehenderit ut occaecati.</p>\n",
+                "bodyHtml": "<p>Et autem sint laboriosam et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -592,7 +592,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
