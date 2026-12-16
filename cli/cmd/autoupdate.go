@@ -13,8 +13,8 @@ import (
 const autoUpdateHint = "Turn on auto-update for the Yak plugin in Claude Code: /plugin, Marketplaces, yak."
 
 // enablePluginAutoUpdate sets extraKnownMarketplaces.yak.autoUpdate in Claude's settings.json when
-// `claude plugin marketplace add` wrote a yak source there. Other values are kept byte for byte.
-// Any problem leaves the file alone and prints the manual hint.
+// `claude plugin marketplace add` wrote a yak source there. Every other value is kept as it is; the file is
+// written as two-space JSON with sorted keys. Any problem leaves the file alone and prints the manual hint.
 func enablePluginAutoUpdate(ctx *Context, claudeConfigDirSetting string) {
 	path := filepath.Join(session.ClaudeConfigDir(ctx.Env, homeDir(ctx), claudeConfigDirSetting), "settings.json")
 	changed, err := setYakAutoUpdate(path)
@@ -48,16 +48,13 @@ func setYakAutoUpdate(path string) (changed bool, err error) {
 		return false, nil
 	}
 	yak["autoUpdate"] = json.RawMessage("true")
-	for _, level := range []struct {
-		parent map[string]json.RawMessage
-		key    string
-		child  map[string]json.RawMessage
-	}{{marketplaces, "yak", yak}, {root, "extraKnownMarketplaces", marketplaces}} {
-		if level.parent[level.key], err = json.Marshal(level.child); err != nil {
-			return false, err
-		}
+	if marketplaces["yak"], err = encodeJSON(yak, ""); err != nil {
+		return false, err
 	}
-	out, err := json.MarshalIndent(root, "", "  ")
+	if root["extraKnownMarketplaces"], err = encodeJSON(marketplaces, ""); err != nil {
+		return false, err
+	}
+	out, err := encodeJSON(root, "  ")
 	if err != nil {
 		return false, err
 	}
@@ -70,7 +67,7 @@ func setYakAutoUpdate(path string) (changed bool, err error) {
 		return false, err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(out, '\n')); err != nil {
+	if _, err := tmp.Write(out); err != nil {
 		tmp.Close()
 		return false, err
 	}
@@ -81,4 +78,16 @@ func setYakAutoUpdate(path string) (changed bool, err error) {
 		return false, err
 	}
 	return true, os.Rename(tmp.Name(), path)
+}
+
+// encodeJSON writes value without escaping <, > and &, so hook commands and URLs in the settings stay readable.
+func encodeJSON(value map[string]json.RawMessage, indent string) ([]byte, error) {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", indent)
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	return buffer.Bytes(), nil
 }
