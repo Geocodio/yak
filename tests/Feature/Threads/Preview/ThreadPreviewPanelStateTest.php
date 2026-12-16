@@ -3,6 +3,7 @@
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadKind;
 use App\Enums\TurnState;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -157,7 +158,7 @@ it('lists one default app without declared apps', function () {
     $thread = previewRunningThread();
     Cache::put("thread-preview:state:{$thread->id}", 'ready');
 
-    expect(panelState($thread)['apps'])->toBe([['name' => 'default', 'url' => panelState($thread)['url'], 'path' => '/', 'isDefault' => true]]);
+    expect(panelState($thread)['apps'])->toBe([['name' => 'default', 'url' => panelState($thread)['url'], 'path' => '/', 'isDefault' => true, 'hasApi' => false]]);
 });
 
 it('lists declared apps with the default first and an app hostname for the others', function () {
@@ -169,9 +170,27 @@ it('lists declared apps with the default first and an app hostname for the other
     ]));
 
     expect(panelState($thread)['apps'])->toBe([
-        ['name' => 'web', 'url' => 'https://t-abc.yak.example.com/', 'path' => '/', 'isDefault' => true],
-        ['name' => 'api', 'url' => 'https://t-abc--api.yak.example.com/', 'path' => '/docs', 'isDefault' => false],
+        ['name' => 'web', 'url' => 'https://t-abc.yak.example.com/', 'path' => '/', 'isDefault' => true, 'hasApi' => false],
+        ['name' => 'api', 'url' => 'https://t-abc--api.yak.example.com/', 'path' => '/docs', 'isDefault' => false, 'hasApi' => false],
     ]);
+});
+
+it('marks the apps with an api block, from the cached manifest or the stored settings', function () {
+    $thread = previewRunningThread();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'api' => ['test_keys' => []]]],
+    ]));
+
+    expect(collect(panelState($thread)['apps'])->pluck('hasApi', 'name')->all())->toBe(['web' => false, 'api' => true]);
+});
+
+it('falls back to the stored settings of the repository for hasApi', function () {
+    $thread = previewRunningThread();
+    Cache::put("thread-preview:state:{$thread->id}", 'ready');
+    Repository::factory()->create(['slug' => $thread->repo, 'preview_manifest' => ['port' => 3000, 'api' => ['test_keys' => []]]]);
+
+    expect(panelState($thread)['apps'][0]['hasApi'])->toBeTrue();
 });
 
 it('gives no url to an app whose hostname would be too long', function () {
@@ -197,8 +216,8 @@ it('gives every target the apps of its own sandbox on its own hostname', functio
 
     expect($targets[0]['apps'])->toHaveCount(1)
         ->and($targets[1]['apps'])->toBe([
-            ['name' => 'web', 'url' => 'https://t-def.yak.example.com/', 'path' => '/', 'isDefault' => true],
-            ['name' => 'api', 'url' => 'https://t-def--api.yak.example.com/', 'path' => '/', 'isDefault' => false],
+            ['name' => 'web', 'url' => 'https://t-def.yak.example.com/', 'path' => '/', 'isDefault' => true, 'hasApi' => false],
+            ['name' => 'api', 'url' => 'https://t-def--api.yak.example.com/', 'path' => '/', 'isDefault' => false, 'hasApi' => false],
         ]);
 });
 

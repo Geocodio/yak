@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, test, type Yak } from '../support/yak.ts';
-import { previewTab } from './helpers.ts';
+import { pickResponse, previewTab } from './helpers.ts';
 
 /* The response of the request client: the body, the earlier responses, Compare and the menu. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';
@@ -49,7 +49,7 @@ test('an older response shows its body and what was sent then, and the menu wait
     await page.getByTestId('api-request-item-apireq01').click();
     await expect(value(page, 'min_total')).toHaveValue('0.8');
 
-    await page.getByLabel('Response shown').selectOption('apireq01old');
+    await pickResponse(page, 'apireq01old');
     await expect(page.getByTestId('api-response-body')).toContainText('older');
     await expect(value(page, 'min_total')).toHaveValue('0.3');
 
@@ -144,7 +144,8 @@ test('Compare lists the changed headers, folds what is the same and lets another
     await expect(page.getByTestId('api-compare-title')).toContainText('200');
     await expect(page.getByTestId('api-compare-title')).toContainText('84 ms');
 
-    await page.getByLabel('Compare with').selectOption('apireq01older');
+    await page.getByLabel('Compare with').click();
+    await page.getByRole('option', { name: /500/ }).click();
     await expect(page.getByTestId('api-compare-title')).toContainText('500');
     await expect(compare).toContainText('error');
 });
@@ -253,7 +254,7 @@ test('a result that a send brings is announced, and picking another response is 
     await page.getByTestId('api-send').click();
     await expect(region).toHaveText('201, 84 milliseconds');
 
-    await page.getByLabel('Response shown').selectOption('apireq01r');
+    await pickResponse(page, 'apireq01r');
     await expect(page.getByTestId('api-response-status')).toContainText('200');
     await expect(region).toHaveText('201, 84 milliseconds');
 });
@@ -276,14 +277,16 @@ test('a response that is still sending is announced when the refresh brings its 
     // A response that another person sent finishes first: it stays silent.
     addResponse(yak, 'apireq01', 'apireq01other', { state: 'answered', status: 500, durationMs: 10, sentBy: 'person', createdAt: '2026-03-02T10:00:01+00:00' }, '{}', [], true);
     yak.append('api_requests.changed', {});
-    await expect(page.getByLabel('Response shown').locator('option')).toHaveCount(3);
+    await page.getByLabel('Response shown').click();
+    await expect(page.getByTestId(/^api-response-option-/)).toHaveCount(3);
+    await page.keyboard.press('Escape');
     await expect(region).toHaveText('');
 
     Object.assign((yak.answers[list].requests as Json[]).find((candidate) => candidate.id === 'apireq01').responses.find((response: Json) => response.id === 'apireq01sent'), { state: 'answered', status: 422, durationMs: 84, hasBody: true });
     yak.append('api_requests.changed', {});
     await expect(region).toHaveText('422, 84 milliseconds');
 
-    await page.getByLabel('Response shown').selectOption('apireq01r');
+    await pickResponse(page, 'apireq01r');
     await expect(region).toHaveText('422, 84 milliseconds');
 });
 
@@ -367,7 +370,8 @@ test('the status slot and the menu of responses say what happened and when', asy
     await page.getByTestId('api-request-item-apireq01').click();
 
     await expect(page.getByTestId('api-response-status')).toHaveText('Failed');
-    const option = page.getByLabel('Response shown').locator('option').first();
+    await page.getByLabel('Response shown').click();
+    const option = page.getByTestId(/^api-response-option-/).first();
     await expect(option).toContainText('Failed');
-    await expect(option).toContainText(/\d+:\d{2}:\d{2}/);
+    await expect(option).toContainText(/\d+:\d{2}\s?[AP]M/);
 });

@@ -46,6 +46,13 @@ it('adds nothing when no manifest was read', function (): void {
         ->and(ApiRequestRules::text($thread))->toBeNull();
 });
 
+it('reads the stored settings of the repository before a preview read the manifest', function (): void {
+    Repository::factory()->create(['slug' => 'acme/stored', 'preview_manifest' => ['port' => 3000, 'api' => ['test_keys' => []]]]);
+    $thread = previewSandboxThread(['repo' => 'acme/stored']);
+
+    expect(ApiRequestRules::text($thread))->toStartWith('API REQUESTS:');
+});
+
 it('adds nothing to a thread limited to the tools of a public repo', function (): void {
     $repository = Repository::factory()->public()->create(['slug' => 'acme/open']);
     $thread = previewSandboxThread(['repo' => $repository->slug]);

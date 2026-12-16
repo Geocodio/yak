@@ -1,3 +1,4 @@
+import { Checkbox, Select } from '@geocodio/console-ui';
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ApiEndpoint, ApiEndpointParameter, ApiRow } from '@/types/api-requests';
@@ -76,9 +77,7 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
 
                 return (
                     <div key={rowId(row)} data-testid="api-param-row" className={`flex items-start gap-2 ${row.isOn ? '' : 'opacity-60'}`}>
-                        <label className="mt-1.5 flex shrink-0 items-center justify-center @max-[44rem]:mt-0 @max-[44rem]:size-11">
-                            <input type="checkbox" checked={row.isOn} onChange={(event) => replace(index, { isOn: event.target.checked })} aria-label={`Send ${row.name || `this ${kind}`}`} />
-                        </label>
+                        <Checkbox className="mt-1.5 shrink-0 justify-center @max-[44rem]:mt-0 @max-[44rem]:size-11" checked={row.isOn} onCheckedChange={(isOn) => replace(index, { isOn })} label={`Send ${row.name || `this ${kind}`}`} hideLabel />
                         <input value={row.name} onChange={(event) => replace(index, { name: event.target.value })} aria-label={`${label} name`} spellCheck={false} className={`${inputClass} w-36 shrink-0 @max-[44rem]:w-28`} />
                         {hasList ? (
                             <ListParameter
@@ -89,14 +88,13 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
                                 onChange={(next) => (isRepeatedRow ? setRepeated(row.name, next) : replace(index, { value: next.join(',') }))}
                             />
                         ) : hint !== undefined && hint.options.length > 0 ? (
-                            <select value={row.value} onChange={(event) => replace(index, { value: event.target.value })} aria-label={`${row.name} value`} className={`${inputClass} flex-1`}>
-                                <option value="" />
-                                {[...new Set([...hint.options, ...(row.value === '' || hint.options.includes(row.value) ? [] : [row.value])])].map((option) => (
-                                    <option key={option} value={option}>
-                                        {option}
-                                    </option>
-                                ))}
-                            </select>
+                            <Select
+                                aria-label={`${row.name} value`}
+                                className="h-[30px] flex-1"
+                                options={[{ value: '', label: '' }, ...[...new Set([...hint.options, ...(row.value === '' || hint.options.includes(row.value) ? [] : [row.value])])].map((option) => ({ value: option, label: option }))]}
+                                value={row.value}
+                                onChange={(next) => next !== null && replace(index, { value: next })}
+                            />
                         ) : (
                             <input value={row.value} onChange={(event) => replace(index, { value: event.target.value })} aria-label={`${row.name || label} value`} placeholder={hint?.hint || 'Empty'} spellCheck={false} className={`${inputClass} flex-1`} />
                         )}

@@ -1,3 +1,4 @@
+import { Checkbox } from '@geocodio/console-ui';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 
@@ -41,10 +42,9 @@ export function ListParameter({ name, options, values, isCut, onChange }: Props)
                     />
                     <div className="flex max-h-44 flex-col overflow-y-auto" data-testid="api-list-options">
                         {matches.map((option) => (
-                            <label key={option} className="flex cursor-pointer items-center gap-2 rounded-chip px-1.5 py-0.5 font-mono text-[12px] text-body hover:bg-panel-2">
-                                <input type="checkbox" checked={values.includes(option)} onChange={() => toggle(option)} />
-                                {option}
-                            </label>
+                            <div key={option} className="rounded-chip px-1.5 py-0.5 hover:bg-panel-2">
+                                <Checkbox checked={values.includes(option)} onCheckedChange={() => toggle(option)} label={option} className="font-mono text-[12px]" />
+                            </div>
                         ))}
                         {matches.length === 0 && <p className="px-1.5 py-1 text-[12px] text-muted">No value matches.</p>}
                     </div>

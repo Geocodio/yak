@@ -37,9 +37,9 @@ type Props = {
     noteToggle?: ReactNode;
     /** The pointer switch; null while nobody else is on the app. */
     pointerToggle?: ReactNode;
-    /** The Page and Requests switch; null for a shared file and while no page is shared. */
+    /** The Browser and API switch; null for a shared file and while no page is shared. */
     viewSwitch?: ReactNode;
-    /** The Requests view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
+    /** The API view is shown: the bar keeps the pickers and the switch, and drops the address and the page widths. */
     isRequestsShown?: boolean;
 };
 
@@ -55,7 +55,7 @@ export function PreviewToolbar({ host, path, onPathChange, onReload, device, onD
                 {apps}
                 {following}
                 {viewSwitch}
-                <span className="min-w-0 flex-1 truncate text-[12px] text-muted">Sends only to this thread&apos;s sandbox</span>
+                <span className="flex-1" />
                 <DocsLink url={docsUrl} />
             </div>
         );
