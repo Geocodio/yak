@@ -49,7 +49,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
         if ($thread !== null) {
             $rootThreadId = $thread->parent_thread_id ?? $thread->id;
-            DB::afterCommit(fn () => self::dispatch($rootThreadId));
+            DB::afterCommit(fn () => rescue(fn () => self::dispatch($rootThreadId)));
         }
     }
 

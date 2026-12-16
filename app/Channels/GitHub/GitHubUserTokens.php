@@ -186,7 +186,7 @@ class GitHubUserTokens
         ])->save();
 
         // The unique lock is taken at dispatch, so the dispatch waits for the commit to keep its lock row out of the transaction.
-        DB::afterCommit(fn () => SpreadPersonGhTokenJob::dispatch($user->id));
+        DB::afterCommit(fn () => rescue(fn () => SpreadPersonGhTokenJob::dispatch($user->id)));
 
         return $accessToken;
     }
