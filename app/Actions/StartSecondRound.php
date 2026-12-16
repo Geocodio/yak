@@ -2,11 +2,8 @@
 
 namespace App\Actions;
 
-use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\Repository;
-use App\Models\YakTask;
 
 class StartSecondRound
 {
@@ -18,9 +15,10 @@ class StartSecondRound
      * review had findings, and the current head has not been reviewed yet.
      * The trigger is one of threads_resolved, comment or quiet_period.
      *
-     * A `/yak review` comment also runs the review again when Yak's last review of the pull request stopped
-     * before finishing, at any approval level. Only that comment does: a stopped review never starts again by
-     * itself, so a usage limit that resets does not set off every stopped review at once.
+     * A `/yak review` comment reviews any head that has no review yet, at any approval level: the changes since
+     * Yak's last review, or the whole pull request when none stands (for example after a review that stopped).
+     * Only that comment does: a stopped review never starts again by itself, so a usage limit that resets does
+     * not set off every stopped review at once.
      *
      * @param  array<string, mixed>  $pullRequest
      */
@@ -33,8 +31,17 @@ class StartSecondRound
 
         $prUrl = (string) $pullRequest['html_url'];
 
-        if ($trigger === 'comment' && $this->lastReviewStopped($prUrl)) {
-            return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null;
+        $alreadyReviewed = PrReview::query()
+            ->where('pr_url', $prUrl)
+            ->where('commit_sha_reviewed', (string) $pullRequest['head']['sha'])
+            ->exists();
+
+        if ($alreadyReviewed) {
+            return false;
+        }
+
+        if ($trigger === 'comment') {
+            return $this->enqueuePrReview->dispatchReReview($repository, $pullRequest) !== null;
         }
 
         if ($repository->approvalLevel() < 2) {
@@ -51,31 +58,7 @@ class StartSecondRound
             return false;
         }
 
-        $alreadyReviewed = PrReview::query()
-            ->where('pr_url', $prUrl)
-            ->where('commit_sha_reviewed', (string) $pullRequest['head']['sha'])
-            ->exists();
-
-        if ($alreadyReviewed) {
-            return false;
-        }
-
         return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null;
-    }
-
-    /**
-     * Whether Yak's last review task for the pull request failed, so no review of it stands for that run.
-     */
-    private function lastReviewStopped(string $prUrl): bool
-    {
-        $status = YakTask::query()
-            ->withoutGlobalScopes()
-            ->where('mode', TaskMode::Review)
-            ->where('pr_url', $prUrl)
-            ->latest('id')
-            ->value('status');
-
-        return $status === TaskStatus::Failed;
     }
 
     /**

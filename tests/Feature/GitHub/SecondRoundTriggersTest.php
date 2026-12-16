@@ -259,7 +259,7 @@ it('starts a review after the quiet period only when the head is unchanged and c
     'a Yak review check of another app running' => ['sha-new', [['status' => 'completed'], ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 5, 'slug' => 'other-ci']]], 0],
 ]);
 
-it('runs a stopped review again on a /yak review comment at any level, and never by itself', function () {
+it('runs a whole review again on a /yak review comment after a stopped first review, at any level, and never by itself', function () {
     $this->review->delete();
     $this->repository->update(['approval_level' => 1]);
     YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'app', 'pr_url' => ROUND_PR_URL, 'external_id' => ROUND_PR_URL, 'status' => TaskStatus::Failed]);
@@ -277,4 +277,35 @@ it('runs a stopped review again on a /yak review comment at any level, and never
     ]);
 
     expect(roundReviews())->toBe(1);
+});
+
+it('reviews only the changes since the last review on a /yak review comment, even when that review found nothing', function () {
+    $this->review->comments()->delete();
+    $this->review->update(['risk_assessment' => ['event' => 'APPROVE', 'findings_count' => 0]]);
+    $this->repository->update(['approval_level' => 1]);
+    fakeRoundGitHub();
+
+    postRoundEvent('issue_comment', [
+        'action' => 'created',
+        'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
+        'comment' => ['body' => '/yak review', 'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User'], 'author_association' => 'NONE'],
+    ]);
+
+    $context = json_decode((string) YakTask::where('mode', TaskMode::Review)->where('external_id', ROUND_PR_URL)->where('status', 'pending')->sole()->context, true);
+
+    expect($context['review_scope'])->toBe('incremental')
+        ->and($context['incremental_base_sha'])->toBe('sha-old');
+});
+
+it('does not review a head again on a /yak review comment', function () {
+    $this->review->update(['commit_sha_reviewed' => 'sha-new']);
+    fakeRoundGitHub();
+
+    postRoundEvent('issue_comment', [
+        'action' => 'created',
+        'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
+        'comment' => ['body' => '/yak review', 'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User'], 'author_association' => 'NONE'],
+    ]);
+
+    expect(roundReviews())->toBe(0);
 });
