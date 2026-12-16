@@ -3,6 +3,7 @@
 use App\Enums\GitHubVisibility;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
@@ -241,6 +242,17 @@ it('a person turn on a public-limited thread still gets the person\'s token', fu
     app(ThreadGitHubCredentials::class)->install($thread);
 
     expect($this->world->files['box'])->toBe('ghu_a');
+});
+
+it('a person turn on a thread whose push is held back gets the read-only token, never the person\'s', function () {
+    $thread = personGhThread();
+    $thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+    personGhTurn($thread, $this->jane);
+
+    app(ThreadGitHubCredentials::class)->install($thread);
+
+    expect($this->world->files['box'])->toBe('ghs_read')
+        ->and($this->wrappers)->toBe([]);
 });
 
 it('the end of the turn rewrites the bot token and rotates the person token', function () {

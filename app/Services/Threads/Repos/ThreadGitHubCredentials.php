@@ -285,7 +285,8 @@ class ThreadGitHubCredentials
             if ($ghNames === []) {
                 $this->removeGhToken($thread);
             } else {
-                $person = $identity->kind === 'person' ? $identity->person : null;
+                // A person token writes wherever the person may, so a thread whose push is held back keeps the read-only agent token.
+                $person = $identity->kind === 'person' && $access === 'write' ? $identity->person : null;
 
                 // No person token reaches a sandbox where an old shell of `yak` could still read it.
                 if ($person !== null) {
