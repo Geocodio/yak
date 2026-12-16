@@ -4,6 +4,7 @@ import { AutomationCard } from '@/components/threads/cards/AutomationCard';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
 import { CoOwnerCard } from '@/components/threads/cards/CoOwnerCard';
+import { LinearIssueCheckCard } from '@/components/threads/cards/LinearIssueCheckCard';
 import { ExistingWorkCard } from '@/components/threads/cards/ExistingWorkCard';
 import { EarlyWarningCard } from '@/components/threads/cards/EarlyWarningCard';
 import { RepositoryQuestionCard } from '@/components/threads/cards/RepositoryQuestionCard';
@@ -13,7 +14,7 @@ import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
     /** Sign-in and sensitive-connection cards; they sit above the one card. */
     connectionRequests?: ConnectionRequest[];
     onOpenChanges: () => void;
@@ -26,7 +27,8 @@ type Props = {
 
 /** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
 export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer } = page;
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
+    const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
     let content = null;
     let anchor = '';
@@ -54,7 +56,7 @@ export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMo
         content = <StopCard threadId={thread.id} stopped={stopped} actions={actions} onMove={onMove} onShowLog={onShowLog} title={isExpiredCoOwnerStop ? 'The co-owner request expired' : undefined} />;
     }
 
-    if (content === null && proposal === null && connectionRequests.length === 0) {
+    if (content === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
         return null;
     }
 
@@ -63,6 +65,7 @@ export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMo
             <div className="mx-auto flex max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
                 {proposal}
+                {linearCheck}
                 {content !== null && <div id={anchor === '' ? undefined : anchor}>{content}</div>}
             </div>
         </div>

@@ -67,11 +67,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the twenty Yak tools on a server named yak', () => {
+test('it defines exactly the expected Yak tools on a server named yak', () => {
   const { yak } = setup();
   assert.equal(yak.createServer().name, 'yak');
   assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'find_threads', 'finish_run', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
+    ['add_repository', 'find_threads', 'finish_run', 'link_linear_issue', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -117,6 +117,16 @@ test('report_note_outcome takes a number, done or not_done, and a summary', () =
   assert.deepEqual(schema.parse({ note: 2, outcome: 'done', summary: 'x' }), { note: 2, outcome: 'done', summary: 'x' });
   assert.throws(() => schema.parse({ outcome: 'done' }));
   assert.throws(() => schema.parse({ note: 2, outcome: 'maybe', summary: 'x' }));
+});
+
+test('link_linear_issue takes the ticket and whether it was created, and forwards them', () => {
+  const { written, byName } = setup();
+  const tool = byName('link_linear_issue');
+  const input = { issue: 'ENG-123', created: true };
+  assert.deepEqual(tool.schema.parse(input), input);
+  assert.throws(() => tool.schema.parse({ created: true }));
+  tool.handler(input);
+  assert.deepEqual(written[0], { type: 'yak.tool_call', call_id: 'call-1', tool: 'link_linear_issue', input });
 });
 
 test('raise_decision takes first_request, second_request and reason and forwards them', () => {
@@ -184,7 +194,7 @@ test('it does not offer the tools that have no answer in this session', () => {
   const names = yak.createServer(['spawn_thread', 'finish_run']).instance.tools.map((entry) => entry.name);
   assert.equal(names.includes('spawn_thread'), false);
   assert.equal(names.includes('finish_run'), false);
-  assert.equal(names.length, 18);
+  assert.equal(names.length, 19);
 });
 
 test('request_details sends its source and need to Yak and is hidden by name', async () => {

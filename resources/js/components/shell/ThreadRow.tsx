@@ -1,6 +1,6 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, CircleAlert, Lock, Star, Trash2 } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, Eye, Lock, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { YakAvatar } from '@/components/brand/YakAvatar';
@@ -83,6 +83,7 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
     const stateText = row.stateText ?? '';
     const word = stateWord({ state, stateText });
     const isUnread = row.isUnread && !active;
+    const isReviewing = row.reviewKind != null;
 
     return (
         <div data-testid={`thread-row-${row.id}`}>
@@ -92,14 +93,16 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                     aria-current={active ? 'page' : undefined}
                     className={cn('flex h-7 min-w-0 items-center gap-2 rounded-control pr-1.5 pl-2 text-[12.5px] text-body hover:bg-panel-2 max-md:h-10', active && 'bg-brand-soft font-medium hover:bg-brand-soft', state === 'closed' && 'opacity-70')}
                 >
-                    <StateIcon state={state} size={14} />
+                    {isReviewing ? <Eye size={14} aria-hidden className="shrink-0 text-accent-text" data-testid={`thread-review-${row.id}`} /> : <StateIcon state={state} size={14} />}
                     <span className={cn('truncate', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
                         {row.name ?? row.title}
-                        <span className="sr-only">, {word.toLowerCase()}</span>
+                        <span className="sr-only">, {isReviewing ? 'needs review' : word.toLowerCase()}</span>
                     </span>
                     {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
                     {isUnread ? <UnreadDot id={row.id} /> : null}
-                    {state === 'needs_you' ? (
+                    {isReviewing ? (
+                        <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>Review</span>
+                    ) : state === 'needs_you' ? (
                         <span aria-hidden className={cn(PILL, 'bg-accent-soft text-accent-text')}>{word}</span>
                     ) : row.pullRequests.length > 0 ? (
                         <PullRequestNumber row={row} />
@@ -143,7 +146,7 @@ function StatusLine({ row }: { row: ThreadListRow }) {
     const family = familyState(row);
 
     if (family !== null) {
-        return <span className={cn('truncate', family.tone === 'fail' && 'text-fail')}>{family.text}</span>;
+        return <span className={cn('truncate', family.tone === 'fail' && 'text-fail', family.tone === 'accent' && 'text-accent-text')}>{family.text}</span>;
     }
 
     return row.repo === WORKSPACE_SLUG ? <span className="truncate">No repository</span> : <span className={cn('truncate', row.repo !== '' && 'font-mono')}>{row.repo || STATUS_TEXT[row.status]}</span>;

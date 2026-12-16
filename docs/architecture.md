@@ -92,6 +92,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `request_refresh` | `RefreshToolRouter` | Runs the refresh commands from `.yak/` |
 | `send_api_request` | `ApiRequestToolRouter` | Sends a request to the thread's running app and answers with the stored, redacted response |
 | `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
+| `link_linear_issue` | `LinearToolRouter` | Links a Linear ticket to the thread family and brings it up to date |
 
 ## Credentials
 

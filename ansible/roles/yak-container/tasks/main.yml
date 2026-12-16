@@ -232,3 +232,13 @@
     command: "php /app/artisan yak:resume-interrupted-tasks"
   failed_when: false
 
+
+# Every deploy pulls a new geocodio/yak:<sha> image of several GB. Images no container uses are
+# removed once they were built more than a day ago; a rollback to an older commit pulls its image again.
+# A full disk stops Redis writing its append-only file, and every page then answers 500.
+- name: Remove unused Docker images older than a day
+  community.docker.docker_prune:
+    images: true
+    images_filters:
+      dangling: false
+      until: 24h

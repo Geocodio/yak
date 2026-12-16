@@ -17,6 +17,14 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pu
     if (row.status !== 'running' && count('failed') > 0) {
         return { text: `${plural(count('failed'), 'sub-thread')} failed`, tone: 'fail' };
     }
+    const reviews = row.children.filter((child) => child.reviewKind != null);
+
+    if (reviews.length > 0) {
+        const briefs = reviews.filter((child) => child.reviewKind === 'brief').length;
+        const noun = briefs === reviews.length ? 'brief' : briefs === 0 ? 'message' : 'text';
+
+        return { text: `${plural(reviews.length, noun)} to review`, tone: 'accent' };
+    }
     if (count('working') > 0) {
         return { text: `${plural(count('working'), 'sub-thread')} working`, tone: 'info' };
     }

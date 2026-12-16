@@ -3,6 +3,7 @@
 use App\Enums\DiffFileStatus;
 use App\Enums\ThreadSandboxState;
 use App\Events\ThreadDiffUpdated;
+use App\Exceptions\SandboxFrozen;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -10,6 +11,7 @@ use App\Services\Threads\ThreadDiffCapture;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Tests\Support\LocalGitSandboxManager;
 
 beforeEach(function () {
@@ -201,5 +203,20 @@ it('keeps the previous diff and returns null when git fails', function () {
         ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->value('id'))->toBe($previous->id);
 
     Exceptions::assertReported(RuntimeException::class);
+    Event::assertNotDispatched(ThreadDiffUpdated::class);
+});
+
+it('keeps the previous diff without a report when the sandbox is paused under the capture', function () {
+    Exceptions::fake();
+    workspaceWrite('one.txt', "1\n");
+    $previous = app(ThreadDiffCapture::class)->capture($this->thread);
+    Event::fake([ThreadDiffUpdated::class]);
+
+    $this->git->queueExecResult(SandboxFrozen::in('exec', Process::result(errorOutput: 'Error: Instance is frozen', exitCode: 1)));
+
+    expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeNull()
+        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->value('id'))->toBe($previous->id);
+
+    Exceptions::assertNotReported(SandboxFrozen::class);
     Event::assertNotDispatched(ThreadDiffUpdated::class);
 });

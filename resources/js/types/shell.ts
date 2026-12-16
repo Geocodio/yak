@@ -66,6 +66,8 @@ export type ThreadListRow = {
     failureCount: number;
     /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */
     name?: string;
+    /** Sub-thread rows only: what a person must read before the text reaches the sub-thread; absent from an older server. */
+    reviewKind?: 'brief' | 'message' | null;
     /** Sub-thread rows only, and absent from an older server. */
     state?: BoardRowState;
     /** What `state` means for this viewer, such as "Asks Jane". */

@@ -137,6 +137,13 @@ test('system prompt sends same-branch parallel work to the Agent tool and separa
         ->toContain('without `repo` you merge its branch into yours when its result arrives');
 });
 
+test('the Linear ticket line is shown to a sub-thread too, since the tool links to the root', function () {
+    $task = YakTask::factory()->pending()->create();
+
+    expect(YakPromptBuilder::systemPrompt($task, thread: new Thread(['parent_thread_id' => 1])))->toContain('LINEAR TICKETS:')
+        ->and(YakPromptBuilder::systemPrompt($task, thread: new Thread))->toContain('LINEAR TICKETS:');
+});
+
 test('system prompt tells Claude what each sub-thread kind sees and that results come back on their own', function () {
     $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
