@@ -22,6 +22,42 @@ fi
 say "Adding the Yak marketplace"
 claude plugin marketplace add "$marketplace"
 
+say "Turning on auto-update for the Yak plugin"
+settings_file=${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json
+auto_update_on() {
+  [ -f "$settings_file" ] || return 1
+  settings_tmp=$(mktemp "$settings_file.XXXXXX") || return 1
+  if ! cp -p "$settings_file" "$settings_tmp" || ! set_auto_update "$settings_tmp"; then
+    rm -f "$settings_tmp"
+    return 1
+  fi
+  mv "$settings_tmp" "$settings_file"
+}
+set_auto_update() {
+  # plutil on macOS (python3 there can be a stub that opens an install prompt), python3 elsewhere.
+  if command -v plutil >/dev/null 2>&1; then
+    plutil -extract extraKnownMarketplaces.yak.source json -o /dev/null "$1" >/dev/null 2>&1 \
+      && plutil -replace extraKnownMarketplaces.yak.autoUpdate -bool true "$1" >/dev/null 2>&1
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 - "$1" >/dev/null 2>&1 <<'PY'
+import json, sys
+path = sys.argv[1]
+with open(path) as handle:
+    settings = json.load(handle)
+entry = settings["extraKnownMarketplaces"]["yak"]
+if "source" not in entry:
+    sys.exit(1)
+entry["autoUpdate"] = True
+with open(path, "w") as handle:
+    json.dump(settings, handle, indent=2)
+    handle.write("\n")
+PY
+  else
+    false
+  fi
+}
+auto_update_on || echo "Turn on auto-update in Claude Code: /plugin, Marketplaces, yak."
+
 say "Installing the Yak plugin"
 claude plugin install yak@yak
 
