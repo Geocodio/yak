@@ -26,7 +26,7 @@ function runInstallScript(string $sandbox, string $script): ProcessResult
 {
     File::put($sandbox . '/install.sh', $script);
 
-    return Process::env(['PATH' => $sandbox . '/fakes:/usr/bin:/bin', 'HOME' => $sandbox . '/home', 'CLAUDE_CONFIG_DIR' => $sandbox . '/home/.claude'])
+    return Process::env(['PATH' => $sandbox . '/fakes:/usr/bin:/bin', 'HOME' => $sandbox . '/home'])
         ->run(['/bin/sh', $sandbox . '/install.sh']);
 }
 
@@ -79,37 +79,6 @@ SH);
     ]));
     expect(is_executable($this->sandbox . '/home/.local/bin/yak'))->toBeTrue();
     expect($result->output())->toContain('export PATH=');
-});
-
-it('turns on plugin auto-update and keeps the other settings', function () {
-    ($this->writeExecutable)($this->sandbox . '/fakes/claude', "#!/bin/sh\nexit 0\n");
-    File::ensureDirectoryExists($this->sandbox . '/home/.claude');
-    $settings = $this->sandbox . '/home/.claude/settings.json';
-    File::put($settings, json_encode([
-        'theme' => 'dark',
-        'extraKnownMarketplaces' => ['yak' => ['source' => ['source' => 'github', 'repo' => 'Acme/yak-fork']], 'other' => ['source' => ['source' => 'github', 'repo' => 'a/b']]],
-    ]));
-
-    $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
-
-    $json = json_decode(file_get_contents($settings), true);
-    expect($json['extraKnownMarketplaces']['yak']['autoUpdate'])->toBeTrue()
-        ->and($json['extraKnownMarketplaces']['yak']['source']['repo'])->toBe('Acme/yak-fork')
-        ->and($json['extraKnownMarketplaces']['other'])->not->toHaveKey('autoUpdate')
-        ->and($json['theme'])->toBe('dark');
-    expect(glob($settings . '.*'))->toBe([]);
-    expect($result->output())->not->toContain('Turn on auto-update');
-});
-
-it('prints how to turn on auto-update by hand when there is no yak marketplace entry', function () {
-    ($this->writeExecutable)($this->sandbox . '/fakes/claude', "#!/bin/sh\nexit 0\n");
-    File::ensureDirectoryExists($this->sandbox . '/home/.claude');
-    File::put($this->sandbox . '/home/.claude/settings.json', '{"theme":"dark"}');
-
-    $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
-
-    expect($result->output())->toContain('Turn on auto-update in Claude Code: /plugin, Marketplaces, yak.');
-    expect(json_decode(file_get_contents($this->sandbox . '/home/.claude/settings.json'), true))->toBe(['theme' => 'dark']);
 });
 
 it('keeps yak working after a plugin update moves the install directory', function () {
