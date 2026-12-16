@@ -3,6 +3,7 @@
 namespace App\Channels\GitHub;
 
 use App\Models\User;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -28,19 +29,23 @@ class GitHubUserTokens
             return $user->github_access_token;
         }
 
-        return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): ?string {
-            $user->refresh();
+        try {
+            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): ?string {
+                $user->refresh();
 
-            if ($user->github_access_token === null) {
-                return null;
-            }
+                if ($user->github_access_token === null) {
+                    return null;
+                }
 
-            if ($this->isFresh($user)) {
-                return $user->github_access_token;
-            }
+                if ($this->isFresh($user)) {
+                    return $user->github_access_token;
+                }
 
-            return $this->refresh($user);
-        });
+                return $this->refresh($user);
+            });
+        } catch (LockTimeoutException) {
+            return null;
+        }
     }
 
     public function forget(User $user): void

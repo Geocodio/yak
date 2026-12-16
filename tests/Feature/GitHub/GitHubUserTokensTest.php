@@ -2,6 +2,8 @@
 
 use App\Channels\GitHub\GitHubUserTokens;
 use App\Models\User;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
@@ -107,4 +109,26 @@ it('keeps the token when GitHub answers 503', function () {
     expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
     expect($user->fresh()->github_refresh_token)->toBe('ghr_old')
         ->and($user->fresh()->github_access_token)->toBe('ghu_old');
+});
+
+it('returns null and keeps the token when the refresh lock times out', function () {
+    $lock = Mockery::mock(Lock::class);
+    $lock->shouldReceive('block')->andThrow(new LockTimeoutException);
+    Cache::shouldReceive('lock')->once()->andReturn($lock);
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
+    expect($user->fresh()->github_access_token)->toBe('ghu_old');
+    Http::assertNothingSent();
+});
+
+it('uses the token another worker refreshed while waiting for the lock', function () {
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+    User::find($user->id)->forceFill([
+        'github_access_token' => 'ghu_other',
+        'github_access_token_expires_at' => now()->addHours(8),
+    ])->save();
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBe('ghu_other');
+    Http::assertNothingSent();
 });
