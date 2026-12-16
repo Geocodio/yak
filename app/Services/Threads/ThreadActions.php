@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Http\Resources\PersonRefData;
+use App\Mcp\ToolAttribution;
 use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -63,26 +64,29 @@ class ThreadActions
     }
 
     /**
-     * Nothing is recorded for a null actor or while only one person has acted in the thread. Inside a transaction the
+     * Nothing is recorded for a null actor, nor, unless a tool did it, while only one person has acted in the thread. Inside a transaction the
      * action waits for the commit.
      *
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
         if ($actor !== null) {
+            $scopedVia = isset($extra['via']) ? null : ToolAttribution::scopedVia($thread);
+            $extra = $scopedVia === null ? $extra : [...$extra, 'via' => $scopedVia];
             DB::afterCommit(fn () => $this->recordNow($thread, $kind, $actor, $extra));
         }
     }
 
     /**
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
      */
     private function recordNow(Thread $thread, string $kind, User $actor, array $extra): void
     {
         $this->participants->recordQuietly($thread, $actor);
 
-        if (! $this->hasSharedWork($thread)) {
+        // An action that a tool did leaves its line with where it came from, also while only one person has acted.
+        if (! isset($extra['via']) && ! $this->hasSharedWork($thread)) {
             return;
         }
 
@@ -99,6 +103,7 @@ class ThreadActions
             'actor' => $actorRef,
             'forPerson' => PersonRefData::for($thread, $extra['forUser'] ?? null, $extra['forName'] ?? null),
             'text' => $text === null ? null : Str::limit($text, self::TEXT_LENGTH, ''),
+            ...isset($extra['via']) ? ['via' => $extra['via']] : [],
         ]);
     }
 }

@@ -94,6 +94,12 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
 | `link_linear_issue` | `LinearToolRouter` | Links a Linear ticket to the thread family and brings it up to date |
 
+**One catalog, two ways in.** The tools are classes in `app/Mcp/Tools`, listed in `YakToolCatalog`. A thread gets them through the runner (the list arrives in `start.yakTools`, and `YakToolRouter` runs the call). Claude Code on a computer gets the same tools from `yak mcp`, which relays JSON-RPC to `/api/cli/v1/mcp` (`YakServer`) with the device token. Threads of a public repository do not get the cross-thread tools.
+
+**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool merges, pushes the default branch or deploys, and none waits on an outside API. Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
+
+**Waiting.** `wait_for_thread` holds a call for up to 90 seconds in a thread, because the runner keeps the call open through a pending answer. From a computer a call lasts at most 10 seconds and then answers "Still running. Call wait_for_thread again", so no web worker is held for long.
+
 ## Credentials
 
 Real credentials never enter a sandbox.

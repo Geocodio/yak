@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\PollPullRequestReactionsJob;
+use App\Jobs\AnswerThreadWaitsJob;
 use App\Jobs\Deployments\BackfillOpenPrDeploymentsJob;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
@@ -34,6 +35,9 @@ Schedule::command('yak:cleanup-sandboxes')->hourly();
 Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-lost-pending')->everyFiveMinutes()->withoutOverlapping(30);
+// Waits for other threads are answered by a job that queues its own next pass 5 seconds later while waits are open.
+// This entry only restarts that chain when it stopped; the job is unique, so it never starts a second chain.
+Schedule::job(new AnswerThreadWaitsJob)->everyMinute();
 Schedule::command('yak:timeout-ci')->everyFifteenMinutes();
 // Inside the 45-minute life of a sandbox's credentials marker, so a shell on an idle sandbox never waits on GitHub.
 Schedule::call(fn () => RenewRunningSandboxTokensJob::dispatchForRunningSandboxes())->everyThirtyMinutes()->name('sandboxes:renew-github-tokens')->withoutOverlapping(25);

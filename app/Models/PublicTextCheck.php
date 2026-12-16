@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
  * @property string|null $reason Why a text that a person sent waits again; the card shows it.
  * @property PublicTextCheckState $state
  * @property int|null $decided_by_user_id
+ * @property array{answers: array<string, array{choices: list<string>, other: string|null}>, note: string|null}|null $answers The questions an answer check responds to, with the chosen options; the text holds the person's own words.
  * @property CarbonImmutable|null $decided_at
  * @property Carbon $created_at
  * @property CarbonImmutable|null $delivered_at When the sent text reached the sub-thread. A sent check without it is delivered by the next press or by the sweep.
@@ -47,6 +48,7 @@ class PublicTextCheck extends Model
         return [
             'kind' => PublicTextCheckKind::class,
             'state' => PublicTextCheckState::class,
+            'answers' => 'array',
             'decided_at' => 'immutable_datetime',
             'delivered_at' => 'immutable_datetime',
         ];

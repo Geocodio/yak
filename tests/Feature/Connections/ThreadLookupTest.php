@@ -12,14 +12,13 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Threads\Lookup\ThreadLookupToolRouter;
 use App\Services\Threads\YakToolRouter;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
 
 function lookupThreadTool(Thread $from, string $tool, array $input): string
 {
-    return app(ThreadLookupToolRouter::class, ['inner' => app(YakToolRouter::class)])->handle($from, new YakToolCall('c', $tool, $input))->content;
+    return app(YakToolRouter::class)->handle($from, new YakToolCall('c', $tool, $input))->content;
 }
 
 beforeEach(function () {

@@ -215,7 +215,7 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number; via?: ActionVia };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */
@@ -225,6 +225,9 @@ export type ThreadEventDataMap = {
     /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). `at` is when, to the millisecond; older events have only the envelope's time. */
     setup: { step: SetupStep; branch: string | null; at?: string };
 };
+
+/** Where an action taken through a Yak tool came from: another thread, or Claude Code on the person's computer. Absent for dashboard actions. */
+export type ActionVia = { source: 'thread'; threadId?: string; title?: string | null } | { source: 'device' };
 
 export type SetupStep = 'sandbox' | 'checkout' | 'agent';
 

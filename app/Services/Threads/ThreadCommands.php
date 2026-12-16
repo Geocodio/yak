@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\RunnerState;
 use App\Enums\ThreadKind;
+use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -11,7 +12,6 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 
 /**
@@ -96,7 +96,9 @@ class ThreadCommands
                 'placeholder' => $placeholder,
                 'anthropicBaseUrl' => (string) config('yak.threads.auth_proxy_url'),
                 'disallowedTools' => self::DISALLOWED_TOOLS,
-                'hiddenYakTools' => $this->hiddenYakTools($thread),
+                'yakTools' => $yakTools = app(YakToolCatalog::class)->forThread($thread),
+                // A runner kept in a sandbox from before the list existed reads the hidden names instead.
+                'hiddenYakTools' => array_values(array_diff(array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()), array_column($yakTools, 'name'))),
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),
@@ -113,22 +115,6 @@ class ThreadCommands
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
         ])->save();
-    }
-
-    /**
-     * The Yak tools that refuse every call in this kind of thread, so the agent never sees them.
-     *
-     * @return list<string>
-     */
-    private function hiddenYakTools(Thread $thread): array
-    {
-        $hidden = match (true) {
-            $thread->isChild() => ['spawn_thread', 'propose_plan', 'set_checklist', 'report_joint_test', 'finish_run'],
-            $thread->automation_run_id === null => ['finish_run'],
-            default => [],
-        };
-
-        return $thread->hasPublicRepoLimits() ? [...$hidden, ...PublicRepoToolRouter::HIDDEN_TOOLS] : [...$hidden, 'request_details'];
     }
 
     /**

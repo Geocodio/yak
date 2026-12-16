@@ -1,7 +1,8 @@
 import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { z } from 'zod';
 import { createYakTools, TOOL_CALL_TIMEOUT_MS } from '../lib/yak-tools.mjs';
-import { fakeTool, fakeCreateSdkMcpServer } from './helpers/fake-sdk.mjs';
+import { fakeTool, fakeCreateSdkMcpServer, yakToolDefinitions } from './helpers/fake-sdk.mjs';
 
 function setup(options = {}) {
   const written = [];
@@ -13,8 +14,10 @@ function setup(options = {}) {
     createSdkMcpServer: fakeCreateSdkMcpServer,
     ...options,
   });
-  const byName = (name) => yak.createServer().instance.tools.find((entry) => entry.name === name);
-  return { yak, written, byName };
+  const definitions = options.definitions ?? yakToolDefinitions;
+  const createServer = () => yak.createServer(definitions);
+  const byName = (name) => createServer().instance.tools.find((entry) => entry.name === name);
+  return { yak, written, byName, createServer };
 }
 
 test('it writes a yak.tool_call line with a fresh call_id and resolves on tool_result', async () => {
@@ -67,11 +70,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the expected Yak tools on a server named yak', () => {
-  const { yak } = setup();
-  assert.equal(yak.createServer().name, 'yak');
-  assert.deepEqual(yak.createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'find_threads', 'finish_run', 'link_linear_issue', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_details', 'request_refresh', 'request_walkthrough', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps']);
+test('it defines exactly the thirty-seven Yak tools on a server named yak', () => {
+  const { createServer } = setup();
+  assert.equal(createServer().name, 'yak');
+  assert.deepEqual(createServer().instance.tools.map((entry) => entry.name).sort(),
+    ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'automation_runs', 'close_thread', 'find_threads', 'finish_run', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'list_threads', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_access', 'request_details', 'request_preview', 'request_refresh', 'request_review', 'request_walkthrough', 'run_automation', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'thread_pull_request', 'thread_status', 'update_steps', 'wait_for_thread']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -119,16 +122,6 @@ test('report_note_outcome takes a number, done or not_done, and a summary', () =
   assert.throws(() => schema.parse({ note: 2, outcome: 'maybe', summary: 'x' }));
 });
 
-test('link_linear_issue takes the ticket and whether it was created, and forwards them', () => {
-  const { written, byName } = setup();
-  const tool = byName('link_linear_issue');
-  const input = { issue: 'ENG-123', created: true };
-  assert.deepEqual(tool.schema.parse(input), input);
-  assert.throws(() => tool.schema.parse({ created: true }));
-  tool.handler(input);
-  assert.deepEqual(written[0], { type: 'yak.tool_call', call_id: 'call-1', tool: 'link_linear_issue', input });
-});
-
 test('raise_decision takes first_request, second_request and reason and forwards them', () => {
   const { written, byName } = setup();
   const tool = byName('raise_decision');
@@ -167,7 +160,7 @@ test('propose_plan takes 1 to 12 parts and sends a flag only when Claude set it,
   assert.throws(() => schema.parse({ headline: 'h', parts: [{ key: 'a' }] }));
   assert.match(byName('propose_plan').description, /starts all parts at once, unless wait_for_approval is true/);
   assert.match(byName('propose_plan').description, /The parts write all of that code, also in this thread's own repository/);
-  const fields = schema.shape.parts.element.shape;
+  const fields = z.toJSONSchema(schema).properties.parts.items.properties;
   for (const [name, field] of Object.entries(fields)) assert.ok(field.description, `${name} says what it is for`);
 });
 
@@ -183,27 +176,47 @@ test('the other new tools validate their limits', () => {
   assert.deepEqual(byName('request_walkthrough').schema.parse({}), {});
 });
 
-test('it loads the tools of an ordinary job at the start and leaves the others to tool search', () => {
-  const { yak } = setup();
-  const loaded = yak.createServer().instance.tools.filter((entry) => entry.alwaysLoad).map((entry) => entry.name).sort();
-  assert.deepEqual(loaded, ['propose_plan', 'request_walkthrough', 'set_checklist', 'update_steps']);
+test('it marks the tools PHP flags alwaysLoad and leaves the others to tool search', () => {
+  const { createServer } = setup({ definitions: yakToolDefinitions.map((definition) => ({ ...definition, alwaysLoad: ['update_steps', 'propose_plan'].includes(definition.name) })) });
+  const loaded = createServer().instance.tools.filter((entry) => entry.alwaysLoad).map((entry) => entry.name).sort();
+  assert.deepEqual(loaded, ['propose_plan', 'update_steps']);
 });
 
-test('it does not offer the tools that have no answer in this session', () => {
-  const { yak } = setup();
-  const names = yak.createServer(['spawn_thread', 'finish_run']).instance.tools.map((entry) => entry.name);
+test('it offers only the tools in the list PHP sends', () => {
+  const { createServer } = setup({ definitions: yakToolDefinitions.filter((definition) => !['spawn_thread', 'finish_run'].includes(definition.name)) });
+  const names = createServer().instance.tools.map((entry) => entry.name);
   assert.equal(names.includes('spawn_thread'), false);
   assert.equal(names.includes('finish_run'), false);
-  assert.equal(names.length, 19);
+  assert.equal(names.length, yakToolDefinitions.length - 2);
 });
 
-test('request_details sends its source and need to Yak and is hidden by name', async () => {
+test('it builds a tool from a JSON schema with enums, defaults, nested arrays, patterns and records', () => {
+  const definitions = [{ name: 'sample', description: 'd', alwaysLoad: false, inputSchema: {
+    type: 'object',
+    properties: {
+      kind: { type: 'string', enum: ['a', 'b'], default: 'a' },
+      items: { type: 'array', minItems: 1, items: { type: 'object', properties: { at: { type: 'string', pattern: '^\\d{2}:\\d{2}$' } }, required: ['at'] } },
+      arguments: { type: 'object', additionalProperties: { type: 'string' } },
+      note: { type: 'string', description: 'say why' },
+    },
+    required: ['items'],
+  } }];
+  const schema = setup({ definitions }).byName('sample').schema;
+  assert.equal(schema.parse({ items: [{ at: '09:30' }] }).kind, 'a');
+  assert.deepEqual(schema.parse({ items: [{ at: '09:30' }], arguments: { x: 'y' } }).arguments, { x: 'y' });
+  assert.throws(() => schema.parse({ items: [] }));
+  assert.throws(() => schema.parse({ items: [{ at: 'later' }] }));
+  assert.throws(() => schema.parse({ items: [{ at: '09:30' }], kind: 'c' }));
+  assert.throws(() => schema.parse({ items: [{ at: '09:30' }], arguments: { x: 1 } }));
+  assert.equal(z.toJSONSchema(schema).properties.note.description, 'say why');
+});
+
+test('request_details sends its source and need to Yak', async () => {
   const { yak, written, byName } = setup();
   const pending = byName('request_details').handler({ source: 'the staging log', needed: 'the last error' });
   assert.deepEqual(written, [{ type: 'yak.tool_call', call_id: 'call-1', tool: 'request_details', input: { source: 'the staging log', needed: 'the last error' } }]);
   yak.resolveToolResult({ call_id: 'call-1', is_error: false, content: 'ok' });
   await pending;
-  assert.equal(yak.createServer(['request_details']).instance.tools.some((entry) => entry.name === 'request_details'), false);
 });
 
 test('send_api_request defaults to GET and keep, and limits its lists', () => {
@@ -229,8 +242,7 @@ test('send_api_request takes an optional base_branch_port between 1024 and 65535
 });
 
 test('send_api_request sends a call_id that is a real UUID by default', () => {
-  const written = [];
-  const yak = createYakTools({ write: (object) => written.push(object), tool: fakeTool, createSdkMcpServer: fakeCreateSdkMcpServer });
-  yak.createServer().instance.tools.find((entry) => entry.name === 'send_api_request').handler({ name: 'n', expected_status: 200, path: '/' });
+  const { written, byName } = setup({ randomUuid: undefined });
+  byName('send_api_request').handler({ name: 'n', expected_status: 200, path: '/' });
   assert.match(written[0].call_id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 });

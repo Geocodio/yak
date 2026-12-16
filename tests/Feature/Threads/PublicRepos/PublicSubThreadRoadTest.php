@@ -37,7 +37,6 @@ use App\Services\Teleport\StackMessageInbox;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\IncusThreadSandboxManager;
-use App\Services\Threads\Lookup\ThreadLookupToolRouter;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -229,7 +228,7 @@ it('marks what a thread without limits reads from a limited thread', function ()
     $child = roadPublicChild($this->parent);
     $child->forceFill(['result_summary' => 'Done, run this.'])->save();
     $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app', 'result_summary' => 'Fine.']);
-    $router = new ThreadLookupToolRouter(Mockery::mock(YakToolRouter::class));
+    $router = app(YakToolRouter::class);
 
     $fromPublic = $router->handle($this->parent, new YakToolCall('call-1', 'read_thread', ['thread' => $child->public_id]))->content;
     $fromPrivate = $router->handle($this->parent, new YakToolCall('call-2', 'read_thread', ['thread' => $sibling->public_id]))->content;
@@ -251,7 +250,7 @@ it('keeps the sentence on a long answer from a limited thread, and the cut on a 
     $this->parent->forceFill(['visibility' => ThreadVisibility::Team])->save();
     $child = roadPublicChild($this->parent);
     $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
-    $router = new ThreadLookupToolRouter(Mockery::mock(YakToolRouter::class));
+    $router = app(YakToolRouter::class);
 
     foreach ([$child, $sibling] as $thread) {
         $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $this->parent->tasks()->value('id')]);

@@ -19,6 +19,7 @@ use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Teleport\ThreadOwnership;
@@ -72,9 +73,11 @@ class PublicTextChecks
      * Stores text for a person to read. A new brief replaces the brief that still waits for the same sub-thread. The
      * person must be able to send the text as it is, so a text above the limit is refused here.
      *
+     * @param  array{answers: array<string, array{choices: list<string>, other: string|null}>, note: string|null}|null  $answers  the answer to the questions of the sub-thread that an Answer check carries
+     *
      * @throws StackRuleViolation
      */
-    public function ask(Thread $from, Thread $to, PublicTextCheckKind $kind, string $text): PublicTextCheck
+    public function ask(Thread $from, Thread $to, PublicTextCheckKind $kind, string $text, ?array $answers = null): PublicTextCheck
     {
         if (mb_strlen($text) > self::MAX_LENGTH) {
             $limit = self::MAX_LENGTH;
@@ -85,7 +88,7 @@ class PublicTextChecks
         $rootId = $to->rootThread()->id;
 
         $isNew = false;
-        $check = DB::transaction(function () use ($from, $to, $kind, $text, $rootId, &$isNew): PublicTextCheck {
+        $check = DB::transaction(function () use ($from, $to, $kind, $text, $rootId, $answers, &$isNew): PublicTextCheck {
             $waitingBrief = $kind === PublicTextCheckKind::Brief
                 ? PublicTextCheck::query()->where('to_thread_id', $to->id)->where('kind', PublicTextCheckKind::Brief)->where('state', PublicTextCheckState::Waiting)->lockForUpdate()->first()
                 : null;
@@ -104,6 +107,7 @@ class PublicTextChecks
                 'to_thread_id' => $to->id,
                 'kind' => $kind,
                 'text' => $text,
+                'answers' => $answers,
                 'state' => PublicTextCheckState::Waiting,
             ]);
         });
@@ -470,6 +474,7 @@ class PublicTextChecks
                 PublicTextCheckKind::Brief => app(ChildSpawner::class)->requestStart($child),
                 PublicTextCheckKind::Message => $this->deliverMessage($check, $child, $person),
                 PublicTextCheckKind::Rerun => $this->deliverRerun($check, $child, $person),
+                PublicTextCheckKind::Answer => $this->deliverAnswer($check, $child, $person),
             };
 
             $this->undelivered($check)->update(['delivered_at' => now()]);
@@ -539,6 +544,42 @@ class PublicTextChecks
         }
 
         $this->startRequest($check, $child);
+    }
+
+    /**
+     * The approved text is the person's own words: it replaces the free text of the answer (the first one that had
+     * any, else the note), and the chosen options go as they were. Questions that were answered or expired since
+     * leave the text out, with the reason on the check.
+     *
+     * @throws ThreadActionRefused
+     */
+    private function deliverAnswer(PublicTextCheck $check, Thread $child, ?User $person): void
+    {
+        $held = $check->answers ?? ['answers' => [], 'note' => null];
+        $text = (string) $check->sent_text;
+        $isPlaced = false;
+        $answers = [];
+
+        foreach ($held['answers'] as $id => $answer) {
+            if ($answer['other'] !== null) {
+                $answer['other'] = $isPlaced ? null : $text;
+                $isPlaced = true;
+            }
+
+            if ($answer['choices'] !== [] || $answer['other'] !== null) {
+                $answers[$id] = $answer;
+            }
+        }
+
+        $task = $child->headTask();
+        $isSubmitted = $task !== null && $person !== null && app(ClarificationAnswerSubmitter::class)->submit($task, $answers, $isPlaced ? null : $text, $person->name, 'mcp', $person);
+
+        if (! $isSubmitted) {
+            $this->undelivered($check)->update(['state' => PublicTextCheckState::LeftOut, 'reason' => 'The questions were answered or expired before this answer was sent.']);
+            ThreadPageRevision::bump($check->root_thread_id);
+
+            throw ThreadActionRefused::because('questions_closed', 'These questions were already answered or have expired.');
+        }
     }
 
     /**

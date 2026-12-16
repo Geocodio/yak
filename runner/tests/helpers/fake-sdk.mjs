@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { z } from 'zod';
 import { createRunner } from '../../lib/runner.mjs';
@@ -6,6 +7,10 @@ export const SECRET = 'ghp_secret_passthrough_value';
 export const PLACEHOLDER = 'yakph-0123456789abcdef';
 export const BASE_URL = 'http://10.0.0.1:8787';
 
+// The tool list PHP sends in start.yakTools, taken from the schema fixture the PHP tests check.
+export const yakToolDefinitions = Object.entries(JSON.parse(readFileSync(new URL('../../../tests/Fixtures/mcp/tool-schemas.json', import.meta.url), 'utf8')))
+  .map(([name, definition]) => ({ name, alwaysLoad: false, ...definition }));
+
 export const start = (extra = {}) => ({
   type: 'start',
   model: 'claude-haiku-4-5',
@@ -13,6 +18,7 @@ export const start = (extra = {}) => ({
   claudeConfigDir: '/home/yak/.claude-thread',
   placeholder: PLACEHOLDER,
   anthropicBaseUrl: BASE_URL,
+  yakTools: yakToolDefinitions,
   ...extra,
 });
 
