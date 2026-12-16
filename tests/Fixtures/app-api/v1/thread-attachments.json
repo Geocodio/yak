@@ -395,6 +395,7 @@
         "preview": {
             "apps": [
                 {
+                    "hasApi": false,
                     "isDefault": true,
                     "name": "default",
                     "path": "/",
@@ -419,6 +420,7 @@
                 {
                     "apps": [
                         {
+                            "hasApi": false,
                             "isDefault": true,
                             "name": "default",
                             "path": "/",

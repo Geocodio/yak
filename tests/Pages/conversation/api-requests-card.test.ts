@@ -84,7 +84,8 @@ test('a click opens Preview on Requests with that request, and the line about th
     await page.getByTestId('api-requests-compare').click();
     await expect(page.getByTestId('api-request-item-apireq01')).toHaveAttribute('aria-current', 'true');
     await expect(page.getByTestId('api-compare')).toBeVisible();
-    await expect(page.getByLabel('Compare with')).toHaveValue('apireq01f');
+    const chosenAt = await page.evaluate(() => new Date('2026-02-28T10:00:00+00:00').toLocaleString());
+    await expect(page.getByLabel('Compare with')).toContainText(chosenAt);
 });
 
 test('a line of another app opens that app\'s Requests', async ({ yak, page }) => {
