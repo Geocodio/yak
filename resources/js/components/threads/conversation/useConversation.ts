@@ -8,6 +8,7 @@ import type { ThreadMessage } from '@/types/threads';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import { projectConversation } from './projectConversation';
 import { liveStepCount } from '@/threads/liveSteps';
+import { announceDiffUpdated } from '@/threads/panels/changes/useThreadDiff';
 import { createReadTracker, mergeConversation, type ConversationEntry } from './mergeConversation';
 
 export { mergeConversation, type ConversationEntry };
@@ -21,6 +22,11 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
     const { state: events, entrySequences, entryTimes, link } = useThreadEventFeed(threadId);
     useEffect(() => reportFeedProgress({ threadId, lastSequence: events.lastSequence, isSettled: events.connection === 'live' || events.connection === 'offline' }), [threadId, events.lastSequence, events.connection]);
     useRefreshThreadProps(livePropsSignature(threadId, events));
+    useEffect(() => {
+        if (events.diffVersion > 0) {
+            announceDiffUpdated(threadId);
+        }
+    }, [threadId, events.diffVersion]);
     const track = useRef(createReadTracker()).current;
     const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes), [events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
