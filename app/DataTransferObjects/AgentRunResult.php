@@ -4,6 +4,8 @@ namespace App\DataTransferObjects;
 
 final readonly class AgentRunResult
 {
+    private const string USAGE_LIMIT_SUBTYPE = 'usage_limit';
+
     /**
      * @param  list<ClarificationQuestion>  $clarificationQuestions
      * @param  array{why: string, next: string}|null  $ciDiagnosis
@@ -93,6 +95,31 @@ final readonly class AgentRunResult
             isError: true,
             rawOutput: $rawOutput,
         );
+    }
+
+    /**
+     * The unattended Claude account hit its usage limit, so the run never started. This is an account
+     * condition the usage page and the account owner already see, not a fault of Yak.
+     */
+    public static function usageLimit(?\DateTimeInterface $resetsAt): self
+    {
+        $when = $resetsAt === null ? '' : '; it resets at ' . $resetsAt->format('Y-m-d H:i') . ' UTC';
+
+        return new self(
+            sessionId: '',
+            resultSummary: "The Claude account has reached its usage limit{$when}",
+            costUsd: 0.0,
+            numTurns: 0,
+            durationMs: 0,
+            isError: true,
+            rawOutput: '{}',
+            errorSubtype: self::USAGE_LIMIT_SUBTYPE,
+        );
+    }
+
+    public function isUsageLimit(): bool
+    {
+        return $this->isError && $this->errorSubtype === self::USAGE_LIMIT_SUBTYPE;
     }
 
     /**

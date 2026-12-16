@@ -301,7 +301,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             if ($result->isError) {
                 TaskMetricsAccumulator::record($this->task, $result);
-                $this->handleError($result->resultSummary ?: 'Agent returned an error');
+                $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->isUsageLimit() ? 'info' : 'error');
 
                 return;
             }
@@ -1371,7 +1371,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
     }
 
-    private function handleError(string $message): void
+    /**
+     * @param  'info'|'error'  $level  info for an expected account condition such as a usage limit, which is not a fault to report
+     */
+    private function handleError(string $message, string $level = 'error'): void
     {
         // Don't overwrite a task that's already terminal — see
         // RunYakJob::handleError() for the full reasoning.
@@ -1385,7 +1388,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'completed_at' => now(),
         ]);
 
-        TaskLogger::error($this->task, 'Review failed', ['error' => $message]);
+        TaskLogger::log($this->task, 'Review failed', $level, ['error' => $message]);
         app(ReviewCheck::class)->failed($this->task);
 
         $this->notifySourceOfFailure($message);

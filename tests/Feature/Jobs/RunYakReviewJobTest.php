@@ -18,6 +18,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\TaskLog;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\ReviewOutputParser;
@@ -870,4 +871,33 @@ it('holds a level 2 review when hydrating prior findings fails', function () {
     (new RunYakReviewJob($task))->handle($agent);
 
     expect($event)->toBe('COMMENT');
+});
+
+it('fails a review on a usage-limited account without reporting it as an error', function () {
+    Queue::fake([SendNotificationJob::class]);
+    Repository::factory()->create(['slug' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
+
+    $task = YakTask::factory()->create([
+        'mode' => TaskMode::Review,
+        'source' => 'github',
+        'repo' => 'acme/api',
+        'pr_url' => 'https://github.com/acme/api/pull/42',
+        'context' => json_encode(['pr_number' => 42, 'head_sha' => 'abc123', 'base_sha' => 'def456', 'author' => 'alex', 'title' => 'Retry', 'body' => 'Adds retry.', 'review_scope' => 'full', 'incremental_base_sha' => null]),
+    ]);
+
+    $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
+    $sandbox->shouldReceive('create')->andReturn('yak-task-' . $task->id);
+    $sandbox->shouldReceive('run')->andReturn(Process::result(output: '', exitCode: 0));
+    app()->instance(IncusSandboxManager::class, $sandbox);
+
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->once()->andReturn(AgentRunResult::usageLimit(new DateTimeImmutable('2026-11-08 11:08:00', new DateTimeZone('UTC'))));
+
+    (new RunYakReviewJob($task))->handle($agent);
+
+    $failureLog = TaskLog::where('yak_task_id', $task->id)->where('message', 'Review failed')->sole();
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($task->fresh()->error_log)->toBe('The Claude account has reached its usage limit; it resets at 2026-11-08 11:08 UTC')
+        ->and($failureLog->level)->toBe('info');
 });

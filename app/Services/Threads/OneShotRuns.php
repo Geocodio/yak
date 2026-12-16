@@ -227,7 +227,10 @@ class OneShotRuns
             return AgentRunResult::failure('The Claude account was rejected: authentication failed', '{}');
         }
 
-        return AgentRunResult::failure('The Claude account has reached its usage limit', '{}');
+        $resetsAt = $failure->resetsAt ?? CarbonImmutable::now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes'));
+        $account->forceFill(['usage_limit_resets_at' => $resetsAt])->save();
+
+        return AgentRunResult::usageLimit($resetsAt->utc());
     }
 
     /**

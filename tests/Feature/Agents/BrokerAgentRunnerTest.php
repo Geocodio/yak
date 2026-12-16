@@ -166,7 +166,9 @@ it('returns a failure for a usage limit', function () {
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 
     expect($result->isError)->toBeTrue()
-        ->and($result->resultSummary)->toContain('usage limit');
+        ->and($result->isUsageLimit())->toBeTrue()
+        ->and($result->resultSummary)->toBe('The Claude account has reached its usage limit; it resets at 2026-11-08 11:08 UTC')
+        ->and($this->account->fresh()->usage_limit_resets_at?->getTimestamp())->toBe(1794136119);
 });
 
 it('marks the account invalid when authentication fails', function () {
