@@ -108,6 +108,8 @@ class HandleInertiaRequests extends Middleware
             'embed' => $isEmbed ? ['bridge' => 1] : null,
             // Present, and true, only while the web view belongs to a Mac token: pages leave out the controls that add access.
             ...(EnsureNotDesktopSession::isDesktopSession($request) ? ['isDesktopSession' => true] : []),
+            // Present, and true, only on a full page load in a Mac browser of a person with the Mac app: the page offers to open there.
+            ...(! $isEmbed && $user instanceof User && self::mayOfferMacApp($request) && $user->hasMacDevice() ? ['hasMacApp' => true] : []),
             'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
@@ -146,6 +148,20 @@ class HandleInertiaRequests extends Middleware
         $features = rescue(fn () => Changelog::unseenFeatures(Changelog::baselineFor($user)), null, true);
 
         return $features === null || $features->isEmpty() ? [] : ['changelogPopout' => ChangelogPopoutData::from($features)];
+    }
+
+    /**
+     * A first load of a page in a browser on a Mac: an Inertia visit stays where it is, and the Mac app's own window never offers itself.
+     */
+    private static function mayOfferMacApp(Request $request): bool
+    {
+        $userAgent = (string) $request->userAgent();
+
+        return $request->isMethod('GET')
+            && ! $request->hasHeader('X-Inertia')
+            && str_contains($userAgent, 'Macintosh')
+            && ! str_contains($userAgent, ' YakDesktop/')
+            && ! EnsureNotDesktopSession::isDesktopSession($request);
     }
 
     private static function hasUnreadChangelog(User $user): bool
