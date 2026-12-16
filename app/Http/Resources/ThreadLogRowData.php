@@ -56,7 +56,7 @@ final class ThreadLogRowData
 
         $tasks = DB::table('tasks')->whereIn('thread_id', $ids)->orderBy('id')->get(['id', 'thread_id', 'status', 'parent_task_id'])->groupBy('thread_id');
         $firstAskedByThread = self::firstAskedNames($ids);
-        $costs = DB::table('task_runs')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('thread_id, sum(cost_usd) as total')->pluck('total', 'thread_id');
+        $costs = DB::table('task_runs')->whereIn('thread_id', $ids)->groupBy('thread_id')->selectRaw('thread_id, sum(cost_usd + recorded_cost_usd) as total')->pluck('total', 'thread_id');
 
         return array_values($threads->map(function (Thread $thread) use ($statusKeys, $tasks, $firstAskedByThread, $costs): array {
             $status = ThreadRequestStatus::describe($statusKeys[$thread->id] ?? 'done');

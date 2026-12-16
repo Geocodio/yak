@@ -1,12 +1,14 @@
 <?php
 
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadParticipant;
@@ -45,6 +47,24 @@ it('reports the status of a thread', function () {
     expect($answer)->toContain('Title: Fix login bug')->toContain('Now: Writing the test')->toContain('Step (active): Write the test')
         ->toContain('Plan part api (acme/widgets): not started')->toContain('Which database?')->toContain('mysql | sqlite')
         ->toContain('Cost so far:')->toContain('People: Priya Shah')->not->toContain('—');
+});
+
+it('says what a waiting thread waits on from its head task', function () {
+    $this->target->forceFill(['current_step' => null])->save();
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::AwaitingCi]);
+
+    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
+
+    expect($answer)->toContain('Task: awaiting ci');
+});
+
+it('counts run cost from both cost columns', function () {
+    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 1.25, 'recorded_cost_usd' => 0]);
+    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 0, 'recorded_cost_usd' => 0.5]);
+
+    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
+
+    expect($answer)->toContain('Cost so far: $1.75 in runs');
 });
 
 it('reports the pull request from stored data without calling GitHub', function () {
