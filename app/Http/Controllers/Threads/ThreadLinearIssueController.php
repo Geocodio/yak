@@ -16,6 +16,7 @@ use App\Models\ActionRun;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
@@ -78,7 +79,7 @@ class ThreadLinearIssueController extends Controller
         $this->authorizeDriving($thread);
         $user = $request->user() ?? abort(401);
 
-        if (! ThreadLinearIssuesData::forFamily($thread, $user)['canCreate']) {
+        if (! ThreadLinearIssuesData::forFamily($thread, $user, app(ThreadLinearIssues::class)->forThread($thread))['canCreate']) {
             return back()->with('error', LinearOauthConnection::active() === null ? 'Linear is not connected.' : 'You cannot create tickets from this thread.');
         }
 

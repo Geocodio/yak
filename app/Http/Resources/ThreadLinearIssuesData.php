@@ -8,8 +8,8 @@ use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
-use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Database\Eloquent\Collection;
 use RuntimeException;
 
 /**
@@ -24,11 +24,11 @@ use RuntimeException;
 final class ThreadLinearIssuesData
 {
     /**
+     * @param  Collection<int, ThreadLinearIssue>  $rows  The family's rows, as ThreadLinearIssues::forThread returns them
      * @return array{canEdit: bool, canCreate: bool, issues: list<LinearIssueLink>}
      */
-    public static function forFamily(Thread $thread, ?User $viewer): array
+    public static function forFamily(Thread $thread, ?User $viewer, Collection $rows): array
     {
-        $rows = app(ThreadLinearIssues::class)->forThread($thread);
         $canEdit = app(ThreadAccess::class)->canDrive($viewer, $thread);
         $hasConnection = LinearOauthConnection::active() !== null;
 
@@ -54,11 +54,12 @@ final class ThreadLinearIssuesData
     /**
      * The ticket Yak holds for an answer, when there is one.
      *
+     * @param  Collection<int, ThreadLinearIssue>  $rows  The family's rows, as ThreadLinearIssues::forThread returns them
      * @return LinearIssueCheck|null
      */
-    public static function check(Thread $thread): ?array
+    public static function check(Collection $rows): ?array
     {
-        $row = app(ThreadLinearIssues::class)->forThread($thread)->first(fn (ThreadLinearIssue $row): bool => $row->check_state === 'asking');
+        $row = $rows->first(fn (ThreadLinearIssue $row): bool => $row->check_state === 'asking');
 
         return $row === null ? null : [
             'rowId' => $row->id,
