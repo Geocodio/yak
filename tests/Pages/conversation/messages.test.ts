@@ -22,6 +22,28 @@ test.describe('the first setup of a thread', () => {
         await expect(page.getByTestId('thread-setup-band-done')).toHaveText(['Sandbox ready', 'On yak/fix-login-redirect']);
     });
 
+    test('spreads its terrain over the whole conversation, then folds it away once Claude answers', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup');
+
+        const field = page.getByTestId('terrain-field');
+        await expect(field).toHaveAttribute('data-state', 'waiting');
+        const scroller = await page.getByTestId('thread-conversation-scroller').boundingBox();
+        const drawn = await field.boundingBox();
+        expect(drawn !== null && scroller !== null && drawn.x <= scroller.x && drawn.x + drawn.width >= scroller.x + scroller.width).toBe(true);
+
+        yak.append('entry', { role: 'assistant', messageId: 'm2', blocks: [{ type: 'text', text: 'Looking at the redirect.', html: '<p>Looking at the redirect.</p>' }] });
+
+        await expect(page.getByTestId('thread-setup-ready')).toBeVisible();
+        await expect(field).toHaveCount(0);
+    });
+
+    test('draws no terrain once it is ready on arrival', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup-ready');
+
+        await expect(page.getByTestId('thread-setup-ready')).toBeVisible();
+        await expect(page.getByTestId('terrain-field')).toHaveCount(0);
+    });
+
     test('folds into one ready line once Claude answers, which opens the steps again', async ({ yak, page }) => {
         await yak.open('thread/conversation/setup-ready');
 
