@@ -42,6 +42,19 @@ it('prepares the branch, writes one initial turn and pushes nothing', function (
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
+it('fails the task instead of starting a turn on the default branch when the checkout fails', function () {
+    Queue::fake();
+    $context = pendingRunYak(['external_id' => 'ISSUE-44']);
+    $context['shell']->failCommand('git checkout -B yak/ISSUE-44', "fatal: Unable to create '/workspace/.git/index.lock': File exists.");
+
+    (new RunYakJob($context['task']))->handle();
+
+    expect($context['task']->refresh()->status)->toBe(TaskStatus::Failed)
+        ->and($context['task']->error_log)->toContain('Could not check out the branch yak/ISSUE-44')
+        ->and($context['sent'])->toBe([])
+        ->and(TaskRun::query()->where('thread_id', $context['thread']->id)->exists())->toBeFalse();
+});
+
 it('names the branch of a public repository without the ticket id', function () {
     Queue::fake();
     $context = pendingRunYak(['external_id' => 'LINEAR-ENG-4711']);
