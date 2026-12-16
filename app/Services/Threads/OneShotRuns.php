@@ -6,6 +6,7 @@ use App\Agents\StreamEventHandler;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\StreamEntry;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountStatus;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
@@ -224,10 +225,10 @@ class OneShotRuns
         if ($failure->kind === AccountFailureKind::AuthFailed) {
             $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
 
-            return AgentRunResult::failure('The Claude account was rejected: authentication failed', '{}');
+            return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
 
-        return AgentRunResult::failure('The Claude account has reached its usage limit', '{}');
+        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
     }
 
     /**
