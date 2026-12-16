@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Jobs\ProcessCIResultJob;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
 
@@ -76,4 +77,17 @@ it('leaves Yak\'s own review check out of the approval evidence', function () {
     ]);
 
     expect(array_column($this->github->approvalEvidence(12345, 'acme/widgets', 7, 'abc', 'main')['check_runs'], 'name'))->toBe(['tests']);
+});
+
+it('names every check that did not pass, not only the ones that failed', function () {
+    $runs = array_map(fn (string $conclusion): array => ['name' => "check-{$conclusion}", 'status' => 'completed', 'conclusion' => $conclusion, 'html_url' => 'https://example.test/9', 'app' => ['id' => 1, 'slug' => 'circle-ci']], ['failure', 'cancelled', 'timed_out', 'action_required', 'success', 'skipped']);
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/widgets/commits/*/check-runs*' => Http::response(['check_runs' => $runs]),
+    ]);
+
+    $names = ProcessCIResultJob::failedCheckNames((string) $this->github->getFailedCheckRunOutput(12345, 'acme/widgets', 'abc'));
+
+    expect($names)->toBe(['check-failure', 'check-cancelled', 'check-timed_out', 'check-action_required']);
 });

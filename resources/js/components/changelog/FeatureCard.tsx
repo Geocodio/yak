@@ -16,6 +16,8 @@ const TONE_CLASSES: Record<IconTone, string> = {
 
 const LIFT = 'motion-safe:transition-[translate,box-shadow] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-16px_rgb(16_16_20/0.25)]';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+/** Holds a screenshot at its own size, never wider than the card, so a small one is not scaled up and blurred; a tall one is cut off at 480px from the top. */
+const FRAME = 'block w-fit max-w-full max-h-[480px] overflow-hidden rounded-[10px] border border-hair bg-panel-2 shadow-[0_10px_30px_-18px_rgb(16_16_20/0.25)]';
 const NUDGE = 'motion-safe:transition-transform motion-safe:duration-250 motion-safe:group-hover:translate-x-[3px]';
 
 const TILE_CLASSES: Record<IconTone, string> = {
@@ -66,10 +68,10 @@ export function FeatureCard({ entry, order, isNew }: { entry: ChangelogEntryData
                     <Link
                         href={entry.link.href}
                         aria-label={`Open ${entry.link.label}`}
-                        className={cn('group relative block rounded-[10px] shadow-[0_10px_30px_-18px_rgb(16_16_20/0.25)]', LIFT, FOCUS)}
+                        className={cn('group relative', FRAME, LIFT, FOCUS)}
                         data-testid="changelog-link"
                     >
-                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-auto max-h-[480px] w-full rounded-[10px] border border-hair bg-panel-2 object-cover object-top" />
+                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-auto w-auto max-w-full" />
                         <span className="absolute inset-x-0 bottom-0 flex items-center justify-between rounded-b-[10px] bg-gradient-to-b from-transparent to-black/70 px-3.5 pb-3 pt-9 text-white">
                             <span className="text-[13px] font-semibold">Open {entry.link.label}</span>
                             <ArrowRight aria-hidden size={16} className={NUDGE} />
@@ -81,10 +83,10 @@ export function FeatureCard({ entry, order, isNew }: { entry: ChangelogEntryData
                         target="_blank"
                         rel="noopener noreferrer"
                         aria-label={`Open the screenshot of ${entry.title}`}
-                        className="block cursor-zoom-in rounded-[10px] shadow-[0_10px_30px_-18px_rgb(16_16_20/0.25)] motion-safe:transition-[translate,box-shadow] motion-safe:duration-250 motion-safe:ease-[cubic-bezier(0.16,1,0.3,1)] motion-safe:hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-16px_rgb(16_16_20/0.25)]"
+                        className={cn('cursor-zoom-in', FRAME, LIFT)}
                         data-testid="changelog-image"
                     >
-                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-auto max-h-[480px] w-full rounded-[10px] border border-hair bg-panel-2 object-cover object-top" />
+                        <img src={entry.imageUrl} alt="" loading="lazy" className="block h-auto w-auto max-w-full" />
                     </a>
                 ) : null}
                 {entry.imageUrl === null && entry.link !== null ? (
