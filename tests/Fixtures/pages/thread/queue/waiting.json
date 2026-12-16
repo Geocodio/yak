@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -189,7 +203,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "porro-rerum",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -280,7 +294,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "id illum",
+            "accountName": "aut ipsum",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -307,7 +321,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9b223298-8183-4a24-b755-c897628fe815",
+                "uuid": "38e4d276-8212-48dc-962a-32c869ee589a",
                 "text": "add docs afterwards",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -412,7 +426,7 @@
                     "older": []
                 }
             ],
-            "accountName": "id illum",
+            "accountName": "aut ipsum",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -475,8 +489,8 @@
             "runCount": 1,
             "stepCount": 95,
             "attempts": null,
-            "durationSeconds": 617,
-            "costUsd": 2.7385,
+            "durationSeconds": 140,
+            "costUsd": 2.4837,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -580,7 +594,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -627,7 +641,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "id illum",
+                "name": "aut ipsum",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -725,7 +739,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "id illum",
+            "parentAccountName": "aut ipsum",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

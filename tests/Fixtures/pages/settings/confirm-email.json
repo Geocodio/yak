@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -138,7 +148,7 @@
         "confirmUrl": "/email-addresses/1/confirm?signature=34adbc1605b107967e605ff09adc7ef2176433523475db708bfef1d55970d873"
     },
     "url": "/email-addresses/1/confirm?signature=34adbc1605b107967e605ff09adc7ef2176433523475db708bfef1d55970d873",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

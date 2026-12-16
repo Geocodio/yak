@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -339,7 +349,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/runs/r3nn1ng1",
-    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -363,7 +373,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Installing composer packages",
-                    "at": "9:33:27 PM",
+                    "at": "2:15:31 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,

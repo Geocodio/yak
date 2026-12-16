@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -438,7 +452,7 @@
                 }
             ],
             "url": "/artifacts/task0002/viewer/research.html",
-            "writtenAt": "2026-12-15T16:34:06+00:00",
+            "writtenAt": "2026-12-16T14:15:24+00:00",
             "runId": "2",
             "afterSequence": 42,
             "earlier": [
@@ -453,7 +467,7 @@
                         }
                     ],
                     "url": "/artifacts/task0001/viewer/research.html",
-                    "writtenAt": "2026-12-15T16:34:06+00:00",
+                    "writtenAt": "2026-12-16T14:15:24+00:00",
                     "runId": "1",
                     "afterSequence": 40
                 }
@@ -591,7 +605,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

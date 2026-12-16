@@ -1,4 +1,5 @@
 {
+    "attentionCount": 0,
     "facets": {
         "repos": [
             {
@@ -42,6 +43,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -72,11 +75,13 @@
                         "name": "Test person"
                     },
                     "state": "starting",
+                    "stateLine": null,
                     "stateText": "Starting",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
-                    "title": "starting"
+                    "title": "starting",
+                    "viewerState": "your_turn"
                 },
                 {
                     "canClose": true,
@@ -86,6 +91,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -116,11 +123,13 @@
                         "name": "Test person"
                     },
                     "state": "waiting",
+                    "stateLine": null,
                     "stateText": "Waits for a free place",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
-                    "title": "queued"
+                    "title": "queued",
+                    "viewerState": "your_turn"
                 },
                 {
                     "canClose": true,
@@ -130,6 +139,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -160,11 +171,13 @@
                         "name": "Test person"
                     },
                     "state": "done",
+                    "stateLine": null,
                     "stateText": "Done",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
-                    "title": "done"
+                    "title": "done",
+                    "viewerState": "your_turn"
                 },
                 {
                     "canClose": true,
@@ -174,6 +187,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -204,11 +219,13 @@
                         "name": "Test person"
                     },
                     "state": "failed",
+                    "stateLine": null,
                     "stateText": "Failed",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
-                    "title": "failed"
+                    "title": "failed",
+                    "viewerState": "your_turn"
                 },
                 {
                     "canClose": true,
@@ -218,6 +235,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -248,11 +267,13 @@
                         "name": "Test person"
                     },
                     "state": "starting",
+                    "stateLine": null,
                     "stateText": "Starting",
                     "status": "stopped",
                     "step": null,
                     "takenOver": true,
-                    "title": "takenOver"
+                    "title": "takenOver",
+                    "viewerState": "your_turn"
                 },
                 {
                     "canClose": true,
@@ -262,6 +283,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -292,11 +315,13 @@
                         "name": "Test person"
                     },
                     "state": "working",
+                    "stateLine": null,
                     "stateText": "Working",
                     "status": "running",
                     "step": null,
                     "takenOver": false,
-                    "title": "working"
+                    "title": "working",
+                    "viewerState": "working"
                 },
                 {
                     "canClose": true,
@@ -306,6 +331,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -336,17 +363,21 @@
                         "name": "Test person"
                     },
                     "state": "waiting",
+                    "stateLine": null,
                     "stateText": "Waits for the main thread",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,
-                    "title": "waiting"
+                    "title": "waiting",
+                    "viewerState": "your_turn"
                 }
             ],
             "failureCount": 1,
             "group": "today",
             "hasRepository": true,
             "id": "<volatile:string>",
+            "idleDays": 0,
+            "isDusty": false,
             "isFailed": false,
             "isPrivate": false,
             "isPublic": false,
@@ -374,10 +405,12 @@
                 "key": "<volatile:string>",
                 "name": "Test person"
             },
+            "stateLine": null,
             "status": "stopped",
             "step": null,
             "title": "Move search",
-            "type": "thread"
+            "type": "thread",
+            "viewerState": "your_turn"
         }
     ]
 }

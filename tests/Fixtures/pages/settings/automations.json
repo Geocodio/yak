@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -143,7 +153,7 @@
         },
         "automations": [
             {
-                "id": "16tnvnkd",
+                "id": "jzjhvr49",
                 "revision": "9b34cdb4988ab795819a01f068fc0c7dc90cbecb",
                 "name": "Weekly report",
                 "prompt": "Read the numbers and tell me what changed.",
@@ -193,7 +203,7 @@
                 "canEdit": true
             },
             {
-                "id": "6yh2hcdb",
+                "id": "vx2gw7pp",
                 "revision": "2ae7b8314d06b2bcd6cec7b0e094eedb93981b1d",
                 "name": "A very long name for an automation that watches a number and tells the whole team",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -247,7 +257,7 @@
                 "canEdit": true
             },
             {
-                "id": "bb7v72y5",
+                "id": "wpj21n5n",
                 "revision": "d9a10a87fecad523f80b48bf30e68f62e6c10a87",
                 "name": "Monday digest",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -292,14 +302,14 @@
                 "canEdit": true
             },
             {
-                "id": "tf0f749m",
+                "id": "td7f59sy",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
             },
             {
-                "id": "4ermfetk",
+                "id": "7hycpm5r",
                 "revision": "2962f50c49ab980c009cec841c6bf5ce5a999fe1",
                 "name": "Stuck issues",
                 "prompt": "Find my issues that had no update for 5 days.",
@@ -383,14 +393,14 @@
                         "state": "result",
                         "headline": "PR #482: Pin the Node version in the build job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "rw4c6wzj"
+                        "threadId": "3q1c78af"
                     },
                     {
                         "id": 1,
                         "state": "quiet",
                         "headline": "No PR: Fix the cache key of the lint job",
                         "at": "2026-03-02T09:30:00+00:00",
-                        "threadId": "t833nm87"
+                        "threadId": "tg2whrn5"
                     }
                 ],
                 "lastResult": {
@@ -398,7 +408,7 @@
                     "state": "result",
                     "headline": "PR #482: Pin the Node version in the build job",
                     "at": "2026-03-02T09:30:00+00:00",
-                    "threadId": "rw4c6wzj"
+                    "threadId": "3q1c78af"
                 },
                 "canEdit": true,
                 "sentryPolicy": null,
@@ -632,7 +642,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

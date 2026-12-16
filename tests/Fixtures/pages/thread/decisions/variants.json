@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -133,7 +143,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "soluta-consequuntur",
+            "name": "est-aut-aut",
             "title": "Group the deal board",
             "repo": "acme/app",
             "kind": "general",
@@ -157,8 +167,8 @@
             "sharedWorkStartedAt": "2026-03-02T09:30:31+00:00",
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-n5lddy1aoz.yak.example.com/",
-                "host": "t-n5lddy1aoz.yak.example.com",
+                "url": "https://t-ip2ayff4oi.yak.example.com/",
+                "host": "t-ip2ayff4oi.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -167,13 +177,13 @@
                         "threadId": "thread01",
                         "title": "Group the deal board",
                         "kind": "general",
-                        "url": "https://t-n5lddy1aoz.yak.example.com/",
+                        "url": "https://t-ip2ayff4oi.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-n5lddy1aoz.yak.example.com/",
+                                "url": "https://t-ip2ayff4oi.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -187,7 +197,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-n5lddy1aoz.yak.example.com/",
+                        "url": "https://t-ip2ayff4oi.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -257,8 +267,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "027f36bb-d481-4449-9955-ef05f3b3fb31",
-                "text": "Soluta non sed iste.",
+                "uuid": "bc5ef678-25af-4821-b474-60b7d11bae5d",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
                 "via": {
@@ -287,7 +297,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Soluta non sed iste.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -298,7 +308,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a65d40b0-5b86-412f-9311-2d172d88dae3",
+                "uuid": "67507729-0c41-4a2e-9b6b-0ba1dfe51508",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -319,7 +329,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "70ee3867-2477-42cc-a71f-a8afc844cc6a",
+                "sendKey": "47edcce3-1fa3-4e61-97f1-784ee06f74db",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 16,
@@ -337,7 +347,7 @@
                     "id": 1,
                     "role": "both"
                 },
-                "uuid": "3cb741cc-41ec-4969-8ada-5f903cbd8f64",
+                "uuid": "5de76afb-5165-4ca6-9ce8-8f4fab73722b",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -373,14 +383,14 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9X8V4PH6NYS1G2Y67W2GW7F",
+                "id": "01M9ZKA984DXW85M7R8PG2TSRW",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9X8V4PH6NYS1G2Y67W2GW7F",
+                "url": "/files/01M9ZKA984DXW85M7R8PG2TSRW",
                 "sharedWithTeam": false,
                 "anchorSequence": 16,
-                "createdAt": "2026-12-15T16:33:48+00:00",
+                "createdAt": "2026-12-16T14:15:19+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [],
@@ -388,14 +398,14 @@
                 "versions": []
             },
             {
-                "id": "01M9X8V4XFGTQSFPD39J9GWESQ",
+                "id": "01M9ZKA9ETWAVNEP954C1KQCT4",
                 "name": "board.variant-a.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9X8V4XFGTQSFPD39J9GWESQ",
+                "url": "/files/01M9ZKA9ETWAVNEP954C1KQCT4",
                 "sharedWithTeam": false,
                 "anchorSequence": 32,
-                "createdAt": "2026-12-15T16:33:48+00:00",
+                "createdAt": "2026-12-16T14:15:19+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -437,14 +447,14 @@
                 "versions": []
             },
             {
-                "id": "01M9X8V4YFADH3ZY4MXVHWCW5F",
+                "id": "01M9ZKA9FWRA2H4DT6Q1XY1NDG",
                 "name": "board.variant-b.html",
                 "kind": "report",
                 "sizeBytes": 2289,
-                "url": "/files/01M9X8V4YFADH3ZY4MXVHWCW5F",
+                "url": "/files/01M9ZKA9FWRA2H4DT6Q1XY1NDG",
                 "sharedWithTeam": false,
                 "anchorSequence": 32,
-                "createdAt": "2026-12-15T16:33:48+00:00",
+                "createdAt": "2026-12-16T14:15:19+00:00",
                 "updatedAt": null,
                 "keptFromVersion": 1,
                 "askedBy": [
@@ -618,7 +628,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:31:33+00:00",
-            "errorLog": "Repository 'molestias-vero-consequatur' not found or not configured in Yak.",
+            "errorLog": "Repository 'sint-aut-iure' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -652,7 +662,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-027f36bb-d481-4449-9955-ef05f3b3fb31"
+            "task0001": "message-bc5ef678-25af-4821-b474-60b7d11bae5d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -825,7 +835,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -872,7 +882,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "027f36bb-d481-4449-9955-ef05f3b3fb31",
+                        "uuid": "bc5ef678-25af-4821-b474-60b7d11bae5d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -933,7 +943,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "027f36bb-d481-4449-9955-ef05f3b3fb31",
+                        "uuid": "bc5ef678-25af-4821-b474-60b7d11bae5d",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1035,7 +1045,7 @@
                     "sequence": 16,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a65d40b0-5b86-412f-9311-2d172d88dae3",
+                        "uuid": "67507729-0c41-4a2e-9b6b-0ba1dfe51508",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1056,7 +1066,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Soluta non sed iste.",
+                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                             "isDone": true,
                             "version": 1
                         },
@@ -1074,7 +1084,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9X8V4PH6NYS1G2Y67W2GW7F",
+                            "artifactId": "01M9ZKA984DXW85M7R8PG2TSRW",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1186,7 +1196,7 @@
                     "sequence": 25,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a65d40b0-5b86-412f-9311-2d172d88dae3",
+                        "uuid": "67507729-0c41-4a2e-9b6b-0ba1dfe51508",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1213,7 +1223,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Soluta non sed iste.",
+                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                             "isDone": true,
                             "version": 1
                         },
@@ -1231,7 +1241,7 @@
                         "reason": "Both change the board.",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9X8V4PH6NYS1G2Y67W2GW7F",
+                            "artifactId": "01M9ZKA984DXW85M7R8PG2TSRW",
                             "fileName": "board.html"
                         },
                         "variants": {
@@ -1348,7 +1358,7 @@
                     "sequence": 34,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3cb741cc-41ec-4969-8ada-5f903cbd8f64",
+                        "uuid": "5de76afb-5165-4ca6-9ce8-8f4fab73722b",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1357,7 +1367,7 @@
                     "sequence": 35,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a66ef7d9-d282-4210-b4dd-cce82197c3e7",
+                        "uuid": "fa58cd6c-38f7-4866-a551-12330674baf1",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1396,7 +1406,7 @@
                     "sequence": 39,
                     "type": "message.state",
                     "data": {
-                        "uuid": "3cb741cc-41ec-4969-8ada-5f903cbd8f64",
+                        "uuid": "5de76afb-5165-4ca6-9ce8-8f4fab73722b",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"
@@ -1405,7 +1415,7 @@
                     "sequence": 40,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a66ef7d9-d282-4210-b4dd-cce82197c3e7",
+                        "uuid": "fa58cd6c-38f7-4866-a551-12330674baf1",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:33+00:00"

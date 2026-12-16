@@ -227,7 +227,7 @@ export function ThreadListPanel({
                                             className={cn(SEGMENT, touch && "h-9", grouping === value && SEGMENT_ON)}
                                         >
                                             <Icon size={12} aria-hidden />
-                                            {label}
+                                            <span className="sr-only">{label}</span>
                                         </button>
                                     ))}
                                 </div>

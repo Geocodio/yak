@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Aliquid sint aut iure voluptates fuga libero. Laudantium itaque non enim enim cumque quasi. Impedit porro ab adipisci vitae alias. Et consequatur enim excepturi quo dolor et officiis. Et consequatur e...",
+                    "needsYouDetail": "A exercitationem adipisci ut ut quae commodi modi. Et autem quo nobis consectetur. Natus autem ex sapiente corrupti maiores enim.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed"
                 }
             ],
             "threads": [],
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -189,7 +203,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quam-quaerat-ipsum-earum",
+            "name": "consequuntur-aliquid-pariatur-omnis",
             "title": "Add rate limit headers",
             "repo": "acme/app",
             "kind": "general",
@@ -637,7 +651,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

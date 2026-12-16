@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Blocked"
                 }
             ],
             "threads": [],
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -213,8 +227,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-puummdy9e2.yak.example.com/",
-                "host": "t-puummdy9e2.yak.example.com",
+                "url": "https://t-udufmcjhoj.yak.example.com/",
+                "host": "t-udufmcjhoj.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -223,13 +237,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-puummdy9e2.yak.example.com/",
+                        "url": "https://t-udufmcjhoj.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-puummdy9e2.yak.example.com/",
+                                "url": "https://t-udufmcjhoj.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true
                             }
@@ -243,7 +257,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-puummdy9e2.yak.example.com/",
+                        "url": "https://t-udufmcjhoj.yak.example.com/",
                         "path": "/",
                         "isDefault": true
                     }
@@ -576,7 +590,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

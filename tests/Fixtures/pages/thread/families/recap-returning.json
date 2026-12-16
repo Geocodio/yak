@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": "2026-03-02T09:33:02+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed"
                 }
             ],
             "threads": [
@@ -96,7 +100,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 1,
@@ -125,6 +133,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -346,7 +364,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0bc25016-78dd-41fe-8d83-90160a8ec11a",
+                "uuid": "99620c4f-9912-4189-b061-2125f825e7c0",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -387,7 +405,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "df3dba00-8eac-4601-b0c9-a6f1b80d89ca",
+                "uuid": "8539fda9-6f32-4fd2-86f7-1d657eabf332",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -628,7 +646,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "hkv0m0pj": "message-0bc25016-78dd-41fe-8d83-90160a8ec11a"
+            "asy35m0t": "message-99620c4f-9912-4189-b061-2125f825e7c0"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -758,7 +776,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -805,7 +823,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "0bc25016-78dd-41fe-8d83-90160a8ec11a",
+                        "uuid": "99620c4f-9912-4189-b061-2125f825e7c0",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -866,7 +884,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "0bc25016-78dd-41fe-8d83-90160a8ec11a",
+                        "uuid": "99620c4f-9912-4189-b061-2125f825e7c0",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -912,7 +930,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "df3dba00-8eac-4601-b0c9-a6f1b80d89ca",
+                        "uuid": "8539fda9-6f32-4fd2-86f7-1d657eabf332",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -945,7 +963,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "df3dba00-8eac-4601-b0c9-a6f1b80d89ca",
+                        "uuid": "8539fda9-6f32-4fd2-86f7-1d657eabf332",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"
@@ -1135,7 +1153,11 @@
                     },
                     "lastActivityAt": "2026-03-02T09:33:02+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed"
                 }
             ],
             "threads": [
@@ -1173,7 +1195,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 1,
@@ -1202,6 +1228,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         }

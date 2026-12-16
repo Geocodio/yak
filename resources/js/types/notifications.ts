@@ -1,4 +1,4 @@
-export type PushEventKey = 'needs_you' | 'turn_finished' | 'stack_usage' | 'pull_request' | 'request_started' | 'mention' | 'decision';
+export type PushEventKey = 'needs_you' | 'turn_finished' | 'stack_usage' | 'pull_request' | 'request_started' | 'mention' | 'decision' | 'review_for_you' | 'ready_to_merge' | 'merged' | 'collecting_dust';
 
 /** Mirrors the array shape documented on App\Http\Resources\NotificationSettingsData. */
 export type PushDevice = {

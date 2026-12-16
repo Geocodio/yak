@@ -33,6 +33,68 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [
+                {
+                    "id": "thread01",
+                    "title": "Add rate limit headers",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "closed",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 123,
+                            "url": "https://github.com/acme/widgets/pull/123",
+                            "state": "merged",
+                            "ciStatus": "none",
+                            "repo": "acme/widgets",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "merged",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Merged"
+                }
+            ],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -467,7 +529,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
