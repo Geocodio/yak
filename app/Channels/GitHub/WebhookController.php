@@ -40,6 +40,7 @@ use App\Services\CiFailure\CiFailureIntake;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
+use App\Services\RepositoryConfigCheck;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
@@ -84,6 +85,12 @@ class WebhookController extends Controller
     {
         if ($event === 'check_suite') {
             return $this->handleCheckSuite($request, $github);
+        }
+
+        if ($event === 'check_run') {
+            return $request->input('action') === 'rerequested' && $request->input('check_run.name') === RepositoryConfigCheck::CHECK_NAME
+                ? $this->rerunConfigCheck($request, 'check_run')
+                : response()->json(['ok' => true, 'skipped' => 'not a re-run of the config check']);
         }
 
         if ($event === 'workflow_job') {
@@ -380,7 +387,7 @@ class WebhookController extends Controller
     private function handleCheckSuite(Request $request, AppService $github): JsonResponse
     {
         if ($request->input('action') === 'rerequested') {
-            return $this->rerunConfigCheck($request);
+            return $this->rerunConfigCheck($request, 'check_suite');
         }
 
         if ($request->input('action') !== 'completed') {
@@ -563,22 +570,27 @@ class WebhookController extends Controller
     }
 
     /**
-     * "Re-run all checks" on Yak's own check suite runs the `yak / config` check again on the same
-     * commit, for a change to the rules that Yak took up after the check ran.
+     * A re-run of Yak's config check, by its own "Re-run" button (`check_run`) or "Re-run all checks"
+     * (`check_suite`), runs it again on the same commit, for a change to the rules that Yak took up
+     * after the check ran.
+     *
+     * @param  'check_run'|'check_suite'  $source
      */
-    private function rerunConfigCheck(Request $request): JsonResponse
+    private function rerunConfigCheck(Request $request, string $source): JsonResponse
     {
         $appId = (string) config('yak.channels.github.app_id');
         $repository = $this->resolveRepositoryFromPayload($request);
 
-        if ($appId === '' || (string) $request->input('check_suite.app.id', '') !== $appId || $repository === null || ! $repository->is_active) {
-            return response()->json(['ok' => true, 'skipped' => 'not a check suite of Yak on an active repository']);
+        if ($appId === '' || (string) $request->input("{$source}.app.id", '') !== $appId || $repository === null || ! $repository->is_active) {
+            return response()->json(['ok' => true, 'skipped' => 'not a check of Yak on an active repository']);
         }
 
-        $pullRequestNumbers = $this->checkSuitePullRequestNumbers($request);
+        $pullRequestNumbers = array_values(array_filter(
+            array_map(fn (mixed $pullRequest): int => (int) data_get($pullRequest, 'number', 0), (array) $request->input("{$source}.pull_requests", [])),
+        ));
 
         foreach ($pullRequestNumbers as $pullRequestNumber) {
-            RunConfigCheckJob::dispatch($repository->id, $pullRequestNumber, (string) $request->input('check_suite.head_sha'));
+            RunConfigCheckJob::dispatch($repository->id, $pullRequestNumber, (string) $request->input("{$source}.head_sha"));
         }
 
         return response()->json(['ok' => true, 'config_checks' => count($pullRequestNumbers)]);
