@@ -12,6 +12,9 @@
         <meta name="yak-sentry-environment" content="{{ app()->environment() }}">
         <meta name="yak-sentry-release" content="{{ config('sentry.release') }}">
     @endif
+    @if (config('broadcasting.default') === 'reverb' && config('broadcasting.connections.reverb.key'))
+        <meta name="yak-reverb-key" content="{{ config('broadcasting.connections.reverb.key') }}">
+    @endif
     @viteReactRefresh
     @vite(['resources/css/app.css', 'resources/js/app.tsx'])
     <x-inertia::head>

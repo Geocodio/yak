@@ -18,7 +18,7 @@ export function ResponseMenu({ isBodyReady, canCopyAsCurl, canDelete, onCopy, on
             trigger={<MoreHorizontal size={14} aria-hidden />}
             aria-label="Response actions"
             align="end"
-            className="h-6 w-6 justify-center rounded-control border border-hair px-0"
+            className="h-7 w-7 justify-center rounded-control border-0 px-0 text-muted hover:bg-panel-2 hover:text-body"
             data-testid="api-response-menu"
             items={[
                 { key: 'copy', label: 'Copy response', disabled: !isBodyReady, onSelect: onCopy },

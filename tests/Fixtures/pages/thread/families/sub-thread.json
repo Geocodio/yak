@@ -131,7 +131,11 @@
                             "state": "ready",
                             "stateText": "Ready to merge",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -184,9 +188,17 @@
                             "state": "needs_you",
                             "stateText": "Asks you",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "needs_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Asked you a question"
                         }
-                    ]
+                    ],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Widget page asks you"
                 }
             ],
             "threads": [],
@@ -221,6 +233,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -370,7 +392,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -384,7 +407,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -750,7 +774,7 @@
         "openLog": null
     },
     "url": "/threads/cd000001",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1091,7 +1115,11 @@
                             "state": "ready",
                             "stateText": "Ready to merge",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -1144,9 +1172,17 @@
                             "state": "needs_you",
                             "stateText": "Asks you",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "needs_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Asked you a question"
                         }
-                    ]
+                    ],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Widget page asks you"
                 }
             ],
             "threads": [],
@@ -1181,6 +1217,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         }

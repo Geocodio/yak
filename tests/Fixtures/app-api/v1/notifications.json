@@ -1,10 +1,14 @@
 {
     "events": {
+        "collecting_dust": true,
         "decision": true,
         "mention": true,
+        "merged": true,
         "needs_you": true,
         "pull_request": true,
+        "ready_to_merge": true,
         "request_started": true,
+        "review_for_you": true,
         "stack_usage": false,
         "turn_finished": true
     }

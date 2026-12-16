@@ -8,12 +8,15 @@ use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Events\TaskStatusChanged;
+use App\Jobs\CheckCiStartedJob;
 use App\Jobs\FlushSteeringMessagesJob;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\ReRequestReviewJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SummarizeTaskDescriptionJob;
 use App\Models\Concerns\HasClarificationRounds;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskScope;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
@@ -90,6 +93,8 @@ class YakTask extends Model
 {
     /** @use HasFactory<YakTaskFactory> */
     use HasClarificationRounds, HasFactory, HasPublicId, ModelHasStateMachine;
+
+    use RecordsThreadStates;
 
     public const MAX_CLARIFICATION_ROUNDS = 3;
 
@@ -209,6 +214,10 @@ class YakTask extends Model
                     $original instanceof TaskStatus ? $original : TaskStatus::tryFrom((string) $original),
                     $task->status,
                 );
+            }
+
+            if ($task->wasChanged('status') && $task->status === TaskStatus::AwaitingCi) {
+                CheckCiStartedJob::dispatchIfGitHubActions($task);
             }
 
             if ($task->wasChanged('status') && $task->status === TaskStatus::Success) {
@@ -714,5 +723,26 @@ class YakTask extends Model
         $summary = (string) $this->description_summary;
 
         return $summary !== '' && strlen($summary) < strlen($firstLine) ? $summary : $firstLine;
+    }
+
+    protected function dispatchThreadStatePasses(): void
+    {
+        // A Yak review of a pull request belongs to no thread of its own; it moves the state of the threads that hold the pull request.
+        if ($this->thread_id === null && $this->mode === TaskMode::Review && $this->pr_url !== null) {
+            ThreadRepository::query()->where('pull_request_url', $this->pr_url)->pluck('thread_id')->unique()
+                ->each(fn (int $threadId) => RecordThreadStatesJob::dispatchFor($threadId));
+
+            return;
+        }
+
+        RecordThreadStatesJob::dispatchFor($this->threadIdForStates());
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function threadStateColumns(): array
+    {
+        return ['status', 'early_warning', 'tagged_co_owner_user_id', 'clarification_options', 'stop_kind'];
     }
 }

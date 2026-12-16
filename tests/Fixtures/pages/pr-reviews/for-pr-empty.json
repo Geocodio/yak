@@ -9,7 +9,7 @@
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -55,7 +65,7 @@
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "hasLinkedGitHub": true,
             "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
@@ -177,7 +187,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/widgets/483",
-    "version": "4adde56f26004a95b2e6606c9921da87",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

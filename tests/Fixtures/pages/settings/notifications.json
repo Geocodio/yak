@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -138,14 +148,19 @@
             "pull_request": true,
             "request_started": true,
             "mention": true,
-            "decision": true
+            "decision": true,
+            "review_for_you": true,
+            "ready_to_merge": true,
+            "merged": true,
+            "collecting_dust": true
         },
+        "dustAfterDays": 7,
         "devices": [],
         "vapidPublicKey": null,
         "isIosSupported": true
     },
     "url": "/settings/notifications",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

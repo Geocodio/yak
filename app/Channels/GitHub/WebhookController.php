@@ -83,6 +83,8 @@ class WebhookController extends Controller
 
     private function route(Request $request, AppService $github, string $event): JsonResponse
     {
+        $this->recordPullRequestActivity($request, $event);
+
         if ($event === 'check_suite') {
             return $this->handleCheckSuite($request, $github);
         }
@@ -224,6 +226,67 @@ class WebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'skipped' => "unhandled action: {$action}"]);
+    }
+
+    /**
+     * Notes what a delivery changes for the viewer's thread state: the reviewers asked, the thread's latest pull
+     * request event, and a fresh read of the pull request's mergeability after a check or review result.
+     */
+    private function recordPullRequestActivity(Request $request, string $event): void
+    {
+        $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
+            $action = (string) $request->input('action');
+            $repoFullName = (string) $request->input('repository.full_name');
+            $appId = (string) config('yak.channels.github.app_id');
+
+            if ($event === 'pull_request') {
+                $number = (int) $request->input('pull_request.number');
+
+                if (in_array($action, ['opened', 'synchronize', 'reopened', 'ready_for_review'], true)) {
+                    $facts->recordRequestedReviewers((array) $request->input('pull_request'), $repoFullName);
+                }
+
+                if (in_array($action, ['review_requested', 'review_request_removed'], true)) {
+                    $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $action === 'review_requested');
+                }
+
+                $facts->touchThreads($facts->rowsFor($repoFullName, $number));
+
+                return;
+            }
+
+            $numbers = match ($event) {
+                'pull_request_review', 'pull_request_review_comment' => [(int) $request->input('pull_request.number')],
+                'issue_comment' => isset(((array) $request->input('issue', []))['pull_request']) ? [(int) $request->input('issue.number')] : [],
+                'check_suite', 'check_run' => array_map(fn (mixed $pullRequest): int => (int) data_get($pullRequest, 'number', 0), (array) $request->input("{$event}.pull_requests", [])),
+                default => [],
+            };
+            $headSha = match ($event) {
+                'check_suite', 'check_run' => (string) $request->input("{$event}.head_sha", ''),
+                'status' => (string) $request->input('sha', ''),
+                default => null,
+            };
+            $isYakCheck = $appId !== '' && (string) $request->input("{$event}.app.id", '') === $appId;
+            $isResult = match ($event) {
+                'check_suite', 'check_run' => $action === 'completed' && ! $isYakCheck,
+                'status' => true,
+                'pull_request_review' => in_array($action, ['submitted', 'dismissed'], true),
+                default => false,
+            };
+
+            if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'issue_comment', 'check_suite', 'check_run', 'status'], true) || $isYakCheck) {
+                return;
+            }
+
+            $rows = $facts->rowsForEvent($repoFullName, array_values(array_filter($numbers)), $headSha)->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo());
+            $facts->touchThreads($rows);
+
+            if ($isResult) {
+                foreach ($rows->pluck('pull_request_number')->filter()->unique() as $number) {
+                    RefreshPullRequestMergeabilityJob::dispatch($repoFullName, (int) $number);
+                }
+            }
+        });
     }
 
     /**

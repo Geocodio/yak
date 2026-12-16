@@ -14,7 +14,7 @@ it('reads every switch, a missing one as on', function () {
     $response = $this->getJson(NOTIFICATIONS_PATH, $headers)->assertOk();
 
     ContractFixture::assertMatches('app', 'notifications', $response->json());
-    expect(array_keys($response->json('events')))->toBe(['needs_you', 'turn_finished', 'stack_usage', 'pull_request', 'request_started', 'mention', 'decision'])
+    expect(array_keys($response->json('events')))->toBe(['needs_you', 'turn_finished', 'stack_usage', 'pull_request', 'request_started', 'mention', 'decision', 'review_for_you', 'ready_to_merge', 'merged', 'collecting_dust'])
         ->and($response->json('events.mention'))->toBeTrue()
         ->and($response->json('events.decision'))->toBeTrue()
         ->and($response->json('events.stack_usage'))->toBeFalse()
@@ -83,7 +83,7 @@ it('shares the switches with the web', function () {
     $this->actingAs($device->user->fresh())->get('/settings/notifications')
         ->assertInertia(fn ($page) => $page->where('events.pull_request', false)->where('events.needs_you', true));
 
-    $this->actingAs($device->user)->put('/settings/notifications', ['needs_you' => false, 'turn_finished' => true, 'stack_usage' => true, 'pull_request' => true, 'request_started' => true, 'mention' => false, 'decision' => true])->assertRedirect();
+    $this->actingAs($device->user)->put('/settings/notifications', ['needs_you' => false, 'turn_finished' => true, 'stack_usage' => true, 'pull_request' => true, 'request_started' => true, 'mention' => false, 'decision' => true, 'review_for_you' => true, 'ready_to_merge' => true, 'merged' => true, 'collecting_dust' => true])->assertRedirect();
     $this->getJson(NOTIFICATIONS_PATH, $headers)->assertJsonPath('events.needs_you', false)->assertJsonPath('events.pull_request', true)->assertJsonPath('events.mention', false);
 
     $this->putJson(NOTIFICATIONS_PATH, ['events' => ['mention' => true]], $headers)->assertOk()->assertJsonPath('events.mention', true);

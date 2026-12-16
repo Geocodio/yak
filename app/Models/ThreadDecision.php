@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\DecisionChoice;
 use App\Enums\DecisionPick;
 use App\Enums\DecisionState;
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadDecisionFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -58,6 +59,8 @@ class ThreadDecision extends Model
 {
     /** @use HasFactory<ThreadDecisionFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 

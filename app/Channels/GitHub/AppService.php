@@ -918,6 +918,36 @@ class AppService
     }
 
     /**
+     * Whether anything CI-like exists for a commit: a workflow run (any status), a check run
+     * other than Yak's own review check, or a commit status. Throws when GitHub cannot be
+     * reached or refuses a request, so the caller can tell "nothing" apart from "could not find out".
+     */
+    public function commitHasCiActivity(int $installationId, string $repoSlug, string $commitSha): bool
+    {
+        $client = $this->installationClient($installationId);
+
+        $workflowRuns = $client->get("https://api.github.com/repos/{$repoSlug}/actions/runs", ['head_sha' => $commitSha, 'per_page' => 1])
+            ->throw()->json('total_count', 0);
+
+        if ((int) $workflowRuns > 0) {
+            return true;
+        }
+
+        $checkRuns = $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/check-runs", ['per_page' => 100])
+            ->throw()->json('check_runs', []);
+
+        // Yak's own check runs (review, config) are not CI.
+        foreach ((array) $checkRuns as $run) {
+            if (is_array($run) && ! $this->isOwnCheckRun($run)) {
+                return true;
+            }
+        }
+
+        return (int) $client->get("https://api.github.com/repos/{$repoSlug}/commits/{$commitSha}/status")
+            ->throw()->json('total_count', 0) > 0;
+    }
+
+    /**
      * Whether the newest commit pushed to a branch still has a workflow run
      * that has not finished (queued, waiting, requested, pending, or running).
      * Throws when GitHub cannot be reached or refuses the request.
@@ -1187,9 +1217,19 @@ class AppService
             return false;
         }
 
+        return ! is_array($run['app'] ?? null) || $this->isOwnCheckRun($run);
+    }
+
+    /**
+     * Whether Yak's own GitHub app posted the check run.
+     *
+     * @param  array<string, mixed>  $run
+     */
+    private function isOwnCheckRun(array $run): bool
+    {
         $app = $run['app'] ?? null;
         if (! is_array($app)) {
-            return true;
+            return false;
         }
 
         $appId = (string) config('yak.channels.github.app_id');

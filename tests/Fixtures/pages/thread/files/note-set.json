@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -237,7 +251,8 @@
                                 "name": "default",
                                 "url": "https://t-acmeapp01.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -251,7 +266,8 @@
                         "name": "default",
                         "url": "https://t-acmeapp01.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -401,7 +417,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "7075f87b-0837-407d-b3ae-c72186307e8a",
+                "uuid": "ae1faf47-d69d-4c17-82ad-4a68a8dda347",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -886,7 +902,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

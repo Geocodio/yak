@@ -33,6 +33,7 @@ class ThreadListController extends Controller
             $validated['sources'] ?? [],
             $validated['starters'] ?? [],
             repos: $validated['repos'] ?? [],
+            withSidebarExtras: true,
         ), 'views' => ThreadListView::listFor($user)]);
     }
 }

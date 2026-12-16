@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "f7c4721e-dbfc-4b6f-835f-470c403b9b02"
+            "id": "f86b3c85-0cea-4d7f-9c77-9f122586a49c"
         },
         "embed": null,
         "threadList": {
@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": "2026-03-02T09:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -189,7 +203,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "voluptatem-officiis-vel",
             "title": "Plan the contacts screens",
             "repo": "acme/app",
             "kind": "general",
@@ -231,7 +245,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -245,7 +260,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -280,7 +296,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "dolores officia",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -351,7 +367,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
+                "uuid": "2231edd9-0067-4703-9a92-5d9768de15a3",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -456,7 +472,7 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "dolores officia",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -571,10 +587,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 29,
+            "stepCount": 116,
             "attempts": null,
-            "durationSeconds": 321,
-            "costUsd": 1.2276,
+            "durationSeconds": 733,
+            "costUsd": 3.9933,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
@@ -608,8 +624,8 @@
             {
                 "runId": "1",
                 "afterSequence": 5,
-                "durationSeconds": 321,
-                "stepCount": 29,
+                "durationSeconds": 733,
+                "stepCount": 116,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": true,
@@ -666,7 +682,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -712,7 +728,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
+                        "uuid": "2231edd9-0067-4703-9a92-5d9768de15a3",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -752,7 +768,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "dolores officia",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -850,7 +866,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "dolores officia",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

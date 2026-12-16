@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 import { expectTouchTarget, phone } from '../phone/helpers.ts';
-import { previewTab, showFromList } from './helpers.ts';
+import { pickResponse, previewTab, showFromList } from './helpers.ts';
 
 /* The waiting and failure states of the request client, one for each row of the spec's table, and the phone. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';
@@ -31,7 +31,7 @@ async function open(yak: Yak, page: Page, requestId = 'apireq01', prepare?: (yak
 
 /** The earlier response can still be opened in every state. */
 async function expectEarlierResponse(page: Page, requestId = 'apireq01'): Promise<void> {
-    await page.getByLabel('Response shown').selectOption(`${requestId}r`);
+    await pickResponse(page, `${requestId}r`);
     await expect(page.getByTestId('api-response-body')).toContainText(/results|error/);
 }
 
@@ -119,7 +119,7 @@ test('no answer on a GET: Send again comes first, then Ask Yak why', async ({ ya
     await expect(page.getByText('No answer after 5 minutes.', { exact: true })).toBeVisible();
     await expect(buttonsOf(page, ['Send again', 'Ask Yak why'])).toHaveText(['Send again', 'Ask Yak why']);
     await expectEarlierResponse(page);
-    await page.getByLabel('Response shown').selectOption('apireq01new');
+    await pickResponse(page, 'apireq01new');
 
     await page.getByRole('button', { name: 'Ask Yak why' }).click();
     await expect(composer(page)).toHaveValue(/No answer after 5 minutes/);
@@ -244,11 +244,11 @@ test('a cut body says how much is shown, and a body that is not text shows type 
     await expect(page.getByText('The code changed after this was sent. Send it again to check the current code.')).toBeVisible();
     await expect(page.getByTestId('api-response-cut')).toHaveText('Showing the first 1 MB of 6.4 MB.');
 
-    await page.getByLabel('Response shown').selectOption('apireq01r');
+    await pickResponse(page, 'apireq01r');
     change(yak, 'apireq01', { contentType: 'image/png', bodyBytes: 2048, hasBody: false, id: 'apireq01png' });
     yak.answers[bodyOf('apireq01png')] = { id: 'apireq01png', body: null, headers: [], contentType: 'image/png', bodyBytes: 2048, cutBytes: 0, isBodyCut: false };
     yak.append('api_requests.changed', {});
-    await page.getByLabel('Response shown').selectOption('apireq01png');
+    await pickResponse(page, 'apireq01png');
     await expect(page.getByTestId('api-response-not-text')).toHaveText('image/png, 2 KB. This is not text, so it is not shown.');
 });
 
@@ -305,10 +305,11 @@ test('a result that the refresh brought before the send resolved is still announ
     });
     await page.getByLabel('min_total value', { exact: true }).fill('0.5');
     await page.getByTestId('api-send').click();
-    await expect(page.getByLabel('Response shown').locator('option')).toHaveCount(2);
     await expect(region).toHaveText('');
     release();
     await expect(region).toHaveText('422, 84 milliseconds');
+    await page.getByLabel('Response shown').click();
+    await expect(page.getByTestId(/^api-response-option-/)).toHaveCount(2);
 });
 
 test.describe('on a phone', () => {
@@ -389,7 +390,7 @@ test.describe('Ask Yak on a phone', () => {
         await page.getByTestId('preview-view-requests').click();
         await page.getByTestId('api-request-menu').click();
         await page.getByTestId('api-request-item-apireq01').click();
-        await page.getByLabel('Response shown').selectOption('apireq01new');
+        await pickResponse(page, 'apireq01new');
         await page.getByRole('button', { name: 'Ask Yak why' }).click();
 
         await expect(composer(page)).toBeVisible();

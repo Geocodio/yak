@@ -34,7 +34,7 @@ class ThreadManagementController extends Controller
         if ($request->isStarred()) {
             ThreadStar::query()->createOrFirst($attributes);
         } else {
-            ThreadStar::query()->where($attributes)->delete();
+            ThreadStar::query()->where($attributes)->get()->each->delete();
         }
 
         return $this->row($request, $thread);

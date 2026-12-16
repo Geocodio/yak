@@ -13,10 +13,17 @@ export function patchUrl(threadId: string, fileId: number): string {
     return `/threads/${threadId}/diff/files/${fileId}`;
 }
 
+export const DIFF_UPDATED_EVENT = 'yak:diff-updated';
+
+/** Tells every open reader of a thread's diff that a fresh capture was stored. */
+export function announceDiffUpdated(threadId: string): void {
+    window.dispatchEvent(new CustomEvent(DIFF_UPDATED_EVENT, { detail: threadId }));
+}
+
 /**
  * The stored diff of a thread. Reloads when the thread's activity or runner
- * state moves (a turn ending), and polls while a turn runs. `reload` is the one
- * seam a realtime `diff.updated` event can call instead of the poll.
+ * state moves, when a `diff.updated` event announces a fresh capture (it lands
+ * after the turn ends), and polls while a turn runs.
  */
 export function useThreadDiff(thread: ThreadData, childId: string | null = null, isEnabled = true): { diff: ThreadDiffSummary | null; isLoading: boolean; isRefreshing: boolean; error: string | null; reload: () => void } {
     const { data, isLoading, isRefreshing, error, reload } = useJson<{ diff: ThreadDiffSummary | null }>(childId === null ? `/threads/${thread.id}/diff` : childDiff.url({ thread: thread.id, child: childId }), isEnabled);
@@ -24,6 +31,16 @@ export function useThreadDiff(thread: ThreadData, childId: string | null = null,
     useEffect(() => {
         reload();
     }, [thread.lastActivityAt, thread.runnerState, reload]);
+
+    useEffect(() => {
+        const onUpdated = (event: Event) => {
+            if ((event as CustomEvent<string>).detail === thread.id) {
+                reload();
+            }
+        };
+        window.addEventListener(DIFF_UPDATED_EVENT, onUpdated);
+        return () => window.removeEventListener(DIFF_UPDATED_EVENT, onUpdated);
+    }, [thread.id, reload]);
 
     useEffect(() => {
         if (thread.runnerState !== 'busy') {

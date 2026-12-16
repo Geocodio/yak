@@ -59,6 +59,9 @@ function NoAnswer({ onRetry }: { onRetry: () => void }) {
  * reloads the prop when the job is done. Placeholders show while nothing is read yet, and the section leaves when there
  * is nothing to list.
  */
+/** The home screen shows the newest few; the sidebar lists them all. */
+const HOME_PULL_REQUESTS = 5;
+
 export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenPullRequest[]>; onContinue: (work: PickedWork) => void }) {
     const remembered = fetched.data;
     const userId = usePage<PageProps>().props.auth.user?.id;
@@ -159,7 +162,7 @@ export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenP
                 hasFailed ? <NoAnswer onRetry={retry} /> : <PlaceholderRows />
             ) : (
                 <ul className={cn(CARD, 'divide-y divide-hair')}>
-                    {pullRequests.map((pullRequest, index) => {
+                    {pullRequests.slice(0, HOME_PULL_REQUESTS).map((pullRequest, index) => {
                         const Icon = pullRequest.isDraft ? GitPullRequestDraft : GitPullRequest;
 
                         return (

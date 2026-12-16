@@ -1,4 +1,5 @@
 {
+    "attentionCount": 1,
     "facets": {
         "repos": [
             {
@@ -41,6 +42,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -94,10 +97,12 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
+                    "stateLine": "Checks failed",
                     "status": "stopped",
                     "step": null,
                     "title": "Retry failed uploads",
-                    "type": "thread"
+                    "type": "thread",
+                    "viewerState": "your_turn"
                 }
             ]
         },
@@ -112,6 +117,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -165,10 +172,12 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
+                    "stateLine": "Checks passed · your review",
                     "status": "stopped",
                     "step": null,
                     "title": "Tidy the README",
-                    "type": "thread"
+                    "type": "thread",
+                    "viewerState": "review_for_you"
                 }
             ]
         },
@@ -183,6 +192,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -236,10 +247,12 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
+                    "stateLine": null,
                     "status": "running",
                     "step": null,
                     "title": "Add a health check",
-                    "type": "thread"
+                    "type": "thread",
+                    "viewerState": "working"
                 }
             ]
         },
@@ -254,6 +267,8 @@
                     "group": "today",
                     "hasRepository": true,
                     "id": "<volatile:string>",
+                    "idleDays": 0,
+                    "isDusty": false,
                     "isFailed": false,
                     "isPrivate": false,
                     "isPublic": false,
@@ -307,10 +322,12 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
+                    "stateLine": "Checks running",
                     "status": "stopped",
                     "step": null,
                     "title": "Speed up the importer",
-                    "type": "thread"
+                    "type": "thread",
+                    "viewerState": "checks_running"
                 }
             ]
         }

@@ -178,9 +178,9 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
  * Keeps the waiting row mounted while it collapses (280 ms, none under reduced motion), then unmounts it.
  */
 function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView | null }) {
-    // A message Yak could not prepare shows "Not sent to Yak" with Retry; a waiting row beside it would contradict that.
-    const isSendFailed = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status === 'failed';
-    const waiting = isSendFailed ? null : waitingRow;
+    // While a send run exists, SendProgress speaks for the message: its steps, or "Not sent to Yak" with Retry.
+    const hasSendRun = usePage<{ sendRun?: { status: string } | null }>().props.sendRun?.status !== undefined;
+    const waiting = hasSendRun ? null : waitingRow;
     const [shown, setShown] = useState(waiting);
     const lastWaiting = useRef(waiting);
 

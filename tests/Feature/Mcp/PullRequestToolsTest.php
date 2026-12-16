@@ -151,6 +151,22 @@ it('queues one wake job when a preview is asked twice', function () {
     Queue::assertPushed(WakeThreadPreviewJob::class, 1);
 });
 
+it('brings up the preview of the calling thread when no thread is named', function () {
+    $this->caller->forceFill(['sandbox_state' => 'stopped'])->save();
+
+    [$isError] = prTool(RequestPreview::class, [], $this->ana, $this->caller);
+
+    expect($isError)->toBeFalse();
+    Queue::assertPushed(WakeThreadPreviewJob::class, fn (WakeThreadPreviewJob $job): bool => $job->threadId === $this->caller->id);
+});
+
+it('still refuses a preview with no thread named outside a thread', function () {
+    [$isError, $text] = prTool(RequestPreview::class, [], $this->ana);
+
+    expect($isError)->toBeTrue()->and($text)->toContain('works from inside a Yak thread');
+    Queue::assertNothingPushed();
+});
+
 it('records the preview request only for the call that starts the wake', function () {
     $this->target->forceFill(['sandbox_state' => 'stopped'])->save();
     $count = fn (): int => ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->count();

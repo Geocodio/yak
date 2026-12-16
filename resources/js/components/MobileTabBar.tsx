@@ -5,6 +5,7 @@ import { isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
 import { home, prReviews, repos } from '@/routes';
 import type { SharedProps } from '@/types/shared';
+import { useBadgeCount } from '@/components/shell/useThreadList';
 
 /**
  * Tab links load their page in the background when the bar mounts and keep
@@ -24,13 +25,14 @@ function PrefetchingTabLink(props: TabBarLinkProps) {
  */
 export function MobileTabBar() {
     const { props, url } = usePage<SharedProps>();
+    const badge = useBadgeCount(props);
 
     // A thread page owns the whole phone screen below `sm`; the header's navigation button opens the drawer with the
     // thread list and the sections. Wider screens keep the bar.
     const isThreadPage = threadIdOfUrl(url) !== null;
 
     const slots = [
-        { key: 'tasks', label: 'Threads', icon: <MessagesSquare size={22} />, url: home.url(), activePrefix: true, badge: props.nav?.needsYouCount },
+        { key: 'tasks', label: 'Threads', icon: <MessagesSquare size={22} />, url: home.url(), activePrefix: true, badge },
         { key: 'reviews', label: 'Reviews', icon: <MessageSquare size={22} />, url: prReviews.url(), activePrefix: false, badge: null },
         { key: 'repos', label: 'Repos', icon: <Code2 size={22} />, url: repos.url(), activePrefix: false, badge: null },
     ];

@@ -271,15 +271,14 @@ class ProcessCIResultJob implements ShouldQueue
     }
 
     /**
-     * A failure Yak will retry stays quiet; the person hears about the one that ends the run.
+     * A failure Yak will retry stays quiet; the person hears about the one that ends the run. A pass is told by the
+     * Review for you state.
      */
     private function pushCiResult(): void
     {
         $pullRequestPush = app(PullRequestPush::class);
 
-        if ($this->passed) {
-            $pullRequestPush->ciPassed($this->task);
-        } elseif (! $this->task->hasCiRetryLeft()) {
+        if (! $this->passed && ! $this->task->hasCiRetryLeft()) {
             $pullRequestPush->ciFailed($this->task);
         }
     }

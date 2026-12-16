@@ -5,6 +5,8 @@
     "group": "today",
     "hasRepository": true,
     "id": "<volatile:string>",
+    "idleDays": 0,
+    "isDusty": false,
     "isFailed": false,
     "isPrivate": false,
     "isPublic": false,
@@ -32,8 +34,10 @@
         "key": "user:1",
         "name": "Test person"
     },
+    "stateLine": null,
     "status": "stopped",
     "step": null,
     "title": "Retry failed uploads",
-    "type": "thread"
+    "type": "thread",
+    "viewerState": "your_turn"
 }

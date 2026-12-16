@@ -141,13 +141,18 @@ public struct ActiveTasks: Equatable, Sendable {
     public let needsYou: ActiveTaskGroup
     public let working: ActiveTaskGroup
     public let finished: ActiveTaskGroup
+    /// The groups of an installation whose rows carry a viewer state; empty for an older server.
+    public let reviewForYou: ActiveTaskGroup
+    public let readyToMerge: ActiveTaskGroup
+    public let yourTurn: ActiveTaskGroup
     /// The working tasks are the last ones seen, because Yak cannot be asked now.
     public let isWorkingStale: Bool
     public let problems: [InstallationProblem]
     public let icon: MenuBarIcon
 
     public var isQuiet: Bool {
-        waiting.count + needsYou.count + working.count + finished.count == 0 && problems.isEmpty
+        waiting.count + needsYou.count + reviewForYou.count + readyToMerge.count + working.count + finished.count
+            + yourTurn.count == 0 && problems.isEmpty
     }
 
     private struct Dated {
@@ -161,7 +166,11 @@ public struct ActiveTasks: Equatable, Sendable {
         var needsYou: [Dated] = []
         var working: [Dated] = []
         var finished: [Dated] = []
+        var reviewForYou: [Dated] = []
+        var readyToMerge: [Dated] = []
+        var yourTurn: [Dated] = []
         var needsYouCount = 0
+        var attentionCount = 0
         var isStale = false
         for source in sources {
             let isStaleSource = source.health == .offline || source.health == .notAnswering
@@ -183,11 +192,26 @@ public struct ActiveTasks: Equatable, Sendable {
             // A signed-out installation shows only the tasks that wait on this Mac; Yak holds nothing to list.
             if source.health != .signedOut, source.list == nil, let pushed = source.needsYouCount {
                 needsYouCount += pushed
+                attentionCount += pushed
             }
             guard source.health != .signedOut, let list = source.list else { continue }
-            needsYouCount += source.needsYouCount ?? list.needsYouCount
+            let isViewerList = (list.needsYou.compactMap(\.threadRow) + list.starred + list.threads).contains {
+                $0.viewerState != nil
+            }
+            if isViewerList {
+                let rows = list.needsYou.compactMap(\.threadRow) + list.starred + list.threads
+                let needsYouRows = rows.filter { $0.viewerState == .needsYou }
+                attentionCount +=
+                    list.attentionCount ?? needsYouRows.count + rows.filter { $0.viewerState == .reviewForYou }.count
+                needsYouCount += needsYouRows.count
+            } else {
+                let count = source.needsYouCount ?? list.needsYouCount
+                needsYouCount += count
+                attentionCount += count
+            }
             for item in list.needsYou {
                 switch item {
+                case .thread where isViewerList: break
                 case .thread(let row):
                     let label = row.needsYouLabel ?? String(localized: "Needs you")
                     let date = RelativeAge.parse(row.lastActivityAt)
@@ -215,11 +239,49 @@ public struct ActiveTasks: Equatable, Sendable {
                 }
             }
             var seen = Set(
-                list.needsYou.compactMap { item -> String? in
-                    if case .thread(let row) = item { row.id } else { nil }
-                })
-            for row in list.starred + list.threads where !seen.contains(row.id) {
+                isViewerList
+                    ? []
+                    : list.needsYou.compactMap { item -> String? in
+                        if case .thread(let row) = item { row.id } else { nil }
+                    })
+            let candidates =
+                isViewerList
+                ? list.needsYou.compactMap(\.threadRow) + list.starred + list.threads : list.starred + list.threads
+            for row in candidates where !seen.contains(row.id) {
                 seen.insert(row.id)
+                if isViewerList {
+                    let date = RelativeAge.parse(row.lastActivityAt)
+                    let opening = ActiveTaskOpening.page(path: "/threads/\(row.id)")
+                    let line = row.stateLine ?? row.needsYouLabel ?? ""
+                    switch row.viewerState {
+                    case .needsYou:
+                        needsYou.append(
+                            make(
+                                row.id, row.title, line, date: date,
+                                marker: row.needsYouReason == .blocked ? .failed : .needsYou, opening: opening))
+                    case .reviewForYou:
+                        reviewForYou.append(
+                            make(row.id, row.title, line, date: date, marker: .needsYou, opening: opening))
+                    case .readyToMerge:
+                        readyToMerge.append(
+                            make(row.id, row.title, line, date: date, marker: .unseen, opening: opening))
+                    case .working:
+                        let subtitle: String
+                        if isStaleSource, let asOf = source.listAsOf {
+                            subtitle = String(localized: "Seen \(seenAgo(asOf, now: now))")
+                        } else {
+                            subtitle = row.stateLine ?? row.step ?? String(localized: "Working")
+                        }
+                        working.append(
+                            make(
+                                row.id, row.title, subtitle, date: date, marker: isStaleSource ? .lastSeen : .working,
+                                opening: opening, showsAge: !isStaleSource))
+                    case .yourTurn where row.needsYouReason == .unseen:
+                        yourTurn.append(make(row.id, row.title, line, date: date, marker: .unseen, opening: opening))
+                    default: break
+                    }
+                    continue
+                }
                 guard let step = runningStep(of: row) else { continue }
                 let subtitle: String
                 if isStaleSource, let asOf = source.listAsOf {
@@ -240,14 +302,15 @@ public struct ActiveTasks: Equatable, Sendable {
             icon = .failed
         } else if !sources.isEmpty, sources.allSatisfy({ isUnreachable($0.health) }) {
             icon = .faded
-        } else if needsYouCount > 0 {
-            icon = .count(needsYouCount)
+        } else if attentionCount > 0 {
+            icon = .count(attentionCount)
         } else {
             icon = .quiet
         }
         return ActiveTasks(
             waiting: group(waiting), needsYou: withCount(group(needsYou), needsYouCount), working: group(working),
-            finished: group(finished),
+            finished: group(finished), reviewForYou: group(reviewForYou), readyToMerge: group(readyToMerge),
+            yourTurn: group(yourTurn),
             isWorkingStale: isStale, problems: problems, icon: icon)
     }
 
@@ -440,5 +503,11 @@ public struct ActiveTasks: Equatable, Sendable {
         style.unitsStyle = .full
         style.locale = Locale.current
         return style.localizedString(for: date, relativeTo: now)
+    }
+}
+
+extension NeedsYouItem {
+    fileprivate var threadRow: ThreadRow? {
+        if case .thread(let row) = self { row } else { nil }
     }
 }

@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": "2026-03-02T09:31:02+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Failed"
                 }
             ],
             "threads": [],
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -231,7 +245,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -245,7 +260,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -313,7 +329,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
+                "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -392,7 +408,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
+                "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -413,7 +429,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
+                "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 21,
@@ -645,7 +661,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "zn03gnvs": "message-76792289-28af-4837-8bc1-44b37f7e2196"
+            "ys78x8vt": "message-8145ee35-ed08-414c-900e-6e53f27bf7cd"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -775,7 +791,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -822,7 +838,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
+                        "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -883,7 +899,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "76792289-28af-4837-8bc1-44b37f7e2196",
+                        "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1013,7 +1029,7 @@
                     "sequence": 21,
                     "type": "message.state",
                     "data": {
-                        "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
+                        "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1046,7 +1062,7 @@
                     "sequence": 26,
                     "type": "message.state",
                     "data": {
-                        "uuid": "d5d2c8bd-92d5-4291-880a-3edc6c61e2ab",
+                        "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1115,6 +1131,7 @@
                         "additions": 3,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]
@@ -1255,7 +1272,7 @@
                         "avatarUrl": null,
                         "colour": 2
                     },
-                    "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
+                    "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
@@ -1288,7 +1305,7 @@
                         "avatarUrl": null,
                         "colour": 1
                     },
-                    "sendKey": "a021374b-337a-4fff-b5e8-92ee1f003f8f",
+                    "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",

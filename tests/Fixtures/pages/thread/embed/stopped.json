@@ -38,7 +38,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "tempore-error-rerum-et-autem-sint-70v5lo",
+            "name": "tempore-error-rerum-et-autem-sint-guljxc",
             "title": "Tempore error rerum et autem sint.",
             "repo": "acme/app",
             "kind": "general",
@@ -86,7 +86,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -100,7 +101,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -441,7 +443,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

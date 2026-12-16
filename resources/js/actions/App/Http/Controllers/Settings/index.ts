@@ -7,6 +7,7 @@ import GitHubAccountController from './GitHubAccountController'
 import AccountController from './AccountController'
 import LinearConnectionController from './LinearConnectionController'
 import NotificationController from './NotificationController'
+import ThreadListPreferenceController from './ThreadListPreferenceController'
 import PushDeviceController from './PushDeviceController'
 import VideoThemeController from './VideoThemeController'
 import ClaudeAccountController from './ClaudeAccountController'
@@ -26,6 +27,7 @@ const Settings = {
     AccountController: Object.assign(AccountController, AccountController),
     LinearConnectionController: Object.assign(LinearConnectionController, LinearConnectionController),
     NotificationController: Object.assign(NotificationController, NotificationController),
+    ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),
     VideoThemeController: Object.assign(VideoThemeController, VideoThemeController),
     ClaudeAccountController: Object.assign(ClaudeAccountController, ClaudeAccountController),

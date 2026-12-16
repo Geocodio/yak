@@ -27,6 +27,9 @@ use Throwable;
 /**
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
+ * @property int $dust_after_days
+ * @property string $thread_list_grouping
+ * @property list<string>|null $thread_list_collapsed
  * @property Carbon|null $changelog_seen_at
  * @property Carbon|null $changelog_popout_dismissed_at
  * @property string|null $github_access_token
@@ -69,6 +72,7 @@ class User extends Authenticatable
             'github_refresh_token_expires_at' => 'datetime',
             'password' => 'hashed',
             'push_event_preferences' => 'array',
+            'thread_list_collapsed' => 'array',
         ];
     }
 

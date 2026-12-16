@@ -1,3 +1,4 @@
+import { Select } from '@geocodio/console-ui';
 import type { ApiTestKeyItem } from '@/types/api-requests';
 
 type Props = {
@@ -21,14 +22,13 @@ export function KeyChoice({ keys, keyLabel, onChange, failure, canMakeNewKeys, o
             <div className="flex flex-wrap items-center gap-2">
                 <label className="flex items-center gap-2 text-[12.5px] text-muted">
                     API key
-                    <select aria-label="API key" value={keyLabel ?? ''} onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)} className="rounded-control border border-hair bg-app px-2 py-1 text-[12.5px] text-body">
-                        {shown.map((label) => (
-                            <option key={label} value={label}>
-                                {label}
-                            </option>
-                        ))}
-                        <option value="">No key</option>
-                    </select>
+                    <Select
+                        aria-label="API key"
+                        className="h-7"
+                        options={[...shown.map((label) => ({ value: label, label })), { value: '', label: 'No key' }]}
+                        value={keyLabel ?? ''}
+                        onChange={(next) => next !== null && onChange(next === '' ? null : next)}
+                    />
                 </label>
                 {canMakeNewKeys && labels.length > 0 && (
                     <button type="button" onClick={onMakeNewKeys} className="cursor-pointer text-[12.5px] text-accent-text hover:underline">
@@ -41,7 +41,6 @@ export function KeyChoice({ keys, keyLabel, onChange, failure, canMakeNewKeys, o
                     {failure}
                 </p>
             )}
-            <p className="text-[12px] text-muted">{keyLabel === null ? 'Sent without a key' : "Made in this thread's sandbox, added when sent"}</p>
         </div>
     );
 }

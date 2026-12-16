@@ -13,6 +13,7 @@ use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Settings\PushDeviceController;
 use App\Http\Controllers\Settings\SshKeyController;
+use App\Http\Controllers\Settings\ThreadListPreferenceController;
 use App\Http\Controllers\Settings\VideoThemeController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
+    Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
     Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->middleware('not.desktop')->name('settings.notifications.devices.store');
     Route::patch('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'update'])->name('settings.notifications.devices.update');
     Route::delete('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'destroy'])->name('settings.notifications.devices.destroy');

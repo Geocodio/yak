@@ -44,6 +44,7 @@ class VisibilityRoutes
         'threads.environment.show' => ['GET', '/threads/{thread}/environment'],
         'threads.files.tree' => ['GET', '/threads/{thread}/files?scope=repo'],
         'threads.files.show' => ['GET', '/threads/{thread}/files/content?scope=repo&path=README.md'],
+        'threads.files.image' => ['GET', '/threads/{thread}/files/image?scope=repo&path=logo.png'],
         'threads.files.update' => ['PUT', '/threads/{thread}/files/content', ['scope' => 'repo', 'path' => 'a.txt', 'content' => 'x', 'base_sha256' => ''], 409],
         'threads.preview.warm' => ['POST', '/threads/{thread}/preview/warm'],
         'threads.events.index' => ['GET', '/threads/{thread}/events'],
@@ -96,6 +97,7 @@ class VisibilityRoutes
         'threads.stack.drop' => ['POST', '/threads/{child}/stack/drop'],
         'threads.pull-requests.show' => ['GET', '/threads/{thread}/pull-requests'],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
+        'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
         'threads.preview.status' => ['GET', '/threads/{thread}/preview/status'],
         'threads.preview.heartbeat' => ['POST', '/threads/{thread}/preview/heartbeat'],
@@ -274,6 +276,8 @@ class VisibilityRoutes
             'settings.ssh-keys', 'settings.ssh-keys.store', 'settings.ssh-keys.refresh', 'settings.ssh-keys.destroy',
             'settings.notifications', 'settings.notifications.preferences', 'settings.notifications.devices.store',
             'settings.notifications.devices.update', 'settings.notifications.devices.destroy', 'settings.notifications.devices.test',
+            // The viewer's own sidebar grouping preference; no thread data.
+            'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',
             // Home renders the welcome page or redirects to the viewer's most recent thread; the thread query runs under the visibility scope.

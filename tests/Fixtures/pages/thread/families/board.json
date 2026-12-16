@@ -122,7 +122,11 @@
                             "state": "ready",
                             "stateText": "Ready to merge",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         },
                         {
                             "id": "web00001",
@@ -164,7 +168,11 @@
                             "state": "working",
                             "stateText": "Running the tests",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "working",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         },
                         {
                             "id": "dcs00001",
@@ -206,9 +214,17 @@
                             "state": "failed",
                             "stateText": "Failed",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "your_turn",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 }
             ],
             "needsYouCount": 0,
@@ -242,6 +258,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -391,7 +417,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -405,7 +432,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -1024,7 +1052,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1062,7 +1090,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "6b7knrn7",
+                        "childThreadId": "v0q2vd2d",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1085,7 +1113,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "n4ncyyjg",
+                        "childThreadId": "fmd75re7",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1108,7 +1136,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "yv8t8rrp",
+                        "childThreadId": "7mx08kzm",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

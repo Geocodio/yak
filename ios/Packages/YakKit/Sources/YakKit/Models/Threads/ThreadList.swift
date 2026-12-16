@@ -176,6 +176,19 @@ public struct ThreadReview: Codable, Equatable, Sendable {
     }
 }
 
+/// Where a thread stands for the person looking at the list, as the server works it out per viewer.
+public enum ViewerState: String, Codable, Sendable, CaseIterable {
+    case needsYou = "needs_you"
+    case reviewForYou = "review_for_you"
+    case readyToMerge = "ready_to_merge"
+    case yourTurn = "your_turn"
+    case working
+    case checksRunning = "checks_running"
+    case waitingOnOthers = "waiting_on_others"
+    case merged
+    case closed
+}
+
 public struct ThreadList: Codable, Equatable, Sendable {
     public let starred: [ThreadRow]
     public let needsYou: [NeedsYouItem]
@@ -192,6 +205,8 @@ public struct ThreadList: Codable, Equatable, Sendable {
     public let reviewGroups: [ReviewGroup]
     /// Nil from an older server.
     public let facets: ThreadFacets?
+    /// The rows in needs-you and review-for-you states; nil from an older server.
+    public let attentionCount: Int?
 
     /// Folds the task items of `needsYou` into their threads (see `folded`), so no caller can bypass the fold.
     public init(
@@ -204,7 +219,8 @@ public struct ThreadList: Codable, Equatable, Sendable {
         needsGitHubLink: Bool = false,
         gitHubLinkPath: String? = nil,
         reviewGroups: [ReviewGroup] = [],
-        facets: ThreadFacets? = nil
+        facets: ThreadFacets? = nil,
+        attentionCount: Int? = nil
     ) {
         let folded = Self.folded(starred: starred, needsYou: needsYou, threads: threads)
         self.starred = folded.starred
@@ -217,11 +233,12 @@ public struct ThreadList: Codable, Equatable, Sendable {
         self.gitHubLinkPath = gitHubLinkPath
         self.reviewGroups = reviewGroups
         self.facets = facets
+        self.attentionCount = attentionCount
     }
 
     private enum CodingKeys: String, CodingKey {
         case starred, needsYou, threads, needsYouCount, hasAnyThreads
-        case reviewCount, needsGitHubLink, gitHubLinkPath, reviewGroups, facets
+        case reviewCount, needsGitHubLink, gitHubLinkPath, reviewGroups, facets, attentionCount
     }
 
     /// One item per thread, so nothing that needs the person is listed twice or missing.
@@ -276,7 +293,8 @@ public struct ThreadList: Codable, Equatable, Sendable {
             gitHubLinkPath: (try? container.decodeIfPresent(String.self, forKey: .gitHubLinkPath)) ?? nil,
             reviewGroups: ((try? container.decodeIfPresent([Lossy<ReviewGroup>].self, forKey: .reviewGroups)) ?? nil)?
                 .compactMap(\.value) ?? [],
-            facets: (try? container.decodeIfPresent(ThreadFacets.self, forKey: .facets)) ?? nil)
+            facets: (try? container.decodeIfPresent(ThreadFacets.self, forKey: .facets)) ?? nil,
+            attentionCount: (try? container.decodeIfPresent(Int.self, forKey: .attentionCount)) ?? nil)
     }
 }
 
@@ -308,6 +326,13 @@ public struct ThreadRow: Codable, Equatable, Sendable {
     /// The state of a sub-thread as the stack listing resolves it (`starting`, `queued`, `working`...), kept as the
     /// server's string. Nil on a root row and from a server that does not send it.
     public let stackState: String?
+    /// Where the thread stands for this viewer; nil from an older server and for a state this app does not know.
+    public let viewerState: ViewerState?
+    /// No activity for long enough that the server marks the row dusty; false from an older server.
+    public let isDusty: Bool
+    public let idleDays: Int?
+    /// The one line the server writes under the title for this viewer.
+    public let stateLine: String?
 
     public init(
         id: String,
@@ -329,7 +354,11 @@ public struct ThreadRow: Codable, Equatable, Sendable {
         step: String? = nil,
         source: ThreadSource? = nil,
         review: ThreadReview? = nil,
-        stackState: String? = nil
+        stackState: String? = nil,
+        viewerState: ViewerState? = nil,
+        isDusty: Bool = false,
+        idleDays: Int? = nil,
+        stateLine: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -351,12 +380,16 @@ public struct ThreadRow: Codable, Equatable, Sendable {
         self.source = source
         self.review = review
         self.stackState = stackState
+        self.viewerState = viewerState
+        self.isDusty = isDusty
+        self.idleDays = idleDays
+        self.stateLine = stateLine
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, title, repo, status, needsYouReason, needsYouLabel, needsYouDetail, isPrivate, isShared
         case isUnattended, isStarred, canDelete, ownerInitials, lastActivityAt, group, children, step, source, review
-        case stackState
+        case stackState, viewerState, isDusty, idleDays, stateLine
     }
 
     public init(from decoder: any Decoder) throws {
@@ -381,6 +414,10 @@ public struct ThreadRow: Codable, Equatable, Sendable {
         source = (try? container.decodeIfPresent(ThreadSource.self, forKey: .source)) ?? nil
         review = (try? container.decodeIfPresent(ThreadReview.self, forKey: .review)) ?? nil
         stackState = (try? container.decodeIfPresent(String.self, forKey: .stackState)) ?? nil
+        viewerState = (try? container.decodeIfPresent(ViewerState.self, forKey: .viewerState)) ?? nil
+        isDusty = (try? container.decodeIfPresent(Bool.self, forKey: .isDusty)) ?? false
+        idleDays = (try? container.decodeIfPresent(Int.self, forKey: .idleDays)) ?? nil
+        stateLine = (try? container.decodeIfPresent(String.self, forKey: .stateLine)) ?? nil
     }
 }
 
@@ -416,7 +453,8 @@ extension ThreadRow {
             children: children.map {
                 $0.idsIncludingDescendants.contains(threadID) ? $0.applying(task, to: threadID) : $0
             },
-            step: step, source: source, review: review, stackState: stackState)
+            step: step, source: source, review: review, stackState: stackState, viewerState: viewerState,
+            isDusty: isDusty, idleDays: idleDays, stateLine: stateLine)
     }
 
     /// The row of a task item whose thread is not in the list.

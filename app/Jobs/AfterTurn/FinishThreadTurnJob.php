@@ -12,7 +12,6 @@ use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\RetirePersonGhTokensJob;
-use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -101,7 +100,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         $isReleased = false;
         $movesToUnknownRepository = false;
 
-        // The turn-end pause and the idle sweep would otherwise freeze the sandbox under this job's push.
+        // The idle sweep would otherwise freeze the sandbox under this job's push.
         $threadSandbox->holdAwake($thread, $this->timeout);
 
         try {
@@ -160,7 +159,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             // The turn may have added or changed .yak/preview.yml, so the cached dev server state is stale.
             app(ThreadPreviewDevServer::class)->forgetState($thread);
 
-            // A started dev server holds the pause below until its probe settles, so the first Preview open does not pay cold_start.
+            // A started dev server holds any pause until its probe settles, so the first Preview open does not pay cold_start.
             if ($run->refresh()->getAttribute('turn_state') === TurnState::Completed && ! $this->task->answer_only) {
                 app(ThreadPreviewDevServer::class)->warmAfterTurn($thread);
             }
@@ -169,16 +168,8 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 $this->pushUnpushedCommits($thread);
             }
 
+            // The sandbox stays awake for a reply; yak:thread-sandboxes pauses it after wake_pause_grace_minutes without activity.
             $threadSandbox->releaseHold($thread);
-
-            // A request that waits starts its own turn right after this one, so the sandbox stays awake for it.
-            try {
-                if (! PendingSteeringMessage::hasQueuedRequestFor($thread->refresh(), $this->task)) {
-                    $threadSandbox->pauseIfIdle($thread);
-                }
-            } catch (\Throwable $e) {
-                Log::channel('yak')->warning('Could not pause the thread sandbox after the turn', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
-            }
 
             $this->afterTurn();
             $this->removeChildSandbox($run, $thread);

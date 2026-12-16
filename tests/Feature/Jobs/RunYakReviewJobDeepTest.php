@@ -6,6 +6,7 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -506,6 +507,17 @@ it('names a timed out deep run in the failure reason', function () {
     deepJobRun($setup);
 
     expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The agent run timed out.');
+});
+
+it('logs a deep run stopped by the Claude usage limit as info, not as an error', function () {
+    $stop = TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit');
+    $setup = deepJobSetup(['deepAgent' => AgentRunResult::classifiedFailure($stop, 'usage_limit')]);
+
+    deepJobRun($setup);
+
+    $levels = TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'like', 'Deep review%failed')->pluck('level')->unique()->all();
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The Claude account reached its usage limit.')
+        ->and($levels)->toBe(['info']);
 });
 
 it('marks the plan failed when the deep reply holds no result', function () {

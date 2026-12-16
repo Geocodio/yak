@@ -11,4 +11,8 @@ enum PushEvent: string
     case RequestStarted = 'request_started';
     case Mention = 'mention';
     case Decision = 'decision';
+    case ReviewForYou = 'review_for_you';
+    case ReadyToMerge = 'ready_to_merge';
+    case Merged = 'merged';
+    case CollectingDust = 'collecting_dust';
 }

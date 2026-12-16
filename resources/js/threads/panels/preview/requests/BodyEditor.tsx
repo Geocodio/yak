@@ -1,6 +1,7 @@
 import { json } from '@codemirror/lang-json';
 import { Prec, type Extension } from '@codemirror/state';
 import { keymap } from '@codemirror/view';
+import { Select } from '@geocodio/console-ui';
 import { useMemo } from 'react';
 import { CodeEditor } from '@/components/editor/CodeEditor';
 import type { ApiEndpoint, ApiRow } from '@/types/api-requests';
@@ -61,22 +62,28 @@ export function BodyEditor({ body, headers, endpoint, onBody, onType }: Props) {
             <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-muted">
                 <label className="flex items-center gap-2">
                     Type
-                    <select aria-label="Type" value={type} onChange={(event) => onType(event.target.value as BodyType)} className="rounded-control border border-hair bg-app px-2 py-1 text-body">
-                        <option value="json">JSON</option>
-                        <option value="csv">CSV</option>
-                        <option value="text">Text</option>
-                    </select>
+                    <Select
+                        aria-label="Type"
+                        className="h-7 w-24"
+                        options={[
+                            { value: 'json', label: 'JSON' },
+                            { value: 'csv', label: 'CSV' },
+                            { value: 'text', label: 'Text' },
+                        ]}
+                        value={type}
+                        onChange={(next) => next !== null && onType(next as BodyType)}
+                    />
                 </label>
                 {examples.length > 0 && (
                     <label className="flex items-center gap-2">
                         Example
-                        <select aria-label="Example" value={chosen?.name ?? examples[0].name} onChange={(event) => onBody(examples.find((example) => example.name === event.target.value)?.value ?? body)} className="rounded-control border border-hair bg-app px-2 py-1 text-body">
-                            {examples.map((example) => (
-                                <option key={example.name} value={example.name}>
-                                    {example.name}
-                                </option>
-                            ))}
-                        </select>
+                        <Select
+                            aria-label="Example"
+                            className="h-7"
+                            options={examples.map((example) => ({ value: example.name, label: example.name }))}
+                            value={chosen?.name ?? examples[0].name}
+                            onChange={(next) => next !== null && onBody(examples.find((example) => example.name === next)?.value ?? body)}
+                        />
                     </label>
                 )}
                 {type === 'json' && (

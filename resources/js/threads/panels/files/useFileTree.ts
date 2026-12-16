@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { DIFF_UPDATED_EVENT } from '../changes/useThreadDiff';
 import type { FileEntryData, FileScope, FileState, FileTreeResponse } from '@/types/thread-files';
 
 /** Reads a JSON answer, keeping the body of 409 state answers (waking, destroyed, on_device). */
@@ -72,6 +73,17 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
         setState('ready');
         load('');
     }, [load]);
+
+    // The changed-file marks come with the root listing, so a fresh diff reads the root again.
+    useEffect(() => {
+        const onUpdated = (event: Event) => {
+            if ((event as CustomEvent<string>).detail === threadId) {
+                load('');
+            }
+        };
+        window.addEventListener(DIFF_UPDATED_EVENT, onUpdated);
+        return () => window.removeEventListener(DIFF_UPDATED_EVENT, onUpdated);
+    }, [threadId, load]);
 
     const expand = useCallback(
         (path: string) => {

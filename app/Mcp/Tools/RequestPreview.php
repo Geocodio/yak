@@ -21,7 +21,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('request_preview')]
-#[Description('Ask Yak to bring up the preview of a thread. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.')]
+#[Description('Ask Yak to bring up the preview of a thread: this thread when you leave thread out. It wakes or restores the sandbox in the background and answers where the preview stands, with its address once it is ready. Ask again to see progress.')]
 class RequestPreview extends YakTool
 {
     /**
@@ -29,7 +29,7 @@ class RequestPreview extends YakTool
      */
     public function schema(JsonSchema $schema): array
     {
-        return ['thread' => $schema->string()->required()];
+        return ['thread' => $schema->string()->description('The id of another thread. Leave it out for this thread.')];
     }
 
     public function __construct(
@@ -41,7 +41,10 @@ class RequestPreview extends YakTool
     protected function run(Request $request, ToolCaller $caller): Response
     {
         $caller->requirePerson();
-        $target = ThreadTarget::view($caller, (string) $request->get('thread', ''));
+        $reference = $request->get('thread');
+        $target = is_string($reference) && $reference !== '' && $reference !== $caller->thread?->public_id
+            ? ThreadTarget::view($caller, $reference)
+            : $caller->requireThread($this->name());
 
         if ($this->status->state($target) === 'destroyed') {
             $target = ThreadTarget::drive($caller, $target->public_id);

@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -93,6 +97,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -252,7 +266,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -266,7 +281,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -522,7 +538,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -663,6 +679,7 @@
                         "additions": 1,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -674,6 +691,7 @@
                         "additions": 3,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -685,6 +703,7 @@
                         "additions": 2,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]

@@ -109,6 +109,26 @@ it('lists a binary file without a patch', function () {
         ->and($file->patch)->toBeNull();
 });
 
+it('stores the byte size of binary files, the base size for a deleted one, and none for text', function () {
+    workspaceWrite('old.bin', "\0old-binary-content\0");
+    workspaceWrite('keep.txt', "text\n");
+    workspaceCommit('base');
+    $this->git->exec($this->thread, ['git', 'push', 'origin', 'HEAD:refs/heads/main']);
+    unlink($this->git->workspace . '/old.bin');
+    workspaceWrite('new image.bin', "\0\1\2\0binary\0");
+
+    $files = capturedFiles(app(ThreadDiffCapture::class)->capture($this->thread));
+
+    expect($files['new image.bin']->size_bytes)->toBe(strlen("\0\1\2\0binary\0"))
+        ->and($files['old.bin']->size_bytes)->toBe(strlen("\0old-binary-content\0"));
+});
+
+it('leaves the size empty for text files', function () {
+    workspaceWrite('notes.txt', "hello\n");
+
+    expect(capturedFiles(app(ThreadDiffCapture::class)->capture($this->thread))['notes.txt']->size_bytes)->toBeNull();
+});
+
 it('handles names with spaces, non-ASCII characters and a leading dash', function () {
     workspaceWrite('with space.txt', "a\n");
     workspaceWrite('caf' . "\u{e9}" . '-日本.txt', "b\n");

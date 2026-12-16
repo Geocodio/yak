@@ -3,6 +3,7 @@
 use App\Channels\Slack\SenderPolicy;
 use App\DataTransferObjects\ConfigFile;
 use App\DataTransferObjects\ConfigSnapshot;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
@@ -24,6 +25,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
@@ -54,6 +56,10 @@ pest()->extend(TestCase::class)
         // Thread tests never reach Incus or the pipe broker. Tests that need
         // the real Redis streams construct RedisBrokerStreams themselves.
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+        // Saving a thread queues a state pass; with the sync queue it would run inside every test that saves one.
+        // The tests of the pass run the job by hand.
+        Bus::fake([RecordThreadStatesJob::class]);
 
         // Thread ids restart at 1 in every test while Redis outlives them, so each test gets its own event-window key space.
         config(['yak.threads.realtime_key_prefix' => uniqid('feature-', true) . ':']);

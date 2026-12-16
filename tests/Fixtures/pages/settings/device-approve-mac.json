@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -132,7 +142,7 @@
             "maxFileBytes": 10485760
         },
         "state": "confirm",
-        "code": "J6WM-29BM",
+        "code": "B8PB-758G",
         "name": "Test Mac",
         "kind": "mac",
         "model": "Mac16,1",
@@ -143,8 +153,8 @@
         "requested_at": "2026-03-02T09:30:00+00:00",
         "email": "jane@example.com"
     },
-    "url": "/device?code=J6WM-29BM",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "url": "/device?code=B8PB-758G",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

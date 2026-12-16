@@ -29,6 +29,7 @@ final class NotificationSettingsData
 
         return [
             'events' => $events,
+            'dustAfterDays' => (int) ($user->dust_after_days ?? 7),
             'devices' => array_values(PushDevice::query()->whereMorphedTo('subscribable', $user)->oldest('id')->get()
                 ->map(fn (PushDevice $device): array => [
                     'id' => $device->id,

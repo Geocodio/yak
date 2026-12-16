@@ -115,7 +115,7 @@ The page updates through Reverb. Check, in order:
 
 1. **Is Reverb running?** `docker exec yak ps aux | grep reverb` and `docker logs yak --tail 100 | grep -i reverb`.
 2. **Does Caddy route it?** Requests to `/app/*` and `/apps/*` must reach `localhost:8080`. In the browser's network tab, look for a websocket on `/app/...` that stays open.
-3. **Are the Reverb values set?** `REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` come from the vault. The browser reads `VITE_REVERB_APP_KEY`, which is baked into the frontend build. If it is empty, there is no socket by design and the page polls every 3 seconds while the tab is visible. That fallback works but is slower and heavier.
+3. **Are the Reverb values set?** `REVERB_APP_ID`, `REVERB_APP_KEY` and `REVERB_APP_SECRET` come from the vault. The browser reads the key from the page, where the server writes `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`; `VITE_REVERB_APP_KEY` in the frontend build is the fallback. If both are empty, there is no socket by design and the page polls every 3 seconds while the tab is visible. That fallback works but is slower and heavier.
 4. **A stale tab.** After a reconnect the page fetches missed events over HTTP. Reload the tab if it still shows an offline state.
 
 If events appear on reload but never live, the socket is the problem. If they never appear at all, see [Nothing happens after a message](#nothing-happens-after-a-message).

@@ -117,12 +117,16 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Occaecati nihil quam quaerat",
+                            "name": "Atque id",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "review_for_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Checks passed · your review"
                         },
                         {
                             "id": "thread03",
@@ -164,9 +168,17 @@
                             "state": "starting",
                             "stateText": "Starting",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "your_turn",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "review_for_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Checks passed · your review"
                 }
             ],
             "needsYouCount": 0,
@@ -195,6 +207,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -296,7 +318,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "recusandae-necessitatibus-numquam",
             "title": "Add team invites",
             "repo": "acme/widgets",
             "kind": "general",
@@ -338,7 +360,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -352,7 +375,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -570,7 +594,7 @@
             "subThreads": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "atque-id",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "state": "starting",
@@ -580,7 +604,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "ad-eius-tempore-error",
+                    "name": "harum-omnis-saepe",
                     "title": "Second part",
                     "kind": "implement",
                     "state": "starting",
@@ -612,10 +636,10 @@
             "anchorSequence": 2,
             "rows": [
                 {
-                    "key": "occaecati-nihil-quam-quaerat",
+                    "key": "atque-id",
                     "threadId": "thread02",
                     "position": null,
-                    "name": "Occaecati nihil quam quaerat",
+                    "name": "Atque id",
                     "title": "Mention team invites on the pricing page",
                     "repo": "acme/widgets",
                     "model": "sonnet",
@@ -666,7 +690,7 @@
                     }
                 },
                 {
-                    "key": "ad-eius-tempore-error",
+                    "key": "harum-omnis-saepe",
                     "threadId": "thread03",
                     "position": null,
                     "name": "Second part",
@@ -752,7 +776,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -834,7 +858,7 @@
             "children": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "atque-id",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "model": "sonnet",
@@ -854,7 +878,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "ad-eius-tempore-error",
+                    "name": "harum-omnis-saepe",
                     "title": "Second part",
                     "kind": "implement",
                     "model": "sonnet",

@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "thread01",
@@ -95,7 +99,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -124,6 +132,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -273,7 +291,8 @@
                                 "name": "default",
                                 "url": "https://app.example.test/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -287,7 +306,8 @@
                         "name": "default",
                         "url": "https://app.example.test/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -381,15 +401,15 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9X8W4T1RRN4TYKWP2FM6P6N",
+                "id": "01M9ZKAKK66ZQGP3CXJ4AF91MN",
                 "name": "board.html",
                 "kind": "report",
                 "sizeBytes": 2310,
-                "url": "/files/01M9X8W4T1RRN4TYKWP2FM6P6N",
+                "url": "/files/01M9ZKAKK66ZQGP3CXJ4AF91MN",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
-                "createdAt": "2026-12-15T16:34:21+00:00",
-                "updatedAt": "2026-12-15T16:34:21+00:00",
+                "createdAt": "2026-12-16T14:15:29+00:00",
+                "updatedAt": "2026-12-16T14:15:29+00:00",
                 "keptFromVersion": 1,
                 "askedBy": [],
                 "firstAskedBy": [],
@@ -397,7 +417,7 @@
                     {
                         "version": 2,
                         "anchorSequence": null,
-                        "createdAt": "2026-12-15T16:34:21+00:00",
+                        "createdAt": "2026-12-16T14:15:29+00:00",
                         "sizeBytes": 2310,
                         "askedBy": []
                     }
@@ -656,7 +676,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -747,6 +767,7 @@
                         "additions": 3,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     },
                     {
@@ -758,6 +779,7 @@
                         "additions": 1,
                         "deletions": 0,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]
@@ -868,7 +890,7 @@
                     "state": "ready",
                     "surface": "shared_file",
                     "anchor": {
-                        "artifactId": "01M9X8W4T1RRN4TYKWP2FM6P6N",
+                        "artifactId": "01M9ZKAKK66ZQGP3CXJ4AF91MN",
                         "fileName": "board.html",
                         "version": 2,
                         "yakId": null,

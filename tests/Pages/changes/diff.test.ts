@@ -45,6 +45,16 @@ test.describe('a thread with a stored diff', () => {
     });
 });
 
+test('counts the files again when a fresh diff is stored after the turn ended', async ({ yak, page }) => {
+    await yak.open('thread/changes/diff');
+    await expect(page.getByTestId('thread-dock-count-files')).toHaveText('4');
+
+    yak.answers['/threads/thread01/diff'].diff.filesCount = 5;
+    yak.append('diff.updated', {});
+
+    await expect(page.getByTestId('thread-dock-count-files')).toHaveText('5');
+});
+
 test('says the diff is the last finished turn while a turn runs', async ({ yak, page }) => {
     await yak.open('thread/changes/diff');
     yak.answers['/threads/thread01/diff'].diff.isTurnRunning = true;

@@ -58,11 +58,19 @@ import XCTest
         guard !isNarrowWindow else { return }
         let item = paneItem(pane)
         XCTAssertTrue(item.waitForExistence(timeout: Wait.firstLoad))
-        item.press(forDuration: 1.2)
-        let open = app.buttons["pane.second.open"]
-        XCTAssertTrue(open.waitForExistence(timeout: Wait.appear))
-        open.tap()
         let changed = NSPredicate { [self] _, _ in arrangement != "single" && !arrangement.isEmpty }
+        let open = app.buttons["pane.second.open"]
+        item.press(forDuration: 1.2)
+        XCTAssertTrue(open.waitForExistence(timeout: Wait.appear))
+        open.tapWhenSettled()
+        let opened = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: 10)
+        // A tap that a slow simulator delivers while the menu is still moving closes the menu without running its
+        // action. The menu is then opened once more.
+        if opened != .completed, arrangement == "single", !open.exists {
+            item.press(forDuration: 1.2)
+            XCTAssertTrue(open.waitForExistence(timeout: Wait.appear))
+            open.tapWhenSettled()
+        }
         wait(for: [XCTNSPredicateExpectation(predicate: changed, object: nil)], timeout: Wait.appear)
     }
 
@@ -127,7 +135,7 @@ import XCTest
         item.press(forDuration: 1.2)
         let close = app.buttons["pane.second.close"]
         XCTAssertTrue(close.waitForExistence(timeout: Wait.appear))
-        close.tap()
+        close.tapWhenSettled()
         let single = NSPredicate { [self] _, _ in arrangement == "single" }
         wait(for: [XCTNSPredicateExpectation(predicate: single, object: nil)], timeout: Wait.appear)
         XCTAssertTrue(slotLabels().isEmpty)
@@ -216,7 +224,7 @@ import XCTest
             .first { $0.identifier != "pane.menu.\(leading.lowercased())" }
         let pick = try XCTUnwrap(other)
         let name = pick.label
-        pick.tap()
+        pick.tapWhenSettled()
         XCTAssertEqual(element("pane.slot.leading").label, leading)
         XCTAssertTrue(name.contains(element("pane.slot.trailing").label))
         try audit()

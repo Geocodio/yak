@@ -150,7 +150,6 @@ it('a sub-thread sends no finished message of its own', function () {
 
     app(PushTurnFinished::class)->handleCompleted(new TurnCompleted($run));
     app(PullRequestPush::class)->opened($task);
-    app(PullRequestPush::class)->ciPassed($task);
 });
 
 it('a thread without sub-threads sends the same messages as before', function () {

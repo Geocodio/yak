@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $additions null for a binary file
  * @property int|null $deletions null for a binary file
  * @property bool $is_binary
+ * @property int|null $size_bytes size of the new side of a binary file, null when unknown
  * @property bool $is_too_large
  * @property string|null $patch
  */
@@ -39,6 +40,7 @@ class ThreadDiffFile extends Model
         return [
             'status' => DiffFileStatus::class,
             'is_binary' => 'boolean',
+            'size_bytes' => 'integer',
             'is_too_large' => 'boolean',
         ];
     }

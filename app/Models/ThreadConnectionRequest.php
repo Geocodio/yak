@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsThreadStates;
 use Database\Factories\ThreadConnectionRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,8 @@ class ThreadConnectionRequest extends Model
 {
     /** @use HasFactory<ThreadConnectionRequestFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 

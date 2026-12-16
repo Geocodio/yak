@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
@@ -38,6 +39,9 @@ use Illuminate\Support\Str;
  * @property Carbon|null $pull_request_closed_at
  * @property bool $pull_request_is_draft
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
+ * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
+ * @property array<string, string>|null $pull_request_reviewed_marks lower-cased login => head sha marked reviewed in Yak
+ * @property bool|null $base_has_required_checks
  * @property string|null $pull_request_mergeable_state
  * @property Carbon|null $pull_request_opened_at
  * @property string|null $pull_request_head_sha
@@ -60,6 +64,8 @@ use Illuminate\Support\Str;
  */
 class ThreadRepository extends Model
 {
+    use RecordsThreadStates;
+
     /** Under the sandbox user's home, the one place the runner user can create directories. */
     public const EXTRAS_ROOT = '/home/yak/extras';
 
@@ -108,6 +114,9 @@ class ThreadRepository extends Model
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
+            'pull_request_requested_reviewers' => 'array',
+            'pull_request_reviewed_marks' => 'array',
+            'base_has_required_checks' => 'boolean',
             'pull_request_opened_at' => 'datetime',
             'ci_started_at' => 'datetime',
             'ci_finished_at' => 'datetime',
@@ -238,5 +247,10 @@ class ThreadRepository extends Model
     protected function openPullRequests(Builder $query): void
     {
         $query->where('pull_request_state', 'open');
+    }
+
+    protected function changesThreadStates(): bool
+    {
+        return $this->wasRecentlyCreated || array_filter(array_keys($this->getChanges()), fn (string $column): bool => str_starts_with($column, 'pull_request_') || in_array($column, ['ci_status', 'merge_position', 'base_has_required_checks'], true)) !== [];
     }
 }

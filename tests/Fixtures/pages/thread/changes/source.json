@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -219,8 +233,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "starting_dev_server",
-                "url": "https://t-5rizyb4tli.yak.example.com/",
-                "host": "t-5rizyb4tli.yak.example.com",
+                "url": "https://t-20kvrygm3n.yak.example.com/",
+                "host": "t-20kvrygm3n.yak.example.com",
                 "repoLabel": "acme/app",
                 "canRestore": false,
                 "safariFallback": true,
@@ -229,15 +243,16 @@
                         "threadId": "thread01",
                         "title": "Fix the login redirect",
                         "kind": "general",
-                        "url": "https://t-5rizyb4tli.yak.example.com/",
+                        "url": "https://t-20kvrygm3n.yak.example.com/",
                         "state": "starting_dev_server",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-5rizyb4tli.yak.example.com/",
+                                "url": "https://t-20kvrygm3n.yak.example.com/",
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -249,9 +264,10 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-5rizyb4tli.yak.example.com/",
+                        "url": "https://t-20kvrygm3n.yak.example.com/",
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -503,7 +519,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

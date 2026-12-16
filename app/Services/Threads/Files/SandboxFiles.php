@@ -148,6 +148,49 @@ class SandboxFiles
         );
     }
 
+    /**
+     * The bytes of an image file, or only its size when it is over the preview cap. A null `$baseSha` reads the working
+     * copy; a commit reads the file as that commit holds it, which needs no file on disk.
+     *
+     * @return array{size: int, bytes: ?string}
+     */
+    public function readImage(Thread $thread, FileScope $scope, string $path, ?string $repo = null, ?string $baseSha = null): array
+    {
+        $absolute = SandboxPath::resolve($thread, $scope, $path, $repo);
+        $max = (int) config('yak.files.max_image_bytes');
+
+        if ($baseSha === null) {
+            $file = escapeshellarg($absolute);
+            $script = sprintf(
+                '%s [ -f %s ] || exit %d; size=$(stat -L -c %%s -- %s); echo "$size"; if [ "$size" -le %d ]; then base64 -w0 -- %s; fi; echo',
+                $this->guard($thread, $scope, $absolute, $repo),
+                $file,
+                self::EXIT_NOT_A_FILE,
+                $file,
+                $max,
+                $file,
+            );
+        } else {
+            $object = escapeshellarg($baseSha . ':' . SandboxPath::display($thread, $scope, $absolute, $repo));
+            $root = escapeshellarg(SandboxPath::root($thread, $scope, $repo));
+            $script = sprintf(
+                'size=$(git -C %1$s cat-file -s %2$s 2>/dev/null) || exit %3$d; echo "$size"; if [ "$size" -le %4$d ]; then git -C %1$s show %2$s | base64 -w0; fi; echo',
+                $root,
+                $object,
+                self::EXIT_NOT_A_FILE,
+                $max,
+            );
+        }
+
+        $result = $this->exec($thread, $script);
+        $this->failOnGuard($result->exitCode());
+
+        [$sizeLine, $bodyLine] = [...explode("\n", $result->output()), '', ''];
+        $size = (int) trim($sizeLine);
+
+        return ['size' => $size, 'bytes' => $size > $max ? null : (string) base64_decode(trim($bodyLine), true)];
+    }
+
     public function readRaw(Thread $thread, string $absolutePath): FileContent
     {
         return $this->fetch($thread, $absolutePath, $absolutePath, '', null, $this->openedGuard(null, null, null));

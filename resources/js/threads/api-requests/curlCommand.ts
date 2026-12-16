@@ -150,6 +150,8 @@ export function curlFor(draft: ApiDraft, port: number, key: ApiTestKeyItem | nul
             target = `${url.slice(0, -1)}${joiner}${encodeURIComponent(key.name ?? 'key')}='"$API_KEY"`;
         } else if (key.placement === 'bearer') {
             keyed.push(`-H ${quoted('Authorization: Bearer ')}"$API_KEY"`);
+        } else if (key.placement === 'basic') {
+            keyed.push('-u "$API_KEY"');
         } else {
             keyed.push(`-H ${quoted(`${key.name ?? 'X-API-Key'}: `)}"$API_KEY"`);
         }

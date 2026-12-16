@@ -70,7 +70,8 @@ class ApiTestKey
     }
 
     /**
-     * Every stored key value, to redact text before it is kept. It never makes a key. A folder that
+     * Every stored key value, to redact text before it is kept, with the forms a Basic key takes: base64 and its user
+     * and password alone. A part under 4 characters cannot be hidden and is left out; such a key is never sent. It never makes a key. A folder that
      * does not exist gives []. A failure to read throws, because text stored unredacted would be wrong.
      *
      * @return list<string>
@@ -93,10 +94,11 @@ class ApiTestKey
 
             if ($decoded !== false && $decoded !== '') {
                 $values[] = $decoded;
+                array_push($values, ...self::basicForms($decoded));
             }
         }
 
-        return $values;
+        return array_values(array_unique($values));
     }
 
     /**
@@ -226,5 +228,17 @@ class ApiTestKey
         } catch (SandboxCommandFailed) {
             throw TestKeyUnavailable::because('The sandbox could not run the command.');
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function basicForms(#[\SensitiveParameter] string $value): array
+    {
+        if (! str_contains($value, ':')) {
+            return [];
+        }
+
+        return array_values(array_filter([base64_encode($value), ...explode(':', $value, 2)], fn (string $part): bool => strlen($part) >= 4));
     }
 }

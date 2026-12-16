@@ -17,6 +17,8 @@ import { EditorNotices } from './EditorNotices';
 import { FileBrowser } from './FileBrowser';
 import { FilesRepositoryTabs } from './FilesRepositoryTabs';
 import { FileStates } from './FileStates';
+import { ImageView } from '../images/ImageView';
+import { imageTypeOf } from '../images/imageFiles';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import { useFileTree } from './useFileTree';
 import { useOpenFile } from './useOpenFile';
@@ -55,6 +57,7 @@ export default function FilesPanel(props: PanelProps & { isShown?: boolean }) {
 function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
+    const [sourceShown, setSourceShown] = useState<Set<string>>(new Set());
     const tree = useFileTree(thread.id, scope, repo);
     const files = useOpenFile(thread.id, repo);
     const repoName = repo ?? thread.repo;
@@ -189,7 +192,16 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
                     ) : (
                         <>
                             {!canDrive && <FileStates state="read_only_viewer" canDrive={canDrive} thread={thread} />}
-                            {active.isTooLarge ? (
+                            {imageTypeOf(active.path) !== null && (active.isBinary || active.isTooLarge || (imageTypeOf(active.path) === 'SVG' && !sourceShown.has(active.path))) ? (
+                                <ImageView
+                                    key={active.path}
+                                    threadId={thread.id}
+                                    scope={scope}
+                                    repo={repo}
+                                    path={active.path}
+                                    onShowSource={imageTypeOf(active.path) === 'SVG' && !active.isBinary && !active.isTooLarge ? () => setSourceShown((current) => new Set(current).add(active.path)) : undefined}
+                                />
+                            ) : active.isTooLarge ? (
                                 <FileStates state="too_large" canDrive={canDrive} thread={thread} file={{ name: active.path.split('/').pop() ?? active.path, size: active.size }} />
                             ) : active.isBinary ? (
                                 <FileStates state="binary" canDrive={canDrive} thread={thread} />
@@ -204,6 +216,11 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
                                                 </span>
                                             ))}
                                         </p>
+                                        {sourceShown.has(active.path) && (
+                                            <Button variant="secondary" className="h-7" onClick={() => setSourceShown((current) => new Set([...current].filter((path) => path !== active.path)))} data-testid="file-image-show-image">
+                                                Show image
+                                            </Button>
+                                        )}
                                         {onOpenChanges !== undefined && (changed.changedPaths.includes(active.path) || changed.addedPaths.includes(active.path)) && (
                                             <Button variant="secondary" className="h-7" icon={<FileDiff size={12} />} onClick={() => onOpenChanges(active.path)} data-testid="files-view-diff">
                                                 View diff

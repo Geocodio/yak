@@ -125,6 +125,7 @@ class ThreadDiffCapture
         $stored = 0;
         $isTruncated = false;
         $rows = [];
+        $sizeSpecs = [];
 
         foreach ($statuses as $position => $file) {
             [$additions, $deletions] = $counts[$file['path']] ?? [null, null];
@@ -155,6 +156,11 @@ class ThreadDiffCapture
                 }
             }
 
+            if ($isBinary && ! str_contains($file['path'], "\n")) {
+                // A deleted file has no new side: its size is the base blob's.
+                $sizeSpecs[count($rows)] = $file['status'] === DiffFileStatus::Deleted ? "{$baseSha}:{$file['path']}" : ":{$file['path']}";
+            }
+
             $rows[] = [
                 'path' => mb_scrub($file['path'], 'UTF-8'),
                 'old_path' => $file['oldPath'] === null ? null : mb_scrub($file['oldPath'], 'UTF-8'),
@@ -162,12 +168,56 @@ class ThreadDiffCapture
                 'additions' => $additions,
                 'deletions' => $deletions,
                 'is_binary' => $isBinary,
+                'size_bytes' => null,
                 'is_too_large' => $isTooLarge,
                 'patch' => $patch,
             ];
         }
 
+        $rowIndexes = array_keys($sizeSpecs);
+
+        foreach ($this->binarySizes($thread, $directory, array_values($sizeSpecs), $env) as $position => $size) {
+            $rows[$rowIndexes[$position]]['size_bytes'] = $size;
+        }
+
         return ['baseSha' => $baseSha, 'headSha' => $headSha, 'rows' => $rows, 'isTruncated' => $isTruncated];
+    }
+
+    /**
+     * Byte sizes of the given git object names in one sandbox command, in order; null where git cannot say.
+     *
+     * @param  list<string>  $specs
+     * @param  array<string, string>  $env
+     * @return list<int|null>
+     */
+    private function binarySizes(Thread $thread, ?string $directory, array $specs, array $env): array
+    {
+        $sizes = array_fill(0, count($specs), null);
+
+        if ($specs === []) {
+            return $sizes;
+        }
+
+        try {
+            $command = 'printf "%s\n" "$@" | git ' . ($directory === null ? '' : '-C "$YAK_DIFF_DIRECTORY" ') . 'cat-file --batch-check';
+            $result = $this->sandboxes->exec($thread, ['sh', '-c', $command, 'sh', ...$specs], null, $env + ($directory === null ? [] : ['YAK_DIFF_DIRECTORY' => $directory]));
+        } catch (SandboxFrozen $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            return $sizes;
+        }
+
+        $lines = $result->successful() ? explode("\n", rtrim($result->output(), "\n")) : [];
+
+        // Each output line is "<name> <size>" or "<name> missing", in input order.
+        foreach ($lines as $index => $line) {
+            if ($index < count($sizes)) {
+                $size = substr($line, (int) strrpos($line, ' ') + 1);
+                $sizes[$index] = ctype_digit($size) ? (int) $size : null;
+            }
+        }
+
+        return $sizes;
     }
 
     /**

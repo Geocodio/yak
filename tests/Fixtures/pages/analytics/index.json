@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "unreachable",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -535,7 +545,7 @@
             {
                 "runId": 1,
                 "taskId": 1,
-                "taskUrl": "/threads/wj3s2pxg",
+                "taskUrl": "/threads/ydk3fqyc",
                 "externalId": "OSP-4242",
                 "repo": "acme/widgets",
                 "kind": "initial",
@@ -645,7 +655,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/ydk3fqyc",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -663,7 +673,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/ydk3fqyc",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -677,7 +687,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/ydk3fqyc",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -691,7 +701,7 @@
                     "repo": "acme/widgets",
                     "source": "slack",
                     "taskId": 1,
-                    "taskUrl": "/threads/wj3s2pxg",
+                    "taskUrl": "/threads/ydk3fqyc",
                     "durationMs": null,
                     "value": null,
                     "properties": {
@@ -702,7 +712,7 @@
         }
     },
     "url": "/analytics",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

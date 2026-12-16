@@ -100,13 +100,17 @@ export function handleNoticeAction(dependencies: NoticeActionDependencies, tabId
         void dependencies.openConnect().catch(() => undefined);
         return;
     }
+    if (action === 'openQuick') {
+        void dependencies.openConnect().catch(() => undefined);
+        return;
+    }
     if (action !== 'retry') return;
     const page = dependencies.kindOf(tabId);
     if (page === 'doesNotAnswer') {
         dependencies.retryNow(tabId);
         return;
     }
-    if (page === 'quickDidNotStart' || page === 'startingQuick') {
+    if (page === 'quickDidNotStart' || page === 'quickStoreUnreadable' || page === 'startingQuick') {
         dependencies.retryQuick();
     } else {
         dependencies.resumeTab(tabId);

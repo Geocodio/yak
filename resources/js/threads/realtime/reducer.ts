@@ -31,6 +31,7 @@ export function initialEventState(): ThreadEventState {
         agents: {},
         notesVersion: 0,
         apiRequestsVersion: 0,
+        diffVersion: 0,
         connection: 'connecting',
         lastSequence: 0,
     };
@@ -164,6 +165,8 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             return { ...next, notesVersion: state.notesVersion + 1 };
         case 'api_requests.changed':
             return { ...next, apiRequestsVersion: state.apiRequestsVersion + 1 };
+        case 'diff.updated':
+            return { ...next, diffVersion: state.diffVersion + 1 };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         case 'comment': {
@@ -218,7 +221,12 @@ export function reduceEvents(state: ThreadEventState, action: EventAction): Thre
             return next;
         }
         case 'connection':
-            // The same state when nothing changed, so a poll's status updates never re-render the conversation.
+            // Only the first catch-up is "catching-up". A later one refreshes a feed that already caught up, so the page
+            // keeps what it shows; the same state when nothing changed, so a poll's status never re-renders the conversation.
+            if (action.connection === 'catching-up' && state.connection !== 'connecting') {
+                return state;
+            }
+
             return state.connection === action.connection ? state : { ...state, connection: action.connection };
         case 'reset':
             return { ...initialEventState(), ...action.state };

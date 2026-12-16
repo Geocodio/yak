@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -175,7 +185,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -189,7 +200,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -253,7 +265,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5a786dbe-94f1-4bba-b441-8c6880185fc9",
+                "uuid": "afc30708-1f06-4c66-8b37-ed01761977b2",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -279,7 +291,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "65e48729-02a1-4d5b-92ed-bcea90ab29b8",
+                "sendKey": "2b986ae2-018c-41ca-98a8-bcf264b345ec",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -292,7 +304,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e107d216-de45-478a-ae8f-0bc0a0fff2cf",
+                "uuid": "3823c223-1b08-4644-93a8-d6ba3e37fdfa",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -313,7 +325,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "b6a5f024-d9b6-465d-83af-e15dfad14d22",
+                "sendKey": "28915d07-41a8-4ee7-b1fd-26bbcef5df5f",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -326,7 +338,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8455d8ca-9cd5-44ad-90c7-1f92892c28a2",
+                "uuid": "544cb505-968a-4287-a495-21b9fd80b23f",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -347,7 +359,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "f9d88d50-f363-4999-ba90-b878afdd3eca",
+                "sendKey": "3dab3aa9-9362-4f41-9076-aa3fd779e54d",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -579,7 +591,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "vc1w3fhj": "message-5a786dbe-94f1-4bba-b441-8c6880185fc9"
+            "6rq6pg1j": "message-afc30708-1f06-4c66-8b37-ed01761977b2"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -696,7 +708,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

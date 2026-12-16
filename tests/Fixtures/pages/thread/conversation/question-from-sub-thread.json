@@ -60,7 +60,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "d9p983ja",
+                            "id": "m8yjfrnt",
                             "title": "Replace the invite links",
                             "repo": "acme/app",
                             "step": null,
@@ -99,9 +99,17 @@
                             "state": "needs_you",
                             "stateText": "Asks you",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "needs_you",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": "Asked you a question"
                         }
-                    ]
+                    ],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Asked you a question"
                 }
             ],
             "threads": [],
@@ -131,6 +139,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -274,7 +292,8 @@
                                 "name": "default",
                                 "url": null,
                                 "path": "/",
-                                "isDefault": true
+                                "isDefault": true,
+                                "hasApi": false
                             }
                         ]
                     }
@@ -288,7 +307,8 @@
                         "name": "default",
                         "url": null,
                         "path": "/",
-                        "isDefault": true
+                        "isDefault": true,
+                        "hasApi": false
                     }
                 ],
                 "setup": {
@@ -594,7 +614,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "d9p983ja",
+                    "id": "m8yjfrnt",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",
@@ -628,7 +648,7 @@
             "rows": [
                 {
                     "key": "website",
-                    "threadId": "d9p983ja",
+                    "threadId": "m8yjfrnt",
                     "position": null,
                     "name": "Replace the invite links",
                     "title": "Replace the invite links",
@@ -707,7 +727,7 @@
             {
                 "id": "01JX0000000000000000000001",
                 "kind": "sub_thread",
-                "threadId": "d9p983ja",
+                "threadId": "m8yjfrnt",
                 "from": "website",
                 "forName": null,
                 "questions": [
@@ -740,7 +760,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -791,7 +811,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "d9p983ja",
+                    "id": "m8yjfrnt",
                     "name": "website",
                     "title": "Replace the invite links",
                     "kind": "implement",

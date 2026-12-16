@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { SharedProps } from '@/types/shared';
 
+type OpenOptions = { prompt?: string; repository?: string; pullRequest?: { repo: string; number: number } };
+
 /**
  * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload.
  * `newThread` is an optional prop, so any full reload of the page drops it; the host keeps the last copy so an open dialog,
@@ -16,11 +18,11 @@ export function NewThreadDialogHost() {
     }
     const newThread = loaded ?? lastLoaded.current;
     const [open, setOpen] = useState(false);
-    const [initial, setInitial] = useState<{ prompt?: string; repository?: string }>({});
+    const [initial, setInitial] = useState<OpenOptions>({});
 
     useEffect(() => {
         const show = (event: Event) => {
-            setInitial((event as CustomEvent<{ prompt?: string; repository?: string } | null>).detail ?? {});
+            setInitial((event as CustomEvent<OpenOptions | null>).detail ?? {});
             router.reload({ only: ['newThread'], onSuccess: () => setOpen(true) });
         };
         window.addEventListener('yak:open-new-thread', show);
@@ -32,5 +34,5 @@ export function NewThreadDialogHost() {
         return null;
     }
 
-    return <NewThreadDialog open={open} onOpenChange={setOpen} initialPrompt={initial.prompt} initialRepository={initial.repository} {...newThread} />;
+    return <NewThreadDialog open={open} onOpenChange={setOpen} initialPrompt={initial.prompt} initialRepository={initial.pullRequest?.repo ?? initial.repository} initialPullRequest={initial.pullRequest} {...newThread} />;
 }

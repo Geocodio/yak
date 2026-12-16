@@ -2,10 +2,11 @@ import { ChevronDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@geocodio/console-ui';
 import type { ApiRequestItem } from '@/types/api-requests';
+import { methodTone, statusTone } from './methodTone';
 
 export const NEW_REQUEST = 'new';
 
-type Group = { id: string; label: string; items: ApiRequestItem[]; emptyWords: string | null };
+type Group = { id: string; label: string; items: ApiRequestItem[]; };
 
 /** Yak's requests, then the person's own, then one group for each other person who sent one. */
 function groupsOf(requests: ApiRequestItem[], meId: number | null): Group[] {
@@ -15,13 +16,13 @@ function groupsOf(requests: ApiRequestItem[], meId: number | null): Group[] {
         const author = request.createdByUser;
 
         if (request.createdBy === 'person' && author !== null && author.id !== meId && !others.has(author.id)) {
-            others.set(author.id, { id: String(author.id), label: `Sent by ${author.name}`, items: [], emptyWords: null });
+            others.set(author.id, { id: String(author.id), label: `Sent by ${author.name}`, items: [] });
         }
     }
 
     const groups: Group[] = [
-        { id: 'yak', label: 'Sent by Yak', items: [], emptyWords: 'Yak has not sent a request yet.' },
-        { id: 'you', label: 'Sent by you', items: [], emptyWords: "Nothing yet. Change one of Yak's requests and send it, or start a new one." },
+        { id: 'yak', label: 'Sent by Yak', items: [] },
+        { id: 'you', label: 'Sent by you', items: [] },
         ...others.values(),
     ];
 
@@ -52,18 +53,19 @@ export function RequestList({ requests, meId, selectedId, hasNewRequest, isChang
         setIsMenuOpen(false);
         action();
     };
-    const row = (id: string, method: string, name: string, isUnsent: boolean) => (
+    const row = (id: string, method: string, name: string, isUnsent: boolean, status: number | null = null) => (
         <button
             key={id}
             type="button"
             onClick={choose(() => onSelect(id))}
             aria-current={selectedId === id ? 'true' : undefined}
             data-testid={`api-request-item-${id}`}
-            className={cn('flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 text-left text-[12.5px] hover:bg-panel-2', selectedId === id ? 'bg-panel-2 text-body' : 'text-muted')}
+            className={cn('flex w-full cursor-pointer items-center gap-2 rounded-chip px-2 py-1.5 text-left text-[12.5px] hover:bg-panel-2', selectedId === id ? 'bg-panel-2 font-medium text-body' : 'text-muted')}
         >
-            <span className="w-11 shrink-0 font-mono text-[11px] text-faint">{method}</span>
+            <span className={cn('w-11 shrink-0 font-mono text-[10.5px] font-semibold', methodTone(method))}>{method}</span>
             <span className="min-w-0 flex-1 truncate">{name}</span>
             {isUnsent && <span role="img" aria-label="Changed, not sent" className="size-1.5 shrink-0 rounded-pill bg-accent" />}
+            {status !== null && <span className={cn('shrink-0 font-mono text-[11px] font-medium', statusTone(status))}>{status}</span>}
         </button>
     );
 
@@ -92,10 +94,10 @@ export function RequestList({ requests, meId, selectedId, hasNewRequest, isChang
                 </button>
                 {groupsOf(requests, meId).map((group) => (
                     <div key={group.id} data-testid={`api-request-group-${group.id}`} className="flex flex-col gap-0.5">
-                        <div className="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-faint">{group.label}</div>
+                        <div className="px-2 pb-1 text-[11.5px] font-medium text-muted">{group.label}</div>
                         {group.id === 'you' && hasNewRequest && row(NEW_REQUEST, 'GET', 'New request', false)}
-                        {group.items.map((request) => row(request.id, request.method, request.name, isChanged(request.id)))}
-                        {group.items.length === 0 && !(group.id === 'you' && hasNewRequest) && group.emptyWords !== null && <p className="px-2 text-[12px] text-muted">{group.emptyWords}</p>}
+                        {group.items.map((request) => row(request.id, request.method, request.name, isChanged(request.id), request.responses.find((response) => response.status !== null)?.status ?? null))}
+                        {group.items.length === 0 && !(group.id === 'you' && hasNewRequest) && <p className="px-2 py-1 text-[12.5px] text-muted">None yet</p>}
                     </div>
                 ))}
             </nav>
