@@ -17,3 +17,19 @@ test('the other states show no dot', () => {
         assert.equal(tabStatusForThread(state), 'none', String(state));
     }
 });
+
+import { viewerStateInList } from './desktop.ts';
+
+const row = (id, viewerState, children = []) => ({ id, viewerState, children });
+const list = { starred: [row('a', 'working')], needsYou: [row('b', 'needs_you')], threads: [row('c', 'review_for_you', [row('d', 'checks_running')])], merged: [row('e', 'merged')] };
+
+test('the list gives a thread its own row state', () => {
+    assert.equal(viewerStateInList(list, 'b'), 'needs_you');
+    assert.equal(viewerStateInList(list, 'c'), 'review_for_you');
+    assert.equal(viewerStateInList(list, 'e'), 'merged');
+});
+test('a sub-thread is found under its main thread', () => assert.equal(viewerStateInList(list, 'd'), 'checks_running'));
+test('a thread the list does not hold, or no list, gives null', () => {
+    assert.equal(viewerStateInList(list, 'zzz'), null);
+    assert.equal(viewerStateInList(null, 'a'), null);
+});

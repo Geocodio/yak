@@ -349,7 +349,6 @@
         ],
         "localTurnStints": [],
         "localTurns": null,
-        "viewerState": "your_turn",
         "walkthrough": {
             "number": 1,
             "nextNumber": 2,

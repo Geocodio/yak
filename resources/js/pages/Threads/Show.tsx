@@ -82,7 +82,7 @@ import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recap
 import { recapNowLine } from '@/threads/recap/recapWords';
 import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
-import { desktopBridge, tabStatusForThread } from '@/lib/desktop';
+import { desktopBridge, tabStatusForThread, viewerStateInList } from '@/lib/desktop';
 import { openingFragment } from '@/lib/initialFragment';
 import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
@@ -97,7 +97,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, viewerState, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, publicRepoLimits, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, publicRepoLimits, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -242,6 +242,7 @@ export default function Show({ thread, viewerState, hasFailed, accessRequests, c
     // viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
     const isPhone = useMediaQuery('(max-width: 639px)') || isEmbed;
     const progress = withStoppedStep(storedProgress, request.status.key);
+    const viewerState = viewerStateInList(usePage<SharedProps>().props.threadList, thread.id);
     // The Mac app's tab shows the state the thread list shows; it clears when the page goes away.
     useEffect(() => {
         const bridge = desktopBridge();

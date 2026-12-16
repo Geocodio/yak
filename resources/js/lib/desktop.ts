@@ -1,4 +1,4 @@
-import type { ViewerState } from '@/types/shell';
+import type { ThreadListData, ThreadListRow, ViewerState } from '@/types/shell';
 
 export type DesktopTabStatus = 'none' | 'working' | 'needsYou' | 'failed';
 
@@ -13,6 +13,22 @@ export type YakDesktopBridge = {
 
 export function desktopBridge(): YakDesktopBridge | null {
     return (globalThis as { yakDesktop?: YakDesktopBridge }).yakDesktop ?? null;
+}
+
+/** The state the sidebar shows for a thread: its own row, or its row under a main thread; null when the list does not hold it. */
+export function viewerStateInList(list: ThreadListData | null, threadId: string): ViewerState | null {
+    const find = (rows: ThreadListRow[]): ThreadListRow | undefined => {
+        for (const row of rows) {
+            const found = row.id === threadId ? row : find(row.children);
+
+            if (found) {
+                return found;
+            }
+        }
+    };
+    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.threads ?? []), ...(list?.merged ?? [])]);
+
+    return rows?.viewerState ?? null;
 }
 
 /** The tab's dot says what the thread list's state says: accent when it is your move, blue while it works. */

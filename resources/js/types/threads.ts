@@ -5,7 +5,6 @@ import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadAccessRequests } from '@/types/thread-share';
-import type { ViewerState } from '@/types/shell';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type {
     AutomationCard,
@@ -409,8 +408,6 @@ export type ThreadPageData = {
     automationCard: AutomationCard | null;
     /** Web only: the sidebar tab that holds this thread, or null while the list stays as it is. */
     listTab: string | null;
-    /** Where the thread stands for the viewer, as the thread list says it; null when the list does not hold it. */
-    viewerState: ViewerState | null;
     /** Web only: the event sequence the viewer had read before this visit; null for a first visit. */
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
