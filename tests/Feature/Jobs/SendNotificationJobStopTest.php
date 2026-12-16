@@ -33,6 +33,7 @@ test('a stop is sent verbatim with a message per destination and no personality 
         'description' => 'Add CSV export',
         'started_by_user_id' => $starter->id,
     ]);
+    linkLinearIssue($task);
     $stop = TaskStop::yakSideProblem('boom');
 
     (new SendNotificationJob($task, NotificationType::Error, $stop->summary, personalize: false, stop: $stop))

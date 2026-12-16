@@ -14,6 +14,8 @@ use App\Models\CoOwnerRequest;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
@@ -71,6 +73,24 @@ it('creates a follow-up task and dispatches RunFollowUpJob when prompted on an o
 
     expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
     Bus::assertDispatched(RunFollowUpJob::class);
+});
+
+it('follows up on the newest task of the thread that owns the session', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $root = YakTask::factory()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-head', 'pr_url' => 'https://github.com/org/repo/pull/10']);
+    linkLinearIssue($root);
+    $head = YakTask::factory()->create(['thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'source' => 'slack', 'linear_agent_session_id' => null, 'pr_url' => 'https://github.com/org/repo/pull/10']);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-head'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $head->id)->exists())->toBeTrue();
 });
 
 // --- Stop signal cancels the task ---
@@ -437,4 +457,81 @@ it('leaves a held task alone on a stop signal while its approval is in flight', 
     ], $this->secret)->assertSuccessful();
 
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
+});
+
+// --- Access to the thread ---
+
+it('refuses a prompt from a person who cannot drive the thread and makes no follow-up', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $thread = Thread::factory()->private()->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-private',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+    ]);
+    linkLinearIssue($task);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-private'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeFalse();
+    Http::assertSent(fn ($request): bool => str_contains(json_encode($request->data()), "don't have access"));
+    Bus::assertNotDispatched(RunFollowUpJob::class);
+});
+
+it('takes a prompt from the owner of a private thread', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $owner = User::findByEmail(TEST_LINEAR_PERSON_EMAIL);
+    $thread = Thread::factory()->private($owner)->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-owner',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+    ]);
+    linkLinearIssue($task);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-owner'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
+});
+
+it('links the starting ticket of a closed thread without a row, so its session keeps working', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $thread = Thread::factory()->closed()->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-closed',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+        'context' => json_encode(['title' => 'Fix auth', 'linear_issue_id' => 'issue-closed', 'linear_issue_identifier' => 'ENG-9', 'linear_issue_url' => 'https://linear.app/t/issue/ENG-9']),
+    ]);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-closed'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'one more thing']],
+    ], $this->secret)->assertSuccessful();
+
+    $row = ThreadLinearIssue::query()->sole();
+    expect($row->thread_id)->toBe($thread->id)
+        ->and($row->agent_session_id)->toBe('sess-closed')
+        ->and($row->origin)->toBe('started_thread');
 });

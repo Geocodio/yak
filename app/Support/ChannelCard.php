@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Channels\Slack\ChannelNameResolver;
 use App\Channels\Slack\UserNameResolver;
 use App\Models\YakTask;
+use App\Services\Linear\ThreadLinearIssues;
 
 /**
  * Where a message from Slack, Linear or email came from, stored with the
@@ -46,12 +47,18 @@ final class ChannelCard
     }
 
     /**
-     * A Linear issue or a comment on it: the issue's identifier, title and link, read from the task's root.
+     * A Linear issue or a comment on it: the identifier, title and link of the ticket that started the thread, else those on the task's root.
      *
      * @return Card
      */
     public static function linear(YakTask $task, ?string $avatarUrl = null): array
     {
+        $startingIssue = app(ThreadLinearIssues::class)->forTask($task)->firstWhere('origin', 'started_thread');
+
+        if ($startingIssue !== null) {
+            return self::linearIssue($startingIssue->identifier, $startingIssue->title, $startingIssue->url, $avatarUrl);
+        }
+
         $root = $task->rootTask();
         $context = json_decode((string) $root->context, true);
         $context = is_array($context) ? $context : [];

@@ -83,6 +83,10 @@ class ReconcilePullRequestStateCommand extends Command
                     'error' => $e->getMessage(),
                 ]);
 
+                // Marked checked as well, so a pull request GitHub no longer answers for goes to the back of the
+                // queue instead of taking a place in every batch.
+                YakTask::where('pr_url', $task->pr_url)->update(['pr_state_checked_at' => now()]);
+
                 continue;
             }
 

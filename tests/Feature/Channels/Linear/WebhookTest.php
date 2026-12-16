@@ -423,6 +423,7 @@ it('LinearNotificationDriver posts a thought activity for progress notifications
         'external_id' => 'LINEAR-ENG-99',
         'linear_agent_session_id' => 'session-progress',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Progress, 'Making progress on the bug.');
@@ -445,6 +446,7 @@ it('LinearNotificationDriver posts a response activity for result notifications'
         'external_id' => 'LINEAR-ENG-100',
         'linear_agent_session_id' => 'session-result',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Result, 'PR opened: https://github.com/org/repo/pull/42');
@@ -465,6 +467,7 @@ it('LinearNotificationDriver posts an error activity for error notifications', f
         'external_id' => 'LINEAR-ENG-101',
         'linear_agent_session_id' => 'session-error',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Error, 'Task failed: CI stayed red after retry.');
@@ -487,6 +490,7 @@ it('LinearNotificationDriver still updates the Linear issue state on result', fu
         'linear_agent_session_id' => 'session-state',
         'context' => json_encode(['linear_issue_id' => 'uuid-issue']),
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Result, 'Done');
@@ -508,6 +512,7 @@ it('LinearNotificationDriver is a no-op when no OAuth connection exists', functi
         'source' => 'linear',
         'linear_agent_session_id' => 'session-no-conn',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Progress, 'should not be sent');
@@ -720,6 +725,7 @@ it('refuses a prompt from a person without a Yak account', function () {
     Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     $task = YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
+    linkLinearIssue($task);
 
     postLinearWebhook(agentSessionPromptedPayload(['actorEmail' => 'stranger@example.com']), $secret)
         ->assertSuccessful()->assertWebhookJsonPath('skipped', 'person has no yak account');

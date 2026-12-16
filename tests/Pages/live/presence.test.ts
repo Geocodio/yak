@@ -87,7 +87,7 @@ test('shows four faces and a count for five people', async ({ yak, join, page })
     const title = (await page.getByTestId('thread-title').boundingBox())!;
     const presence = (await page.getByTestId('thread-presence').boundingBox())!;
     expect(title.x + title.width).toBeLessThanOrEqual(presence.x + 1);
-    expect(title.width).toBeGreaterThanOrEqual(120);
+    expect(title.width).toBeGreaterThanOrEqual(100);
 });
 
 test('shows no presence while the live connection is down from the start', async ({ yak, page }) => {

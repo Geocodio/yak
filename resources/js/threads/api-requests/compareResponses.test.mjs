@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { baselineFor, changedHeaders, comparableBody } from './compareResponses.ts';
+import { baselineFor, changedHeaders, comparableBody, readableBody } from './compareResponses.ts';
 
 const response = (id, state = 'answered') => ({ id, state });
 const request = (id, responses, sourceRequestId = null) => ({ id, responses, sourceRequestId });
@@ -41,3 +41,17 @@ for (const { name, first, second, isSame } of cases) {
         assert.equal(isSameHere, isSame);
     });
 }
+
+test('a json body nested too deep to indent is shown as sent', () => {
+    const deep = `${'['.repeat(65)}1${']'.repeat(65)}`;
+    assert.equal(readableBody(deep, 'application/json'), deep);
+    assert.equal(readableBody(`${'['.repeat(64)}1${']'.repeat(64)}`, 'application/json').split('\n').length, 129);
+});
+
+test('a json body is indented with every value and key as the app sent it', () => {
+    assert.equal(readableBody('{"b":1,"a":"x\\/y"}', 'application/json'), '{\n  "b": 1,\n  "a": "x\\/y"\n}');
+    assert.equal(readableBody('{"id":1234567890123456789,"p":1.50,"2":[],"q":{ },"s":"a, {b}: \\"c\\""}', 'application/json'), '{\n  "id": 1234567890123456789,\n  "p": 1.50,\n  "2": [],\n  "q": {},\n  "s": "a, {b}: \\"c\\""\n}');
+    assert.equal(readableBody('{"a":"x\\" , y"}', 'application/json'), '{\n  "a": "x\\" , y"\n}');
+    assert.equal(readableBody('{"cut":', 'application/json'), '{"cut":');
+    assert.equal(readableBody('<p>{"a":1}</p>', 'text/html'), '<p>{"a":1}</p>');
+});
