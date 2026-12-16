@@ -35,7 +35,7 @@ export type BoardMessage = { id: number; direction: 'sent' | 'received'; kind: s
 export type BoardSpan = { kind: 'waiting' | 'working' | 'checks' | 'recording'; from: string; to: string | null };
 
 /** Text for a public repo that waits until a person sends it. */
-export type PublicTextCheck = { id: string; kind: 'brief' | 'message' | 'rerun'; text: string; repo: string; reason: string | null; revision: number };
+export type PublicTextCheck = { id: string; kind: 'brief' | 'message' | 'rerun' | 'answer'; text: string; repo: string; reason: string | null; revision: number };
 
 export type BoardRow = {
     key: string;

@@ -131,6 +131,7 @@ it('saves the repositories page with running previews', function (): void {
     $repository = Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app']);
     BranchDeployment::factory()->running()->count(3)->create(['repository_id' => $repository->id]);
     $this->actingAs($this->jane);
+    $this->jane->forceFill(['is_admin' => true])->save();
 
     SavedPage::matches('shell/repositories', $this->get(route('repos')));
 });
@@ -139,7 +140,7 @@ it('saves a repository page', function (): void {
     $repository = Repository::factory()->create(['slug' => 'acme/site', 'name' => 'site', 'pr_review_enabled' => true]);
     $this->actingAs($this->jane);
 
-    SavedPage::matches('shell/repository', $this->get(route('repos.settings.show', [$repository, 'danger'])));
+    SavedPage::matches('shell/repository', primedRepositoryGet(route('repos.settings.show', [$repository, 'danger'])));
 });
 
 it('saves the sandbox settings of a repository with a failed setup run', function (): void {
@@ -147,7 +148,7 @@ it('saves the sandbox settings of a repository with a failed setup run', functio
     YakTask::factory()->failed()->create(['repo' => $repository->slug, 'mode' => TaskMode::Setup, 'external_id' => 'setup-row-link']);
     $this->actingAs(User::factory()->create(['name' => 'Priya Shah', 'is_admin' => true]));
 
-    SavedPage::matches('shell/repository-sandbox', $this->get(route('repos.settings.show', ['repository' => $repository, 'section' => 'sandbox'])));
+    SavedPage::matches('shell/repository-sandbox', primedRepositoryGet(route('repos.settings.show', ['repository' => $repository, 'section' => 'sandbox'])));
 });
 
 it('saves a reviewed pull request', function (): void {

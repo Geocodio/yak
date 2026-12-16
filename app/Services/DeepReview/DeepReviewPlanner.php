@@ -25,7 +25,7 @@ class DeepReviewPlanner
 
     /**
      * @param  list<string>  $changedFiles  The reviewed diff after path excludes
-     * @param  array{lines_added: int, lines_removed: int, files_changed: int}  $diffStats
+     * @param  array{lines_added: int, lines_removed: int, files_changed: int, code_lines?: int}  $diffStats  `code_lines` leaves out tests, docs and generated files
      * @param  array<int, array<string, mixed>>  $pullRequestFiles  GitHub pull request file arrays
      * @param  array{touched_concerns: list<array{name: string, evidence: string}>, change_kind: ?string, is_uncertain: bool, failure: ?string}|null  $classification  The approval policy's classification, when it made one
      * @param  array<string, mixed>|null  $pullRequest  The live pull request, used to fill file patches GitHub left out
@@ -50,9 +50,9 @@ class DeepReviewPlanner
             $reasons[] = ['code' => 'fast_pass_asked', 'text' => 'the first review asked for a closer look'];
         }
 
-        $lines = $diffStats['lines_added'] + $diffStats['lines_removed'];
+        $lines = $diffStats['code_lines'] ?? $diffStats['lines_added'] + $diffStats['lines_removed'];
         if ($lines >= (int) config('yak.pr_review.deep.large_change_lines')) {
-            $reasons[] = ['code' => 'large_change', 'text' => "the change is large ({$lines} lines)"];
+            $reasons[] = ['code' => 'large_change', 'text' => "the change is large ({$lines} lines of code)"];
         }
 
         [$riskReasons, $isCritical] = $this->riskReasons($repository, $changedFiles, $pullRequestFiles, $classification, $pullRequest);

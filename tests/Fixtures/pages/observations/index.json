@@ -2,6 +2,7 @@
     "component": "Observations/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -53,6 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -208,7 +213,7 @@
                     "kind": "flaky_test.task_created",
                     "kindLabel": "Opened a thread",
                     "outcome": "acted",
-                    "summary": "Qui similique possimus commodi et at laborum ducimus eveniet.",
+                    "summary": "Non dolores ut in sit dicta.",
                     "subject": "Tests\\Feature\\UserTest",
                     "referenceUrl": null,
                     "createdAgo": "0s ago",
@@ -332,9 +337,10 @@
         }
     },
     "url": "/observations",
-    "version": "54dd972afe70cd5de1dc2e3fe0ef874a",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

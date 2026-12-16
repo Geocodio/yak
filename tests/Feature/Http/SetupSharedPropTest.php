@@ -26,6 +26,8 @@ it('reports a fresh member as having nothing set up', function () {
         'hasDevice' => false,
         'latestDeviceName' => null,
         'needsYakAccount' => false,
+        'hasLinkedGitHub' => false,
+        'opensPullRequestsAsYou' => false,
         'installCommand' => 'curl -fsSL https://yak.example.com/install | sh',
         'loginCommand' => 'yak login --url https://yak.example.com',
         'manualInstallCommands' => ['claude plugin marketplace add Geocodio/yak', 'claude plugin install yak@yak'],
@@ -88,4 +90,15 @@ it('shares null with a guest', function () {
     $shared = (new HandleInertiaRequests)->share(Request::create('/'));
 
     expect(value($shared['setup']))->toBeNull();
+});
+
+it('tells a linked person with no stored token to reconnect GitHub', function () {
+    $linked = User::factory()->withGitHub()->create();
+
+    expect(setupProp($linked))->toMatchArray(['hasLinkedGitHub' => true, 'opensPullRequestsAsYou' => false]);
+
+    $linked->forceFill(['github_access_token' => 'ghu_secret'])->save();
+
+    expect(setupProp($linked))->toMatchArray(['hasLinkedGitHub' => true, 'opensPullRequestsAsYou' => true])
+        ->and(json_encode(setupProp($linked)))->not->toContain('ghu_secret');
 });

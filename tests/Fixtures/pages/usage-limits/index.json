@@ -2,6 +2,7 @@
     "component": "UsageLimits/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -43,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -130,6 +135,10 @@
         "historyDays": 35,
         "firstSampleAt": "2026-01-28T13:00:00+00:00",
         "hasOwnAccount": true,
+        "coverAccountIds": [
+            3,
+            2
+        ],
         "accounts": [
             {
                 "id": 1,
@@ -151,6 +160,13 @@
                     },
                     "sevenDay": {
                         "percent": 81,
+                        "resetsAt": "2026-03-05T09:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-02T09:29:00+00:00",
+                        "isReset": false
+                    },
+                    "fable": {
+                        "percent": 64,
                         "resetsAt": "2026-03-05T09:00:00+00:00",
                         "status": "allowed",
                         "recordedAt": "2026-03-02T09:29:00+00:00",
@@ -1051,7 +1067,10 @@
                         "at": "2026-03-02T09:29:00+00:00",
                         "percent": 81
                     }
-                ]
+                ],
+                "coverUntil": null,
+                "cover": null,
+                "covering": []
             },
             {
                 "id": 3,
@@ -1071,7 +1090,8 @@
                         "status": "allowed",
                         "recordedAt": "2026-03-01T19:00:00+00:00",
                         "isReset": false
-                    }
+                    },
+                    "fable": null
                 },
                 "pace": {
                     "runsOutAt": null,
@@ -1385,7 +1405,10 @@
                         "at": "2026-03-01T19:00:00+00:00",
                         "percent": 22
                     }
-                ]
+                ],
+                "coverUntil": null,
+                "cover": null,
+                "covering": []
             },
             {
                 "id": 2,
@@ -1411,7 +1434,8 @@
                         "status": "allowed",
                         "recordedAt": "2026-03-02T09:24:00+00:00",
                         "isReset": false
-                    }
+                    },
+                    "fable": null
                 },
                 "pace": {
                     "runsOutAt": null,
@@ -2281,14 +2305,18 @@
                         "at": "2026-03-02T09:24:00+00:00",
                         "percent": 41
                     }
-                ]
+                ],
+                "coverUntil": null,
+                "cover": null,
+                "covering": []
             }
         ]
     },
     "url": "/usage",
-    "version": "2112fefd4d0376b58b5fa627ffecae0e",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

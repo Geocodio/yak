@@ -61,7 +61,8 @@ const PAGES = [
 ];
 
 // Exclude the GitHub-facing folder index. Starlight has its own homepage.
-const EXCLUDED = new Set(['README.md']);
+// Kept out of the site on purpose: the docs index, and the contract for the client apps.
+const EXCLUDED = new Set(['README.md', 'api-changelog.md']);
 
 // Image/asset extensions copied alongside the markdown so relative
 // references like ![](foo.png) resolve under Astro's asset pipeline.
@@ -121,8 +122,7 @@ function main() {
   for (const filename of sourceFiles) {
     const page = PAGES.find((p) => p.file === filename);
     if (!page) {
-      console.warn(`  skip: ${filename} (not in PAGES list)`);
-      continue;
+      throw new Error(`docs/${filename} is neither in PAGES nor in EXCLUDED: add it to one of them in docs-site/scripts/sync-docs.mjs.`);
     }
 
     const sourcePath = join(SOURCE_DIR, filename);

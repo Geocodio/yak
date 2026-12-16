@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -43,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -179,12 +184,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +191,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +253,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                "uuid": "11236e53-d1cb-41b5-8842-f27c6d4b9839",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -289,7 +294,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                "uuid": "3333c183-016e-422f-8672-02958f6e300d",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -525,10 +530,12 @@
             "canRetryRender": false
         },
         "card": "stopped",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
-            "d0xpak41": "message-150a0e6c-b695-4fa3-819b-7c443e59f044"
+            "833nb25v": "message-11236e53-d1cb-41b5-8842-f27c6d4b9839"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -693,19 +700,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -749,7 +764,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                        "uuid": "11236e53-d1cb-41b5-8842-f27c6d4b9839",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -810,7 +825,7 @@
                     "sequence": 8,
                     "type": "message.state",
                     "data": {
-                        "uuid": "150a0e6c-b695-4fa3-819b-7c443e59f044",
+                        "uuid": "11236e53-d1cb-41b5-8842-f27c6d4b9839",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -889,7 +904,7 @@
                     "sequence": 14,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                        "uuid": "3333c183-016e-422f-8672-02958f6e300d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -935,7 +950,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "9eb5e75d-b7d3-48fe-8b0b-0af680815978",
+                        "uuid": "3333c183-016e-422f-8672-02958f6e300d",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"

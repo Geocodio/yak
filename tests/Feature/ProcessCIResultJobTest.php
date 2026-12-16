@@ -180,6 +180,7 @@ test('PR body contains the header and result summary', function () {
         'result_summary' => 'Refactored authentication flow',
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     $job = new ProcessCIResultJob($task, true);
     $job->handle();
@@ -512,6 +513,7 @@ test('green path posts PR link as Linear comment and moves issue to In Review', 
         'linear_agent_session_id' => 'session-pr-link',
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     $job = new ProcessCIResultJob($task, true);
     $job->handle();
@@ -906,6 +908,7 @@ test('Linear initial run posts "Opened pull request" action', function () {
         'parent_task_id' => null,
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     (new ProcessCIResultJob($task, true))->handle();
 
@@ -956,6 +959,7 @@ test('Linear follow-up run posts "Pushed changes" action instead of "Opened pull
         'parent_task_id' => $parent->id,
         'attempts' => 1,
     ]);
+    linkLinearIssue($task);
 
     (new ProcessCIResultJob($task, true))->handle();
 

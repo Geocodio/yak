@@ -1,7 +1,8 @@
 import { useForm, usePage } from '@inertiajs/react';
 import { Button, Checkbox, Dialog, Field, Kbd, TextInput, toast } from '@geocodio/console-ui';
 import { AlertTriangle, Check, ChevronRight, Copy } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { rotate, store } from '@/routes/settings/claude-accounts';
 import { useDocsUrl } from '@/lib/docsUrl';
 import type { ClaudeAccount, ModelFamily } from '@/types/claudeAccounts';
@@ -85,35 +86,59 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
     const [isTouched, setIsTouched] = useState(false);
     const [isDetailsOpen, setIsDetailsOpen] = useState(false);
     const [connected, setConnected] = useState<ConnectedAccount | null>(null);
+    // The key check runs in a job: the dialog follows the run it started until it ends.
+    const [awaiting, setAwaiting] = useState<{ kind: string; runId: number } | null>(null);
+    const { runOf } = useUserActionRuns(isRotate ? ['accounts', 'yakAccounts'] : ['accounts', 'yakAccounts', 'setup']);
+    const awaitedRun = awaiting === null ? undefined : runOf(awaiting.kind);
+    const awaitedRunNow = awaitedRun?.id === awaiting?.runId ? awaitedRun : undefined;
+    const isChecking = awaitedRunNow?.status === 'pending';
+    const checkError = awaitedRunNow?.status === 'failed' ? awaitedRunNow.message : null;
+
+    useEffect(() => {
+        if (awaitedRunNow?.status !== 'done') {
+            return;
+        }
+
+        const account = awaitedRunNow.result?.connectedAccount as ConnectedAccount | undefined;
+
+        if (isRotate || !account) {
+            onClose();
+        } else {
+            setConnected(account);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [awaitedRunNow?.status]);
     const detectedKind = detectKind(form.data.secret);
     const formatProblem = form.data.secret !== '' && detectedKind === null
         ? 'This does not look like a token or key. It starts with sk-ant-. Paste the whole line that claude setup-token printed.'
         : null;
-    const secretError = form.errors.secret ?? (formatProblem !== null && (isTouched || form.data.secret.length > 24) ? formatProblem : undefined);
+    const secretError = form.errors.secret ?? checkError ?? (formatProblem !== null && (isTouched || form.data.secret.length > 24) ? formatProblem : undefined);
     const canSave = detectedKind !== null && (isRotate || form.data.name.trim() !== '');
 
+    const follow = (props: SharedProps) => {
+        const kind = props.flash.claudeAccountRunKind;
+        const run = kind ? props.userActionRuns?.[kind] : undefined;
+
+        if (kind && run) {
+            setAwaiting({ kind, runId: run.id });
+        } else {
+            onClose();
+        }
+    };
+
     const save = () => {
-        if (!canSave || form.processing) {
+        if (!canSave || form.processing || isChecking) {
             return;
         }
 
         if (isRotate && account) {
             form.transform((data) => ({ secret: data.secret }));
-            form.post(rotate.url(account.id), { preserveScroll: true, onSuccess: () => { form.reset('secret'); onClose(); } });
+            form.post(rotate.url(account.id), { preserveScroll: true, onSuccess: (page) => { follow(page.props as unknown as SharedProps); } });
         } else {
             form.transform((data) => ({ ...data, make_default: isSystem ? undefined : data.make_default }));
             form.post(store.url(), {
                 preserveScroll: true,
-                onSuccess: (page) => {
-                    form.reset('secret');
-                    const flashed = (page.props as unknown as SharedProps).flash.connectedAccount;
-
-                    if (flashed) {
-                        setConnected(flashed);
-                    } else {
-                        onClose();
-                    }
-                },
+                onSuccess: (page) => { follow(page.props as unknown as SharedProps); },
             });
         }
     };
@@ -136,7 +161,7 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
     return (
         <Dialog
             open
-            onOpenChange={(open) => !open && !form.processing && onClose()}
+            onOpenChange={(open) => !open && !form.processing && !isChecking && onClose()}
             title={isRotate ? `Replace the secret for ${account?.name}` : isSystem ? 'Add the shared Yak account' : 'Connect your Claude account'}
             description={
                 isRotate ? 'Paste a new secret. Yak checks it with a test message before it replaces the old one, and the old one stays until the check passes.'
@@ -154,8 +179,8 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                 <div className="flex items-center justify-end gap-2">
                     <p className="mr-auto hidden max-w-[240px] text-[12px] leading-snug text-muted sm:block">Yak sends one test message, then stores the token encrypted. It is never shown again.</p>
                     <Kbd keys={['⌘', '↵']} className="mr-1 hidden sm:pointer-fine:inline-flex" />
-                    <Button variant="tertiary" disabled={form.processing} onClick={onClose} data-testid="account-cancel">Cancel</Button>
-                    <Button variant="primary" disabled={!canSave} pending={form.processing} pendingLabel="Checking with Claude..." onClick={save} data-testid="account-save">
+                    <Button variant="tertiary" disabled={form.processing || isChecking} onClick={onClose} data-testid="account-cancel">Cancel</Button>
+                    <Button variant="primary" disabled={!canSave} pending={form.processing || isChecking} pendingLabel="Checking with Claude..." onClick={save} data-testid="account-save">
                         {isRotate ? 'Check and replace' : 'Connect'}
                     </Button>
                 </div>
@@ -192,10 +217,10 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                                     className="font-mono text-[13px]"
                                     spellCheck={false}
                                     autoComplete="off"
-                                    disabled={form.processing}
+                                    disabled={form.processing || isChecking}
                                     value={form.data.secret}
                                     onBlur={() => setIsTouched(true)}
-                                    onChange={(event) => { form.setData('secret', cleanSecret(event.target.value)); form.clearErrors('secret'); }}
+                                    onChange={(event) => { form.setData('secret', cleanSecret(event.target.value)); form.clearErrors('secret'); setAwaiting(null); }}
                                     placeholder="sk-ant-oat01-..."
                                     data-testid="account-secret"
                                 />
@@ -207,7 +232,7 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                                 </p>
                             )}
                             {detectedKind === 'api_key' && <p className="flex items-start gap-1.5 text-[12px] text-muted"><AlertTriangle size={13} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />Yak sets no spending cap on API keys.</p>}
-                            {form.processing && <p className="text-[12px] text-muted" role="status">Sending a one-word test message on Haiku...</p>}
+                            {(form.processing || isChecking) && <p className="text-[12px] text-muted" role="status">{awaitedRunNow?.message ?? 'Sending a one-word test message on Haiku...'}</p>}
                             <p className="text-[12px] leading-relaxed text-muted">Line breaks from your terminal are removed for you. An API key from the Anthropic Console also works in this box.</p>
                         </div>
                     </Step>
@@ -216,7 +241,7 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                 {!isRotate && (
                     <div className="flex flex-col gap-2 pl-[30px]">
                         <Field label="Name" description={isSystem ? 'Everyone sees this name wherever a task runs on it.' : undefined} error={form.errors.name}>
-                            <TextInput disabled={form.processing} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} data-testid="account-name" />
+                            <TextInput disabled={form.processing || isChecking} value={form.data.name} onChange={(event) => form.setData('name', event.target.value)} data-testid="account-name" />
                         </Field>
                         <button
                             type="button"

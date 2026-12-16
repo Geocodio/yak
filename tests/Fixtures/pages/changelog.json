@@ -1,0 +1,220 @@
+{
+    "component": "Changelog/Index",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "changelogUnread": true,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "days": [
+            {
+                "date": "2026-12-12",
+                "label": "Today",
+                "detail": "Saturday, 12 Dec",
+                "isToday": true,
+                "features": [
+                    {
+                        "slug": "gamma",
+                        "title": "Example feature gamma",
+                        "kind": "feature",
+                        "icon": "bell",
+                        "imageUrl": null,
+                        "link": {
+                            "href": "/automations",
+                            "label": "Automations"
+                        },
+                        "bulletsHtml": [
+                            "One point."
+                        ],
+                        "releasedAt": "2026-12-12T00:00:00+00:00"
+                    }
+                ],
+                "fixes": [
+                    {
+                        "slug": "beta",
+                        "title": "Example fix beta",
+                        "kind": "fix",
+                        "icon": null,
+                        "imageUrl": null,
+                        "link": null,
+                        "bulletsHtml": [],
+                        "releasedAt": "2026-12-12T00:00:00+00:00"
+                    }
+                ]
+            },
+            {
+                "date": "2026-12-10",
+                "label": "Thursday",
+                "detail": "10 Dec",
+                "isToday": false,
+                "features": [
+                    {
+                        "slug": "alpha",
+                        "title": "Example feature alpha",
+                        "kind": "feature",
+                        "icon": "sparkles",
+                        "imageUrl": "/images/changelog/alpha.webp",
+                        "link": {
+                            "href": "/observations",
+                            "label": "Observations"
+                        },
+                        "bulletsHtml": [
+                            "Now <strong>bold</strong> works.",
+                            "A second point."
+                        ],
+                        "releasedAt": "2026-12-10T00:00:00+00:00"
+                    }
+                ],
+                "fixes": []
+            }
+        ],
+        "lastSeenAt": "2026-12-11T09:00:00+00:00",
+        "earlierUrl": null
+    },
+    "url": "/changelog",
+    "version": "4d640a54c7fdd8ab09add7f66aaf1f97",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "changelogUnread",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-12-12T15:00:00Z"
+}

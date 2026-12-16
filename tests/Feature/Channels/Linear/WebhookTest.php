@@ -9,6 +9,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -61,7 +62,7 @@ it('rejects requests with missing Linear signature', function () {
 it('creates a fix task when an AgentSessionEvent.created webhook arrives', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
@@ -86,7 +87,7 @@ it('creates a fix task when an AgentSessionEvent.created webhook arrives', funct
 it('posts an acknowledgment activity synchronously on pickup', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -101,7 +102,7 @@ it('posts an acknowledgment activity synchronously on pickup', function () {
 it('detects research mode from "research" in the issue title', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -115,7 +116,7 @@ it('detects research mode from "research" in the issue title', function () {
 it('detects research mode by fetching labels from Linear when the webhook payload omits them', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake([
         'api.linear.app/graphql' => Http::sequence()
             // First: the GraphQL label fetch triggered by detectMode
@@ -139,7 +140,7 @@ it('detects research mode by fetching labels from Linear when the webhook payloa
 it('falls back to fix mode when the Linear label fetch fails', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake([
         'api.linear.app/graphql' => Http::response([], 500),
     ]);
@@ -155,7 +156,7 @@ it('falls back to fix mode when the Linear label fetch fails', function () {
 it('detects research mode from a "research" label (flat array shape)', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -173,7 +174,7 @@ it('detects research mode from a "research" label (flat array shape)', function 
 it('detects research mode from a "research" label (GraphQL connection shape)', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -192,7 +193,7 @@ it('detects research mode from a "research" label (GraphQL connection shape)', f
 it('stays in fix mode when neither title nor labels indicate research', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -207,7 +208,7 @@ it('stays in fix mode when neither title nor labels indicate research', function
 it('dispatches ResearchYakJob (not RunYakJob) for research-mode tasks', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -222,7 +223,7 @@ it('dispatches ResearchYakJob (not RunYakJob) for research-mode tasks', function
 it('dispatches RunYakJob for fix-mode tasks', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -235,7 +236,7 @@ it('dispatches RunYakJob for fix-mode tasks', function () {
 it('detects repo from "repo:" mention in the issue description', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->create(['slug' => 'acme/api']);
 
@@ -249,7 +250,7 @@ it('detects repo from "repo:" mention in the issue description', function () {
 it('asks which repo to use instead of dispatching when routing is unsure', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->create(['slug' => 'other-repo']);
     Repository::factory()->default()->create(['slug' => 'default-repo']);
@@ -284,7 +285,7 @@ it('asks which repo to use instead of dispatching when routing is unsure', funct
 it('does not create a duplicate task for the same Linear issue', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -303,7 +304,7 @@ it('does not create a duplicate task for the same Linear issue', function () {
 it('starts a new task when an issue whose earlier task finished is delegated again', function (TaskStatus $finishedStatus) {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -322,7 +323,7 @@ it('starts a new task when an issue whose earlier task finished is delegated aga
 it('ignores webhooks from workspaces with no matching connection', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     postLinearWebhook(agentSessionCreatedPayload(['workspaceId' => 'unknown-ws']), $secret)
         ->assertSuccessful();
@@ -336,7 +337,7 @@ it('ignores webhooks from workspaces with no matching connection', function () {
 it('ignores unrelated webhook event headers', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     postLinearWebhook(agentSessionCreatedPayload(), $secret, eventHeader: 'Issue')
         ->assertSuccessful();
@@ -370,7 +371,7 @@ it('closes prompted sessions it has no task for with a response', function () {
 it('posts a thought activity to Linear within the webhook response (fast ack)', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -392,7 +393,7 @@ it('posts a thought activity to Linear within the webhook response (fast ack)', 
 it('links the agent session to the task dashboard when a session is created', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentSessionUpdate' => ['success' => true]]])]);
     Repository::factory()->default()->create();
 
@@ -422,6 +423,7 @@ it('LinearNotificationDriver posts a thought activity for progress notifications
         'external_id' => 'LINEAR-ENG-99',
         'linear_agent_session_id' => 'session-progress',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Progress, 'Making progress on the bug.');
@@ -444,6 +446,7 @@ it('LinearNotificationDriver posts a response activity for result notifications'
         'external_id' => 'LINEAR-ENG-100',
         'linear_agent_session_id' => 'session-result',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Result, 'PR opened: https://github.com/org/repo/pull/42');
@@ -464,6 +467,7 @@ it('LinearNotificationDriver posts an error activity for error notifications', f
         'external_id' => 'LINEAR-ENG-101',
         'linear_agent_session_id' => 'session-error',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Error, 'Task failed: CI stayed red after retry.');
@@ -486,6 +490,7 @@ it('LinearNotificationDriver still updates the Linear issue state on result', fu
         'linear_agent_session_id' => 'session-state',
         'context' => json_encode(['linear_issue_id' => 'uuid-issue']),
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Result, 'Done');
@@ -507,6 +512,7 @@ it('LinearNotificationDriver is a no-op when no OAuth connection exists', functi
         'source' => 'linear',
         'linear_agent_session_id' => 'session-no-conn',
     ]);
+    linkLinearIssue($task);
 
     app(LinearNotificationDriver::class)
         ->send($task, NotificationType::Progress, 'should not be sent');
@@ -548,7 +554,7 @@ it('postAgentActivity posts a freeform activity without needing a task', functio
 it('records the session creator as starter and the issue assignee as responsible', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
         'issue' => ['labels' => ['nodes' => []]],
         'agentSession' => [
@@ -569,7 +575,7 @@ it('records the session creator as starter and the issue assignee as responsible
 it('makes the starter responsible when the issue has no assignee', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
         'issue' => ['labels' => ['nodes' => []]],
         'agentSession' => ['creator' => ['name' => 'Linear Delegator'], 'issue' => ['assignee' => null]],
@@ -585,7 +591,7 @@ it('makes the starter responsible when the issue has no assignee', function () {
 it('falls back to the payload creator when the Linear people lookup fails', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response([], 500)]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
@@ -600,7 +606,7 @@ it('falls back to the payload creator when the Linear people lookup fails', func
 it('never makes an agent assignee the responsible person', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
         'issue' => ['labels' => ['nodes' => []]],
         'agentSession' => [
@@ -619,7 +625,7 @@ it('never makes an agent assignee the responsible person', function () {
 it('falls back to the webhook actor when no creator is available', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response([], 500)]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
@@ -631,7 +637,7 @@ it('falls back to the webhook actor when no creator is available', function () {
 it('maps the Linear creator and assignee emails to Yak users', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     $starter = User::factory()->create(['email' => 'delegator@example.com']);
     $assignee = User::factory()->create(['email' => 'assignee@example.com']);
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
@@ -655,7 +661,7 @@ it('maps the Linear creator and assignee emails to Yak users', function () {
 it('creates no task and asks the creator to sign in when no Yak user has their email', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response(['data' => [
         'issue' => ['labels' => ['nodes' => []]],
         'agentSession' => [
@@ -666,7 +672,7 @@ it('creates no task and asks the creator to sign in when no Yak user has their e
     ]])]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
-    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
+    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful()->assertWebhookJsonPath('skipped', 'person has no yak account');
 
     expect(YakTask::count())->toBe(0);
     Queue::assertNothingPushed();
@@ -676,7 +682,7 @@ it('creates no task and asks the creator to sign in when no Yak user has their e
 it('creates no task when Linear names no creator email', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['api.linear.app/graphql' => Http::response([], 500)]);
     Repository::factory()->default()->create(['slug' => 'my-app']);
 
@@ -689,13 +695,13 @@ it('creates no task when Linear names no creator email', function () {
 it('refuses a prompt whose writer has no Yak account even when the session creator has one', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
     $payload = json_decode(agentSessionPromptedPayload(['actorEmail' => 'stranger@example.com']), true);
     $payload['agentSession']['creator'] = ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL];
 
-    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
+    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertWebhookJsonPath('skipped', 'person has no yak account');
 
     expect(PendingSteeringMessage::count())->toBe(0);
 });
@@ -703,25 +709,26 @@ it('refuses a prompt whose writer has no Yak account even when the session creat
 it('reads the prompt writer from the actor when the agent activity names no user', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
     $payload = json_decode(agentSessionPromptedPayload(), true);
     unset($payload['agentActivity']['user']);
     $payload['actor'] = ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL];
 
-    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertJsonPath('handled', 'steering');
+    postLinearWebhook((string) json_encode($payload), $secret)->assertSuccessful()->assertWebhookJsonPath('handled', 'steering');
 });
 
 it('refuses a prompt from a person without a Yak account', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
     $task = YakTask::factory()->running()->create(['source' => 'linear', 'linear_agent_session_id' => 'session-uuid-001']);
+    linkLinearIssue($task);
 
     postLinearWebhook(agentSessionPromptedPayload(['actorEmail' => 'stranger@example.com']), $secret)
-        ->assertSuccessful()->assertJsonPath('skipped', 'person has no yak account');
+        ->assertSuccessful()->assertWebhookJsonPath('skipped', 'person has no yak account');
 
     expect(PendingSteeringMessage::count())->toBe(0);
     Queue::assertNothingPushed();

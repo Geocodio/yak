@@ -85,7 +85,7 @@ it('shows the composer data on thread show and writes the contract fixture', fun
     ThreadAgent::factory()->finished()->create(['thread_id' => $thread->id, 'task_id' => 'adone']);
 
     $response = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
-        ->assertJsonPath('composer.turn', ['steps' => 262, 'limit' => 300, 'canAddSteps' => true, 'stepsToAdd' => 300])
+        ->assertJsonPath('composer.turn', ['steps' => 262, 'limit' => 300, 'canAddSteps' => true, 'stepsToAdd' => 300, 'startedAt' => '2026-11-15T11:41:00+00:00', 'isRunning' => true])
         ->assertJsonPath('agents.runningCount', 2)
         ->assertJsonPath('agents.running.0', ['id' => 'aone', 'name' => 'Read the spec', 'state' => 'running', 'startedAt' => '2026-11-15T11:55:00+00:00'])
         ->assertJsonPath('agents.running.1.state', 'stopping')
@@ -107,10 +107,10 @@ it('raises the step limit of the running turn like the web', function () {
     [$thread, $user, $run] = composerDataThread();
 
     $response = $this->postJson(appThreadPath($thread, '/step-limit'), [], phoneHeadersFor($user))->assertOk()
-        ->assertExactJson(['status' => 'raised', 'added' => 300, 'turn' => ['steps' => 262, 'limit' => 600, 'canAddSteps' => true, 'stepsToAdd' => 300]]);
+        ->assertExactJson(['status' => 'raised', 'added' => 300, 'turn' => ['steps' => 262, 'limit' => 600, 'canAddSteps' => true, 'stepsToAdd' => 300, 'startedAt' => $run->agent_started_at->toIso8601String(), 'isRunning' => true]]);
 
     expect($run->refresh()->extra_turns)->toBe(300);
-    ContractFixture::assertMatches('app', 'thread-step-limit', $response->json());
+    ContractFixture::assertMatches('app', 'thread-step-limit', $response->json(), ['turn.startedAt']);
 });
 
 it('adds the steps again on every call, as the web does', function () {

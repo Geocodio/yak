@@ -2,8 +2,11 @@
 
 namespace App\Actions;
 
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\YakTask;
 
 class StartSecondRound
 {
@@ -15,17 +18,28 @@ class StartSecondRound
      * review had findings, and the current head has not been reviewed yet.
      * The trigger is one of threads_resolved, comment or quiet_period.
      *
+     * A `/yak review` comment also runs the review again when Yak's last review of the pull request stopped
+     * before finishing, at any approval level. Only that comment does: a stopped review never starts again by
+     * itself, so a usage limit that resets does not set off every stopped review at once.
+     *
      * @param  array<string, mixed>  $pullRequest
      */
     public function handle(Repository $repository, array $pullRequest, string $trigger): bool
     {
-        if ($repository->approvalLevel() < 2
-            || ($pullRequest['state'] ?? 'open') !== 'open'
+        if (($pullRequest['state'] ?? 'open') !== 'open'
             || $this->enqueuePrReview->skipReason($repository, $pullRequest) !== null) {
             return false;
         }
 
         $prUrl = (string) $pullRequest['html_url'];
+
+        if ($trigger === 'comment' && $this->lastReviewStopped($prUrl)) {
+            return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null;
+        }
+
+        if ($repository->approvalLevel() < 2) {
+            return false;
+        }
 
         $latest = PrReview::query()
             ->where('pr_url', $prUrl)
@@ -47,6 +61,21 @@ class StartSecondRound
         }
 
         return $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null) !== null;
+    }
+
+    /**
+     * Whether Yak's last review task for the pull request failed, so no review of it stands for that run.
+     */
+    private function lastReviewStopped(string $prUrl): bool
+    {
+        $status = YakTask::query()
+            ->withoutGlobalScopes()
+            ->where('mode', TaskMode::Review)
+            ->where('pr_url', $prUrl)
+            ->latest('id')
+            ->value('status');
+
+        return $status === TaskStatus::Failed;
     }
 
     /**

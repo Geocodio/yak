@@ -3,7 +3,10 @@
 use App\Actions\StartSecondRound;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Jobs\QuietPeriodReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
@@ -33,7 +36,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.webhook_secret', 'secret');
     config()->set('yak.channels.github.installation_id', 12345);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',
         'github_full_name' => 'acme/app',
@@ -255,3 +258,23 @@ it('starts a review after the quiet period only when the head is unchanged and c
     'only the Yak review check running' => ['sha-new', [['status' => 'completed'], ['name' => 'Yak review', 'status' => 'in_progress']], 1],
     'a Yak review check of another app running' => ['sha-new', [['status' => 'completed'], ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 5, 'slug' => 'other-ci']]], 0],
 ]);
+
+it('runs a stopped review again on a /yak review comment at any level, and never by itself', function () {
+    $this->review->delete();
+    $this->repository->update(['approval_level' => 1]);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'app', 'pr_url' => ROUND_PR_URL, 'external_id' => ROUND_PR_URL, 'status' => TaskStatus::Failed]);
+    fakeRoundGitHub([thread(true, 900)]);
+
+    resolveThread();
+    app(StartSecondRound::class)->handle($this->repository->fresh(), roundPullRequest(), 'quiet_period');
+
+    expect(roundReviews())->toBe(0);
+
+    postRoundEvent('issue_comment', [
+        'action' => 'created',
+        'issue' => ['number' => 7, 'user' => ['login' => 'dev'], 'pull_request' => ['html_url' => ROUND_PR_URL]],
+        'comment' => ['body' => '/yak review', 'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID, 'type' => 'User'], 'author_association' => 'NONE'],
+    ]);
+
+    expect(roundReviews())->toBe(1);
+});

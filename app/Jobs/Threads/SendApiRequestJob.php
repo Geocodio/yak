@@ -102,7 +102,7 @@ class SendApiRequestJob implements ShouldQueue
         } catch (SandboxCommandFailed) {
             $outcome = ['The sandbox went away while the request was sent.', true];
         } catch (TestKeyUnavailable $exception) {
-            $outcome = [$exception->getMessage(), false];
+            $outcome = [$exception->getMessage(), false, 'key'];
         } catch (ApiRequestRefused|InvalidArgumentException) {
             $outcome = ['Yak could not send this request as written.', false];
         } catch (Throwable $exception) {
@@ -114,7 +114,7 @@ class SendApiRequestJob implements ShouldQueue
             if ($outcome instanceof ApiCallResult) {
                 $this->store($requests, $response, $outcome);
             } elseif ($outcome !== null) {
-                $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0]]);
+                $requests->conclude($response, ApiResponseState::Sending, ApiResponseState::Failed, ['error' => $outcome[1] ? $requests->withMaybeDone($outcome[0], $response) : $outcome[0], 'error_kind' => $outcome[2] ?? null]);
             }
         } catch (Throwable $exception) {
             Log::warning('An API request answer could not be stored.', ['exception' => $exception::class, 'responseId' => $response->id]);
@@ -133,6 +133,13 @@ class SendApiRequestJob implements ShouldQueue
     /** The sandbox went to sleep between the queue and the claim: the row waits for it like a new one, or ends with a sentence. */
     private function waitForSandbox(ApiRequests $requests, Thread $thread, ThreadApiResponse $response): void
     {
+        if ($response->base_branch_port !== null) {
+            $this->failQuietly($requests, $response, 'The sandbox was not running, so the default branch could not be reached.');
+            $requests->publishQuietly($thread);
+
+            return;
+        }
+
         try {
             if ($requests->returnToWaiting($response)) {
                 $requests->advance($thread);
@@ -159,7 +166,7 @@ class SendApiRequestJob implements ShouldQueue
     }
 
     /**
-     * @return ApiCallResult|array{0: string, 1: bool}|null the answer, a sentence and whether the app may have acted, or null when the row ended meanwhile
+     * @return ApiCallResult|array{0: string, 1: bool, 2?: string}|null the answer, a sentence and whether the app may have acted, or null when the row ended meanwhile
      */
     private function send(ApiRequests $requests, Thread $thread, ThreadApiResponse $response, int $startedAt): ApiCallResult|array|null
     {
@@ -196,7 +203,7 @@ class SendApiRequestJob implements ShouldQueue
             return ['Yak could not read the stored test keys, so the request was not sent.', false];
         }
 
-        $fingerprint = app(CodeFingerprint::class)->take($thread);
+        $fingerprint = $response->base_branch_port === null ? app(CodeFingerprint::class)->take($thread) : null;
 
         if ($fingerprint !== null) {
             ThreadApiResponse::query()->whereKey($response->id)->update(['code_fingerprint' => $fingerprint]);
@@ -227,13 +234,13 @@ class SendApiRequestJob implements ShouldQueue
         $result = app(SandboxCurl::class)->send(
             $thread,
             $response->public_id,
-            $manifest->portFor($previewApp),
+            $response->base_branch_port ?? $manifest->portFor($previewApp),
             $input,
             $keyConfig,
             $key,
             $secrets,
             $seconds,
-            $this->hostFor($thread, $manifest, $previewApp->name, $previewApp->isDefault),
+            $response->base_branch_port === null ? $this->hostFor($thread, $manifest, $previewApp->name, $previewApp->isDefault) : null,
         );
 
         app(ThreadPreviewActivity::class)->record($thread);
@@ -281,6 +288,7 @@ class SendApiRequestJob implements ShouldQueue
             'content_type' => $result->contentType === null ? null : mb_substr(mb_scrub($result->contentType), 0, 255),
             'duration_ms' => $result->durationMilliseconds,
             'error' => $error,
+            'error_kind' => $result->error === 'timeout' ? 'timeout' : null,
         ]);
     }
 

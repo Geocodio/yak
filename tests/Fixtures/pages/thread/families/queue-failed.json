@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 4,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -43,6 +46,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -179,12 +184,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -192,7 +191,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -248,7 +253,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
+                "uuid": "af5d6422-d32f-4559-8893-6c40d90b91d1",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -274,7 +279,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2c88a182-10d3-4033-9f1d-3847dc1b054a",
+                "sendKey": "de23d700-7107-4e7f-be7b-22166f548ca5",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -287,7 +292,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "44f8af3e-4538-432b-a7f9-774f02563fb0",
+                "uuid": "5432a3bb-5a38-4678-b130-9ca5bab0f4fe",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -308,7 +313,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "e66e45ed-03bb-408a-ab3c-87b6e78b8c08",
+                "sendKey": "d14be43f-fbe4-40ae-8059-1ad2fd50df81",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -321,7 +326,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "13553801-6dc5-48b6-aed9-73a73d74637f",
+                "uuid": "9e443ccc-f6a1-44e0-906c-76d8ab194862",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -342,7 +347,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "37f3a592-96be-4bb0-8fa8-c6a6b084233d",
+                "sendKey": "c5b5f001-66bc-41b6-b54f-b4b19ca7db00",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -561,10 +566,12 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
-            "js534ymt": "message-fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372"
+            "hqk1d27m": "message-af5d6422-d32f-4559-8893-6c40d90b91d1"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -660,19 +667,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -713,7 +728,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c95cd4b94043"
+                        "showKey": "cdfc38f1ecf3"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -727,7 +742,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "a8d5e24f1eca"
+                        "showKey": "92f1136fbd88"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -737,16 +752,86 @@
                     "data": {
                         "status": "open",
                         "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "bff442ddf099"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 5,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "a621628520e8"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "4e15a7dd4376"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "99626ff385d3"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "86caa62b2db7"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 9,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
                         "runnerState": "idle",
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "73b88f1e1206"
+                        "showKey": "e05de5b61645"
                     },
                     "createdAt": "2026-03-02T13:31:00+00:00"
                 },
                 {
-                    "sequence": 5,
+                    "sequence": 10,
                     "type": "turn",
                     "data": {
                         "turnId": 1,
@@ -755,16 +840,16 @@
                     "createdAt": "2026-03-02T13:31:00+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "fe10ad5d-2ef6-4ada-94ef-6d01e3f6a372",
+                        "uuid": "af5d6422-d32f-4559-8893-6c40d90b91d1",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T13:31:00+00:00"
                 }
             ],
-            "latestSequence": 6,
+            "latestSequence": 11,
             "source": "window"
         },
         "/threads/thread01/environment": {

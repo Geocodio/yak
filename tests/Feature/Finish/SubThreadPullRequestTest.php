@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Stacks\ChildSandboxProvisioner;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -47,6 +48,11 @@ it('an implement sub-thread in another repository opens its own pull request', f
     app()->instance(RepositoryAccess::class, new class(true, null) extends RepositoryAccess
     {
         public function __construct(private bool $allowed, private ?string $reason) {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {

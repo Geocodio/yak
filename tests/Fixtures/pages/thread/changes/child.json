@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -144,8 +145,21 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    },
+                    {
+                        "key": "acme/widgets",
+                        "count": 1,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -158,6 +172,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -243,7 +259,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "occaecati-nihil-quam-quaerat",
+            "name": "ullam-voluptas",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -300,12 +316,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -313,7 +323,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -469,7 +485,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "ut-non-libero-quis-voluptate",
             "title": "Ship the importer"
         },
         "question": null,
@@ -522,8 +538,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -557,6 +575,7 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -574,13 +593,20 @@
                 "changedFiles": null
             }
         ],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -654,8 +680,8 @@
         },
         "/threads/thread02/diff": {
             "diff": {
-                "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
-                "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
+                "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
+                "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -668,8 +694,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
-                        "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
+                        "baseSha": "993828ef43a59e6202fbafa7e6fd96bc0eea6156",
+                        "headSha": "212ba409d192974ec316d8c8a95735becdfeb3be",
                         "filesCount": 0,
                         "additions": 7,
                         "deletions": 2,
@@ -685,13 +711,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "quibusdam-itaque-ut-quia",
+                "name": "ut-non-libero-quis-voluptate",
                 "title": "Ship the importer"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "ullam-voluptas",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

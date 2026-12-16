@@ -216,7 +216,7 @@ final class ThreadMilestonesData
         $report = $task->mode === TaskMode::Research ? ($loaded['reports'][$task->id] ?? null) : null;
 
         if ($report instanceof Artifact) {
-            $found[] = [$ownerOf(null), ['key' => 'research_report', 'label' => 'Research report', 'tone' => 'ok', 'url' => route('artifacts.viewer', ['task' => $task, 'filename' => $report->filename])]];
+            $found[] = [$ownerOf($report->created_at), ['key' => 'research_report', 'label' => 'Research report', 'tone' => 'ok', 'url' => route('artifacts.viewer', ['task' => $task, 'filename' => $report->filename])]];
         }
 
         return $found;

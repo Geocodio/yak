@@ -2,7 +2,10 @@ import { Badge, Button, Skeleton } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { ExternalLink, FolderGit2, GitPullRequest, Pencil, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
 import { useRouterAction } from '@/lib/useRouterAction';
+import type { ActionRun } from '@/types/async';
 import { formatAgo } from '@/lib/format';
 import repos from '@/routes/repos';
 import type { YakConfig, YakConfigFile } from '@/types/repositories';
@@ -112,7 +115,7 @@ function InvalidFileStrip({ file }: { file: YakConfigFile }) {
     );
 }
 
-export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: { config: YakConfig; slug: string; branch: string; setupDone: boolean; configUrl: string }) {
+export function YakConfigStrip({ config, canEdit, slug, branch, setupDone, configUrl, migrateRun = null }: { config: YakConfig; canEdit: boolean; slug: string; branch: string; setupDone: boolean; configUrl: string; migrateRun?: ActionRun | null }) {
     const action = useRouterAction();
 
     if (config.state === 'unavailable') {
@@ -130,16 +133,16 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
                     </>
                 }
                 action={
-                    <Button
-                        data-testid="yak-config-refresh"
-                        icon={<RefreshCw size={13} />}
-                        pending={action.isPending('config-refresh')}
-                        onClick={() =>
-                            action.run('config-refresh', 'post', repos.config.refresh.url(slug))
-                        }
-                    >
-                        Try again
-                    </Button>
+                    canEdit && (
+                        <Button
+                            data-testid="yak-config-refresh"
+                            icon={<RefreshCw size={13} />}
+                            pending={action.isPending('config-refresh')}
+                            onClick={() => action.run('config-refresh', 'post', repos.config.refresh.url(slug))}
+                        >
+                            Try again
+                        </Button>
+                    )
                 }
             >
                 <p className="text-[12px] text-muted">
@@ -203,27 +206,50 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
     }
 
     if (config.files.length === 0) {
+        const migrate = () => action.run('config-migrate', 'post', repos.config.migrate.url(slug));
+        const isMigrating = migrateRun?.status === 'pending' || action.isPending('config-migrate');
+        const migratedPullRequest = migrateRun?.status === 'done' ? (migrateRun.result as { number?: number; url?: string } | null) : null;
+
+        if (setupDone && migrateRun?.status === 'failed') {
+            return (
+                <div data-testid="yak-config-strip" className="mb-4">
+                    <JobFailure title="Could not open the config PR" message={migrateRun.message} onRetry={migrate} isRetrying={action.isPending('config-migrate')} />
+                </div>
+            );
+        }
+
         return setupDone ? (
             <Strip
                 tone="neutral"
                 icon={<FolderGit2 size={16} className="text-muted" />}
-                title="Settings are stored in Yak, not in the repository"
+                title={migratedPullRequest ? 'Config PR opened' : 'Settings are stored in Yak, not in the repository'}
                 action={
-                    <Button
-                        data-testid="yak-config-migrate"
-                        pending={action.isPending('config-migrate')}
-                        onClick={() => action.run('config-migrate', 'post', repos.config.migrate.url(slug))}
-                    >
-                        {action.isPending('config-migrate') ? 'Opening PR…' : 'Open a config PR'}
-                    </Button>
+                    migratedPullRequest?.url ? (
+                        <a href={migratedPullRequest.url} target="_blank" rel="noopener noreferrer">
+                            <Button data-testid="yak-config-migrate-pr" icon={<ExternalLink size={13} />}>
+                                Review PR #{migratedPullRequest.number}
+                            </Button>
+                        </a>
+                    ) : (
+                        canEdit && (
+                            <Button data-testid="yak-config-migrate" pending={isMigrating} onClick={migrate}>
+                                {isMigrating ? 'Opening PR…' : 'Open a config PR'}
+                            </Button>
+                        )
+                    )
                 }
             >
-                <p className="text-[12px] text-muted">
-                    Open a PR that moves them into <span className="font-mono">.yak/</span>, so changes go through review on GitHub.{' '}
-                    <a href={configUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
-                        How .yak/ works
-                    </a>
-                </p>
+                {migratedPullRequest ? (
+                    <p className="text-[12px] text-muted">Yak keeps using its stored settings until it is merged.</p>
+                ) : (
+                    <p className="text-[12px] text-muted">
+                        Open a PR that moves them into <span className="font-mono">.yak/</span>, so changes go through review on GitHub.{' '}
+                        <a href={configUrl} target="_blank" rel="noopener noreferrer" className="text-accent-text underline">
+                            How .yak/ works
+                        </a>
+                    </p>
+                )}
+                {migrateRun && <PendingAction run={migrateRun} status="Writing .yak/config.yml on a new branch and opening the pull request on GitHub" />}
             </Strip>
         ) : (
             <Strip
@@ -231,13 +257,15 @@ export function YakConfigStrip({ config, slug, branch, setupDone, configUrl }: {
                 icon={<FolderGit2 size={16} className="text-muted" />}
                 title="Run setup to create this repository's Yak config"
                 action={
-                    <Button
-                        variant="primary"
-                        pending={action.isPending('rerun-setup-strip')}
-                        onClick={() => action.run('rerun-setup-strip', 'post', repos.rerunSetup.url(slug))}
-                    >
-                        Run setup
-                    </Button>
+                    canEdit && (
+                        <Button
+                            variant="primary"
+                            pending={action.isPending('rerun-setup-strip')}
+                            onClick={() => action.run('rerun-setup-strip', 'post', repos.rerunSetup.url(slug))}
+                        >
+                            Run setup
+                        </Button>
+                    )
                 }
             >
                 <p className="text-[12px] text-muted">

@@ -1,19 +1,25 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Threads\AnswerThreadEarlyWarningJob;
+use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
+use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function threadCoOwnerFakes(string $role = 'write'): void
 {
@@ -53,16 +59,19 @@ beforeEach(function () {
     threadCoOwnerFakes();
 });
 
-function threadCoOwnerError(string $bag = 'coOwner'): array
+/**
+ * The run the last action left on the thread: the queue is synchronous in tests, so the job has finished.
+ */
+function threadCoOwnerRun(string $kind): ActionRun
 {
-    return session('errors')->getBag('default')->get($bag)[0];
+    return ActionRun::query()->where('kind', 'like', "{$kind}:%")->latest('id')->firstOrFail();
 }
 
 it('approves from the thread and opens the pull request', function () {
     $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))
-        ->assertRedirect(route('threads.show', $this->thread))
-        ->assertSessionHas('success', 'Approved. PR #7 is open.');
+        ->assertRedirect(route('threads.show', $this->thread));
 
+    expect(threadCoOwnerRun('co-owner.approve'))->status->toBe('done')->result->toBe(['sentence' => 'Approved. PR #7 is open.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
         ->and($this->task->fresh()->pr_url)->toBe('https://github.com/o/r/pull/7');
 });
@@ -71,10 +80,9 @@ it('refuses an approval and a rejection from a person without write access like 
     threadCoOwnerFakes('read');
 
     $this->actingAs($this->coOwner)->post(route("threads.co-owner.{$action}", $this->thread))
-        ->assertRedirect(route('threads.show', $this->thread))
-        ->assertSessionHasErrors('coOwner');
+        ->assertRedirect(route('threads.show', $this->thread));
 
-    expect(threadCoOwnerError()['reason'])->toBe('no_write_access')
+    expect(threadCoOwnerRun("co-owner.{$action}"))->status->toBe('failed')->result->toMatchArray(['reason' => 'no_write_access'])
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 })->with(['approve', 'reject']);
 
@@ -83,50 +91,54 @@ it('requires feedback to request changes and sends it as a follow-up', function 
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 
     $this->actingAs($this->coOwner)->post(route('threads.co-owner.request-changes', $this->thread), ['feedback' => 'Use the existing guard.'])
-        ->assertSessionHas('success', 'Feedback sent. Yak is running a follow-up.');
+        ->assertRedirect();
 
-    expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::ChangesRequested)
+    expect(threadCoOwnerRun('co-owner.request-changes')->result)->toBe(['sentence' => 'Feedback sent. Yak is running a follow-up.'])
+        ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::ChangesRequested)
         ->and($this->request->fresh()->feedback)->toBe('Use the existing guard.');
 });
 
 it('rejects from the thread', function () {
-    $this->actingAs($this->coOwner)->post(route('threads.co-owner.reject', $this->thread))->assertSessionHas('success', 'Rejected. The branch was deleted.');
+    $this->actingAs($this->coOwner)->post(route('threads.co-owner.reject', $this->thread))->assertRedirect();
 
-    expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected);
+    expect(threadCoOwnerRun('co-owner.reject')->result)->toBe(['sentence' => 'Rejected. The branch was deleted.'])
+        ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected);
 });
 
 it('lets only the requester withdraw', function () {
-    $this->actingAs($this->coOwner)->post(route('threads.co-owner.withdraw', $this->thread))->assertSessionHasErrors('coOwner');
-    expect(threadCoOwnerError()['reason'])->toBe('not_requester')
+    $this->actingAs($this->coOwner)->post(route('threads.co-owner.withdraw', $this->thread))->assertRedirect();
+    expect(threadCoOwnerRun('co-owner.withdraw')->result)->toMatchArray(['reason' => 'not_requester'])
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 
-    $this->actingAs($this->requester)->post(route('threads.co-owner.withdraw', $this->thread))->assertSessionHas('success', 'Withdrawn. The branch was deleted.');
+    $this->actingAs($this->requester)->post(route('threads.co-owner.withdraw', $this->thread))->assertRedirect();
+    expect(threadCoOwnerRun('co-owner.withdraw')->result)->toBe(['sentence' => 'Withdrawn. The branch was deleted.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Withdrawn);
 });
 
 it('rejects a stale decision with already_resolved', function () {
     $this->request->update(['status' => CoOwnerRequestStatus::Rejected]);
 
-    $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertSessionHasErrors('coOwner');
+    $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
 
-    expect(threadCoOwnerError()['reason'])->toBe('already_resolved');
+    expect(threadCoOwnerRun('co-owner.approve'))->status->toBe('failed')->result->toMatchArray(['reason' => 'already_resolved']);
 });
 
 it('forgets the cached write access on check again', function () {
-    $key = "co-owner:write-access:{$this->repository->id}:4242";
-    Cache::put($key, 'read', now()->addMinutes(10));
+    $key = "co-owner-write-access:{$this->repository->id}:4242";
+    RemoteRead::put($key, 'read');
 
     $this->actingAs($this->coOwner)->post(route('threads.co-owner.check-access', $this->thread))->assertRedirect(route('threads.show', $this->thread));
 
-    expect(Cache::has($key))->toBeFalse();
+    expect(RemoteRead::peek($key, 600))->toBeNull();
 });
 
 it('decides on the task holding the latest request, not the head task', function () {
     $head = YakTask::factory()->create(['thread_id' => $this->thread->id, 'parent_task_id' => $this->task->id, 'repo' => 'o-r']);
 
-    $this->actingAs($this->coOwner)->post(route('threads.co-owner.reject', $this->thread))->assertSessionHas('success');
+    $this->actingAs($this->coOwner)->post(route('threads.co-owner.reject', $this->thread))->assertRedirect();
 
-    expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected)
+    expect(threadCoOwnerRun('co-owner.reject'))->status->toBe('done')
+        ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected)
         ->and($head->fresh()->status)->not->toBe($this->task->fresh()->status);
 });
 
@@ -182,41 +194,49 @@ describe('early warning', function () {
         ]);
         $this->warnedThread = Thread::query()->findOrFail($this->warned->thread_id);
         $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-        Cache::put("co-owner:write-access:{$this->repository->id}:1", 'write', now()->addMinutes(10));
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
     });
 
     it('lets the requester tag a co-owner from the thread', function () {
         $this->actingAs($this->requester)->post(route('threads.co-owner.tag', $this->warnedThread), ['user_id' => $this->writer->id])
-            ->assertRedirect(route('threads.show', $this->warnedThread))
-            ->assertSessionHasNoErrors();
+            ->assertRedirect(route('threads.show', $this->warnedThread));
 
+        expect(threadCoOwnerRun('early-warning.tag'))->status->toBe('done');
         expect($this->warned->fresh())->tagged_co_owner_user_id->toBe($this->writer->id)->early_warning->toMatchArray(['state' => 'tagged']);
     });
 
     it('refuses a tag from a person who can drive the thread but did not start it', function () {
         $this->actingAs($this->writer)->post(route('threads.co-owner.tag', $this->warnedThread), ['user_id' => $this->writer->id])
-            ->assertSessionHasErrors('earlyWarning');
+            ->assertRedirect();
 
-        expect(threadCoOwnerError('earlyWarning')['reason'])->toBe('not_requester')
+        expect(threadCoOwnerRun('early-warning.tag'))->status->toBe('failed')
             ->and($this->warned->fresh()->tagged_co_owner_user_id)->toBeNull();
     });
 
     it('lets only the requester decline', function () {
-        $this->actingAs($this->writer)->post(route('threads.co-owner.decline', $this->warnedThread))->assertSessionHasErrors('earlyWarning');
-        expect($this->warned->fresh()->early_warning['state'])->toBe('shown');
+        $this->actingAs($this->writer)->post(route('threads.co-owner.decline', $this->warnedThread))->assertRedirect();
+        expect(threadCoOwnerRun('early-warning.decline'))->status->toBe('failed')
+            ->and($this->warned->fresh()->early_warning['state'])->toBe('shown');
 
-        $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->warnedThread))->assertSessionHasNoErrors();
+        $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->warnedThread))->assertRedirect();
+        expect(threadCoOwnerRun('early-warning.decline'))->status->toBe('done');
         expect($this->warned->fresh()->early_warning['state'])->toBe('declined');
     });
 
     it('lists the candidates for the requester and none for anyone else', function () {
+        // The scan runs in a job: the first answer is "loading", the next one has the people.
         $this->actingAs($this->requester)->getJson(route('threads.co-owner.candidates', $this->warnedThread))
             ->assertOk()
+            ->assertJsonPath('state', 'loading');
+        $this->actingAs($this->requester)->getJson(route('threads.co-owner.candidates', $this->warnedThread))
+            ->assertOk()
+            ->assertJsonPath('state', 'ready')
             ->assertJsonFragment(['id' => $this->writer->id, 'name' => 'Wanda Writer']);
 
+        $this->actingAs($this->writer)->getJson(route('threads.co-owner.candidates', $this->warnedThread));
         $this->actingAs($this->writer)->getJson(route('threads.co-owner.candidates', $this->warnedThread))
             ->assertOk()
-            ->assertExactJson(['candidates' => [], 'isComplete' => true]);
+            ->assertJsonPath('data', ['candidates' => [], 'isComplete' => true]);
     });
 
     it('answers a thread without a task with the nothing-to-decide sentence', function () {
@@ -224,5 +244,98 @@ describe('early warning', function () {
 
         $this->actingAs($this->requester)->postJson(route('threads.co-owner.decline', $empty))->assertStatus(422);
         $this->actingAs($this->requester)->getJson(route('threads.co-owner.candidates', $empty))->assertStatus(422);
+    });
+});
+
+describe('without waiting on GitHub', function () {
+    it('queues an approval and calls nothing outside while the request runs', function () {
+        Queue::fake();
+        Http::preventStrayRequests();
+
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread));
+
+        Queue::assertPushed(ApplyThreadCoOwnerDecisionJob::class, 1);
+        expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending)
+            ->and(threadCoOwnerRun('co-owner.approve')->status)->toBe('pending');
+    });
+
+    it('checks the access again inside the approval job, so a stale cached answer never approves', function () {
+        RemoteRead::put("co-owner-write-access:{$this->repository->id}:4242", 'write');
+        threadCoOwnerFakes('read');
+
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
+
+        expect(threadCoOwnerRun('co-owner.approve'))->status->toBe('failed')->result->toMatchArray(['reason' => 'no_write_access'])
+            ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+    });
+
+    it('keeps the approval when GitHub does not answer and opens the pull request on retry', function () {
+        Http::swap(new Factory);
+        Http::fake(gitHubTokenFake() + [
+            'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
+            'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+            'api.github.com/repos/o/r/pulls?*' => Http::response([]),
+            'api.github.com/repos/o/r/pulls' => Http::sequence()->push(['message' => 'ghs_secret_token'], 503)->push(['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']),
+            'api.github.com/repos/o/r/issues/*/labels' => Http::response([]),
+            'api.github.com/repos/o/r/pulls/*/requested_reviewers' => Http::response([]),
+        ]);
+
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
+
+        $failed = threadCoOwnerRun('co-owner.approve');
+        expect($failed)->status->toBe('failed')->result->toMatchArray(['keepsApproval' => true])
+            ->and($failed->message)->not->toContain('ghs_secret_token')
+            ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved);
+
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
+
+        expect(threadCoOwnerRun('co-owner.approve'))->status->toBe('done')
+            ->and($this->task->fresh()->pr_url)->toBe('https://github.com/o/r/pull/7');
+    });
+
+    it('puts the approval back and keeps GitHub\'s words off the page when GitHub refuses the pull request', function () {
+        Http::swap(new Factory);
+        Http::fake(gitHubTokenFake() + [
+            'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
+            'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+            'api.github.com/repos/o/r/pulls?*' => Http::response([]),
+            'api.github.com/repos/o/r/pulls' => Http::response(['message' => 'ghs_secret_token is invalid'], 422),
+        ]);
+
+        $this->actingAs($this->coOwner)->post(route('threads.co-owner.approve', $this->thread))->assertRedirect();
+
+        $run = threadCoOwnerRun('co-owner.approve');
+        expect($run)->status->toBe('failed')
+            ->and($run->message)->not->toContain('ghs_secret_token')
+            ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+    });
+
+    it('shows the viewer\'s access as checking and reads it in the background', function () {
+        Queue::fake();
+        Http::preventStrayRequests();
+
+        $this->actingAs($this->coOwner)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
+            ->where('coOwner.viewer.access', 'checking'));
+
+        Queue::assertPushed(RefreshRemoteReadJob::class);
+    });
+
+    it('shows the access the background read found', function () {
+        $this->actingAs($this->coOwner)->get("/threads/{$this->thread->public_id}");
+
+        $this->actingAs($this->coOwner)->get("/threads/{$this->thread->public_id}")->assertInertia(fn (Assert $page) => $page
+            ->where('coOwner.viewer.access', 'write'));
+    });
+
+    it('queues the answer to the early warning without calling GitHub or Slack', function () {
+        Queue::fake();
+        Http::preventStrayRequests();
+        $warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->requester->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
+
+        $this->actingAs($this->requester)->post(route('threads.co-owner.tag', Thread::query()->findOrFail($warned->thread_id)), ['user_id' => $this->coOwner->id])->assertRedirect();
+
+        Queue::assertPushed(AnswerThreadEarlyWarningJob::class, 1);
+        expect($warned->fresh()->tagged_co_owner_user_id)->toBeNull();
     });
 });

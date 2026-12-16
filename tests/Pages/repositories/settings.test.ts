@@ -24,8 +24,8 @@ test.describe('the .yak files', () => {
 
     test('shows a running setup instead of offering a second one', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await expect(page.getByText('Setup is running')).toBeVisible();
@@ -36,8 +36,8 @@ test.describe('the .yak files', () => {
     test('opens the running setup from the strip', async ({ yak, page }) => {
         yak.serve('repositories/runs/running');
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await page.getByTestId('yak-config-view-setup').click();
@@ -48,7 +48,7 @@ test.describe('the .yak files', () => {
 
     test('shows the open config pull request waiting for review', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
+            props.yakConfig.data.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
         });
 
         await expect(page.getByText('Config PR waiting for review')).toBeVisible();
@@ -297,15 +297,69 @@ test.describe('PR review', () => {
     });
 });
 
+const review = 'repositories/settings/review';
+
+function actionRun(kind: string, status: 'pending' | 'done' | 'failed', message: string | null, result: Record<string, unknown> | null = null) {
+    return { id: 1, kind, status, message, result, startedAt: new Date().toISOString(), finishedAt: status === 'pending' ? null : new Date().toISOString() };
+}
+
+test.describe('the actions of a repository that run in the background', () => {
+    const enableReview = (run: ReturnType<typeof actionRun>) => (props: Record<string, any>) => {
+        props.repository.prReviewEnabled = true;
+        props.actionRuns = { 'review-open-prs': run };
+    };
+
+    test('shows review open PRs while it is pending', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'pending', null)));
+
+        await expect(page.getByTestId('review-open-prs')).toBeDisabled();
+        await expect(page.getByTestId('pending-action')).toContainText('Listing open pull requests on GitHub');
+    });
+
+    test('shows what review open PRs queued, with a link', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'done', null, { message: 'Queued reviews for 3 open PRs.', link: { label: 'See reviews in progress', href: '/pr-reviews' } })));
+
+        await expect(page.getByTestId('review-open-prs-done')).toContainText('Queued reviews for 3 open PRs.');
+        await expect(page.getByRole('link', { name: 'See reviews in progress' })).toBeVisible();
+    });
+
+    test('says why review open PRs failed and retries', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'failed', 'Could not list open pull requests on GitHub. Try again.')));
+
+        await expect(page.getByTestId('job-failure')).toContainText('Could not list open pull requests on GitHub. Try again.');
+        yak.answer('POST', '/repos/acme/site/review-open-prs', () => {});
+        await page.getByTestId('job-failure').getByRole('button', { name: 'Retry' }).click();
+        await yak.waitForSent('POST', '/repos/acme/site/review-open-prs');
+    });
+
+    test('shows the config pull request while it is opening, when it is open and when it failed', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'pending', null) };
+        });
+        await expect(page.getByTestId('pending-action')).toContainText('Writing .yak/config.yml');
+
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'done', null, { number: 12, url: 'https://github.com/acme/site/pull/12', created: true }) };
+        });
+        await expect(page.getByTestId('yak-config-migrate-pr')).toContainText('Review PR #12');
+        await expect(page.getByText('Yak keeps using its stored settings until it is merged.')).toBeVisible();
+
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'failed', 'GitHub refused the branch.') };
+        });
+        await expect(page.getByTestId('job-failure')).toContainText('GitHub refused the branch.');
+    });
+});
+
 test.describe('the linked Sentry projects', () => {
     const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak']) =>
         yak.open(general, (props) => {
-            props.options.sentryProjects = [
+            props.sentryProjects = { state: 'ready', updatedAt: new Date().toISOString(), error: null, data: [
                 { value: 'yak', label: 'Yak', linkedTo: null },
                 { value: 'yak-ios', label: 'Yak iOS', linkedTo: null },
                 { value: 'yak-web', label: 'Yak Web', linkedTo: null },
                 { value: 'other', label: 'Other project', linkedTo: 'Other repo' },
-            ];
+            ] };
             props.repository.sentryProjects = ['yak', 'yak-ios'];
         });
 
@@ -340,11 +394,11 @@ test.describe('the linked Sentry projects', () => {
 test.describe('the Sentry alerts and policy of a repository', () => {
     const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak'], change: (props: any) => void = () => {}) =>
         yak.open(general, (props) => {
-            props.options.sentryProjects = [
+            props.sentryProjects = { state: 'ready', updatedAt: new Date().toISOString(), error: null, data: [
                 { value: 'backend', label: 'Backend', linkedTo: null },
                 { value: 'frontend', label: 'Frontend', linkedTo: null },
                 { value: 'ios', label: 'iOS app', linkedTo: null },
-            ];
+            ] };
             props.repository.sentryProjects = ['backend', 'frontend', 'ios'];
             props.sentryAlerts = [
                 { projectSlug: 'backend', status: 'active', error: null },
@@ -419,4 +473,13 @@ test.describe('the Sentry alerts and policy of a repository', () => {
 
         await expect(page.getByText('When to start a thread')).toBeVisible();
     });
+});
+
+test('shows a member the settings read-only', async ({ yak, page }) => {
+    await yak.open(general, (props) => {
+        (props.header as { canEdit: boolean }).canEdit = false;
+    });
+
+    await expect(page.getByTestId('settings-read-only')).toBeVisible();
+    await expect(page.getByTestId('repository-name')).toBeDisabled();
 });

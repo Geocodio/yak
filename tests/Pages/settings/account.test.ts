@@ -2,19 +2,43 @@ import { expect, test } from '../support/yak.ts';
 import { flash } from './helpers.ts';
 
 test.describe('the profile', () => {
+    test('shows the flash that arrives with a full page load, as after connecting GitHub', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            props.flash = { ...props.flash, success: 'GitHub connected as jane-cooper.', id: 'github-connected' };
+        });
+
+        await expect(page.getByLabel('Notifications').getByText('GitHub connected as jane-cooper.')).toBeVisible();
+    });
+
     test('shows the connected GitHub account', async ({ yak, page }) => {
         await yak.open('settings/profile');
 
-        await expect(page.getByText('GitHub account')).toBeVisible();
-        await expect(page.getByText('jane-cooper')).toBeVisible();
-        await expect(page.getByText('Connected', { exact: true })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+        const card = page.getByTestId('github-account-card');
+        await expect(card.getByText('GitHub', { exact: true })).toBeVisible();
+        await expect(card.getByText('jane-cooper')).toBeVisible();
+        await expect(card.getByText('Connected', { exact: true })).toBeVisible();
+        await expect(card.getByText(/^Linked \d/)).toBeVisible();
+        await expect(card.getByRole('button', { name: 'Disconnect' })).toBeVisible();
+        await expect(card.getByRole('button', { name: 'Reconnect' })).toHaveCount(0);
+    });
+
+    test('asks a person who linked GitHub before pull requests opened as them to reconnect', async ({ yak, page }) => {
+        await yak.open('settings/profile', (props) => {
+            props.profile.github!.opensPullRequestsAsYou = false;
+        });
+
+        const card = page.getByTestId('github-account-card');
+        await expect(card.getByText('Reconnect needed')).toBeVisible();
+        await expect(card.getByText('Connected', { exact: true })).toHaveCount(0);
+        await expect(card.getByRole('button', { name: 'Reconnect' })).toBeVisible();
+        await expect(card.getByRole('button', { name: 'Disconnect' })).toBeVisible();
     });
 
     test('offers to connect GitHub when no account is linked', async ({ yak, page }) => {
         await yak.open('settings/profile-new');
 
-        await expect(page.getByRole('button', { name: 'Connect GitHub' })).toBeVisible();
+        await expect(page.getByTestId('github-account-card').getByRole('button', { name: 'Connect GitHub' })).toBeVisible();
+        await expect(page.getByText('Connect to open pull requests under your name.')).toBeVisible();
         await expect(page.getByText('Connected', { exact: true })).toHaveCount(0);
     });
 
@@ -198,7 +222,7 @@ test.describe('a profile opened from the Mac app', () => {
         await yak.open('settings/profile-new', (props) => {
             props.isDesktopSession = true;
         });
-        await expect(page.getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0);
+        await expect(page.getByTestId('github-account-card').getByRole('button', { name: 'Connect GitHub' })).toHaveCount(0);
         await expect(page.getByTestId('github-account-card').getByTestId('desktop-notice')).toHaveText(notice);
     });
 });

@@ -121,6 +121,7 @@ func finishLogin(ctx *Context, cfg config.Config, baseURL string, tok api.TokenR
 		return 1
 	}
 	ui.OK(ctx.Stdout, "Signed in as %s. Token saved to the keychain as \"%s\".", tok.User.Email, tok.Device.Name)
+	enablePluginAutoUpdate(ctx, cfg.ClaudeConfigDir)
 	return 0
 }
 

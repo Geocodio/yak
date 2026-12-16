@@ -3,9 +3,14 @@
 namespace App\Http\Controllers\Api\App\Threads;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Requests\Api\App\OpenAppPullRequestRequest;
 use App\Http\Requests\Api\App\ReorderAppMergeOrderRequest;
+use App\Http\Resources\ActionRunData;
+use App\Jobs\Threads\OpenThreadPullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\PullRequests\AskToFix;
 use App\Services\Threads\PullRequests\MergeOrder;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -17,13 +22,24 @@ use Illuminate\Support\Facades\Gate;
 class PullRequestController extends Controller
 {
     /**
-     * 202 while the job opens the pull request; 200 once it is open or while a co-owner holds it.
+     * 200 with `open` or `held` when a pull request exists or a co-owner holds it. Otherwise 202 with `opening` and the
+     * run that wakes the sandbox, pushes the branch and starts the pull request in the background.
      */
     public function store(OpenAppPullRequestRequest $request, Thread $thread, OpenPullRequest $openPullRequest): JsonResponse
     {
-        $status = $openPullRequest->open($thread, $request->user() ?? abort(401), $request->acknowledgedPrivatePublish());
+        $user = $request->user() ?? abort(401);
+        $acknowledged = $request->acknowledgedPrivatePublish();
+        $openPullRequest->refuseBeforeQueueing($thread, $user, $acknowledged);
 
-        return response()->json(['status' => $status], $status === 'opening' ? 202 : 200);
+        $settled = $openPullRequest->settledState($thread);
+
+        if ($settled !== null) {
+            return response()->json(['status' => $settled]);
+        }
+
+        $run = ActionRuns::startAndDispatch($thread, ThreadPullRequestController::KIND, $user, fn (ActionRun $run) => OpenThreadPullRequestJob::dispatch($run->id, $thread->id, $user->id, $acknowledged));
+
+        return response()->json(['status' => 'opening', 'run' => ActionRunData::for($run)], 202);
     }
 
     /**

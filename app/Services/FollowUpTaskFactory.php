@@ -82,7 +82,6 @@ class FollowUpTaskFactory
                 'thread_id' => $head->thread_id,
                 'pr_url' => $isResearch ? null : $head->pr_url,
                 'pr_number' => $isResearch ? null : $head->pr_number,
-                'linear_agent_session_id' => $head->linear_agent_session_id,
                 'slack_channel' => $head->slack_channel,
                 'slack_thread_ts' => $head->slack_thread_ts,
                 'slack_user_id' => $head->slack_user_id,

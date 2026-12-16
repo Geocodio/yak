@@ -81,8 +81,12 @@ test('a hotkey letter typed in an input types the letter and runs nothing', asyn
     // The same in the code editor, which a person reaches through the palette.
     await openPalette(page);
     await page.getByTestId('app-palette').fill('open file');
+    await expect(page.getByTestId('palette-action-thread-open-file')).toBeVisible();
     await page.keyboard.press('Enter');
+    await expect(page.getByTestId('palette-step')).toBeVisible();
     await page.getByTestId('app-palette').fill('alpha');
+    // The file list comes from the server, and an Enter before it arrives has nothing to open.
+    await expect(page.getByRole('dialog')).toContainText('alpha.txt');
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('files-open-path')).toContainText('alpha.txt');
     await page.locator('.cm-content').click();

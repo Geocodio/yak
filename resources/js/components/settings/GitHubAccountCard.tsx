@@ -5,6 +5,7 @@ import { DESKTOP_SESSION_NOTICE } from "@/lib/desktopSession";
 import { useRouterAction } from "@/lib/useRouterAction";
 import { connect, disconnect } from "@/routes/settings/github";
 import type { ProfileData } from "@/types/settings";
+import type { SharedProps } from "@/types/shared";
 
 function GitHubMark() {
     return (
@@ -27,8 +28,6 @@ function GitHubMark() {
 
 type Errors = {
     github?: string;
-    github_taken?: string;
-    github_taken_login?: string;
 };
 
 /** A full page navigation: the connect route redirects off-site to GitHub. */
@@ -77,7 +76,12 @@ export function GitHubAccountCard({
 }) {
     const action = useRouterAction();
     const errors = usePage().props.errors as Errors;
-    const takenName = errors.github_taken;
+    const taken = (usePage<SharedProps>().props.userActionRuns ?? {})["github.connect"];
+    const takenResult =
+        taken?.status === "failed"
+            ? (taken.result?.taken as { name: string; login: string } | undefined)
+            : undefined;
+    const takenName = takenResult?.name;
 
     return (
         <div
@@ -86,31 +90,37 @@ export function GitHubAccountCard({
         >
             <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                 <div className="max-w-md">
-                    <div className="text-[13px] font-medium">
-                        GitHub account
-                    </div>
-                    <div className="mt-0.5 text-[12px] leading-normal text-muted">
-                        {github
-                            ? "Yak uses this account to check your write access when you approve a change that needs a co-owner."
-                            : "Connect GitHub to approve changes that need a co-owner. Yak reads only your GitHub username and checks your write access to each repository when you approve. It never acts on GitHub as you."}
-                    </div>
+                    <div className="text-[13px] font-medium">GitHub</div>
+                    {!github && (
+                        <div className="mt-0.5 text-[12px] leading-normal text-muted">
+                            Connect to open pull requests under your name.
+                        </div>
+                    )}
                 </div>
-                {github ? (
-                    <Button
-                        pending={action.isPending("github-disconnect")}
-                        pendingLabel="Disconnecting…"
-                        onClick={() =>
-                            action.run(
-                                "github-disconnect",
-                                "delete",
-                                disconnect.url(),
-                            )
-                        }
-                    >
-                        <Unlink size={14} />
-                        Disconnect
-                    </Button>
-                ) : isDesktopSession ? (
+                {github && (
+                    <div className="flex flex-wrap gap-2">
+                        {!github.opensPullRequestsAsYou && !isDesktopSession && (
+                            <Button variant="primary" icon={<GitHubMark />} onClick={startLinking}>
+                                Reconnect
+                            </Button>
+                        )}
+                        <Button
+                            pending={action.isPending("github-disconnect")}
+                            pendingLabel="Disconnecting…"
+                            onClick={() =>
+                                action.run(
+                                    "github-disconnect",
+                                    "delete",
+                                    disconnect.url(),
+                                )
+                            }
+                        >
+                            <Unlink size={14} />
+                            Disconnect
+                        </Button>
+                    </div>
+                )}
+                {!github && (isDesktopSession ? (
                     <p className="max-w-[260px] text-[12.5px] text-muted" data-testid="desktop-notice">
                         {DESKTOP_SESSION_NOTICE}
                     </p>
@@ -118,7 +128,7 @@ export function GitHubAccountCard({
                     <Button variant="primary" icon={<GitHubMark />} onClick={startLinking}>
                         Connect GitHub
                     </Button>
-                )}
+                ))}
             </div>
 
             {github && (
@@ -130,14 +140,17 @@ export function GitHubAccountCard({
                         <span className="text-[13px] font-semibold">
                             {github.login}
                         </span>{" "}
-                        <Badge tone="ok">Connected</Badge>
+                        {github.opensPullRequestsAsYou ? (
+                            <Badge tone="ok">Connected</Badge>
+                        ) : (
+                            <Badge tone="warn">Reconnect needed</Badge>
+                        )}
                         <div className="text-[12px] text-muted">
-                            Linked on{" "}
+                            Linked{" "}
                             {new Date(github.linkedAt).toLocaleDateString(
                                 "en-GB",
                                 { day: "numeric", month: "short" },
                             )}
-                            . Access is checked live and cached for 10 minutes.
                         </div>
                     </div>
                 </div>
@@ -155,7 +168,7 @@ export function GitHubAccountCard({
 
             {!github && takenName && (
                 <LinkFailure title="This GitHub account is already linked.">
-                    {`${errors.github_taken_login} is linked to ${takenName} in Yak. Each GitHub account can belong to one Yak user. Ask ${takenName.split(" ")[0]} to disconnect it on their profile, or sign in to GitHub with your own account.`}
+                    {`${takenResult?.login} is linked to ${takenName} in Yak. Each GitHub account can belong to one Yak user. Ask ${takenName.split(" ")[0]} to disconnect it on their profile, or sign in to GitHub with your own account.`}
                 </LinkFailure>
             )}
         </div>

@@ -10,6 +10,7 @@ use App\Jobs\DeleteSentryWorkflowsJob;
 use App\Jobs\RemoveDatasetDataJob;
 use App\Services\RepositoryConfig;
 use App\Services\Tasks\TaskActions;
+use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use Carbon\CarbonImmutable;
 use Database\Factories\RepositoryFactory;
@@ -166,6 +167,10 @@ class Repository extends Model
                 app(ThreadsAwaitingRepository::class)->repositoryStatusChanged($repository);
                 app(TaskActions::class)->continueTasksAwaitingSetup($repository);
             }
+
+            if ($repository->is_active && $repository->setup_status === 'ready' && ($repository->wasChanged('setup_status') || $repository->wasChanged('is_active'))) {
+                rescue(fn () => app(RepositoryConnection::class)->continueWaiting($repository));
+            }
         });
     }
 
@@ -240,6 +245,15 @@ class Repository extends Model
     public function settings(): RepositorySettings
     {
         return new RepositorySettings($this, app(RepositoryConfig::class)->snapshot($this));
+    }
+
+    /**
+     * The effective settings from the last stored read of `.yak/`. Web requests use this one, because
+     * {@see settings()} may ask GitHub.
+     */
+    public function storedSettings(): RepositorySettings
+    {
+        return new RepositorySettings($this, app(RepositoryConfig::class)->fromStorage($this));
     }
 
     /** @return array<string, mixed> */

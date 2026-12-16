@@ -7,6 +7,21 @@ export type ThreadStarter = { key: string; name: string; avatarUrl: string | nul
 export type ThreadListFacets = {
     sources: { key: string; label: string; count: number }[];
     starters: { key: string; name: string; avatarUrl: string | null; count: number }[];
+    repos: { key: string; count: number; workingCount: number }[];
+};
+
+/** A saved tab and filter combination of the sidebar. A shared view shows for everyone, and anyone can change it. */
+export type ThreadListView = {
+    id: number;
+    name: string;
+    filter: ThreadListFilter;
+    sources: string[];
+    starters: string[];
+    repos: string[];
+    isShared: boolean;
+    isMine: boolean;
+    ownerName: string;
+    isHidden: boolean;
 };
 
 export type ThreadReviewSummary = {
@@ -51,6 +66,8 @@ export type ThreadListRow = {
     failureCount: number;
     /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */
     name?: string;
+    /** Sub-thread rows only: what a person must read before the text reaches the sub-thread; absent from an older server. */
+    reviewKind?: 'brief' | 'message' | null;
     /** Sub-thread rows only, and absent from an older server. */
     state?: BoardRowState;
     /** What `state` means for this viewer, such as "Asks Jane". */
@@ -86,6 +103,7 @@ export type ThreadListData = {
     };
     hasAnyThreads: boolean;
     facets: ThreadListFacets;
+    views: ThreadListView[];
 };
 
 export type OperationsPanelData = {

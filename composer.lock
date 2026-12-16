@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "41f30cfd22b81f6b05013c419c5c4dcf",
+    "content-hash": "5af7daffc3f33c3680017a45261f1cd0",
     "packages": [
         {
             "name": "artisan-build/fat-enums",

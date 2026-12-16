@@ -105,6 +105,20 @@ function milestoneQueryCount(int $taskCount): int
     return $count;
 }
 
+it('keeps a research report on the run that wrote it when a later run follows', function () {
+    $thread = Thread::factory()->create();
+    $task = YakTask::factory()->success()->create(['thread_id' => $thread->id, 'mode' => 'research']);
+    $writer = milestoneTurn($thread, $task, 1, ['started_at' => now()->subHour()]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 2]);
+    Artifact::factory()->create(['yak_task_id' => $task->id, 'type' => 'research', 'filename' => 'report.html', 'created_at' => now()->subMinutes(50)]);
+    milestoneTurn($thread, $task, 3, ['started_at' => now()->subMinutes(10)]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 4]);
+
+    $report = collect(ThreadMilestonesData::for($thread))->firstWhere('key', 'research_report');
+
+    expect($report['runId'])->toBe((string) $writer->id)->and($report['afterSequence'])->toBe(2);
+});
+
 it('loads milestones in a number of queries that does not grow with the tasks', function () {
     expect(milestoneQueryCount(8))->toBe(milestoneQueryCount(2));
 });

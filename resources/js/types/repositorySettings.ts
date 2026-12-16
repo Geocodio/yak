@@ -6,6 +6,7 @@ export type SettingsSectionSlug = 'general' | 'review' | 'approvals' | 'previews
 
 /** Mirrors RepositorySettingsData::header(). */
 export type RepositorySettingsHeader = {
+    id: number;
     slug: string;
     name: string;
     githubUrl: string | null;
@@ -13,6 +14,8 @@ export type RepositorySettingsHeader = {
     isPublic: boolean;
     isVisibilityUnknown: boolean;
     isActive: boolean;
+    /** Only admins change a repository; everyone else reads the settings. */
+    canEdit: boolean;
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;
     approval: { level: 1 | 2 | 3 | 4 | 5; mode: ApprovalHeaderMode };

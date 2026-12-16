@@ -3,7 +3,7 @@ export type ProfileData = {
     email: string;
     hasUnverifiedEmail: boolean;
     directMessagesEnabled: boolean;
-    github: { login: string; linkedAt: string } | null;
+    github: { login: string; linkedAt: string; opensPullRequestsAsYou: boolean } | null;
     emailToYak: EmailToYakData | null;
 };
 

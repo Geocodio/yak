@@ -4,6 +4,7 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\ActionRun;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\User;
@@ -55,11 +56,19 @@ beforeEach(function () {
     $this->actingAs($this->viewer);
 });
 
+/**
+ * The run the last decision left on the thread: the queue is synchronous in tests, so the job has finished.
+ */
+function panelRun(string $verb): ActionRun
+{
+    return ActionRun::query()->where('kind', 'like', "co-owner.{$verb}:%")->latest('id')->firstOrFail();
+}
+
 it('approves from the dashboard', function () {
     $this->post(route('threads.co-owner.approve', $this->task->thread))
-        ->assertRedirect()
-        ->assertSessionHas('success', 'Approved. PR #7 is open.');
+        ->assertRedirect();
 
+    expect(panelRun('approve'))->status->toBe('done')->result->toBe(['sentence' => 'Approved. PR #7 is open.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved)
         ->and($this->task->fresh()->pr_url)->toBe('https://github.com/o/r/pull/7');
 });
@@ -68,20 +77,19 @@ it('returns the GitHub error to the panel', function () {
     panelFakes('write', ['api.github.com/repos/o/r/pulls' => Http::response(['message' => 'Validation Failed'], 422)]);
 
     $this->post(route('threads.co-owner.approve', $this->task->thread))
-        ->assertRedirect()
-        ->assertSessionHasErrors('coOwner');
+        ->assertRedirect();
 
-    $error = session('errors')->getBag('default')->get('coOwner')[0];
-    expect($error)->toMatchArray(['reason' => 'github_failed', 'status' => 422, 'message' => 'Validation Failed'])
+    expect(panelRun('approve'))->status->toBe('failed')->result->toMatchArray(['reason' => 'github_failed', 'status' => 422])
+        ->and(panelRun('approve')->message)->toContain('422')
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 });
 
 it('refuses an approval from a user without write access', function () {
     panelFakes('read');
 
-    $this->post(route('threads.co-owner.approve', $this->task->thread))->assertSessionHasErrors('coOwner');
+    $this->post(route('threads.co-owner.approve', $this->task->thread))->assertRedirect();
 
-    expect(session('errors')->getBag('default')->get('coOwner')[0]['reason'])->toBe('no_write_access')
+    expect(panelRun('approve'))->status->toBe('failed')->result->toMatchArray(['reason' => 'no_write_access'])
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 });
 
@@ -93,36 +101,39 @@ it('requires feedback to request changes', function () {
 
 it('sends feedback as a follow-up', function () {
     $this->post(route('threads.co-owner.request-changes', $this->task->thread), ['feedback' => 'Use the existing guard.'])
-        ->assertSessionHas('success', 'Feedback sent. Yak is running a follow-up.');
+        ->assertRedirect();
 
+    expect(panelRun('request-changes')->result)->toBe(['sentence' => 'Feedback sent. Yak is running a follow-up.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::ChangesRequested)
         ->and($this->request->fresh()->feedback)->toBe('Use the existing guard.');
 });
 
 it('rejects from the dashboard', function () {
-    $this->post(route('threads.co-owner.reject', $this->task->thread))->assertSessionHas('success', 'Rejected. The branch was deleted.');
+    $this->post(route('threads.co-owner.reject', $this->task->thread))->assertRedirect();
 
+    expect(panelRun('reject')->result)->toBe(['sentence' => 'Rejected. The branch was deleted.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Rejected);
 });
 
 it('withdraws as the requester', function () {
     $this->actingAs($this->requester)->post(route('threads.co-owner.withdraw', $this->task->thread))
-        ->assertSessionHas('success', 'Withdrawn. The branch was deleted.');
+        ->assertRedirect();
 
+    expect(panelRun('withdraw')->result)->toBe(['sentence' => 'Withdrawn. The branch was deleted.']);
     expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Withdrawn);
 });
 
 it('refuses a withdrawal from someone else', function () {
-    $this->post(route('threads.co-owner.withdraw', $this->task->thread))->assertSessionHasErrors('coOwner');
+    $this->post(route('threads.co-owner.withdraw', $this->task->thread))->assertRedirect();
 
-    expect(session('errors')->getBag('default')->get('coOwner')[0]['reason'])->toBe('not_requester')
+    expect(panelRun('withdraw'))->status->toBe('failed')->result->toMatchArray(['reason' => 'not_requester'])
         ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
 });
 
 it('rejects a stale action with already_resolved', function () {
     $this->request->update(['status' => CoOwnerRequestStatus::Rejected]);
 
-    $this->post(route('threads.co-owner.approve', $this->task->thread))->assertSessionHasErrors('coOwner');
+    $this->post(route('threads.co-owner.approve', $this->task->thread))->assertRedirect();
 
-    expect(session('errors')->getBag('default')->get('coOwner')[0]['reason'])->toBe('already_resolved');
+    expect(panelRun('approve'))->status->toBe('failed')->result->toMatchArray(['reason' => 'already_resolved']);
 });

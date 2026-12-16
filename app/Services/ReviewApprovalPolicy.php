@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\DataTransferObjects\ConcernCheckResult;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
@@ -16,7 +17,7 @@ use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
 {
-    private const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
+    public const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
     /**
      * Decide whether the latest review of a pull request may be approved. Checks run
@@ -44,7 +45,7 @@ class ReviewApprovalPolicy
         }
 
         $github = app(AppService::class);
-        $isYakAuthored = strcasecmp((string) ($metadata['author'] ?? ''), $github->appBotLogin()) === 0;
+        $isYakAuthored = YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), (string) ($metadata['author'] ?? ''));
         $excludes = $settings->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         $mustFix = false;
         foreach ($review->findings as $finding) {
@@ -87,7 +88,7 @@ class ReviewApprovalPolicy
         }
 
         $liveAuthor = (string) ($live['user']['login'] ?? '');
-        $hold = $this->authorHold($github, $liveAuthor, (string) ($metadata['author'] ?? ''))
+        $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
             ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null);
         if ($hold !== null) {
@@ -173,7 +174,7 @@ class ReviewApprovalPolicy
         $github = app(AppService::class);
         $author = (string) ($pullRequest['user']['login'] ?? '');
 
-        $hold = $this->authorHold($github, $author, $author)
+        $hold = $this->authorHold($repository->github_full_name, (int) ($pullRequest['number'] ?? 0), $author, $author)
             ?? $this->pullRequestStateHold($pullRequest)
             ?? (isset($pullRequest['changed_files']) && $pullRequest['changed_files'] !== count($files) ? 'Changed file list is incomplete.' : null);
         if ($hold !== null) {
@@ -252,9 +253,9 @@ class ReviewApprovalPolicy
     /**
      * Yak never approves its own code: a commit Yak wrote or co-authored
      * needs a person's approval, the same as a pull request Yak opened.
-     * Fails closed unless every commit was read: the listing returns an
-     * empty list on a GitHub error and stops at 250 commits, so its count
-     * must match the live pull request's commit count.
+     * Fails closed unless every commit was read: the listing throws on a
+     * GitHub error, and its count must match the live pull request's
+     * commit count.
      */
     private function yakCommitHold(AppService $github, Repository $repository, int $prNumber, mixed $liveCommitCount): ?string
     {
@@ -285,9 +286,9 @@ class ReviewApprovalPolicy
         return null;
     }
 
-    private function authorHold(AppService $github, string $author, string $reviewedAuthor): ?string
+    private function authorHold(string $repoFullName, int $number, string $author, string $reviewedAuthor): ?string
     {
-        if (strcasecmp($author, $github->appBotLogin()) === 0) {
+        if (YakPullRequests::isYaks($repoFullName, $number, $author)) {
             return 'Yak opened this pull request.';
         }
 

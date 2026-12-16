@@ -12,9 +12,11 @@ import Tasks from './Tasks'
 import TaskAttachmentController from './TaskAttachmentController'
 import CostDashboardController from './CostDashboardController'
 import UsageLimitsController from './UsageLimitsController'
+import UsageCoverController from './UsageCoverController'
 import AnalyticsController from './AnalyticsController'
 import Repositories from './Repositories'
 import ObservationController from './ObservationController'
+import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
 import SystemController from './SystemController'
 import ChannelController from './ChannelController'
@@ -49,9 +51,11 @@ const Controllers = {
     TaskAttachmentController: Object.assign(TaskAttachmentController, TaskAttachmentController),
     CostDashboardController: Object.assign(CostDashboardController, CostDashboardController),
     UsageLimitsController: Object.assign(UsageLimitsController, UsageLimitsController),
+    UsageCoverController: Object.assign(UsageCoverController, UsageCoverController),
     AnalyticsController: Object.assign(AnalyticsController, AnalyticsController),
     Repositories: Object.assign(Repositories, Repositories),
     ObservationController: Object.assign(ObservationController, ObservationController),
+    ChangelogController: Object.assign(ChangelogController, ChangelogController),
     HealthController: Object.assign(HealthController, HealthController),
     SystemController: Object.assign(SystemController, SystemController),
     ChannelController: Object.assign(ChannelController, ChannelController),

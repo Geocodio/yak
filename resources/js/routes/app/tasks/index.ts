@@ -115,7 +115,7 @@ show.head = (args: { task: string | { public_id: string } } | [task: string | { 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retry
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:22
 * @route '/api/app/v1/tasks/{task}/retry'
 */
 export const retry = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -130,7 +130,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retry
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:22
 * @route '/api/app/v1/tasks/{task}/retry'
 */
 retry.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -163,7 +163,7 @@ retry.url = (args: { task: string | { public_id: string } } | [task: string | { 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retry
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:16
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:22
 * @route '/api/app/v1/tasks/{task}/retry'
 */
 retry.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -173,7 +173,7 @@ retry.post = (args: { task: string | { public_id: string } } | [task: string | {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::cancel
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:21
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:27
 * @route '/api/app/v1/tasks/{task}/cancel'
 */
 export const cancel = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -188,7 +188,7 @@ cancel.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::cancel
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:21
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:27
 * @route '/api/app/v1/tasks/{task}/cancel'
 */
 cancel.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -221,7 +221,7 @@ cancel.url = (args: { task: string | { public_id: string } } | [task: string | {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::cancel
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:21
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:27
 * @route '/api/app/v1/tasks/{task}/cancel'
 */
 cancel.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -231,7 +231,7 @@ cancel.post = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::rerunReview
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:29
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:38
 * @route '/api/app/v1/tasks/{task}/rerun-review'
 */
 export const rerunReview = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -246,7 +246,7 @@ rerunReview.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::rerunReview
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:29
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:38
 * @route '/api/app/v1/tasks/{task}/rerun-review'
 */
 rerunReview.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -279,7 +279,7 @@ rerunReview.url = (args: { task: string | { public_id: string } } | [task: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::rerunReview
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:29
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:38
 * @route '/api/app/v1/tasks/{task}/rerun-review'
 */
 rerunReview.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -289,7 +289,7 @@ rerunReview.post = (args: { task: string | { public_id: string } } | [task: stri
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retryRender
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:34
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:43
 * @route '/api/app/v1/tasks/{task}/retry-render'
 */
 export const retryRender = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -304,7 +304,7 @@ retryRender.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retryRender
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:34
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:43
 * @route '/api/app/v1/tasks/{task}/retry-render'
 */
 retryRender.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -337,7 +337,7 @@ retryRender.url = (args: { task: string | { public_id: string } } | [task: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::retryRender
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:34
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:43
 * @route '/api/app/v1/tasks/{task}/retry-render'
 */
 retryRender.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -347,7 +347,7 @@ retryRender.post = (args: { task: string | { public_id: string } } | [task: stri
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::reroute
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:39
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:48
 * @route '/api/app/v1/tasks/{task}/reroute'
 */
 export const reroute = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -362,7 +362,7 @@ reroute.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::reroute
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:39
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:48
 * @route '/api/app/v1/tasks/{task}/reroute'
 */
 reroute.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -395,7 +395,7 @@ reroute.url = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\TaskActionController::reroute
-* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:39
+* @see app/Http/Controllers/Api/App/Tasks/TaskActionController.php:48
 * @route '/api/app/v1/tasks/{task}/reroute'
 */
 reroute.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

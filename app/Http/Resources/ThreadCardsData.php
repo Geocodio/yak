@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerGate;
+use App\Services\Remote\RemoteAudience;
 use App\Services\RepoClarificationResolver;
 use App\Services\Tasks\TaskStopSummary;
 use App\Services\Threads\ThreadAccess;
@@ -52,7 +53,7 @@ final class ThreadCardsData
         $canDrive = app(ThreadAccess::class)->canDrive($viewer, $thread);
         $root = ThreadTasks::request($thread) ?? $head;
         $coOwnerRequest = ThreadTasks::coOwnerRequest($thread);
-        $coOwner = CoOwnerPanelData::forRequest($coOwnerRequest, $viewer, $isTimeBounded);
+        $coOwner = CoOwnerPanelData::forRequest($coOwnerRequest, $viewer, $isTimeBounded, RemoteAudience::forThread($thread));
 
         $coOwnerCard = $coOwner === null ? null : [
             ...$coOwner,

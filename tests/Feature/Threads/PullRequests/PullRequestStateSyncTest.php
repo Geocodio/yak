@@ -2,7 +2,9 @@
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\PrReview;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -17,7 +19,7 @@ const SYNC_PR_URL = 'https://github.com/acme/api/pull/9';
 beforeEach(function () {
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 0]);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     $this->withoutVite();
 
@@ -116,4 +118,18 @@ it('records a closed pull request of a person that Yak reviewed when the webhook
     expect($review->refresh()->pr_merged_at)->not->toBeNull()
         ->and($review->pr_closed_at)->not->toBeNull()
         ->and($stillOpen->refresh()->pr_closed_at)->toBeNull();
+});
+
+it('marks a pull request GitHub does not answer for as checked, so it does not hold a place in every batch', function () {
+    Repository::query()->firstOrCreate(['slug' => 'acme-api'], Repository::factory()->make(['slug' => 'acme-api', 'github_full_name' => 'acme/api'])->getAttributes());
+
+    $this->mock(AppService::class, function ($mock): void {
+        $mock->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
+        $mock->shouldReceive('getPullRequest')->andThrow(new RuntimeException('Not Found'));
+    });
+    config()->set('yak.channels.github.installation_id', 1);
+
+    $this->artisan('yak:reconcile-pr-state')->assertSuccessful();
+
+    expect($this->task->refresh()->pr_state_checked_at)->not->toBeNull();
 });

@@ -2,8 +2,12 @@
 
 namespace App\Services\Threads\Repos;
 
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\RepositoryAccessResult;
 use App\Enums\RepositorySetupStatus;
+use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -15,7 +19,7 @@ use Throwable;
  */
 class RepositoryCardPublisher
 {
-    public function __construct(private readonly ThreadEventPublisher $events) {}
+    public function __construct(private readonly ThreadEventPublisher $events, private readonly AppService $github) {}
 
     public function publish(ThreadRepository $repository): void
     {
@@ -41,8 +45,29 @@ class RepositoryCardPublisher
         ]);
     }
 
-    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, string $error): void
+    /**
+     * The card for a repository Yak cannot reach. `cause` is `not_in_yak`, `inactive` or `app_missing`; `github` carries
+     * the facts the GitHub app can see; `repositorySlug` is the stored repository when it is switched off; `admins` are
+     * the people who can connect it, or the ones a member asked; `askedBy` and `askedAt` say a member asked them;
+     * `noAdminNotified` says an ask reached nobody.
+     *
+     * A denial that carries no ask of its own keeps the ask of the newest card for the repository, so a repeated denial
+     * neither shows the ask button again nor asks the admins again.
+     *
+     * @param  array{id: int, name: string}|null  $askedBy
+     * @param  list<array{id: int, name: string}>|null  $admins
+     */
+    public function publishDenied(int $threadId, string $slug, string $role, ?string $reason, RepositoryAccessResult $result, ?array $askedBy = null, ?string $askedAt = null, ?array $admins = null, bool $noAdminNotified = false): void
     {
+        $previous = $askedBy === null && $askedAt === null && ! $noAdminNotified ? $this->latest($threadId, $slug) : null;
+
+        if ($previous !== null && ($previous['state'] ?? null) === 'no_access') {
+            $askedBy = $previous['askedBy'] ?? null;
+            $askedAt = $previous['askedAt'] ?? null;
+            $admins ??= $askedAt !== null ? ($previous['admins'] ?? null) : null;
+            $noAdminNotified = (bool) ($previous['noAdminNotified'] ?? false);
+        }
+
         $this->append($threadId, [
             'id' => null,
             'repo' => $slug,
@@ -53,8 +78,68 @@ class RepositoryCardPublisher
             'cloneSeconds' => null,
             'setupSeconds' => null,
             'output' => null,
-            'error' => $error,
+            'error' => $result->reason,
+            'cause' => $result->cause,
+            'github' => $result->github,
+            'repositorySlug' => $result->repositorySlug,
+            'admins' => $admins ?? User::query()->admins()->orderBy('name')->get(['id', 'name'])->map(fn (User $admin): array => ['id' => $admin->id, 'name' => $admin->name])->all(),
+            'installUrl' => $result->cause === RepositoryAccessResult::APP_MISSING ? $this->installUrl() : null,
+            'askedBy' => $askedBy,
+            'askedAt' => $askedAt,
+            'noAdminNotified' => $noAdminNotified,
         ]);
+    }
+
+    /**
+     * The repository became reachable: the card collapses to one line.
+     */
+    public function publishConnected(int $threadId, string $slug): void
+    {
+        $latest = $this->latest($threadId, $slug);
+
+        $this->append($threadId, [
+            'id' => null,
+            'repo' => $slug,
+            'role' => $latest['role'] ?? 'changes',
+            'state' => 'connected',
+            'path' => null,
+            'reason' => $latest['reason'] ?? null,
+            'cloneSeconds' => null,
+            'setupSeconds' => null,
+            'output' => null,
+            'error' => null,
+            'connectedAt' => now()->toIso8601String(),
+        ]);
+    }
+
+    /**
+     * The newest card of a repository in a thread, with its `repo` compared without regard to case.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function latest(int $threadId, string $slug): ?array
+    {
+        return $this->latestEvent($threadId, $slug)?->payload;
+    }
+
+    public function latestEvent(int $threadId, string $slug): ?ThreadEvent
+    {
+        return ThreadEvent::query()->where('thread_id', $threadId)->where('type', 'repository')->orderByDesc('sequence')->get()
+            ->first(fn (ThreadEvent $event): bool => mb_strtolower((string) ($event->payload['repo'] ?? '')) === mb_strtolower($slug));
+    }
+
+    /**
+     * Where an owner of the GitHub organization installs the app, or null when GitHub does not name the app.
+     */
+    private function installUrl(): ?string
+    {
+        try {
+            $login = $this->github->confirmedAppBotLogin();
+        } catch (Throwable) {
+            return null;
+        }
+
+        return $login === null ? null : 'https://github.com/apps/' . str_replace('[bot]', '', $login) . '/installations/new';
     }
 
     /**

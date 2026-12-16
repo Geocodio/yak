@@ -45,18 +45,22 @@ function BlockingState({ testId, title, body, children }: { testId: string; titl
 }
 
 function NoRepositoryState({ onDismiss }: { onDismiss?: () => void }) {
+    const isAdmin = usePage<SharedProps>().props.auth.user?.isAdmin === true;
+
     return (
         <BlockingState
             testId="new-thread-no-repository"
             title="Add a repository first"
-            body="Every thread works in a repository. Yak clones it, runs it in a sandbox, and opens its pull requests there. Setup takes a few minutes, once."
+            body={`Every thread works in a repository. Yak clones it, runs it in a sandbox, and opens its pull requests there. Setup takes a few minutes, once.${isAdmin ? '' : ' Ask an admin to add one.'}`}
         >
             <div className="mt-6 flex items-center gap-2">
-                <Link href={createRepository.url()} data-testid="new-thread-add-repository">
-                    <Button variant="primary" tabIndex={-1}>
-                        Add repository
-                    </Button>
-                </Link>
+                {isAdmin && (
+                    <Link href={createRepository.url()} data-testid="new-thread-add-repository">
+                        <Button variant="primary" tabIndex={-1}>
+                            Add repository
+                        </Button>
+                    </Link>
+                )}
                 {onDismiss && (
                     <Button variant="secondary" onClick={onDismiss} data-testid="new-thread-not-now">
                         Not now

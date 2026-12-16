@@ -19,7 +19,7 @@ it('pins a note on the running app', function () {
         ->click('[data-testid="note-editor-save"]')
         ->assertPresent('[data-testid="note-pin"][data-note-number="1"]')
         ->assertSeeIn('[data-testid="notes-tray"]', '1 note for Yak')
-        ->assertSeeIn('[data-testid="notes-tray"]', 'on the running app')
+        ->assertSeeIn('[data-testid="notes-tray"]', 'on this page')
         ->assertNoJavaScriptErrors();
 
     $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();

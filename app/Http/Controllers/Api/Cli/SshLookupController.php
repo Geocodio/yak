@@ -6,7 +6,8 @@ use App\Enums\ThreadOwnerSide;
 use App\Http\Controllers\Api\Cli\Concerns\ResolvesCliThread;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\CliError;
-use App\Services\Ssh\GitHubKeyDirectory;
+use App\Jobs\RefreshGitHubKeysJob;
+use App\Models\GithubKeySync;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\SshKeyDirectory;
@@ -20,7 +21,7 @@ class SshLookupController extends Controller
 {
     use ResolvesCliThread;
 
-    public function show(Request $request, string $thread, SshAccess $access, SshKeyDirectory $keys, GitHubKeyDirectory $github): JsonResponse
+    public function show(Request $request, string $thread, SshAccess $access, SshKeyDirectory $keys): JsonResponse
     {
         $thread = $this->cliThread($request, $thread);
         $user = $this->cliDevice($request)->user;
@@ -42,10 +43,12 @@ class SshLookupController extends Controller
             return $refusal;
         }
 
-        $github->refresh($user);
+        RefreshGitHubKeysJob::dispatch($user->id);
 
         if (! $keys->hasKeys($user)) {
-            return CliError::make('no_ssh_key', 'Add an SSH key to your Yak account first.', 409, ['settings_url' => route('settings.ssh-keys')]);
+            $isFetching = $user->github_id !== null && ! GithubKeySync::query()->whereKey($user->id)->exists();
+
+            return CliError::make('no_ssh_key', $isFetching ? 'Yak is still reading your keys from GitHub. Run yak ssh again in a few seconds.' : 'Add an SSH key to your Yak account first.', 409, ['settings_url' => route('settings.ssh-keys')]);
         }
 
         $jumpHost = (string) config('yak.ssh.jump_host');

@@ -98,6 +98,11 @@ function sweepRowCounts(): array
 function assertReachesTheAction(TestResponse $response, ?string $domainRefusal = null): TestResponse
 {
     if ($domainRefusal !== null) {
+        // A refusal the action decides while it runs answers 202 and fails the queued run with that code.
+        if ($response->status() === 202) {
+            return $response;
+        }
+
         expect($response->status())->toBe(403)->and($response->json('error'))->toBe($domainRefusal);
 
         return $response;

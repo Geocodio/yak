@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\Thread;
+use App\Services\Threads\ActionVia;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
 use Illuminate\Broadcasting\PrivateChannel;
@@ -63,7 +64,7 @@ class ThreadEventBroadcast implements ShouldBroadcastNow
             'sequence' => $this->sequence,
             'type' => $this->type,
             // An event without fields is an empty JSON object, never an array.
-            'data' => $this->data === [] ? (object) [] : $this->data,
+            'data' => $this->data === [] ? (object) [] : app(ActionVia::class)->forBroadcast($this->type, $this->data),
             'createdAt' => $this->createdAt,
         ];
 

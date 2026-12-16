@@ -2,6 +2,7 @@
     "component": "Threads/New",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -349,8 +350,16 @@
                         "avatarUrl": null,
                         "count": 7
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 7,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -363,6 +372,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -548,13 +559,19 @@
             ]
         },
         "defaultRepo": "acme/app",
-        "myPullRequests": [],
+        "myPullRequests": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        },
         "follows": null
     },
     "url": "/threads/new",
-    "version": "122e4444c3215c69cc8879340b63a34e",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -982,8 +999,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 9,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

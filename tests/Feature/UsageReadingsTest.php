@@ -77,3 +77,42 @@ it('prunes samples older than 42 days', function (): void {
 
     expect(ClaudeAccountUsageSample::query()->pluck('id')->all())->toBe([$kept->id]);
 });
+
+it('learns the Fable scope from a run on Fable and keeps its reading', function (): void {
+    $line = ['type' => 'rate_limit_event', 'rate_limit_info' => [
+        'unifiedWindows' => ['seven_day' => ['utilization' => 0.54, 'resetsAt' => 1797472800, 'status' => 'allowed']],
+        'usageScopes' => ['claimed' => ['usage_scope' => '264d05e766ec', 'utilization' => 0.41, 'resets_at' => 1797472800, 'at_limit' => false], 'others' => []],
+    ]];
+
+    app(UsageReadings::class)->record($this->account, $line, $this->at, 'claude-fable-5-2');
+
+    $fable = ClaudeAccountUsageSample::query()->where('window', UsageWindow::Fable)->sole();
+    expect($this->account->fresh()->fable_usage_scope)->toBe('264d05e766ec')
+        ->and($fable->utilisation)->toBe(0.41)
+        ->and($fable->status)->toBe('allowed')
+        ->and($fable->resets_at->getTimestamp())->toBe(1797472800);
+});
+
+it('reads the Fable scope from a run on another model once the account knows it, and at its limit', function (): void {
+    $this->account->forceFill(['fable_usage_scope' => '264d05e766ec'])->save();
+    $line = ['type' => 'rate_limit_event', 'rate_limit_info' => [
+        'unifiedWindows' => [],
+        'usageScopes' => ['others' => ['264d05e766ec' => ['utilization' => 1.02, 'resets_at' => 1797472800, 'at_limit' => true]]],
+    ]];
+
+    app(UsageReadings::class)->record($this->account, $line, $this->at, 'opus');
+
+    $fable = ClaudeAccountUsageSample::query()->where('window', UsageWindow::Fable)->sole();
+    expect($fable->utilisation)->toBe(1.02)->and($fable->status)->toBe('rejected');
+});
+
+it('does not take a claimed scope for Fable when the run is not on Fable', function (): void {
+    $line = ['type' => 'rate_limit_event', 'rate_limit_info' => [
+        'usageScopes' => ['claimed' => ['usage_scope' => 'abc', 'utilization' => 0.2, 'resets_at' => 1797472800, 'at_limit' => false], 'others' => []],
+    ]];
+
+    app(UsageReadings::class)->record($this->account, $line, $this->at, 'opus');
+
+    expect($this->account->fresh()->fable_usage_scope)->toBeNull()
+        ->and(ClaudeAccountUsageSample::query()->count())->toBe(0);
+});

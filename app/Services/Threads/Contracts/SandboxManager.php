@@ -29,6 +29,9 @@ interface SandboxManager
 
     public function resume(Thread $thread): void;
 
+    /** Copies Yak's current recorder (yak-browser) into a running sandbox; a failure is logged, never thrown. */
+    public function pushRecorder(Thread $thread): void;
+
     public function stop(Thread $thread, int $timeoutSeconds): void;
 
     /** Sets the memory cap of the thread's container, for example `8GB`; it applies from the next start. */

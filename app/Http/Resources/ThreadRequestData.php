@@ -2,9 +2,12 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\PublicTextCheckKind;
+use App\Enums\PublicTextCheckState;
 use App\Enums\TaskRunOutcome;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
+use App\Models\PublicTextCheck;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -85,6 +88,35 @@ final class ThreadRequestData
     }
 
     /**
+     * The progress row of a public sub-thread whose brief a person reads before it starts: a Review step between
+     * Received and Picked up. It is current while the brief waits, and after the brief is sent until an agent picks the task
+     * up, as Received is for any other thread. Null for a thread that never had a brief to read. The app
+     * API keeps the standard steps, so only the Inertia page props use this.
+     *
+     * @param  ?ThreadProgress  $progress
+     * @return ?ThreadProgress
+     */
+    public static function reviewProgress(Thread $thread, ?array $progress): ?array
+    {
+        if ($progress === null || ! $thread->isChild()) {
+            return null;
+        }
+
+        $states = PublicTextCheck::query()->where('to_thread_id', $thread->id)->where('kind', PublicTextCheckKind::Brief)->whereIn('state', [PublicTextCheckState::Waiting, PublicTextCheckState::Sent])->pluck('state');
+
+        if ($states->isEmpty()) {
+            return null;
+        }
+
+        $isWaiting = $states->contains(PublicTextCheckState::Waiting);
+        $steps = array_map(fn (array $step): array => $isWaiting ? [...$step, 'state' => 'upcoming'] : $step, $progress['steps']);
+        $received = [...$steps[0], 'state' => 'done'];
+        $review = ['key' => 'review', 'label' => 'Review', 'tooltip' => 'A person reads the brief before Yak starts, because the repository is public.', 'state' => $isWaiting ? 'current' : $steps[0]['state']];
+
+        return ['steps' => [$received, $review, ...array_slice($steps, 1)]];
+    }
+
+    /**
      * The progress row the web page shows while a thread waits for its repository; null for any other thread.
      * The app API keeps the standard steps, so only the Inertia page props use this.
      *
@@ -120,7 +152,7 @@ final class ThreadRequestData
     private static function runDetails(Thread $thread, ?YakTask $head): array
     {
         $totals = TaskRun::query()->where('thread_id', $thread->id)
-            ->selectRaw('count(*) as run_count, coalesce(sum(num_turns), 0) as step_count, coalesce(sum(total_ms), 0) as total_ms, coalesce(sum(cost_usd), 0) as cost_usd, min(started_at) as started_at, max(finished_at) as finished_at, sum(case when finished_at is null then 1 else 0 end) as unfinished')
+            ->selectRaw('count(*) as run_count, coalesce(sum(num_turns), 0) as step_count, coalesce(sum(total_ms), 0) as total_ms, coalesce(sum(cost_usd + recorded_cost_usd), 0) as cost_usd, min(started_at) as started_at, max(finished_at) as finished_at, sum(case when finished_at is null then 1 else 0 end) as unfinished')
             ->toBase()->get()->sole();
         $latest = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
         $hasFailed = $latest !== null && ($latest->turn_state === TurnState::Failed || in_array($latest->outcome, [TaskRunOutcome::Error, TaskRunOutcome::Exception], true));

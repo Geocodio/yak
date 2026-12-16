@@ -5,6 +5,7 @@ use App\DataTransferObjects\YakToolResult;
 use App\Enums\StackThreadMessageKind;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\Connections\CallConnectionJob;
+use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
@@ -81,9 +82,8 @@ it('passes every tool to the inner router for a thread without limits', function
 });
 
 it('knows every Yak tool as allowed or refused', function (): void {
-    preg_match_all("/define\('([a-z_]+)'/", (string) file_get_contents(base_path('runner/lib/yak-tools.mjs')), $matches);
-    $names = [...$matches[1], 'connection_call'];
-    $refused = ['add_repository', 'connection_call', 'find_threads', 'propose_automation', 'read_thread'];
+    $names = [...array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()), 'connection_call'];
+    $refused = ['connection_call', ...PublicRepoToolRouter::HIDDEN_TOOLS];
 
     expect($names)->toContain('request_details')
         ->and(array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS)))->toEqualCanonicalizing($refused)
@@ -282,8 +282,8 @@ it('lets a limited main thread message and list only sub-threads that have limit
 });
 
 it('derives the tools the runner hides from the tools the router refuses', function (): void {
-    preg_match_all("/define\('([a-z_]+)'/", (string) file_get_contents(base_path('runner/lib/yak-tools.mjs')), $matches);
-    $refused = array_values(array_diff($matches[1], PublicRepoToolRouter::ALLOWED_TOOLS));
+    $names = array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
+    $refused = array_values(array_diff($names, PublicRepoToolRouter::ALLOWED_TOOLS));
 
     expect($refused)->toEqualCanonicalizing(PublicRepoToolRouter::HIDDEN_TOOLS);
 });
