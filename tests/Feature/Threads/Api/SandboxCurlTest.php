@@ -272,6 +272,13 @@ it('sends a basic key as HTTP Basic auth and hides it, its user and its password
     }
 });
 
+it('refuses a basic key whose password is too short to hide', function (): void {
+    $port = ($this->server)();
+
+    expect(fn () => ($this->send)($port, '/echo', keyConfig: new ApiTestKeyConfig('K', 'c', 'basic', null), key: 'long_user_name:abc'))
+        ->toThrow(InvalidArgumentException::class, 'shorter than 4 characters');
+});
+
 it('removes the key in every form the app repeats it in', function (): void {
     $port = ($this->server)();
     $key = 'ab/cd+<&\'"\\' . bin2hex(random_bytes(10));

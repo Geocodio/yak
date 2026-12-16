@@ -209,6 +209,7 @@ BASH;
     /** The curl config for one call. It holds the key, so it never leaves this method except as stdin. */
     /**
      * A Basic key travels base64 encoded, and an answer can echo its user or its password alone: each is hidden too.
+     * A part too short to hide makes the send refuse, like any other short secret.
      *
      * @return list<string>
      */
@@ -218,7 +219,7 @@ BASH;
             return [];
         }
 
-        return array_values(array_filter([base64_encode($key), ...explode(':', $key, 2)], fn (string $part): bool => strlen($part) >= 4));
+        return array_values(array_filter([base64_encode($key), ...explode(':', $key, 2)], fn (string $part): bool => $part !== ''));
     }
 
     private function config(#[\SensitiveParameter] string $url, ApiRequestInput $input, ?ApiTestKeyConfig $keyConfig, #[\SensitiveParameter] ?string $key, int $seconds, ?string $host, string $callDirectory): string
