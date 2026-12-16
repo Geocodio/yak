@@ -247,6 +247,8 @@ The `google_oauth_allowed_domains` field is **required**. Login is rejected for 
 
 No manual setup needed before provisioning. Leave the `github_app_id` fields blank and set `github_org` to your GitHub organization name. On first run, the playbook prints step-by-step instructions to create the GitHub App via the manifest flow -- you fill in the resulting credentials and re-run. Once the app exists, open its settings and under **Display information** upload [`public/bot-avatar.png`](../public/bot-avatar.png) as the logo, with badge background color `#f3efe6`.
 
+The App asks for **Actions: Read and write**, so people can re-run a failed job through Yak as themselves. Yak's own bot token only reads Actions. An installation made before this permission was added must accept it on the installation's page in GitHub.
+
 #### Slack (optional)
 
 1. Go to [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App → From scratch**
