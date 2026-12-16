@@ -87,6 +87,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $lock_acquired_at
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $last_activity_at
+ * @property CarbonImmutable|null $last_pull_request_event_at
  * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
  * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
@@ -207,6 +208,7 @@ class Thread extends Model
             'lock_acquired_at' => 'immutable_datetime',
             'blocked_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
+            'last_pull_request_event_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'shared_work_started_at' => 'immutable_datetime',
             'first_comment_at' => 'immutable_datetime',

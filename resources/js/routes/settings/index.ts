@@ -2,6 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../
 import github from './github'
 import linearCc9558 from './linear'
 import notifications1ce82a from './notifications'
+import threadList from './thread-list'
 import video6ca361 from './video'
 import claudeAccounts97a877 from './claude-accounts'
 import devices95ecd0 from './devices'
@@ -364,6 +365,7 @@ const settings = {
     github: Object.assign(github, github),
     linear: Object.assign(linear, linearCc9558),
     notifications: Object.assign(notifications, notifications1ce82a),
+    threadList: Object.assign(threadList, threadList),
     video: Object.assign(video, video6ca361),
     claudeAccounts: Object.assign(claudeAccounts, claudeAccounts97a877),
     devices: Object.assign(devices, devices95ecd0),

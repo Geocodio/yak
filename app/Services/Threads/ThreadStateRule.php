@@ -199,7 +199,7 @@ class ThreadStateRule
     /**
      * @param  list<PullRequestFacts>  $pullRequests
      */
-    private static function reviewersLine(array $pullRequests): ?string
+    private static function reviewersLine(array $pullRequests): string
     {
         $reviewers = array_values(array_unique(array_merge(...array_map(fn (array $pr): array => $pr['requestedReviewers'], $pullRequests ?: [['requestedReviewers' => []]]))));
 

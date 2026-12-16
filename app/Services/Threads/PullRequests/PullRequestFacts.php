@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AppService;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use Illuminate\Support\Collection;
 
@@ -28,6 +29,100 @@ class PullRequestFacts
         }
 
         return ThreadRepository::query()->where('repo', $slug)->where('pull_request_number', $prNumber)->get();
+    }
+
+    /**
+     * The rows a webhook concerns: those of the named pull requests, or, for an event that names none, those whose
+     * head commit is the event's commit.
+     *
+     * @param  list<int>  $prNumbers
+     * @return Collection<int, ThreadRepository>
+     */
+    public function rowsForEvent(string $repoFullName, array $prNumbers, ?string $headSha = null): Collection
+    {
+        $slug = Repository::resolveFromGitHub(null, $repoFullName)?->slug;
+
+        if ($slug === null) {
+            return new Collection;
+        }
+
+        $query = ThreadRepository::query()->where('repo', $slug);
+
+        if ($prNumbers !== []) {
+            return $query->whereIn('pull_request_number', $prNumbers)->get();
+        }
+
+        return $headSha === null || $headSha === '' ? new Collection : $query->where('pull_request_head_sha', $headSha)->get();
+    }
+
+    /**
+     * Stamps the threads that own the rows, so a thread's state can tell when its pull request last moved.
+     *
+     * @param  Collection<int, ThreadRepository>  $rows
+     */
+    public function touchThreads(Collection $rows): void
+    {
+        $threadIds = $rows->pluck('thread_id')->unique()->values()->all();
+
+        if ($threadIds !== []) {
+            Thread::query()->withoutGlobalScopes()->whereIn('id', $threadIds)->update(['last_pull_request_event_at' => now()]);
+        }
+    }
+
+    /**
+     * Replaces the requested reviewers with the payload's list of people (teams are ignored).
+     *
+     * @param  array<string, mixed>  $pullRequest
+     */
+    public function recordRequestedReviewers(array $pullRequest, string $repoFullName): void
+    {
+        if (! is_array($pullRequest['requested_reviewers'] ?? null)) {
+            return;
+        }
+
+        $logins = $this->reviewerLogins($pullRequest['requested_reviewers']);
+
+        foreach ($this->rowsFor($repoFullName, (int) ($pullRequest['number'] ?? 0)) as $row) {
+            $row->pull_request_requested_reviewers = $logins;
+            $row->save();
+        }
+    }
+
+    /**
+     * Adds or removes one person from the requested reviewers.
+     */
+    public function recordReviewRequest(string $repoFullName, int $prNumber, string $login, bool $isRequested): void
+    {
+        $login = strtolower($login);
+
+        if ($login === '' || strcasecmp($login, $this->appService->appBotLogin()) === 0) {
+            return;
+        }
+
+        foreach ($this->rowsFor($repoFullName, $prNumber) as $row) {
+            $logins = array_values(array_diff($row->pull_request_requested_reviewers ?? [], [$login]));
+            $row->pull_request_requested_reviewers = $isRequested ? [...$logins, $login] : $logins;
+            $row->save();
+        }
+    }
+
+    /**
+     * @param  array<int, mixed>  $users
+     * @return list<string>
+     */
+    private function reviewerLogins(array $users): array
+    {
+        $logins = [];
+
+        foreach ($users as $user) {
+            $login = strtolower((string) data_get($user, 'login', ''));
+
+            if ($login !== '' && strcasecmp($login, $this->appService->appBotLogin()) !== 0) {
+                $logins[] = $login;
+            }
+        }
+
+        return array_values(array_unique($logins));
     }
 
     /**
@@ -84,6 +179,11 @@ class PullRequestFacts
                     : ($review['commit_id'] ?? null),
             ];
             $row->pull_request_reviews = $reviews;
+
+            if ($incoming !== 'dismissed') {
+                $row->pull_request_requested_reviewers = array_values(array_diff($row->pull_request_requested_reviewers ?? [], [$login]));
+            }
+
             $row->save();
         }
     }

@@ -8,12 +8,15 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadListStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
+use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
@@ -31,7 +34,9 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
 use App\Models\ThreadView;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Stacks\SubThreadState;
+use App\Services\Threads\ExistingWork\OpenWorkList;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -57,6 +62,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type PullRequestLink from PullRequestLinkData
  * @phpstan-import-type SubThread from SubThreadState
  * @phpstan-import-type Wait from ThreadWaits
+ * @phpstan-import-type PullRequestFacts from ThreadStateRule
  *
  * The facets count the tab's rows; a picked source or starter without rows is appended with count 0.
  */
@@ -70,14 +76,14 @@ class ThreadList
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files';
 
     /** The columns a row needs for its pull request numbers, without the review data. */
-    private const ROW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files';
+    private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks';
 
     /**
      * @param  list<string>  $sources
      * @param  list<string>  $starters
      * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}, attentionCount: int, grouping: string, collapsedGroups: list<string>, merged?: list<array<string, mixed>>, unthreadedPullRequests?: array<string, mixed>}
      */
     public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = []): array
     {
@@ -89,7 +95,7 @@ class ThreadList
         };
         $searchText = trim($search ?? '');
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
-            ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => self::mine($query, $user))
+            ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
             ->when($filter === ThreadListFilter::Review, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user))->where(fn (Builder $query) => self::withOpenPullRequest($query)))
             ->when($filter === ThreadListFilter::StartedByYak, fn (Builder $query) => $query->whereNull('created_by_user_id'))
             ->when($searchText !== '', fn (Builder $query) => self::matching($query, $user, $status, $searchText))
@@ -151,7 +157,15 @@ class ThreadList
             },
             'hasAnyThreads' => $roots->isNotEmpty() || self::hasAnyThreads($user),
             'facets' => $facets,
+            'attentionCount' => count(array_filter([...$starred, ...$needsYou, ...$rest], fn (array $row): bool => ThreadState::from($row['viewerState'])->countsTowardBadge())),
+            'grouping' => $user->thread_list_grouping === 'date' ? 'date' : 'state',
+            'collapsedGroups' => array_values(array_filter($user->thread_list_collapsed ?? [], is_string(...))),
         ];
+
+        if ($filter === ThreadListFilter::Mine && $searchText === '') {
+            $response['merged'] = array_map(self::withoutRepoWork(...), self::rows(self::recentlyMergedRoots($user), $user));
+            $response['unthreadedPullRequests'] = self::unthreadedPullRequests($user);
+        }
 
         return $review === null ? $response : [...$response, 'review' => $review];
     }
@@ -383,6 +397,9 @@ class ThreadList
         $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
+        $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
+        $yakReviewing = self::yakReviewingRows($all->flatMap(fn (Thread $thread) => $thread->repositories));
+        $now = now();
         $rows = [];
 
         foreach ($roots as $root) {
@@ -396,6 +413,7 @@ class ThreadList
                 ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
+            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $yakReviewing, [], $now))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
@@ -431,6 +449,7 @@ class ThreadList
             }
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $yakReviewing, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
             $rows[] = $row;
         }
 
@@ -764,10 +783,11 @@ class ThreadList
 
     /**
      * @param  Builder<Thread>  $query
+     * @return Builder<Thread>
      */
-    private static function mine(Builder $query, User $user): void
+    private static function mine(Builder $query, User $user): Builder
     {
-        $query->where(function (Builder $query) use ($user): void {
+        return $query->where(function (Builder $query) use ($user): void {
             $query->where('created_by_user_id', $user->id)
                 ->orWhereHas('runs', fn (Builder $runs) => $runs->where('driver_user_id', $user->id))
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('started_by_user_id', $user->id))
@@ -781,6 +801,63 @@ class ThreadList
                 ->orWhere(fn (Builder $owned) => $owned->where('owner_user_id', $user->id)->where('visibility', ThreadVisibility::Private)
                     ->whereIn('threads.id', ThreadAccessRequest::query()->select('thread_id')->where('status', ThreadAccessRequestStatus::Pending)));
         });
+    }
+
+    /**
+     * Threads whose pull request, or a sub-thread's, asks the viewer for a review.
+     *
+     * @param  Builder<Thread>  $query
+     * @return Builder<Thread>
+     */
+    private static function asksForReviewFrom(Builder $query, User $user): Builder
+    {
+        if ($user->github_login === null) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        $login = strtolower($user->github_login);
+        $isAsked = fn (Builder $repositories) => $repositories->where('pull_request_state', 'open')->whereJsonContains('pull_request_requested_reviewers', $login);
+
+        return $query->whereHas('repositories', $isAsked)
+            ->orWhereHas('children', fn (Builder $children) => $children->whereHas('repositories', $isAsked));
+    }
+
+    /**
+     * The viewer's threads that closed because their pull requests merged, within the Merged window.
+     *
+     * @return Collection<int, Thread>
+     */
+    private static function recentlyMergedRoots(User $user): Collection
+    {
+        return self::rootsQuery($user, 'closed')
+            ->where(fn (Builder $query) => self::mine($query, $user))
+            ->where('close_reason', 'pr_merged')
+            ->where('closed_at', '>=', now()->subHours(ThreadStateRule::MERGED_HOURS))
+            ->orderByDesc('closed_at')
+            ->get();
+    }
+
+    /**
+     * The viewer's open pull requests that no thread works on, as the last queued read from GitHub left them.
+     *
+     * @return array{state: string, items: list<array{repo: string, number: int, title: string, url: string, isDraft: bool}>}
+     */
+    private static function unthreadedPullRequests(User $user): array
+    {
+        if ($user->github_login === null) {
+            return ['state' => 'ready', 'items' => []];
+        }
+
+        $read = app(OpenWorkList::class)->readMine($user);
+        $items = [];
+
+        foreach ($read['data'] ?? [] as $pullRequest) {
+            if ($pullRequest['thread'] === null) {
+                $items[] = ['repo' => $pullRequest['repo'], 'number' => $pullRequest['number'], 'title' => $pullRequest['title'], 'url' => $pullRequest['url'], 'isDraft' => $pullRequest['isDraft']];
+            }
+        }
+
+        return ['state' => $read['state'], 'items' => $items];
     }
 
     /**
@@ -868,6 +945,108 @@ class ThreadList
             },
             'children' => $children,
         ];
+    }
+
+    /**
+     * The row with where the thread stands for the viewer: `viewerState`, `isDusty`, `idleDays` and `stateLine`.
+     *
+     * @param  array<string, mixed>  $row
+     * @param  array<int, ?Wait>  $waits
+     * @param  array<int, bool>  $yakReviewing  ids of pull request rows whose head Yak still reviews
+     * @param  list<ThreadState>  $childStates
+     * @return array<string, mixed>
+     */
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $yakReviewing, array $childStates, CarbonInterface $now): array
+    {
+        $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
+        $wait = $waits[$thread->id] ?? null;
+        $activityAt = $thread->last_activity_at ?? $thread->created_at;
+        $pullRequestEventAt = $thread->last_pull_request_event_at;
+        $lastActivityAt = $pullRequestEventAt !== null && ($activityAt === null || $pullRequestEventAt->greaterThan($activityAt)) ? $pullRequestEventAt : $activityAt;
+        $pullRequestRows = $thread->parent_thread_id === null && $thread->relationLoaded('children')
+            ? $thread->repositories->concat($thread->children->flatMap(fn (Thread $child) => $child->repositories))
+            : $thread->repositories;
+
+        $decision = ThreadStateRule::decide([
+            'isOpen' => $thread->isOpen(),
+            'closedAt' => $thread->closed_at,
+            'isClosedByPullRequests' => $thread->close_reason === 'pr_merged',
+            'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
+            'isWorking' => $row['status'] === ThreadListStatus::Running->value,
+            'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isOwner' => $isOwner,
+            'ownerName' => $thread->creator?->name,
+            'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
+            'lastActivityAt' => $lastActivityAt,
+            'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),
+            'pullRequests' => array_values($pullRequestRows
+                ->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_number !== null && $repository->pull_request_url !== null)
+                ->map(fn (ThreadRepository $repository) => self::pullRequestFacts($repository, $login, isset($yakReviewing[$repository->id])))
+                ->all()),
+            'childStates' => $childStates,
+        ], $now);
+
+        return [
+            ...$row,
+            'viewerState' => $decision['state']->value,
+            'isDusty' => $decision['isDusty'],
+            'idleDays' => $decision['idleDays'],
+            'stateLine' => $decision['subline'],
+        ];
+    }
+
+    /**
+     * What the state rule needs to know about one pull request, as the viewer sees it.
+     *
+     * @return PullRequestFacts
+     */
+    private static function pullRequestFacts(ThreadRepository $repository, ?string $login, bool $isYakReviewRunning): array
+    {
+        $head = $repository->pull_request_head_sha;
+        $reviews = $repository->pull_request_reviews ?? [];
+        $review = $login === null ? null : ($reviews[$login] ?? null);
+        $isApprovedOnHead = $review !== null && $review['state'] === 'approved' && ($head === null || $review['commitSha'] === $head);
+        $isMarkedOnHead = $login !== null && $head !== null && (($repository->pull_request_reviewed_marks ?? [])[$login] ?? null) === $head;
+        $requested = $repository->pull_request_requested_reviewers ?? [];
+
+        return [
+            'state' => PullRequestLinkData::fromRow($repository)['state'],
+            'ciStatus' => PullRequestLinkData::fromRow($repository)['ciStatus'],
+            'mergeableState' => $repository->pull_request_mergeable_state,
+            'hasRequiredChecks' => (bool) $repository->base_has_required_checks,
+            'isYakReviewRunning' => $isYakReviewRunning,
+            'isReviewedByViewer' => $isApprovedOnHead || $isMarkedOnHead,
+            'isReviewRequestedFromViewer' => $login !== null && in_array($login, $requested, true),
+            'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
+            'requestedReviewers' => $requested,
+        ];
+    }
+
+    /**
+     * Pull request rows whose current head Yak's review still works on, keyed by row id.
+     *
+     * @param  Collection<int, ThreadRepository>  $repositories
+     * @return array<int, bool>
+     */
+    private static function yakReviewingRows(Collection $repositories): array
+    {
+        $open = $repositories->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_state === 'open' && $repository->pull_request_url !== null && $repository->pull_request_head_sha !== null);
+
+        if ($open->isEmpty()) {
+            return [];
+        }
+
+        $heads = YakTask::query()
+            ->where('mode', TaskMode::Review)
+            ->whereIn('status', [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying])
+            ->whereIn('pr_url', $open->pluck('pull_request_url')->unique()->all())
+            ->get(['pr_url', 'context'])
+            ->map(fn (YakTask $task): string => $task->pr_url . '@' . (json_decode((string) $task->getRawOriginal('context'), true)['head_sha'] ?? ''))
+            ->flip();
+
+        return $open->filter(fn (ThreadRepository $repository): bool => $heads->has($repository->pull_request_url . '@' . $repository->pull_request_head_sha))
+            ->mapWithKeys(fn (ThreadRepository $repository): array => [$repository->id => true])
+            ->all();
     }
 
     /**

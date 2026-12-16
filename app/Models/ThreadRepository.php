@@ -38,6 +38,9 @@ use Illuminate\Support\Str;
  * @property Carbon|null $pull_request_closed_at
  * @property bool $pull_request_is_draft
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
+ * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
+ * @property array<string, string>|null $pull_request_reviewed_marks lower-cased login => head sha marked reviewed in Yak
+ * @property bool|null $base_has_required_checks
  * @property string|null $pull_request_mergeable_state
  * @property Carbon|null $pull_request_opened_at
  * @property string|null $pull_request_head_sha
@@ -108,6 +111,9 @@ class ThreadRepository extends Model
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
+            'pull_request_requested_reviewers' => 'array',
+            'pull_request_reviewed_marks' => 'array',
+            'base_has_required_checks' => 'boolean',
             'pull_request_opened_at' => 'datetime',
             'ci_started_at' => 'datetime',
             'ci_finished_at' => 'datetime',

@@ -34,6 +34,7 @@ class SaveThreadListViewRequest extends FormRequest
             'starters.*' => ['string', 'max:255'],
             'repos' => ['sometimes', 'array', 'max:50'],
             'repos.*' => ['string', 'max:255'],
+            'grouping' => ['sometimes', 'nullable', Rule::in(['state', 'date'])],
             'is_shared' => ['sometimes', 'boolean'],
         ];
     }

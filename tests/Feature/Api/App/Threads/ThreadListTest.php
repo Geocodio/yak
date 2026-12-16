@@ -88,7 +88,7 @@ it('never lists another person\'s private thread or its task', function () {
 
 it('answers an empty list for a new user', function () {
     $this->getJson('/api/app/v1/threads', phoneHeadersFor(User::factory()->create()))->assertOk()
-        ->assertExactJson(['starred' => [], 'needsYou' => [], 'threads' => [], 'needsYouCount' => 0, 'hasAnyThreads' => false, 'facets' => ['sources' => [], 'starters' => [], 'repos' => []], 'reviewCount' => 0, 'needsGitHubLink' => true, 'gitHubLinkPath' => '/settings/profile']);
+        ->assertExactJson(['starred' => [], 'needsYou' => [], 'threads' => [], 'needsYouCount' => 0, 'attentionCount' => 0, 'hasAnyThreads' => false, 'facets' => ['sources' => [], 'starters' => [], 'repos' => []], 'reviewCount' => 0, 'needsGitHubLink' => true, 'gitHubLinkPath' => '/settings/profile']);
 });
 
 it('refuses without a token, with a revoked phone and with a computer token', function () {

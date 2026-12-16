@@ -21,7 +21,7 @@ final class AppThreadListData
     /**
      * @param  list<string>  $sources
      * @param  list<string>  $starters
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, hasAnyThreads: bool, reviewCount: int, needsGitHubLink: bool, gitHubLinkPath: string, reviewGroups?: list<array{key: string, label: string, rows: list<array<string, mixed>>}>, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, attentionCount: int, hasAnyThreads: bool, reviewCount: int, needsGitHubLink: bool, gitHubLinkPath: string, reviewGroups?: list<array{key: string, label: string, rows: list<array<string, mixed>>}>, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}}
      */
     public static function for(User $user, ThreadListFilter $filter, ?string $search, array $sources = [], array $starters = []): array
     {
@@ -45,6 +45,7 @@ final class AppThreadListData
             'needsYou' => $needsYou,
             'threads' => self::typed($list['threads'], $closing),
             'needsYouCount' => NeedsYouCount::for($user, $isUnfilteredMine ? $list['needsYouCount'] : null),
+            'attentionCount' => $list['attentionCount'],
             'hasAnyThreads' => $list['hasAnyThreads'],
             'facets' => $list['facets'],
             'reviewCount' => $list['reviewCount'],
