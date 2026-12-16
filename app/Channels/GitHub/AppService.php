@@ -694,7 +694,8 @@ class AppService
 
         $sections = [];
         foreach ($runs as $run) {
-            if (($run['conclusion'] ?? null) !== 'failure') {
+            // Every conclusion that keeps a check from passing gets a heading, so the names cover all of them.
+            if (! in_array($run['conclusion'] ?? null, ['failure', 'cancelled', 'timed_out', 'action_required', 'startup_failure'], true)) {
                 continue;
             }
 

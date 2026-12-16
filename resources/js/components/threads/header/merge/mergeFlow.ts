@@ -62,10 +62,10 @@ function looksCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boole
 /**
  * How a blocker stands now. GitHub named it when the merge was tried, so a fact that already looked fine then (Yak's copy
  * of it lags) does not clear it: only a change since `baseline`, the facts when the dialog opened, or a pull request
- * that is mergeable now.
+ * that became mergeable since.
  */
 export function isCleared(blocker: MergeBlocker, row: Facts, baseline: Facts): boolean {
-    return row.merge.isMergeable || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || !looksCleared(blocker, baseline, baseline)));
+    return (row.merge.isMergeable && !baseline.merge.isMergeable) || (looksCleared(blocker, row, baseline) && (blocker.kind === 'missing_approval' || !looksCleared(blocker, baseline, baseline)));
 }
 
 /** What the meter and the footer button read. */
@@ -107,7 +107,7 @@ export function stayReason(row: MergeRow): string {
  * The pull requests "Merge #a and #b" merges: the open ones from the front of the merge order up to the first that cannot
  * merge. The rest stay, and the caption says why.
  */
-export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string): { toMerge: T[]; button: string; caption: string } | null {
+export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string | null): { toMerge: T[]; button: string; caption: string } | null {
     const open = rows.filter((row) => row.state === 'open');
     const stopAt = open.findIndex((row) => row.isDraft || !row.merge.isMergeable);
     const toMerge = stopAt === -1 ? open : open.slice(0, stopAt);
@@ -121,7 +121,7 @@ export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: str
     const button = stays.length === 0 && toMerge.length > 2 ? `Merge all ${toMerge.length}` : `Merge ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
     const staysText = stays.map((row, index) => (index === 0 ? `#${row.number} stays: ${stayReason(row)}.` : `#${row.number} waits for it.`)).join(' ');
 
-    return { toMerge, button, caption: `In order, ${shortMethod(methodLabelText).toLowerCase()}.${staysText === '' ? '' : ` ${staysText}`}` };
+    return { toMerge, button, caption: `In order, ${methodLabelText === null ? "each repo's default method" : shortMethod(methodLabelText).toLowerCase()}.${staysText === '' ? '' : ` ${staysText}`}` };
 }
 
 /** "Squash and merge" reads as "squash" in a caption. */
@@ -136,7 +136,14 @@ export function blockerCount(row: MergeRow & { requiredChecks: { passed: number;
 
 const INTENT_PREFIX = 'yak.merge-intent.';
 
-export type MergeIntent = { rowId: number; headSha: string; method: MergeMethod | null };
+/** What the person started before the trip to GitHub: only that action resumes. A merge of several and a review request (it needs reviewers) are not kept. */
+export type IntentAction = 'merge' | 'draft' | 'ready' | 'update-branch';
+
+export type MergeIntent = { rowId: number; headSha: string; method: MergeMethod | null; action: IntentAction };
+
+export function isResumable(action: string): action is IntentAction {
+    return action === 'merge' || action === 'draft' || action === 'ready' || action === 'update-branch';
+}
 
 /** The merge a person started before they went to GitHub to connect: kept per thread, resumed when they come back. */
 export function intentKey(threadId: string): string {
@@ -151,7 +158,7 @@ export function parseIntent(raw: string | null): MergeIntent | null {
     try {
         const value = JSON.parse(raw) as Partial<MergeIntent>;
 
-        return typeof value.rowId === 'number' && typeof value.headSha === 'string' ? { rowId: value.rowId, headSha: value.headSha, method: value.method ?? null } : null;
+        return typeof value.rowId === 'number' && typeof value.headSha === 'string' ? { rowId: value.rowId, headSha: value.headSha, method: value.method ?? null, action: value.action !== undefined && isResumable(value.action) ? value.action : 'merge' } : null;
     } catch {
         return null;
     }

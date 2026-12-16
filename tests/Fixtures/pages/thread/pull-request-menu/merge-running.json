@@ -956,7 +956,11 @@
                             "message": "Asking GitHub",
                             "result": null,
                             "startedAt": "2026-03-02T09:30:00+00:00",
-                            "finishedAt": null
+                            "finishedAt": null,
+                            "startedBy": {
+                                "name": "Jane Cooper",
+                                "isYou": true
+                            }
                         }
                     }
                 }

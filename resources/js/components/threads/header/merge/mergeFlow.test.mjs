@@ -45,6 +45,19 @@ test('a fact that looked fine when the dialog opened does not clear a blocker, a
     assert.equal(blockerProgress([{ kind: 'behind' }, { kind: 'other' }], row(1), stale).isAllCleared, true);
 });
 
+test('a blocker GitHub named is not cleared by a pull request that already read as mergeable', () => {
+    const mergeableAtOpen = row(1, { mergeableState: 'behind' });
+    assert.equal(blockerProgress([{ kind: 'other' }], mergeableAtOpen, mergeableAtOpen).isAllCleared, false);
+    const notMergeableAtOpen = row(1, { merge: merge({ isMergeable: false }) });
+    assert.equal(blockerProgress([{ kind: 'other' }], row(1), notMergeableAtOpen).isAllCleared, true);
+});
+
+test('merge all without a common method says each repo uses its own', () => {
+    const plan = mergeAllPlan([row(418), row(419)], null);
+    assert.equal(plan.button, 'Merge #418 and #419');
+    assert.match(plan.caption, /^In order, each repo's default method\./);
+});
+
 test('merge all names the pull requests that merge and why the others stay', () => {
     const plan = mergeAllPlan([row(418), row(419), row(420, { isDraft: true, merge: merge({ isMergeable: false }) })], 'Squash and merge');
     assert.equal(plan.button, 'Merge #418 and #419');
@@ -72,7 +85,9 @@ test('the button warns about the blockers it can see', () => {
 });
 
 test('a stored merge intent is read back, and rubbish is ignored', () => {
-    assert.deepEqual(parseIntent('{"rowId":3,"headSha":"abc","method":"merge"}'), { rowId: 3, headSha: 'abc', method: 'merge' });
+    assert.deepEqual(parseIntent('{"rowId":3,"headSha":"abc","method":"merge"}'), { rowId: 3, headSha: 'abc', method: 'merge', action: 'merge' });
+    assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"draft"}').action, 'draft');
+    assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"nuke"}').action, 'merge');
     assert.equal(parseIntent('nope'), null);
     assert.equal(parseIntent(null), null);
 });

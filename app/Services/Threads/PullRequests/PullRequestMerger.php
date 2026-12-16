@@ -10,6 +10,7 @@ use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use Illuminate\Support\Sleep;
 
 /**
  * Merges one pull request as a person, only the commit they saw. Asks GitHub for the merge state first, merges at
@@ -37,6 +38,9 @@ class PullRequestMerger
     /** GitHub's verdicts that let a pull request merge. `unstable` is checked for required failures below. */
     private const MERGEABLE = ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'];
 
+    /** How many times the merge state is read while GitHub still answers UNKNOWN. */
+    private const STATE_READS = 3;
+
     public function __construct(
         private readonly GitHubAsPerson $github,
         private readonly RepositoryMergeSettings $settings,
@@ -53,6 +57,12 @@ class PullRequestMerger
 
         try {
             $state = $this->github->pullRequest($user, $repoName, $number);
+
+            // GitHub computes the merge state on demand, so a first read can come back UNKNOWN.
+            for ($read = 1; $read < self::STATE_READS && $state !== null && $state['mergeStateStatus'] === 'UNKNOWN'; $read++) {
+                Sleep::sleep(2);
+                $state = $this->github->pullRequest($user, $repoName, $number);
+            }
         } catch (GitHubNeedsToken) {
             return $this->result($row, 'needs_token');
         } catch (GitHubRequestFailed $failure) {
@@ -65,6 +75,10 @@ class PullRequestMerger
 
         if ($state['headSha'] !== $seenHeadSha) {
             return $this->result($row, 'head_moved', ['headSha' => $state['headSha']]);
+        }
+
+        if ($state['mergeStateStatus'] === 'UNKNOWN') {
+            return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => 'GitHub is still working out the merge state', 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
         $blockers = $this->blockers($state);
@@ -148,7 +162,7 @@ class PullRequestMerger
         }
 
         if ($blockers === []) {
-            $blockers[] = ['kind' => 'other', 'label' => 'Blocked by the repository rules', 'detail' => $status === 'UNKNOWN' ? 'GitHub is still working out the merge state.' : 'GitHub will not merge this yet.', 'fix' => null];
+            $blockers[] = ['kind' => 'other', 'label' => 'Blocked by the repository rules', 'detail' => 'GitHub will not merge this yet.', 'fix' => null];
         }
 
         return $blockers;

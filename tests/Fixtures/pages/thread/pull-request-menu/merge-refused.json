@@ -994,7 +994,11 @@
                                 "url": "https://github.com/acme/widgets/pull/418"
                             },
                             "startedAt": "2026-03-02T09:30:00+00:00",
-                            "finishedAt": "2026-03-02T09:30:00+00:00"
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "startedBy": {
+                                "name": "Jane Cooper",
+                                "isYou": true
+                            }
                         }
                     }
                 }

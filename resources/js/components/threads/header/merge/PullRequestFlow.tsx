@@ -9,13 +9,15 @@ import type { ActionRun } from '@/types/async';
 import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
 import type { ThreadData } from '@/types/threads';
 import { MergeDialogs } from './MergeDialogs';
-import { dialogFor, earlierOpen, intentKey, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
+import { dialogFor, earlierOpen, intentKey, isResumable, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
+/** How long a resumed action waits for GitHub to finish connecting before it gives up. */
+const CONNECT_WAIT_MILLISECONDS = 30_000;
 
 /** What is on screen over the page: one dialog about one pull request. */
-export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; baseline: PullRequestRow | null };
+export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; baseline: PullRequestRow | null; action?: PullRequestActionKind | 'merge-all' };
 
 type Started =
     | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; isHandled: boolean }
@@ -129,10 +131,10 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             return undefined;
         }
 
-        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPendingRun || dialog !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
+        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
 
         return () => clearInterval(interval);
-    }, [isEnabled, hasPendingRun, dialog, reload]);
+    }, [isEnabled, hasPendingRun, dialog, resume, reload]);
 
     const track = useCallback((entry: Started) => {
         setStarted((previous) => [...previous.filter((candidate) => candidate.runId !== entry.runId), entry]);
@@ -163,7 +165,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
 
         if (!data.hasGitHubToken) {
             setOpenMenu(null);
-            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method: options.method, baseline: null });
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method: options.method, baseline: null, action: 'merge' });
 
             return;
         }
@@ -186,7 +188,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
         if (!data.hasGitHubToken) {
             const first = data.pullRequests.find((row) => row.state === 'open');
             setOpenMenu(null);
-            setDialog({ kind: 'no_token', rowId: first?.rowId ?? 0, result: null, method, baseline: null });
+            setDialog({ kind: 'no_token', rowId: first?.rowId ?? 0, result: null, method, baseline: null, action: 'merge-all' });
 
             return;
         }
@@ -223,33 +225,64 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
     }, [thread.id, reload]);
 
     const continueWithGitHub = useCallback((row: PullRequestRow | null, method: MergeMethod | null) => {
-        if (row?.headSha) {
+        const action = dialog?.action ?? 'merge';
+
+        if (row?.headSha && isResumable(action)) {
             try {
-                window.sessionStorage.setItem(intentKey(thread.id), JSON.stringify({ rowId: row.rowId, headSha: row.headSha, method }));
+                window.sessionStorage.setItem(intentKey(thread.id), JSON.stringify({ rowId: row.rowId, headSha: row.headSha, method, action }));
             } catch {
                 // The person connects anyway and clicks Merge again.
             }
         }
 
         window.location.href = data?.connectGitHubUrl ?? '/';
-    }, [thread.id, data?.connectGitHubUrl]);
+    }, [thread.id, data?.connectGitHubUrl, dialog?.action]);
 
-    // A merge started before the trip to GitHub continues once the token is there: with the commit the person saw.
+    // The action started before the trip to GitHub continues once the token is there, and only that action: a merge with the
+    // commit the person saw. GitHub can still be connecting when the person lands back, so the intent waits for the token.
     useEffect(() => {
         if (resume === null || data === null) {
             return;
         }
 
-        clearIntent(thread.id);
-        setResume(null);
         const row = data.pullRequests.find((candidate) => candidate.rowId === resume.rowId && candidate.state === 'open');
 
-        if (data.hasGitHubToken && row !== undefined) {
+        if (row === undefined) {
+            clearIntent(thread.id);
+            setResume(null);
+
+            return;
+        }
+
+        if (!data.hasGitHubToken) {
+            return;
+        }
+
+        clearIntent(thread.id);
+        setResume(null);
+
+        if (resume.action === 'merge') {
             post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: resume.headSha, ...(resume.method === null ? {} : { method: resume.method }) })
                 .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin: null, chain: [], method: resume.method, isHandled: false }))
                 .catch(fail('Could not start the merge'));
+        } else {
+            change(row, resume.action, resume.action === 'update-branch' ? { head_sha: resume.headSha } : {});
         }
-    }, [resume, data, thread.id, track]);
+    }, [resume, data, thread.id, track, change]);
+
+    useEffect(() => {
+        if (resume === null) {
+            return undefined;
+        }
+
+        const timeout = setTimeout(() => {
+            clearIntent(thread.id);
+            setResume(null);
+            toast.error('GitHub is not connected yet', { description: 'Try again once it finishes connecting.' });
+        }, CONNECT_WAIT_MILLISECONDS);
+
+        return () => clearTimeout(timeout);
+    }, [resume, thread.id]);
 
     // A run this browser started has ended: open what its result asks for, and celebrate a merge.
     useEffect(() => {
@@ -305,7 +338,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
 
                     if (result?.outcome === 'needs_token') {
                         setOpenMenu(null);
-                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null });
+                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null, action: entry.action });
                     } else if (result?.outcome === 'refused') {
                         toast.error('GitHub refused it', { description: result.reason ?? undefined });
                     }

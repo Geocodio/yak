@@ -151,7 +151,7 @@ function MergedBlock({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow
         <div className="flex flex-col gap-2.5 p-3.5" data-testid="merged-summary">
             <div className="flex items-start gap-[9px] text-[12.5px] leading-[18px]">
                 <GitMerge size={14} strokeWidth={2.2} aria-hidden className="mt-0.5 shrink-0 text-merged" />
-                <span className="flex-1">{result !== null ? 'Merged by you' : 'Merged'}</span>
+                <span className="flex-1">{result !== null && run?.startedBy != null ? (run.startedBy.isYou ? 'Merged by you' : `Merged by ${run.startedBy.name}`) : 'Merged'}</span>
                 {run?.finishedAt != null && result !== null && <span className="text-[11.5px] text-muted">{formatAgo(run.finishedAt)}</span>}
             </div>
             {details.length > 0 && <div className="pl-[23px] text-[11.5px] text-muted">{details.join(' · ')}</div>}
@@ -283,7 +283,7 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
     const open = rows.filter((row) => row.state === 'open');
     const common = defaultCommonMethod(open);
     const [method, setMethod] = useState<MergeMethod | null>(common);
-    const label = commonMethods(open).find((candidate) => candidate.method === method)?.label ?? 'Squash and merge';
+    const label = common === null ? null : (commonMethods(open).find((candidate) => candidate.method === method)?.label ?? 'Squash and merge');
     const plan = mergeAllPlan(open, label);
     const firstMergeable = open.find((row) => row.merge.isMergeable && !row.isDraft)?.rowId;
 
@@ -302,7 +302,7 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
                             Merging…
                         </ActionButton>
                     ) : (
-                        <MergeSplit label={plan.button} methods={commonMethods(open)} method={method} onMethod={setMethod} onMerge={(trigger) => flow.requestMergeAll(plan.toMerge, method, trigger)} testId="merge-all-button" />
+                        <MergeSplit label={plan.button} methods={common === null ? null : commonMethods(open)} method={common === null ? null : method} onMethod={setMethod} onMerge={(trigger) => flow.requestMergeAll(plan.toMerge, common === null ? null : method, trigger)} testId="merge-all-button" />
                     )}
                     <div className="text-[11.5px] text-muted" data-testid="merge-all-caption">{plan.caption}</div>
                 </div>

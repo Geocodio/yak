@@ -1045,7 +1045,11 @@
                     }
                 },
                 "startedAt": "2026-03-02T09:30:00+00:00",
-                "finishedAt": "2026-03-02T09:30:00+00:00"
+                "finishedAt": "2026-03-02T09:30:00+00:00",
+                "startedBy": {
+                    "name": "Jane Cooper",
+                    "isYou": true
+                }
             },
             "pullRequests": [
                 {
@@ -1200,7 +1204,11 @@
                                 "reason": null
                             },
                             "startedAt": "2026-03-02T09:30:00+00:00",
-                            "finishedAt": "2026-03-02T09:30:00+00:00"
+                            "finishedAt": "2026-03-02T09:30:00+00:00",
+                            "startedBy": {
+                                "name": "Jane Cooper",
+                                "isYou": true
+                            }
                         }
                     }
                 }

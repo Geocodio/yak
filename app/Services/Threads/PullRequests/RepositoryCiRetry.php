@@ -46,6 +46,11 @@ class RepositoryCiRetry
             $row->forceFill(['ci_checks' => $checks])->save();
         }
 
+        // Checks the base branch does not require cannot stop a merge: a result that only fails those counts as green.
+        if (! $passed && $this->onlyOptionalChecksFailed($row)) {
+            $passed = true;
+        }
+
         $headTask = YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->first();
 
         if (! $passed && $headTask !== null && $this->heldEvents->holdIfDeviceOwned(
@@ -80,11 +85,6 @@ class RepositoryCiRetry
 
         $row->recordChecks('failing', $commitSha);
 
-        // Checks the base branch does not require cannot stop a merge, so they do not spend a fix.
-        if ($repository !== null && $this->optionalChecks->areAllOptional($repository, array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name'), $row->pull_request_number)) {
-            return;
-        }
-
         if ($row->ci_retry_count < (int) config('yak.max_attempts')) {
             $row->increment('ci_retry_count');
             RetryRepositoryCiJob::dispatch($row->id, $output, $synced === false ? $repository?->default_branch : null);
@@ -93,6 +93,13 @@ class RepositoryCiRetry
         }
 
         $this->giveUp($row, $headTask, 'after the retry limit');
+    }
+
+    private function onlyOptionalChecksFailed(ThreadRepository $row): bool
+    {
+        $repository = Repository::query()->where('slug', $row->repo)->first();
+
+        return $repository !== null && $this->optionalChecks->areAllOptional($repository, array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name'), $row->pull_request_number);
     }
 
     /**

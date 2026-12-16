@@ -367,7 +367,7 @@ test.describe('the confetti', () => {
         await openMenu(page);
         await page.getByTestId('merge-button').click();
         await yak.waitForSent('POST', /\/merge$/);
-        row.actionRuns = { merge: { id: 99, kind: 'pull-request.merge:1', status: 'done', message: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), result: { outcome: 'merged', rowId: 1, number: 418, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, bypassRole: null, url: row.url } } };
+        row.actionRuns = { merge: { id: 99, kind: 'pull-request.merge:1', status: 'done', message: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), startedBy: { name: 'Jane Cooper', isYou: true }, result: { outcome: 'merged', rowId: 1, number: 418, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, bypassRole: null, url: row.url } } };
         row.state = 'merged';
     }
 
@@ -385,6 +385,16 @@ test.describe('the confetti', () => {
 
         await expect(page.getByTestId('merged-summary')).toContainText('Merged by you', { timeout: 8_000 });
         await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(0);
+    });
+
+    test('names who merged when it was somebody else', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/merged', (data) => {
+            const run = data.pullRequests[0].actionRuns.merge;
+            run.startedBy = { name: 'Ana Silva', isYou: false };
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('merged-summary')).toContainText('Merged by Ana Silva');
     });
 
     test('is not fired for a merge that was already done when the page loaded', async ({ yak, page }) => {

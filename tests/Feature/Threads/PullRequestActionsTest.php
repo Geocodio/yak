@@ -5,6 +5,7 @@ use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\ChangePullRequestJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\ActionRun;
@@ -20,6 +21,7 @@ use App\Services\Threads\PullRequests\RepositoryMergeSettings;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 
 /** @return array{user: User, thread: Thread, row: ThreadRepository} */
 function mergeWorld(array $row = [], array $user = []): array
@@ -426,7 +428,7 @@ it('does not start a CI fix when only checks the base branch does not require fa
     app(RepositoryCiRetry::class)->handleResult($world['row'], false, 'boom', 'abc');
 
     $startsFix ? Queue::assertPushed(RetryRepositoryCiJob::class) : Queue::assertNotPushed(RetryRepositoryCiJob::class);
-    expect($world['row']->refresh()->ci_status)->toBe('failing');
+    expect($world['row']->refresh()->ci_status)->toBe($startsFix ? 'failing' : 'passing');
 })->with([
     'optional check fails' => [['present' => true, 'names' => ['tests']], false],
     'required check fails' => [['present' => true, 'names' => ['tests', 'coverage']], true],
@@ -454,4 +456,77 @@ it('shows the menu props from stored facts without calling GitHub', function () 
         ->assertJsonPath('state', 'ready');
     expect($response->json('connectGitHubUrl'))->toContain('return=%2Fthreads%2F');
     Http::assertNothingSent();
+});
+
+it('opens the pull request when only optional checks fail on a row without one', function () {
+    config()->set('yak.channels.github.installation_id', 99);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('requiredStatusChecks')->andReturn(['present' => true, 'names' => ['tests']]);
+    $world = mergeWorld(['role' => 'changes', 'pull_request_number' => null, 'pull_request_url' => null, 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'coverage', 'state' => 'failing']]]);
+    Queue::fake([RetryRepositoryCiJob::class, OpenRepositoryPullRequestJob::class]);
+
+    app(RepositoryCiRetry::class)->handleResult($world['row'], false, 'boom', 'abc');
+
+    Queue::assertPushed(OpenRepositoryPullRequestJob::class);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+    expect($world['row']->refresh()->ci_status)->toBe('passing');
+});
+
+it('does not merge an unstable pull request that has a failing required check', function () {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [failedCheck('tests', true)]))]);
+
+    expect(runMerge($world)->result['outcome'])->toBe('blocked');
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+});
+
+it('reads the merge state again while GitHub answers UNKNOWN and merges once it resolves', function () {
+    Sleep::fake();
+    $world = mergeWorld();
+    Http::fake([
+        'api.github.com/graphql' => Http::sequence()->push(githubPullRequest(['mergeStateStatus' => 'UNKNOWN']))->push(githubPullRequest()),
+        'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['merged' => true]),
+    ]);
+
+    expect(runMerge($world)->result['outcome'])->toBe('merged');
+    Sleep::assertSleptTimes(1);
+});
+
+it('blocks without a bypass when the merge state stays UNKNOWN', function () {
+    Sleep::fake();
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNKNOWN', 'viewerCanMergeAsAdmin' => true], 'ADMIN'))]);
+
+    $result = runMerge($world, bypass: true)->result;
+
+    expect($result['outcome'])->toBe('blocked')
+        ->and($result['canBypass'])->toBeFalse()
+        ->and($result['blockers'][0]['label'])->toBe('GitHub is still working out the merge state');
+    Sleep::assertSleptTimes(2);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+});
+
+it('answers needs_token for merge all when the person has no GitHub token', function () {
+    $world = mergeWorld([], ['github_access_token' => null]);
+    $run = ActionRuns::start($world['thread'], MergeAllPullRequestsJob::KIND, $world['user']);
+
+    (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$world['row']->id => 'abc123def'], null))->handle();
+
+    expect($run->refresh()->result['outcome'])->toBe('needs_token');
+    Http::assertNothingSent();
+});
+
+it('says who started a run and whether the viewer is that person', function () {
+    $world = mergeWorld();
+    ActionRuns::start($world['thread'], MergePullRequestJob::kindFor($world['row']->id), $world['user'])->succeed(['outcome' => 'merged']);
+    Queue::fake();
+
+    $this->actingAs($world['user'])->getJson(route('threads.pull-requests.show', $world['thread']))
+        ->assertJsonPath('pullRequests.0.actionRuns.merge.startedBy', ['name' => $world['user']->name, 'isYou' => true]);
+
+    $other = User::factory()->create();
+    $world['thread']->forceFill(['visibility' => 'team'])->save();
+    $this->actingAs($other)->getJson(route('threads.pull-requests.show', $world['thread']))
+        ->assertJsonPath('pullRequests.0.actionRuns.merge.startedBy', ['name' => $world['user']->name, 'isYou' => false]);
 });

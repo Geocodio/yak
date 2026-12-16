@@ -40,7 +40,7 @@ export type MergeAllResult = {
     stoppedAt: { rowId: number; number: number | null; repo: string; result: MergeResult } | null;
 };
 
-export type PullRequestActionRun<Result = Record<string, unknown>> = Omit<ActionRun, 'result'> & { result: Result | null };
+export type PullRequestActionRun<Result = Record<string, unknown>> = Omit<ActionRun, 'result'> & { result: Result | null; startedBy: { name: string; isYou: boolean } | null };
 
 export type PullRequestMergeFacts = {
     branch: string | null;

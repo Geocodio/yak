@@ -9,6 +9,7 @@ use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Jobs\Threads\ChangePullRequestJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadDiffRepository;
@@ -29,7 +30,7 @@ use Illuminate\Support\Str;
  * `threads.pull-requests.merge-all`. Their `result` shapes are documented on the jobs that write them.
  *
  * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
- * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
+ * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string, startedBy: ?array{name: string, isYou: bool}}
  */
 class ThreadPullRequestsPanel
 {
@@ -66,7 +67,7 @@ class ThreadPullRequestsPanel
         $previousOpen = null;
         $botLogin = $this->github->knownAppBotLogin();
         $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique())->get()->keyBy('slug');
-        $runs = ActionRunData::forKinds($thread, ['pull-request.*'], 30);
+        $runs = $this->withStarters(ActionRunData::forKinds($thread, ['pull-request.*'], 30), $viewer);
         $yakReviewing = ThreadList::yakReviewingRows($rows);
         $login = $viewer?->github_login === null ? null : strtolower($viewer->github_login);
         $openPosition = 0;
@@ -214,6 +215,23 @@ class ThreadPullRequestsPanel
             ],
             'actionRuns' => $rowRuns,
         ];
+    }
+
+    /**
+     * Each run with who started it, so a page can say "Merged by you" only to the person who merged.
+     *
+     * @param  array<string, array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}>  $runs
+     * @return array<string, ActionRunShape>
+     */
+    private function withStarters(array $runs, ?User $viewer): array
+    {
+        $starters = ActionRun::query()->whereIn('id', array_column($runs, 'id'))->with('startedBy:id,name')->get()->keyBy('id');
+
+        return array_map(function (array $run) use ($starters, $viewer): array {
+            $starter = $starters->get($run['id'])?->startedBy;
+
+            return [...$run, 'startedBy' => $starter === null ? null : ['name' => $starter->name, 'isYou' => $starter->id === $viewer?->id]];
+        }, $runs);
     }
 
     /**
