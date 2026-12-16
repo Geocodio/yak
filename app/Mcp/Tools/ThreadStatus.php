@@ -14,6 +14,7 @@ use App\Services\Stacks\StackListing;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Facades\DB;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -102,7 +103,7 @@ class ThreadStatus extends YakTool
 
     private function cost(Thread $thread): string
     {
-        $runs = (float) TaskRun::query()->where('thread_id', $thread->id)->sum('cost_usd');
+        $runs = (float) TaskRun::query()->where('thread_id', $thread->id)->sum(DB::raw('cost_usd + recorded_cost_usd'));
         $api = ThreadTasks::apiSpendUsd($thread->tasks()->select('tasks.id'));
 
         return sprintf('Cost so far: $%.2f in runs, $%.2f in API spend', $runs, $api);

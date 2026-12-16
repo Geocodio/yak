@@ -152,7 +152,7 @@ final class ThreadRequestData
     private static function runDetails(Thread $thread, ?YakTask $head): array
     {
         $totals = TaskRun::query()->where('thread_id', $thread->id)
-            ->selectRaw('count(*) as run_count, coalesce(sum(num_turns), 0) as step_count, coalesce(sum(total_ms), 0) as total_ms, coalesce(sum(cost_usd), 0) as cost_usd, min(started_at) as started_at, max(finished_at) as finished_at, sum(case when finished_at is null then 1 else 0 end) as unfinished')
+            ->selectRaw('count(*) as run_count, coalesce(sum(num_turns), 0) as step_count, coalesce(sum(total_ms), 0) as total_ms, coalesce(sum(cost_usd + recorded_cost_usd), 0) as cost_usd, min(started_at) as started_at, max(finished_at) as finished_at, sum(case when finished_at is null then 1 else 0 end) as unfinished')
             ->toBase()->get()->sole();
         $latest = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
         $hasFailed = $latest !== null && ($latest->turn_state === TurnState::Failed || in_array($latest->outcome, [TaskRunOutcome::Error, TaskRunOutcome::Exception], true));
