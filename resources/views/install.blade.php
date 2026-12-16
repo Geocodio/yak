@@ -34,10 +34,22 @@ auto_update_on() {
   mv "$settings_tmp" "$settings_file"
 }
 set_auto_update() {
-  # plutil on macOS (python3 there can be a stub that opens an install prompt), python3 elsewhere.
-  if command -v plutil >/dev/null 2>&1; then
-    plutil -extract extraKnownMarketplaces.yak.source json -o /dev/null "$1" >/dev/null 2>&1 \
-      && plutil -replace extraKnownMarketplaces.yak.autoUpdate -bool true "$1" >/dev/null 2>&1
+  # JavaScript for Automation on macOS (python3 there can be a stub that opens an install prompt), python3 elsewhere.
+  # Both keep the key order and write two-space JSON, as Claude Code does.
+  if command -v osascript >/dev/null 2>&1; then
+    osascript -l JavaScript - "$1" >/dev/null 2>&1 <<'JXA'
+function run(argv) {
+  ObjC.import('Foundation');
+  const path = argv[0];
+  const text = $.NSString.stringWithContentsOfFileEncodingError(path, $.NSUTF8StringEncoding, null);
+  if (text.isNil()) { throw new Error('unreadable'); }
+  const settings = JSON.parse(text.js);
+  const entry = (settings.extraKnownMarketplaces || {}).yak;
+  if (!entry || !entry.source) { throw new Error('no yak source'); }
+  entry.autoUpdate = true;
+  if (!$(JSON.stringify(settings, null, 2) + '\n').writeToFileAtomicallyEncodingError(path, false, $.NSUTF8StringEncoding, null)) { throw new Error('unwritable'); }
+}
+JXA
   elif command -v python3 >/dev/null 2>&1; then
     python3 - "$1" >/dev/null 2>&1 <<'PY'
 import json, sys
