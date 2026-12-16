@@ -36,7 +36,7 @@ final class ApiRequestRules
         ]);
     }
 
-    private static function storedManifest(Thread $thread): ?PreviewManifest
+    public static function storedManifest(Thread $thread): ?PreviewManifest
     {
         $stored = $thread->repo === null ? null : Repository::query()->where('slug', $thread->repo)->first()?->storedSettings()->previewManifest();
 

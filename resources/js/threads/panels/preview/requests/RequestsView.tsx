@@ -1,3 +1,4 @@
+import { Braces } from 'lucide-react';
 import { usePage } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -32,6 +33,8 @@ type Props = {
     follow?: PanelProps['follow'];
     /** The app of the sandbox whose requests are shown and that receives them. */
     appName: string;
+    /** The host of that app, greyed in front of the path. */
+    host?: string | null;
     /** How many `api_requests.changed` events arrived; the list is read again when it changes. */
     version: number;
     /** Puts a message into the composer for the person to send; nothing is sent. */
@@ -64,7 +67,7 @@ function blockedBecause(draft: ApiDraft, pathValues: Record<string, string>, key
     return null;
 }
 
-export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequestId = null, openResponseId = null, openCompareWithId = null, openToken = 0, appName, version, onAskYak }: Props) {
+export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequestId = null, openResponseId = null, openCompareWithId = null, openToken = 0, appName, host = null, version, onAskYak }: Props) {
     const meId = usePage<SharedProps>().props.auth.user?.id ?? null;
     const api = useApiRequests(targetThreadId, version, appName);
     const requests = useMemo(() => api.requests.filter((request) => request.app === appName), [api.requests, appName]);
@@ -337,6 +340,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                         isChanged={hasChanges}
                         isOwn={isOwn}
                         keys={api.meta?.keys ?? null}
+                        host={host}
                         endpoints={api.endpoints}
                         pathValues={pathValues}
                         curlHost={curlHost}
@@ -390,7 +394,12 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                             onDelete={removeSelected}
                         />
                     ) : (
-                        <p className="p-3 text-[12.5px] text-muted">Send the request to see the response here.</p>
+                        <div className="flex flex-1 flex-col items-center justify-center gap-2.5 bg-panel-2/40 p-6 text-[13px] text-muted" data-testid="api-no-response">
+                            <span className="grid size-9 place-items-center rounded-card bg-panel-2" aria-hidden="true">
+                                <Braces size={17} />
+                            </span>
+                            No response yet
+                        </div>
                     )}
                 </div>
                 )}

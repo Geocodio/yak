@@ -89,7 +89,7 @@ test('a click opens Preview on Requests with that request, and the line about th
 
 test('a line of another app opens that app\'s Requests', async ({ yak, page }) => {
     await yak.open('thread/api-requests', (props) => {
-        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false };
+        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false, hasApi: true };
         props.thread.preview.apps.push(second);
         props.thread.preview.targets[0].apps.push(second);
     });

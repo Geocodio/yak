@@ -2,12 +2,12 @@ import { expect, test } from './support/yak.ts';
 import { appHtml, answerNoteStore, appOrigin, previewTab, serveFrames } from './files/helpers.ts';
 
 const apiOrigin = 'https://t-acmeapp01--api.yak.example.com';
-type App = { name: string; url: string | null; path: string; isDefault: boolean };
+type App = { name: string; url: string | null; path: string; isDefault: boolean; hasApi: boolean };
 type Target = { threadId: string; title: string; kind: string; url: string | null; state: string; canRestore: boolean; apps: App[] };
 type Props = { thread: { preview: { apps: App[]; state: string; targets: Target[] } }; appNotes?: unknown };
 
-const web: App = { name: 'web', url: `${appOrigin}/`, path: '/', isDefault: true };
-const api: App = { name: 'api', url: `${apiOrigin}/`, path: '/v1', isDefault: false };
+const web: App = { name: 'web', url: `${appOrigin}/`, path: '/', isDefault: true, hasApi: false };
+const api: App = { name: 'api', url: `${apiOrigin}/`, path: '/v1', isDefault: false, hasApi: true };
 
 /** The Preview tab with a plain running app, so that the frame is the bare preview frame. */
 const withApps = (apps: App[], keepNotes = false) => (props: Props): void => {
@@ -25,6 +25,30 @@ test('shows no switcher while the preview has one app', async ({ yak, page }) =>
 
     await expect(page.getByTestId('preview-frame')).toBeVisible();
     await expect(page.getByTestId('preview-app-switcher')).toHaveCount(0);
+});
+
+test('shows Browser and API for an app with an API, and no view control for one without', async ({ yak, page }) => {
+    await yak.open('thread/files/editor', withApps([web, api]), previewTab);
+
+    await expect(page.getByTestId('preview-view-switch')).toHaveCount(0);
+
+    await page.getByTestId('preview-app-api').click();
+    await expect(page.getByTestId('preview-view-page')).toHaveText('Browser');
+    await expect(page.getByTestId('preview-view-requests')).toHaveText('API');
+    await expect(page.getByTestId('preview-toolbar')).not.toContainText("thread's sandbox");
+});
+
+test('leaves the API view when an app without an API is chosen', async ({ yak, page }) => {
+    await yak.open('thread/files/editor', withApps([web, api]), previewTab);
+    await page.getByTestId('preview-app-api').click();
+    await page.getByTestId('preview-view-requests').click();
+    await expect(page.getByTestId('api-requests-view')).toBeVisible();
+
+    await page.getByTestId('preview-app-web').click();
+
+    await expect(page.getByTestId('api-requests-view')).toHaveCount(0);
+    await expect(page.getByTestId('preview-view-switch')).toHaveCount(0);
+    await expect(page.getByTestId('preview-frame')).toHaveAttribute('src', `${appOrigin}/`);
 });
 
 test('lists both apps with the default selected', async ({ yak, page }) => {
@@ -92,8 +116,8 @@ test('keeps an app that needs a rebuild focusable but not choosable, and says wh
     await expect(page.getByTestId('preview-app-web')).toHaveAttribute('aria-checked', 'true');
 });
 
-const childWeb: App = { name: 'web', url: 'https://t-def7654321.yak.example.com/', path: '/', isDefault: true };
-const childApi: App = { name: 'api', url: 'https://t-def7654321--api.yak.example.com/', path: '/', isDefault: false };
+const childWeb: App = { name: 'web', url: 'https://t-def7654321.yak.example.com/', path: '/', isDefault: true, hasApi: false };
+const childApi: App = { name: 'api', url: 'https://t-def7654321--api.yak.example.com/', path: '/', isDefault: false, hasApi: true };
 
 /** The thread's own two apps, and a sub-thread sandbox with two apps of its own. */
 const withSubThread = (props: Props): void => {

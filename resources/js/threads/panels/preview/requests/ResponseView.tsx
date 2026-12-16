@@ -1,4 +1,5 @@
 import { ConfirmDialog, cn, toast } from '@geocodio/console-ui';
+import { GitCompareArrows, MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
@@ -6,12 +7,13 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import { CodeViewer } from '@/components/editor/CodeViewer';
 import { baselineFor, comparableBody, readableBody } from '@/threads/api-requests/compareResponses';
 import { isTextType, responseExtension } from '@/threads/api-requests/responseFile';
-import { announce, askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, type ResponseContext } from '@/threads/api-requests/responseWords';
+import { askWhyMessage, keyWords, sizeWords, stateLabel, stateWords, statusWords, type ResponseContext } from '@/threads/api-requests/responseWords';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import type { ApiRequestItem, ApiResponseBody, ApiResponseItem } from '@/types/api-requests';
 import { CompareView } from './CompareView';
 import { ResponseNote } from './ResponseNote';
 import { ResponseMenu } from './ResponseMenu';
+import { statusBackground, statusTone } from './methodTone';
 
 type Props = {
     request: ApiRequestItem;
@@ -134,9 +136,20 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-2 p-3" data-testid="api-response">
             <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-                <span className="font-mono font-medium text-body" data-testid="api-response-status">
-                    {response.state === 'answered' ? `${announce(response)}, ${sizeWords(response.bodyBytes)}` : stateLabel(response)}
+                <span
+                    className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-pill px-2 font-mono text-[12px] font-semibold', response.state === 'answered' && response.status !== null ? `${statusTone(response.status)} ${statusBackground(response.status)}` : 'bg-panel-2 text-body')}
+                    data-testid="api-response-status"
+                >
+                    {response.state === 'answered' && response.status !== null && <span className="size-1.5 rounded-pill bg-current" aria-hidden="true" />}
+                    {response.state === 'answered' ? statusWords(response.status ?? 0) : stateLabel(response)}
                 </span>
+                {response.state === 'answered' && (
+                    <span className="font-mono text-[12px] text-muted">
+                        {response.durationMs !== null && `${response.durationMs} ms`}
+                        {response.durationMs !== null && <span className="mx-2 inline-block size-[3px] rounded-pill bg-faint align-middle" aria-hidden="true" />}
+                        {sizeWords(response.bodyBytes)}
+                    </span>
+                )}
                 <span className="ml-auto flex items-center gap-1.5">
                     <select
                         aria-label="Response shown"
@@ -152,7 +165,8 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                         ))}
                     </select>
                     {canNote && (
-                        <button type="button" aria-pressed={isNoting} onClick={() => setIsNoting((current) => !current)} className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isNoting && 'bg-panel-2')} data-testid="api-response-add-note">
+                        <button type="button" aria-pressed={isNoting} onClick={() => setIsNoting((current) => !current)} className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-[12.5px] font-medium text-muted hover:bg-panel-2 hover:text-body', isNoting && 'bg-panel-2 text-body')} data-testid="api-response-add-note">
+                            <MessageSquare size={13} aria-hidden="true" />
                             Add note
                         </button>
                     )}
@@ -161,8 +175,9 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                             type="button"
                             aria-pressed={isComparing}
                             onClick={() => setIsComparing((current) => !current)}
-                            className={cn('cursor-pointer rounded-control border border-hair px-2.5 py-0.5 text-[12px] text-body', isComparing && 'bg-panel-2')}
+                            className={cn('inline-flex cursor-pointer items-center gap-1.5 rounded-control px-2 py-1 text-[12.5px] font-medium text-muted hover:bg-panel-2 hover:text-body', isComparing && 'bg-panel-2 text-body')}
                         >
+                            <GitCompareArrows size={13} aria-hidden="true" />
                             Compare
                         </button>
                     )}

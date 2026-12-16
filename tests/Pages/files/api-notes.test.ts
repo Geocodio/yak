@@ -167,7 +167,7 @@ test('a note on the response of another app opens that app\'s Requests', async (
     note.anchor.app = 'storefront';
     answerNotes(yak, [note]);
     await yak.open('thread/api-requests', (props) => {
-        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false };
+        const second = { name: 'storefront', url: 'https://t-acmeapp01.yak.example.com/', path: '/', isDefault: false, hasApi: true };
         props.thread.preview.apps.push(second);
         props.thread.preview.targets[0].apps.push(second);
     }, previewTab);
