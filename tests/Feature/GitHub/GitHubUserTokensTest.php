@@ -2,8 +2,10 @@
 
 use App\Channels\GitHub\GitHubUserTokens;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\SpreadPersonGhTokenJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -257,9 +259,32 @@ it('the spread job reinstalls the person\'s running sandboxes only', function ()
     $make($other);
     $make(null);
 
-    $credentials = Mockery::mock(ThreadGitHubCredentials::class);
-    $credentials->shouldReceive('install')->once()->with(Mockery::on(fn (Thread $thread) => $thread->id === $mine->id));
-    app()->instance(ThreadGitHubCredentials::class, $credentials);
+    Queue::fake();
 
     app()->call([new SpreadPersonGhTokenJob($person->id), 'handle']);
+
+    Queue::assertPushed(InstallThreadGhTokenJob::class, 1);
+    Queue::assertPushed(InstallThreadGhTokenJob::class, fn ($job) => $job->threadId === $mine->id);
+});
+
+it('the install job reinstalls a running open thread and skips a closed one', function () {
+    [$running] = threadWithTask();
+    $running->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+    [$closed] = threadWithTask();
+    $closed->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'status' => ThreadStatus::Closed])->save();
+
+    $credentials = Mockery::mock(ThreadGitHubCredentials::class);
+    $credentials->shouldReceive('install')->once()->with(Mockery::on(fn (Thread $thread) => $thread->id === $running->id));
+
+    app()->call([new InstallThreadGhTokenJob($running->id), 'handle'], ['credentials' => $credentials]);
+    app()->call([new InstallThreadGhTokenJob($closed->id), 'handle'], ['credentials' => $credentials]);
+});
+
+it('for() dispatches the spread job when it refreshes an expired token', function () {
+    Queue::fake();
+    fakeGitHubRefresh();
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBe('ghu_new');
+    Queue::assertPushed(SpreadPersonGhTokenJob::class, fn ($job) => $job->userId === $user->id);
 });
