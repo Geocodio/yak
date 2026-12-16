@@ -52,7 +52,7 @@ final class ThreadRequestStatus
         };
 
         // The brief of a public sub-thread waits for a person: the thread says what it needs, not that it works.
-        if ($key === 'needs_you' && app(PublicTextChecks::class)->briefIsWaiting($thread->id)) {
+        if ($key === 'needs_you' && ($thread->isChild() && app(PublicTextChecks::class)->briefIsWaiting($thread->id))) {
             return ['key' => 'needs_you', 'label' => 'Needs review', 'tone' => 'warn'];
         }
 
@@ -135,7 +135,7 @@ final class ThreadRequestStatus
             || self::hasLaterRequestFailed($head?->status, $latestRun);
 
         return match (true) {
-            $head?->status === TaskStatus::AwaitingClarification, ! $thread->hasRepository(), app(PublicTextChecks::class)->briefIsWaiting($thread->id) => 'needs_you',
+            $head?->status === TaskStatus::AwaitingClarification, ! $thread->hasRepository(), ($thread->isChild() && app(PublicTextChecks::class)->briefIsWaiting($thread->id)) => 'needs_you',
             $hasStopped && ThreadTurns::activeTurn($thread) === null => 'stopped',
             in_array($head?->status, self::WORKING_TASK_STATUSES, true), ThreadTurns::activeTurn($thread) !== null, ThreadAgent::hasRunning($thread->id) => 'working',
             default => 'done',
