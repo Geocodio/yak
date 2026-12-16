@@ -3,6 +3,7 @@
 namespace App\Services\Ssh;
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\ShellNotReady;
 use App\Jobs\PrepareShellUserJob;
 use App\Models\Thread;
 use App\Models\User;
@@ -27,7 +28,10 @@ class SandboxAuthorizedKeys
         private SshKeyDirectory $directory,
     ) {}
 
-    public function sync(Thread $thread): void
+    /**
+     * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>|null  $entries  the terminal keys to grant; the stored ones when null
+     */
+    public function sync(Thread $thread, ?array $entries = null): void
     {
         $lines = [];
 
@@ -37,7 +41,7 @@ class SandboxAuthorizedKeys
             }
         }
 
-        foreach ($this->liveEphemeral($thread) as $line) {
+        foreach ($this->liveEphemeral($thread, $entries ?? $this->entries($thread)) as $line) {
             $lines[] = 'restrict,pty ' . $line;
         }
 
@@ -48,15 +52,18 @@ class SandboxAuthorizedKeys
         );
 
         if ($result->exitCode() === SandboxShellUser::NOT_READY) {
-            // A sandbox that was running before shells moved to `dev`: the job prepares it, and the next open works.
+            // A sandbox that was running before shells moved to `dev`: the job prepares it (and removes any key it holds), and the next open works.
+            Cache::forget(SandboxShellUser::readyCacheKey($thread));
             PrepareShellUserJob::dispatch($thread->id);
 
-            throw new RuntimeException('The sandbox is being prepared for shells. Try again in a moment.');
+            throw new ShellNotReady;
         }
 
         if ($result->failed()) {
             throw new RuntimeException('Writing authorized_keys failed: ' . trim($result->errorOutput()));
         }
+
+        Cache::put(SandboxShellUser::readyCacheKey($thread), true, SandboxShellUser::READY_SECONDS);
     }
 
     /**
@@ -68,8 +75,8 @@ class SandboxAuthorizedKeys
         $entries = $this->entries($thread);
         $entries[$key->fingerprint] = ['line' => $key->line(), 'expires_at' => now()->getTimestamp() + $ttlSeconds, 'user_id' => $userId];
 
+        $this->sync($thread, $entries);
         $this->remember($thread, $entries);
-        $this->sync($thread);
     }
 
     public function removeEphemeral(Thread $thread, string $fingerprint): void
@@ -77,8 +84,8 @@ class SandboxAuthorizedKeys
         $entries = $this->entries($thread);
         unset($entries[$fingerprint]);
 
+        $this->sync($thread, $entries);
         $this->remember($thread, $entries);
-        $this->sync($thread);
     }
 
     /**
@@ -87,38 +94,50 @@ class SandboxAuthorizedKeys
     public function sweep(): void
     {
         foreach (array_keys(Cache::get(self::INDEX_KEY, [])) as $threadId) {
-            $thread = Thread::withoutGlobalScopes()->find($threadId);
-            $entries = $thread === null ? [] : $this->entries($thread);
-            $live = array_filter($entries, fn (array $entry): bool => $entry['expires_at'] > now()->getTimestamp());
-
-            if ($thread === null) {
-                $this->forget((int) $threadId);
-
-                continue;
-            }
-
-            if (count($live) === count($entries)) {
-                continue;
-            }
-
-            $this->remember($thread, $live);
-
-            if ($thread->sandbox_state === ThreadSandboxState::Running) {
-                $this->sync($thread);
+            try {
+                $this->sweepThread((int) $threadId);
+            } catch (\Throwable $exception) {
+                // One sandbox that cannot be written to must not stop the revocation for the others; the next sweep tries again.
+                report($exception);
             }
         }
     }
 
+    private function sweepThread(int $threadId): void
+    {
+        $thread = Thread::withoutGlobalScopes()->find($threadId);
+
+        if ($thread === null) {
+            $this->forget($threadId);
+
+            return;
+        }
+
+        $entries = $this->entries($thread);
+        $live = array_filter($entries, fn (array $entry): bool => $entry['expires_at'] > now()->getTimestamp());
+
+        if (count($live) === count($entries)) {
+            return;
+        }
+
+        if ($thread->sandbox_state === ThreadSandboxState::Running) {
+            $this->sync($thread, $live);
+        }
+
+        $this->remember($thread, $live);
+    }
+
     /**
+     * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>  $entries
      * @return list<string>
      */
-    private function liveEphemeral(Thread $thread): array
+    private function liveEphemeral(Thread $thread, array $entries): array
     {
         $drivers = [];
 
         return array_values(array_map(
             fn (array $entry): string => $entry['line'],
-            array_filter($this->entries($thread), function (array $entry) use ($thread, &$drivers): bool {
+            array_filter($entries, function (array $entry) use ($thread, &$drivers): bool {
                 if ($entry['expires_at'] <= now()->getTimestamp()) {
                     return false;
                 }

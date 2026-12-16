@@ -32,7 +32,7 @@ function scriptedSharedFile(string $extraHead = ''): array
     $collector = '<script>window.__got = []; window.addEventListener("message", function (event) { window.__got.push(event.data); });</script>' . $extraHead;
     $html = str_replace('<meta charset="utf-8">', '<meta charset="utf-8">' . $collector, (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html')));
 
-    $sandboxes->queueExecResult(Process::result((string) strlen($html)));
+    $sandboxes->queueExecResult(Process::result(strlen($html) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($html)));
     app(ThreadArtifacts::class)->collectShared($thread, ['board.html']);
 

@@ -22,6 +22,7 @@ use Tests\Support\ContractFixture;
 const APP_TERMINAL_ORIGIN = 'https://yak.example.test';
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     $this->travelTo(CarbonImmutable::parse('2026-11-16 10:14:00'));
     config()->set('app.url', APP_TERMINAL_ORIGIN);
     config()->set('yak.ssh.terminal_ws_url', 'wss://yak.example.test/terminal/ws');

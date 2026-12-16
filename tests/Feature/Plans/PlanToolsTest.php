@@ -302,8 +302,9 @@ function offerFreshPages(array $pages, string $folder = ''): Thread
     $sandboxes = app(SandboxManager::class);
 
     foreach ($pages as $content) {
-        $sandboxes->queueExecResult($content === null ? Process::result(exitCode: 1) : Process::result((string) strlen($content)));
+        $sandboxes->queueExecResult($content === null ? Process::result(exitCode: 1) : Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
         $content === null || $sandboxes->queueExecResult(Process::result(base64_encode($content)));
+        $content === null || $sandboxes->queueExecResult(Process::result());
     }
 
     [$first, $second] = array_keys($pages);

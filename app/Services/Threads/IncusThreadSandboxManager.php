@@ -114,6 +114,8 @@ class IncusThreadSandboxManager implements SandboxManager
     /** A shell setup that fails here is retried by the job; the shell and the person token refuse an unprepared sandbox. */
     private function prepareShellUser(Thread $thread): void
     {
+        Cache::forget(SandboxShellUser::readyCacheKey($thread));
+
         try {
             SandboxShellUser::ensureReady($this, $thread);
         } catch (\Throwable $exception) {

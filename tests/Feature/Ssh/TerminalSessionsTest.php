@@ -26,6 +26,7 @@ require_once __DIR__ . '/../../Support/ThreadPreviewHelpers.php';
 const SESSIONS_ORIGIN = 'https://yak.example.test';
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     config()->set('app.url', SESSIONS_ORIGIN);
     config()->set('yak.ssh.terminal_ws_url', 'wss://yak.example.test/terminal/ws');
 });

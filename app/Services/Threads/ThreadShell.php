@@ -39,39 +39,45 @@ class ThreadShell implements SandboxShell
     }
 
     /**
-     * Only a regular, non-symlink file within the configured byte limit is pulled, and the
-     * read stops at the stated size, so a device, FIFO or growing file cannot fill the host disk.
+     * Only a regular file whose path has no link in it, within the configured byte limit, is pulled. The file is opened
+     * once and checked as opened, and at most the limit plus one byte of it is copied to a private temporary file in the
+     * sandbox; the chunks are read from that copy, so a link swapped in after the check cannot change what is read, and a
+     * device, FIFO or growing file cannot fill the host disk.
      */
     public function pullFile(string $containerName, string $remotePath, string $localPath): void
     {
-        $size = $this->regularFileSize($containerName, $remotePath);
         $limit = (int) config('yak.threads.artifact_pull_max_bytes');
-
-        if ($size > $limit) {
-            throw new RuntimeException("Refusing to pull {$remotePath}: {$size} bytes exceeds the {$limit} byte limit.");
-        }
-
-        $handle = fopen($localPath, 'wb');
-
-        if ($handle === false) {
-            throw new RuntimeException("Could not write {$localPath}.");
-        }
+        [$size, $copy] = $this->copyRegularFile($containerName, $remotePath, $limit);
 
         try {
-            $written = 0;
+            if ($size > $limit) {
+                throw new RuntimeException("Refusing to pull {$remotePath}: {$size} bytes exceeds the {$limit} byte limit.");
+            }
 
-            for ($chunkIndex = 0; $chunkIndex < (int) ceil($size / self::CHUNK_BYTES); $chunkIndex++) {
-                $chunk = $this->readChunk($containerName, $remotePath, $chunkIndex);
-                $written += strlen($chunk);
+            $handle = fopen($localPath, 'wb');
 
-                if ($written > $size) {
-                    throw new RuntimeException("Refusing to pull {$remotePath}: it returned more than its stated {$size} bytes.");
+            if ($handle === false) {
+                throw new RuntimeException("Could not write {$localPath}.");
+            }
+
+            try {
+                $written = 0;
+
+                for ($chunkIndex = 0; $chunkIndex < (int) ceil($size / self::CHUNK_BYTES); $chunkIndex++) {
+                    $chunk = $this->readChunk($containerName, $copy, $chunkIndex);
+                    $written += strlen($chunk);
+
+                    if ($written > $size) {
+                        throw new RuntimeException("Refusing to pull {$remotePath}: it returned more than its stated {$size} bytes.");
+                    }
+
+                    fwrite($handle, $chunk);
                 }
-
-                fwrite($handle, $chunk);
+            } finally {
+                fclose($handle);
             }
         } finally {
-            fclose($handle);
+            $this->run($containerName, 'rm -f -- ' . escapeshellarg($copy));
         }
     }
 
@@ -124,25 +130,34 @@ class ThreadShell implements SandboxShell
         }
     }
 
-    /** Returns the byte size of a regular, non-symlink sandbox file and refuses anything else. */
-    private function regularFileSize(string $containerName, string $remotePath): int
+    /**
+     * Opens the file once, checks that the opened file is the regular file at the canonical path, and copies it to a private temporary file.
+     *
+     * @return array{0: int, 1: string} the size of the copy and the path of the copy
+     */
+    private function copyRegularFile(string $containerName, string $remotePath, int $limit): array
     {
         $path = escapeshellarg($remotePath);
-        $result = $this->run($containerName, "if [ -f {$path} ] && [ ! -L {$path} ] && [ \"\$(realpath -e -- {$path})\" = {$path} ]; then wc -c < {$path}; else echo -1; fi");
-        $size = trim($result->output());
+        $result = $this->run($containerName, sprintf(
+            'path=%1$s; exec 3< "$path" || exit 1; real=$(readlink /proc/$$/fd/3); [ "$real" = "$path" ] && [ -f /proc/$$/fd/3 ] || exit 1; '
+            . 'copy=$(mktemp /tmp/yak-pull.XXXXXX) || exit 1; head -c %2$d <&3 > "$copy"; wc -c < "$copy"; echo "$copy"',
+            $path,
+            $limit + 1,
+        ));
+        [$size, $copy] = [...explode("\n", trim($result->output())), ''];
 
-        if ($result->failed() || ! ctype_digit($size)) {
+        if ($result->failed() || ! ctype_digit($size) || $copy === '') {
             throw new RuntimeException("Refusing to pull {$remotePath}: it is not a regular file.");
         }
 
-        return (int) $size;
+        return [(int) $size, $copy];
     }
 
     /** Reads one CHUNK_BYTES slice of a sandbox file, so no single read holds the whole file. */
     private function readChunk(string $containerName, string $remotePath, int $chunkIndex): string
     {
         $result = $this->run($containerName, sprintf(
-            '[ "$(realpath -e -- %1$s)" = %1$s ] && dd if=%1$s bs=%2$d skip=%3$d count=1 status=none | base64 | tr -d "\\n"',
+            'dd if=%1$s bs=%2$d skip=%3$d count=1 status=none | base64 | tr -d "\\n"',
             escapeshellarg($remotePath),
             self::CHUNK_BYTES,
             $chunkIndex,

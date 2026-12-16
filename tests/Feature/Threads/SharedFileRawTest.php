@@ -32,7 +32,7 @@ beforeEach(function () {
 /** Collects a shared file the way a running turn does: the sandbox answers one pull. */
 function collectSharedFile(FakeSandboxManager $sandboxes, Thread $thread, string $name, string $content): Artifact
 {
-    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($content)));
     app(ThreadArtifacts::class)->collectShared($thread, [$name]);
 

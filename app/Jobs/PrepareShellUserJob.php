@@ -21,9 +21,11 @@ class PrepareShellUserJob implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 3;
 
-    public int $timeout = 1000;
+    /** The setup (900 s) and the heal (600 s) run one after the other, plus the marker check. */
+    public int $timeout = 1560;
 
-    public int $uniqueFor = 600;
+    /** Held at least as long as the job can run, so a second job never starts under a running one. */
+    public int $uniqueFor = 1560;
 
     public function __construct(public readonly int $threadId) {}
 

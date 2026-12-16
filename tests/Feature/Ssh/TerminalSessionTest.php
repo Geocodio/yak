@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Http;
 const TERMINAL_ORIGIN = 'https://yak.example.test';
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     config()->set('app.url', TERMINAL_ORIGIN);
     config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
     config()->set('yak.ssh.internal_token', 'secret-token');

@@ -37,3 +37,10 @@ it('runs one preparation per thread at a time', function () {
         ->and(SandboxShellUser::healScript())->toContain('flock 9')
         ->and(SandboxShellUser::prepareScript('Yak', 'y@n'))->toContain('flock 9');
 });
+
+it('holds its unique lock at least as long as it can run, and that covers both steps', function () {
+    $job = new PrepareShellUserJob(1);
+
+    expect($job->uniqueFor)->toBeGreaterThanOrEqual($job->timeout)
+        ->and($job->timeout)->toBeGreaterThanOrEqual(900 + 600);
+});

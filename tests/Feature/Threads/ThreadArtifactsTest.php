@@ -47,7 +47,7 @@ function queueRecording(FakeSandboxManager $sandboxes, array $files): void
 
     $sandboxes->queueExecResult(Process::result('', '', 0));
     $sandboxes->queueExecResult(Process::result());
-    $sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $sandboxes->queueExecResult(Process::result(strlen($archive) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($archive)));
 }
 
@@ -120,9 +120,10 @@ it('refreshes the body of an open pull request when screenshots were collected',
 
 it('pulls only the referenced shared files mid-turn and skips one that is missing', function () {
     // flow.png: its size, then one chunk. missing.png: not a regular file.
-    $this->sandboxes->queueExecResult(Process::result('3'));
+    $this->sandboxes->queueExecResult(Process::result("3\n/tmp/yak-pull.test"));
     $this->sandboxes->queueExecResult(Process::result(base64_encode('png')));
-    $this->sandboxes->queueExecResult(Process::result('-1'));
+    $this->sandboxes->queueExecResult(Process::result());
+    $this->sandboxes->queueExecResult(Process::result(exitCode: 1));
 
     app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.png', 'missing.png']);
 
@@ -168,7 +169,7 @@ it('waits for the per-task collection lock before pulling shared files mid-turn'
 /** Queues the size and one chunk the sandbox answers when a single shared file is pulled mid-turn. */
 function queuePulledFile(FakeSandboxManager $sandboxes, string $content): void
 {
-    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($content)));
 }
 

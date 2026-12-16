@@ -6,6 +6,7 @@ use App\Models\ThreadShare;
 use App\Models\User;
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
     config()->set('yak.ssh.internal_token', 'secret-token');
     config()->set('yak.ssh.jump_host', 'ssh.example.test');
