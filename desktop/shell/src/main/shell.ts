@@ -8,7 +8,7 @@ import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideBeforeQuit, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, restartToUpdate, startInstall } from './windowClose';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
@@ -345,7 +345,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         systemIdleSeconds: () => powerMonitor.getSystemIdleTime(),
         install: () =>
             restartToUpdate({
-                isAllowed: updateReadyVersion !== null && !window.isVisible(),
+                isAllowed: isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }) && !window.isVisible(),
                 guard: quitGuard,
                 prepareUpdateInstall: prepareForUpdate,
                 // The person may have opened the window while Yak Quick was saving; then the install waits for a later check.
@@ -564,7 +564,7 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
     ipcMain.on('desktop:restart-to-update', (event) => {
         void restartToUpdate({
-            isAllowed: isBridgeSender(senderOf(event)) && updateReadyVersion !== null,
+            isAllowed: isBridgeSender(senderOf(event)) && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
             guard: quitGuard,
             prepareUpdateInstall: prepareForUpdate,
             recover: recoverFromInstall,

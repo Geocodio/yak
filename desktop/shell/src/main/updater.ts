@@ -32,25 +32,34 @@ export function startAutoUpdates(
     // electron-updater needs the electron runtime, so it loads only when no updater is injected.
     updater: UpdaterLike = require('electron-updater').autoUpdater,
     // Electron's own autoUpdater fires when Squirrel has staged the update; an app run from a disk image or a translocated
-    // path never gets there, and quitAndInstall then only waits.
-    staging?: { onStaged: () => void; native?: { on(event: 'update-downloaded', listener: () => void): unknown } },
+    // path never gets there, and quitAndInstall then adds another native listener on every call and only waits.
+    staging: { onStaged: () => void; native?: { on(event: 'update-downloaded', listener: () => void): unknown } } = { onStaged: () => {} },
 ): AutoUpdates {
-    if (staging !== undefined) {
-        (staging.native ?? require('electron').autoUpdater).on('update-downloaded', staging.onStaged);
-    }
+    let downloadedVersion: string | null = null;
+    let isStaged = false;
+    let hasReported = false;
+    // The pages hear about an update only once it is downloaded and staged, so every install path can finish.
+    const reportWhenReady = (): void => {
+        if (hasReported || !isStaged || downloadedVersion === null) return;
+        hasReported = true;
+        onUpdateReady(downloadedVersion);
+    };
+    (staging.native ?? require('electron').autoUpdater).on('update-downloaded', () => {
+        isStaged = true;
+        staging.onStaged();
+        reportWhenReady();
+    });
     updater.autoDownload = true;
     updater.autoInstallOnAppQuit = true;
     updater.setFeedURL({ provider: 'generic', url: feedUrl });
 
-    let hasReported = false;
     updater.on('update-downloaded', (info) => {
         // YAK_UPDATE_LOG lets the signed-update proof see the download finish.
         if (process.env.YAK_UPDATE_LOG) {
             fs.appendFileSync(process.env.YAK_UPDATE_LOG, `update-downloaded ${info.version}\n`);
         }
-        if (hasReported) return;
-        hasReported = true;
-        onUpdateReady(info.version);
+        downloadedVersion = info.version;
+        reportWhenReady();
     });
     // A failed check (offline, feed down) is not worth interrupting anyone; the next interval tries again.
     updater.on('error', () => {});
@@ -62,7 +71,10 @@ export function startAutoUpdates(
     const timer = setInterval(check, CHECK_INTERVAL_MS);
 
     return {
-        restartToUpdate: () => updater.quitAndInstall(),
+        restartToUpdate: () => {
+            // quitAndInstall before staging registers a native listener per call.
+            if (isStaged) updater.quitAndInstall();
+        },
         stop: () => clearInterval(timer),
     };
 }

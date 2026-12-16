@@ -99,6 +99,11 @@ export async function restartToUpdate(options: {
     });
 }
 
+/** An install of any kind (idle, "Restart to update", quit) needs the update downloaded and staged by Squirrel. */
+export function isUpdateInstallable(options: { readyVersion: string | null; isUpdateStaged: boolean }): boolean {
+    return options.readyVersion !== null && options.isUpdateStaged;
+}
+
 /** A quit with an update that Squirrel has staged prepares, then installs with quitAndInstall so the app relaunches; later quits go through. */
 export function decideBeforeQuit(options: { isUpdateStaged: boolean; isUpdatePrepared: boolean }): 'prepare-then-install' | 'quit' {
     return options.isUpdateStaged && !options.isUpdatePrepared ? 'prepare-then-install' : 'quit';

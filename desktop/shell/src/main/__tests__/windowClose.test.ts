@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { decideBeforeQuit, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, recoverFromInstall, restartToUpdate, startInstall } from '../windowClose';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowClose, decideWindowVisibility, QuitGuard, recoverFromInstall, restartToUpdate, startInstall } from '../windowClose';
 
 it('hides the window on macOS unless the app is quitting', () => {
     expect(decideWindowClose(false, 'darwin')).toBe('hide');
@@ -145,4 +145,12 @@ describe('recoverFromInstall', () => {
 
     it('endsInARealQuitAfterYakQuickRunsWhenThePersonQuit', async () => expect(await run(true)).toEqual(['forget:true', 'quick', 'quit']));
     it('keepsTheAppRunningWhenTheIdleInstallFailed', async () => expect(await run(false)).toEqual(['forget:false', 'quick']));
+});
+
+describe('isUpdateInstallable', () => {
+    it('needsTheVersionAndTheStagedUpdate', () => {
+        expect(isUpdateInstallable({ readyVersion: '1.0.1', isUpdateStaged: true })).toBe(true);
+        expect(isUpdateInstallable({ readyVersion: '1.0.1', isUpdateStaged: false })).toBe(false);
+        expect(isUpdateInstallable({ readyVersion: null, isUpdateStaged: true })).toBe(false);
+    });
 });

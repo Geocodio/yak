@@ -24,8 +24,11 @@ describe('startAutoUpdates', () => {
     });
     afterEach(() => vi.useRealTimers());
 
-    const start = (onUpdateReady: (version: string) => void = () => {}) =>
-        startAutoUpdates('http://127.0.0.1:8765', onUpdateReady, fake as unknown as UpdaterLike);
+    let native: EventEmitter;
+    const start = (onUpdateReady: (version: string) => void = () => {}) => {
+        native = new EventEmitter();
+        return startAutoUpdates('http://127.0.0.1:8765', onUpdateReady, fake as unknown as UpdaterLike, { onStaged: () => {}, native });
+    };
 
     it('checksAtStartAndEveryFourHours', async () => {
         start();
@@ -54,6 +57,7 @@ describe('startAutoUpdates', () => {
         start(onUpdateReady);
 
         fake.emit('update-downloaded', { version: '0.0.2' });
+        native.emit('update-downloaded');
         await vi.advanceTimersByTimeAsync(FOUR_HOURS);
         fake.emit('update-downloaded', { version: '0.0.2' });
 
@@ -64,10 +68,34 @@ describe('startAutoUpdates', () => {
 
     it('restartToUpdateInstalls', () => {
         const handle = start();
+        native.emit('update-downloaded');
 
         handle.restartToUpdate();
 
         expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+    });
+
+    it('restartBeforeStagingDoesNotCallQuitAndInstall', () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.0.2' });
+
+        handle.restartToUpdate();
+        handle.restartToUpdate();
+
+        expect(fake.quitAndInstall).not.toHaveBeenCalled();
+    });
+
+    it('reportsReadyOnlyOnceDownloadedAndStaged', () => {
+        const onUpdateReady = vi.fn();
+        start(onUpdateReady);
+
+        fake.emit('update-downloaded', { version: '0.0.2' });
+        expect(onUpdateReady).not.toHaveBeenCalled();
+        native.emit('update-downloaded');
+        native.emit('update-downloaded');
+
+        expect(onUpdateReady).toHaveBeenCalledTimes(1);
+        expect(onUpdateReady).toHaveBeenCalledWith('0.0.2');
     });
 
     it('stopEndsTheChecks', async () => {
