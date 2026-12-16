@@ -22,6 +22,34 @@ const SCROLL_MARGIN = 80;
 
 const PIN_SIZE = 22;
 
+/** How long the stage's size must hold still before Show pin trusts the frame's layout, so a dock that is still opening never sends the scroll to the wrong place. */
+const SETTLED_SIZE_MILLISECONDS = 120;
+
+/** The element's size once it stops changing; zero until then. */
+function useSettledSize(element: HTMLElement | null): { width: number; height: number } {
+    const [size, setSize] = useState({ width: 0, height: 0 });
+
+    useEffect(() => {
+        if (element === null) {
+            return;
+        }
+
+        let timer = 0;
+        const observer = new ResizeObserver(() => {
+            window.clearTimeout(timer);
+            timer = window.setTimeout(() => setSize({ width: element.clientWidth, height: element.clientHeight }), SETTLED_SIZE_MILLISECONDS);
+        });
+        observer.observe(element);
+
+        return () => {
+            observer.disconnect();
+            window.clearTimeout(timer);
+        };
+    }, [element]);
+
+    return size;
+}
+
 /** What the stage shows: a version of a shared file, saved against that version, or the running app at a page. */
 export type OutputStageTarget = { kind: 'shared_file'; artifactId: string; version: number } | { kind: 'app'; path: string; app: string | null };
 
@@ -221,7 +249,9 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         return () => window.clearTimeout(timer);
     }, [shownNotes]);
 
-    // Show pin: scroll to the note's element and open its bubble once its rectangle is known.
+    const { width, height } = useSettledSize(overlay);
+
+    // Show pin: scroll to the note's element and open its bubble once its rectangle is known and the stage has stopped resizing.
     const focusedNote = focusNoteNumber === null ? undefined : shownNotes.find((note) => note.number === focusNoteNumber);
     const focusedRect = focusedNote === undefined ? null : (output.rects[String(focusedNote.id)] ?? null);
 
@@ -234,17 +264,15 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
         const key = `${focusNoteNumber}:${focusToken}`;
 
-        if (focusedNote === undefined || focusedRect === null || handledFocus.current === key) {
+        if (focusedNote === undefined || focusedRect === null || width === 0 || handledFocus.current === key) {
             return;
         }
 
         handledFocus.current = key;
         scrollTo(focusedRect.x, Math.max(0, focusedRect.y - SCROLL_MARGIN));
         setOpenNumber(focusedNote.number);
-    }, [focusNoteNumber, focusToken, focusedNote, focusedRect, scrollTo]);
+    }, [focusNoteNumber, focusToken, focusedNote, focusedRect, width, scrollTo]);
 
-    const width = overlay?.clientWidth ?? 0;
-    const height = overlay?.clientHeight ?? 0;
     const draftRect = draft === null ? null : (output.rects.draft ?? draft.rect);
     const openNote = openNumber === null ? undefined : shownNotes.find((note) => note.number === openNumber);
     const openRect = openNote === undefined ? null : (output.rects[String(openNote.id)] ?? null);
