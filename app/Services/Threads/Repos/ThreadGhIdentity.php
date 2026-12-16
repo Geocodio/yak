@@ -39,6 +39,11 @@ class ThreadGhIdentity
             return GhIdentity::read();
         }
 
-        return $user->hasLinkedGitHub() && $user->github_access_token !== null ? GhIdentity::person($user) : GhIdentity::read($user);
+        if ($user->hasLinkedGitHub() && $user->github_access_token !== null) {
+            // A token without a refresh token cannot be rotated, so it never goes into a sandbox.
+            return $user->github_refresh_token !== null ? GhIdentity::person($user) : GhIdentity::read();
+        }
+
+        return GhIdentity::read($user);
     }
 }

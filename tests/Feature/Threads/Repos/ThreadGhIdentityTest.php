@@ -28,7 +28,7 @@ function ghIdentityThreadRunningWithPrompt(array $prompt): array
 function ghIdentityLinkedUser(): User
 {
     $user = User::factory()->withGitHub(random_int(1000, 999999))->create();
-    $user->forceFill(['github_access_token' => 'ghu_token'])->save();
+    $user->forceFill(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token'])->save();
 
     return $user;
 }
@@ -122,4 +122,15 @@ it('a Slack turn of a linked person acts as the person', function () {
     [$thread] = ghIdentityThreadRunningWithPrompt(['source' => 'slack', 'author_user_id' => $user->id, 'author_name' => $user->name]);
 
     expect(ThreadGhIdentity::for($thread)->key())->toBe("person:{$user->id}");
+});
+
+it('a token without a refresh token is read-only and never the person', function () {
+    $user = ghIdentityLinkedUser();
+    $user->forceFill(['github_refresh_token' => null])->save();
+    [$thread] = ghIdentityThreadRunningWithPrompt(['author_user_id' => $user->id, 'author_name' => $user->name]);
+
+    $identity = ThreadGhIdentity::for($thread);
+
+    expect($identity->kind)->toBe('read')
+        ->and($identity->person)->toBeNull();
 });

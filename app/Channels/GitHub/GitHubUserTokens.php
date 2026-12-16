@@ -67,20 +67,61 @@ class GitHubUserTokens
         }
     }
 
-    /** Rotates the token when it is still the stored one; a token that was already replaced is dead. */
-    public function rotateIfStill(User $user, #[\SensitiveParameter] string $token): void
+    /**
+     * Ends a token at GitHub and says whether GitHub confirmed it. A token the person has since replaced by a refresh
+     * is ended already. The stored token is rotated; when the refresh is refused or the app has no refresh token, that
+     * exact token is revoked instead. A lock timeout, a connection failure or a GitHub error leaves it unconfirmed.
+     */
+    public function rotateIfStill(User $user, #[\SensitiveParameter] string $token): bool
     {
         try {
-            Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user, $token): void {
+            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user, $token): bool {
                 $user->refresh();
 
-                if ($user->github_access_token === $token) {
-                    $this->rotateStored($user);
+                if ($user->github_access_token !== null && $user->github_access_token !== $token) {
+                    return true;
                 }
+
+                if ($user->github_access_token === $token && $user->github_refresh_token !== null) {
+                    $this->refresh($user);
+
+                    if ($user->github_access_token !== null && $user->github_access_token !== $token) {
+                        return true;
+                    }
+
+                    if ($user->github_access_token === $token) {
+                        return false;
+                    }
+                }
+
+                return $this->revokeToken($user, $token);
             });
         } catch (LockTimeoutException) {
-            return;
+            return false;
         }
+    }
+
+    /** Revokes one access token, leaving the person's authorization of the app alone. 404 and 422 mean it is gone. */
+    private function revokeToken(User $user, #[\SensitiveParameter] string $token): bool
+    {
+        $clientId = config('services.github.client_id');
+
+        try {
+            $response = Http::withBasicAuth($clientId, config('services.github.client_secret'))
+                ->acceptJson()
+                ->timeout(self::REFRESH_TIMEOUT_SECONDS)
+                ->send('DELETE', "https://api.github.com/applications/{$clientId}/token", ['json' => ['access_token' => $token]]);
+        } catch (ConnectionException) {
+            return false;
+        }
+
+        if (! $response->successful() && ! in_array($response->status(), [404, 422], true)) {
+            return false;
+        }
+
+        $this->forgetIfStill($user, $token);
+
+        return true;
     }
 
     /** Rotates the stored token; the caller holds the lock and has reloaded the user. */

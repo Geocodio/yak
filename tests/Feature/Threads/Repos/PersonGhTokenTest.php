@@ -1,12 +1,10 @@
 <?php
 
-use App\DataTransferObjects\SandboxWake;
 use App\Enums\GitHubVisibility;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
-use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Jobs\RevokeGitHubGrantJob;
@@ -21,7 +19,6 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
-use App\Services\Threads\ThreadSandbox;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -40,14 +37,24 @@ beforeEach(function () {
     config(['services.github.client_id' => 'client-id', 'services.github.client_secret' => 'client-secret']);
     Cache::flush();
     Queue::fake();
-    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
+    $world = $this->world = (object) ['files' => [], 'isSandboxStuck' => false, 'refreshes' => [], 'isRefreshDown' => false, 'isRefreshRefused' => false, 'revokedTokens' => [], 'nextTokens' => ['ghu_b', 'ghu_c', 'ghu_d'], 'tokenRequests' => []];
 
     Http::fake(function (Request $request) use ($world) {
+        if ($request->method() === 'DELETE' && str_ends_with($request->url(), '/token')) {
+            $world->revokedTokens[] = $request['access_token'];
+
+            return Http::response(null, 204);
+        }
+
         if (str_contains($request->url(), 'login/oauth/access_token')) {
             $world->refreshes[] = $request['refresh_token'];
 
             if ($world->isRefreshDown) {
                 return Http::response('', 503);
+            }
+
+            if ($world->isRefreshRefused) {
+                return Http::response(['error' => 'bad_refresh_token']);
             }
 
             return Http::response(['access_token' => array_shift($world->nextTokens), 'refresh_token' => 'ghr_next', 'expires_in' => 28800, 'refresh_token_expires_in' => 15897600]);
@@ -84,6 +91,7 @@ beforeEach(function () {
         return Process::result();
     });
     app()->instance(SandboxManager::class, $sandboxes);
+    $sandboxes->shouldReceive('containerName')->andReturnUsing(fn (Thread $thread): string => $thread->sandbox_container);
     $this->wrappers = [];
     $this->mock(IncusSandboxManager::class)->shouldReceive('installGhWrapper')->andReturnUsing(fn (string $container) => $this->wrappers[] = $container);
 
@@ -129,7 +137,7 @@ it('a person turn writes the person\'s stored token', function () {
 
     expect($this->world->files['box'])->toBe('ghu_a')
         ->and($this->world->refreshes)->toBe([])
-        ->and($this->wrappers)->toBe(['']);
+        ->and($this->wrappers)->toBe(['box']);
 });
 
 it('a bot turn writes the installation token as today', function () {
@@ -212,21 +220,78 @@ it('the end of the turn rewrites the bot token and rotates the person token', fu
         ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b');
 });
 
-it('rotates the person token at turn end even when the sandbox cannot be written', function () {
+it('rotates the person token on a rewrite even when the sandbox cannot be written', function () {
     $thread = personGhThread();
     $run = personGhTurn($thread, $this->jane);
     app(ThreadGitHubCredentials::class)->install($thread);
     personGhEndTurn($run);
     $this->world->isSandboxStuck = true;
-    $threadSandbox = Mockery::mock(ThreadSandbox::class);
-    $threadSandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
-    $job = new FinishFollowUpTurnJob($run->id);
 
-    $method = new ReflectionMethod($job, 'refreshGitCredentials');
-    $method->invoke($job, app(SandboxManager::class), $threadSandbox, $thread);
+    expect(fn () => app(ThreadGitHubCredentials::class)->refresh($thread))->toThrow(RuntimeException::class);
 
     expect($this->world->refreshes)->toBe(['ghr_old'])
         ->and($this->jane->refresh()->github_access_token)->toBe('ghu_b');
+});
+
+it('renew rewrites the file when the identity changes from person to bot', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    Cache::put("thread-git-token-fresh:{$thread->id}", (new ReflectionMethod($credentials, 'preparedFor'))->invoke($credentials, $thread), 3600);
+    expect($credentials->isCurrent($thread))->toBeTrue();
+
+    personGhEndTurn($run);
+
+    expect($credentials->isCurrent($thread))->toBeFalse();
+    $credentials->renew($thread);
+    expect($this->world->files['box'])->toBe('ghs_bot');
+});
+
+it('a person token stays when a queued next turn of the same person is active', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    personGhTurn($thread, $this->jane);
+
+    $credentials->retirePersonTokens($thread);
+
+    expect($this->world->refreshes)->toBe([])
+        ->and($this->jane->refresh()->github_access_token)->toBe('ghu_a');
+});
+
+it('revokes the exact token when the refresh is refused, then drops it from the list', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $this->world->isRefreshRefused = true;
+
+    $credentials->retirePersonTokens($thread);
+
+    expect($this->world->revokedTokens)->toBe(['ghu_a'])
+        ->and(Cache::get("thread-gh-person-tokens:{$thread->id}"))->toBe([]);
+    Queue::assertNotPushed(RetirePersonGhTokensJob::class);
+});
+
+it('keeps the token on the list and queues a retry when the lock times out', function () {
+    $thread = personGhThread();
+    $run = personGhTurn($thread, $this->jane);
+    $credentials = app(ThreadGitHubCredentials::class);
+    $credentials->install($thread);
+    personGhEndTurn($run);
+    $heldElsewhere = Cache::lock("github-user-token:{$this->jane->id}", 60);
+    expect($heldElsewhere->get())->toBeTrue();
+
+    $credentials->retirePersonTokens($thread);
+
+    expect($this->world->refreshes)->toBe([])
+        ->and(Cache::get("thread-gh-person-tokens:{$thread->id}"))->toHaveCount(1);
+    Queue::assertPushed(RetirePersonGhTokensJob::class);
+    $heldElsewhere->release();
 });
 
 it('ending one person turn moves the person\'s other sandbox to the new token', function () {

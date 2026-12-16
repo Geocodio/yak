@@ -129,7 +129,7 @@ class ThreadGitHubCredentials
             Cache::forget($this->freshKey($holder));
             $this->revokeLivePushTokens($holder);
             $this->revokeLiveGhTokens($holder);
-            $this->retireEarlierPersonTokens($holder, null);
+            $this->retireOrQueue($holder);
         });
     }
 
@@ -197,7 +197,17 @@ class ThreadGitHubCredentials
         $this->install($thread);
     }
 
+    /** Writes the tokens; the person tokens that no longer belong in the sandbox end whether or not the write got through. */
     private function write(Thread $thread): void
+    {
+        try {
+            $this->writeTokens($thread);
+        } finally {
+            $this->retireOrQueue($thread);
+        }
+    }
+
+    private function writeTokens(Thread $thread): void
     {
         $installationId = (int) config('yak.channels.github.installation_id');
 
@@ -210,7 +220,6 @@ class ThreadGitHubCredentials
         // Recorded as read before minting: rights that change during the mint then no longer match, and the next check writes again.
         $identity = ThreadGhIdentity::for($thread);
         $prepared = self::preparedMarker($access, $isAccessLost, $identity);
-        $personToken = null;
 
         if ($isAccessLost) {
             $this->takeEverythingBack($thread);
@@ -222,7 +231,6 @@ class ThreadGitHubCredentials
 
         // A thread that works only in the workspace has no repository to give tokens for.
         if ($slugs === []) {
-            $this->retireEarlierPersonTokens($thread, null);
             Cache::put($this->freshKey($thread), $prepared, self::FRESH_SECONDS);
 
             return;
@@ -275,8 +283,6 @@ class ThreadGitHubCredentials
             }
         }
 
-        $this->retireEarlierPersonTokens($thread, $personToken);
-
         // `gh auth setup-git` leaves several entries under this key, and a plain `git config` refuses to replace more than one.
         $configured = $this->sandboxes->exec($thread, ['git', 'config', '--global', '--replace-all', 'credential.https://github.com.helper', self::CREDENTIAL_HELPER]);
 
@@ -317,7 +323,7 @@ class ThreadGitHubCredentials
         Cache::forget($this->freshKey($thread));
         $failures = [];
 
-        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread), fn () => $this->retireEarlierPersonTokens($thread, null)] as $step) {
+        foreach ([fn () => $this->removeGitToken($thread), fn () => $this->removeGhToken($thread), fn () => $this->revokeLivePushTokens($thread), fn () => $this->revokeLiveGhTokens($thread)] as $step) {
             try {
                 $step();
             } catch (Throwable $exception) {
@@ -372,17 +378,13 @@ class ThreadGitHubCredentials
     }
 
     /**
-     * Ends the person tokens this thread's sandbox held, except the one now written, by rotating them at GitHub, which
-     * ends the old access token. A rotation that did not go through is tried again by a queued job. It needs no
-     * running sandbox.
+     * Ends the person tokens this thread's sandbox held, except the one an active turn carries, by rotating them at
+     * GitHub, which ends the old access token. A token GitHub has not confirmed ended stays on the list and a queued
+     * job tries again. It needs no running sandbox.
      */
     public function retirePersonTokens(Thread $thread): void
     {
-        $this->exclusively($thread, function (Thread $holder): void {
-            if (! $this->retireEarlierPersonTokens($holder, $this->tokenInUse($holder))) {
-                RetirePersonGhTokensJob::dispatch($holder->id);
-            }
-        });
+        $this->exclusively($thread, fn (Thread $holder) => $this->retireOrQueue($holder));
     }
 
     /** The queued retry: throws while a token is still live, so the queue tries again after its backoff. */
@@ -395,9 +397,23 @@ class ThreadGitHubCredentials
         });
     }
 
+    private function retireOrQueue(Thread $holder): void
+    {
+        try {
+            $isRetired = $this->retireEarlierPersonTokens($holder, $this->tokenInUse($holder));
+        } catch (Throwable $exception) {
+            Log::warning('Ending a GitHub user token failed', ['thread' => $holder->id, 'error' => $exception->getMessage()]);
+            $isRetired = false;
+        }
+
+        if (! $isRetired) {
+            RetirePersonGhTokensJob::dispatch($holder->id);
+        }
+    }
+
     /**
-     * Whether every person token on the list except `$kept` has ended or was replaced. A token that is gone from the
-     * list was ended; one that GitHub could not rotate stays on it.
+     * Whether every person token on the list except `$kept` is confirmed ended at GitHub, and so is gone from the list.
+     * One that GitHub did not confirm stays on it.
      */
     private function retireEarlierPersonTokens(Thread $thread, ?string $kept): bool
     {
@@ -413,9 +429,7 @@ class ThreadGitHubCredentials
             $person = User::query()->find($userId);
 
             if ($person !== null) {
-                app(GitHubUserTokens::class)->rotateIfStill($person, $token);
-
-                if ($person->refresh()->github_access_token === $token && $person->github_refresh_token !== null) {
+                if (! app(GitHubUserTokens::class)->rotateIfStill($person, $token)) {
                     $isRetired = false;
 
                     continue;
@@ -433,7 +447,7 @@ class ThreadGitHubCredentials
     {
         $identity = ThreadGhIdentity::for($thread);
 
-        return $identity->kind === 'person' ? $identity->person->github_access_token : null;
+        return $identity->kind === 'person' && ! $thread->lostPrivateAccess() ? $identity->person->github_access_token : null;
     }
 
     private function rememberPersonToken(Thread $thread, User $person, string $token): void

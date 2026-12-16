@@ -11,6 +11,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ClaudeAuthException;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
+use App\Jobs\RetirePersonGhTokensJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -350,6 +351,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             try {
                 $credentials->retirePersonTokens($thread);
             } catch (\Throwable $e) {
+                RetirePersonGhTokensJob::dispatch($thread->id);
                 Log::warning('Ending the GitHub user token after the turn failed', ['thread' => $thread->id, 'error' => $e->getMessage()]);
             }
         }

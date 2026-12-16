@@ -235,9 +235,9 @@ it('revokeGrant throws on a server error', function () {
 
 it('the spread job reinstalls the person\'s running sandboxes only', function () {
     $person = User::factory()->withGitHub(1111)->create();
-    $person->forceFill(['github_access_token' => 'ghu_token'])->save();
+    $person->forceFill(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token'])->save();
     $other = User::factory()->withGitHub(2222)->create();
-    $other->forceFill(['github_access_token' => 'ghu_other'])->save();
+    $other->forceFill(['github_access_token' => 'ghu_other', 'github_refresh_token' => 'ghr_other'])->save();
 
     $make = function (?User $user) {
         [$thread, $task] = threadWithTask();
@@ -287,4 +287,29 @@ it('for() dispatches the spread job when it refreshes an expired token', functio
 
     expect(app(GitHubUserTokens::class)->for($user))->toBe('ghu_new');
     Queue::assertPushed(SpreadPersonGhTokenJob::class, fn ($job) => $job->userId === $user->id);
+});
+
+it('rotateIfStill revokes the exact token when the app has no refresh token', function () {
+    Http::fake(['api.github.com/applications/client-id/token' => Http::response(null, 204)]);
+    $user = userWithGitHubToken(['github_refresh_token' => null, 'github_access_token_expires_at' => null]);
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['access_token'] === 'ghu_old');
+});
+
+it('rotateIfStill counts a gone token as ended and a GitHub error as not', function () {
+    $user = userWithGitHubToken(['github_refresh_token' => null]);
+    Http::fake(['api.github.com/applications/client-id/token' => Http::sequence()->push(null, 404)->push(null, 502)]);
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeTrue();
+    $again = userWithGitHubToken(['github_refresh_token' => null]);
+    expect(app(GitHubUserTokens::class)->rotateIfStill($again, 'ghu_old'))->toBeFalse()
+        ->and($again->fresh()->github_access_token)->toBe('ghu_old');
+});
+
+it('rotateIfStill reports a refresh that did not go through as not ended', function () {
+    Http::fake(['github.com/login/oauth/access_token' => Http::response('', 503)]);
+    $user = userWithGitHubToken();
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeFalse();
 });
