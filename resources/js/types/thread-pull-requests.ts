@@ -1,8 +1,60 @@
+import type { ActionRun } from '@/types/async';
+
 export type PullRequestCheck = {
     name: string;
     state: string;
     durationSeconds: number | null;
     excerpt: string | null;
+};
+
+export type MergeMethod = 'squash' | 'merge' | 'rebase';
+
+export type PullRequestActionKind = 'merge' | 'draft' | 'ready' | 'update-branch' | 'request-review';
+
+export type MergeBlocker = {
+    kind: 'failing_check' | 'conflicts' | 'behind' | 'missing_approval' | 'draft' | 'other';
+    label: string;
+    detail: string;
+    fix: 'ask_yak' | 'update_branch' | 'request_review' | null;
+};
+
+/** The result of a merge run (`PullRequestMerger::attempt`). */
+export type MergeResult = {
+    outcome: 'merged' | 'head_moved' | 'blocked' | 'refused' | 'needs_token';
+    rowId: number;
+    number: number | null;
+    method: MergeMethod | null;
+    branchDeleted: boolean;
+    headSha: string | null;
+    reason: string | null;
+    blockers: MergeBlocker[];
+    canBypass: boolean;
+    bypassRole: string | null;
+    url: string | null;
+};
+
+/** The result of a merge all run (`MergeAllPullRequestsJob`). */
+export type MergeAllResult = {
+    outcome: 'merged' | 'stopped' | 'needs_token';
+    merged: { rowId: number; number: number | null; repo: string; method: MergeMethod | null; branchDeleted: boolean }[];
+    stoppedAt: { rowId: number; number: number | null; repo: string; result: MergeResult } | null;
+};
+
+export type PullRequestActionRun<Result = Record<string, unknown>> = Omit<ActionRun, 'result'> & { result: Result | null };
+
+export type PullRequestMergeFacts = {
+    branch: string | null;
+    isDraft: boolean;
+    headSha: string | null;
+    mergeableState: string | null;
+    hasConflicts: boolean;
+    requiredChecks: { passed: number; total: number } | null;
+    optionalFailures: string[];
+    yakReview: { status: 'running' | 'none' };
+    approval: { approvedBy: string[]; changesRequestedBy: string[]; requestedReviewers: string[]; isReviewedByYou: boolean; canMarkReviewed: boolean };
+    merge: { isMergeable: boolean; position: number | null; methods: { method: MergeMethod; label: string; isAllowed: boolean }[] | null; defaultMethod: MergeMethod | null; deletesBranchOnMerge: boolean };
+    /** `[]` when none ran lately: read by key. */
+    actionRuns: { merge?: PullRequestActionRun<MergeResult>; draft?: PullRequestActionRun; ready?: PullRequestActionRun; 'update-branch'?: PullRequestActionRun; 'request-review'?: PullRequestActionRun } | [];
 };
 
 export type PullRequestRow = {
@@ -23,7 +75,7 @@ export type PullRequestRow = {
     authorLogin: string | null;
     authorIsYak: boolean;
     canConnectGitHub: boolean;
-};
+} & PullRequestMergeFacts;
 
 export type RepositoryWithoutPullRequest = {
     repo: string;
@@ -38,6 +90,9 @@ export type ThreadPullRequestsData = {
     openCount: number;
     totalCount: number;
     canDrive: boolean;
+    hasGitHubToken: boolean;
+    connectGitHubUrl: string;
+    mergeAllRun: PullRequestActionRun<MergeAllResult> | null;
     pullRequests: PullRequestRow[];
     withoutPullRequest: RepositoryWithoutPullRequest[];
     expectations: string[];

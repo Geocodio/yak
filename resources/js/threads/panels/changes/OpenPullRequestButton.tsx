@@ -1,11 +1,17 @@
+import { Popover } from '@base-ui/react/popover';
 import { router } from '@inertiajs/react';
 import { Button, Menu, toast } from '@geocodio/console-ui';
-import { ChevronDown, GitPullRequest, Globe, Video } from 'lucide-react';
+import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
+import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
+import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
+import { Spinner } from '@/components/threads/header/merge/ui';
 import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
+import { show as showPullRequests } from '@/routes/threads/pull-requests';
+import { prefetchJson } from '@/threads/panels/useJson';
 import { PUBLIC_PULL_REQUEST_LABEL, usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import type { ThreadData } from '@/types/threads';
 
@@ -46,6 +52,7 @@ export function HeldPullRequestButton() {
     );
 }
 
+const MENU_ID = 'view-pull-request';
 const chevronClass = 'h-8 w-8 shrink-0 justify-center rounded-l-none rounded-r-[8px] p-0';
 
 /**
@@ -109,24 +116,65 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
     );
 }
 
-/** The header action once a PR exists: the PR link, with the arrow keeping Record walkthrough, which updates the PR. */
-export function ViewPullRequestButton({ thread, pullRequest, isRecording = false }: { thread: ThreadData; pullRequest: { number: number; url: string }; isRecording?: boolean }) {
+/** The header action once a PR exists: the PR link, and the arrow that opens the menu to merge, draft, record a walkthrough or open it on GitHub. */
+export function ViewPullRequestButton({ thread, pullRequest, isRecording = false }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
+    const flow = usePullRequestFlow();
+    const isOpenMenu = flow.openMenu === MENU_ID;
+    const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
+    const state = pullRequest.state ?? 'open';
+    const prefetch = () => void prefetchJson(showPullRequests.url(thread.id));
+
     return (
         <span className="inline-flex" data-testid="view-pull-request-split">
             <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-l-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
-                <GitPullRequest size={13} className="lg:@max-[50rem]:text-ok" aria-hidden />
+                {state === 'open' ? <span aria-hidden className="size-1.5 shrink-0 rounded-pill bg-ok" /> : <GitPullRequest size={13} aria-hidden className={state === 'merged' ? 'text-merged' : undefined} />}
                 #{pullRequest.number}
-                {/* A narrow header keeps its room for the title; the colour of the icon stands in. */}
-                <span className="inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] text-ok lg:@max-[50rem]:sr-only">Open</span>
+                <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${state === 'merged' ? 'text-merged' : state === 'closed' ? 'text-muted' : 'text-ok lg:@max-[50rem]:sr-only'}`} data-testid="thread-header-pr-state">
+                    {state === 'merged' ? 'Merged' : state === 'closed' ? 'Closed' : 'Open'}
+                </span>
             </a>
-            <Menu
-                trigger={<ChevronDown size={14} aria-hidden />}
-                aria-label="More pull request actions"
-                align="end"
-                items={[recordItem(thread, isRecording, () => requestWalkthrough(thread.id, 'record_walkthrough', false))]}
-                className={`${chevronClass} border border-hair bg-panel text-muted hover:bg-panel-2 hover:text-body border-l-0`}
-                data-testid="view-pull-request-menu"
-            />
+            <Popover.Root open={isOpenMenu} onOpenChange={(open) => flow.setOpenMenu(open ? MENU_ID : null)}>
+                <Popover.Trigger
+                    aria-label="Pull request actions"
+                    data-testid="view-pull-request-menu"
+                    onPointerEnter={prefetch}
+                    onFocus={prefetch}
+                    className={`${chevronClass} inline-flex cursor-pointer items-center border border-l-0 border-hair bg-panel text-muted hover:bg-panel-2 hover:text-body aria-expanded:bg-panel-2`}
+                >
+                    <ChevronDown size={14} aria-hidden />
+                </Popover.Trigger>
+                <Popover.Portal>
+                    <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
+                        <Popover.Popup className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
+                            <Popover.Title className="sr-only">Pull request #{pullRequest.number}</Popover.Title>
+                            {row !== null ? (
+                                <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={() => { flow.setOpenMenu(null); requestWalkthrough(thread.id, 'record_walkthrough', false); }} />
+                            ) : (
+                                <>
+                                    <div className="flex items-center gap-2 px-3.5 py-3 text-[12.5px] text-muted" role="status" data-testid="pull-request-menu-loading">
+                                        {flow.error !== null && !flow.isLoading ? (
+                                            'The details could not be loaded.'
+                                        ) : (
+                                            <>
+                                                <Spinner size={13} />
+                                                Loading #{pullRequest.number}
+                                            </>
+                                        )}
+                                    </div>
+                                    <div className="border-t border-hair py-1">
+                                        <MenuLine icon={<Video size={14} aria-hidden />} disabled={isRecording || thread.runnerState === 'busy'} onClick={() => { flow.setOpenMenu(null); requestWalkthrough(thread.id, 'record_walkthrough', false); }} testId="record-walkthrough">
+                                            {isRecording ? 'Recording walkthrough' : 'Record walkthrough'}
+                                        </MenuLine>
+                                        <MenuLine icon={<ExternalLink size={14} aria-hidden />} href={pullRequest.url} testId="open-on-github">
+                                            Open on GitHub
+                                        </MenuLine>
+                                    </div>
+                                </>
+                            )}
+                        </Popover.Popup>
+                    </Popover.Positioner>
+                </Popover.Portal>
+            </Popover.Root>
         </span>
     );
 }
