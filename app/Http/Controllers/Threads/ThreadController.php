@@ -14,6 +14,7 @@ use App\Http\Resources\Redesign\ThreadClosedData;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
+use App\Http\Resources\Redesign\ThreadPublicReviewData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadActionRunsData;
@@ -69,6 +70,8 @@ class ThreadController extends Controller
             ...self::repositoryQuestionProps($thread, $request, $page['card']),
             ...self::ciChecksProps($thread, $request, $page['card'], $page['stopped']),
             ...(($waitingProgress = ThreadRequestData::waitingForRepositoryProgress($thread)) === null ? [] : ['progress' => $waitingProgress]),
+            ...(($reviewProgress = ThreadRequestData::reviewProgress($thread, $page['progress'])) === null ? [] : ['progress' => $reviewProgress]),
+            'publicReview' => ThreadPublicReviewData::for($thread, $viewer),
             ...(($appNotes = ThreadAppNotesData::for($thread)) === null ? [] : ['appNotes' => $appNotes]),
             'turnAnchors' => $thread->is_legacy ? [] : ThreadShowData::turnAnchors($thread),
             'isExpiredCoOwnerStop' => ! $thread->is_legacy && ($head = ThreadTasks::head($thread)) !== null && ThreadCardsData::isExpiredCoOwnerStop($head),

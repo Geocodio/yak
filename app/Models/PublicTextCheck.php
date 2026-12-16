@@ -10,6 +10,7 @@ use Database\Factories\PublicTextCheckFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 /**
  * Text that an agent wrote for a limited sub-thread. It waits here until a person has read it and pressed Send, and
@@ -28,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property PublicTextCheckState $state
  * @property int|null $decided_by_user_id
  * @property CarbonImmutable|null $decided_at
+ * @property Carbon $created_at
  * @property CarbonImmutable|null $delivered_at When the sent text reached the sub-thread. A sent check without it is delivered by the next press or by the sweep.
  */
 class PublicTextCheck extends Model
