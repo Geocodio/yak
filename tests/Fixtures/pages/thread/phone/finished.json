@@ -532,6 +532,7 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
             "g9wrb92m": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
         },

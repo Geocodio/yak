@@ -32,7 +32,7 @@
                     "status": "stopped",
                     "isQueued": false,
                     "needsYouReason": "public_text",
-                    "needsYouLabel": "Cli: Waits for you",
+                    "needsYouLabel": "1 brief to review",
                     "needsYouDetail": null,
                     "isFailed": false,
                     "failureCount": 1,
@@ -141,6 +141,7 @@
                             "state": "needs_you",
                             "stateText": "Waits for you",
                             "takenOver": false,
+                            "reviewKind": "brief",
                             "canClose": true
                         }
                     ]
@@ -642,6 +643,7 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -843,7 +845,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "db291a7f45a3b5a7f3731171cb9b9c6c",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -881,7 +883,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "gwmmmk4t",
+                        "childThreadId": "rt86dk97",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -918,7 +920,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "f00hywbv",
+                        "childThreadId": "rh1ye6e1",
                         "name": "cli",
                         "kind": "implement",
                         "model": "sonnet",

@@ -629,6 +629,7 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "appNotes": {
             "policyRewrite": false,
             "repositorySlug": null

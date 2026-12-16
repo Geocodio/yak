@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::search
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:38
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:39
 * @route '/threads/{thread}/linear-issues/search'
 */
 export const search = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ search.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::search
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:38
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:39
 * @route '/threads/{thread}/linear-issues/search'
 */
 search.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ search.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::search
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:38
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:39
 * @route '/threads/{thread}/linear-issues/search'
 */
 search.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ search.get = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::search
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:38
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:39
 * @route '/threads/{thread}/linear-issues/search'
 */
 search.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ search.head = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::store
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:56
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:57
 * @route '/threads/{thread}/linear-issues'
 */
 export const store = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::store
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:56
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:57
 * @route '/threads/{thread}/linear-issues'
 */
 store.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ store.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::store
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:56
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:57
 * @route '/threads/{thread}/linear-issues'
 */
 store.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -127,7 +127,7 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::create
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:76
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:77
 * @route '/threads/{thread}/linear-issues/create'
 */
 export const create = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -142,7 +142,7 @@ create.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::create
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:76
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:77
 * @route '/threads/{thread}/linear-issues/create'
 */
 create.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -175,7 +175,7 @@ create.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::create
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:76
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:77
 * @route '/threads/{thread}/linear-issues/create'
 */
 create.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -185,7 +185,7 @@ create.post = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::destroy
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:66
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:67
 * @route '/threads/{thread}/linear-issues/{row}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -200,7 +200,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::destroy
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:66
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:67
 * @route '/threads/{thread}/linear-issues/{row}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -230,7 +230,7 @@ destroy.url = (args: { thread: string | { public_id: string }, row: number | { i
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::destroy
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:66
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:67
 * @route '/threads/{thread}/linear-issues/{row}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -240,7 +240,7 @@ destroy.delete = (args: { thread: string | { public_id: string }, row: number | 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:94
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:95
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 export const answer = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -255,7 +255,7 @@ answer.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:94
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:95
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 answer.url = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -285,7 +285,7 @@ answer.url = (args: { thread: string | { public_id: string }, row: number | { id
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLinearIssueController::answer
-* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:94
+* @see app/Http/Controllers/Threads/ThreadLinearIssueController.php:95
 * @route '/threads/{thread}/linear-issues/{row}/answer'
 */
 answer.post = (args: { thread: string | { public_id: string }, row: number | { id: number } } | [thread: string | { public_id: string }, row: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

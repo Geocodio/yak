@@ -138,6 +138,18 @@ it('saves a main thread with a plan whose public part waits for a person to chec
     savePage('thread/families/public-text-check', $parent);
 });
 
+it('saves the page of a public sub-thread whose brief waits for a person to check it', function (): void {
+    Storage::fake('artifacts');
+    Repository::factory()->public()->create(['slug' => 'acme/cli', 'is_active' => true]);
+    $parent = named(planParent(['title' => 'Retry failed list uploads', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
+    $parent->tasks()->update(['description' => 'Retry failed list uploads in the API and the CLI.']);
+    proposePlan($parent, [planPart('cli', ['repo' => 'acme/cli', 'title' => 'Retry list uploads'])]);
+    $cli = named(Thread::query()->where('name', 'cli')->sole(), 'pbr00001');
+    PublicTextCheck::query()->where('to_thread_id', $cli->id)->sole()->forceFill(['public_id' => 'chk00001', 'text' => 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.'])->save();
+
+    savePage('thread/families/public-brief-review', $cli);
+});
+
 it('saves a main thread that offers two pages to compare', function (): void {
     Storage::fake('artifacts');
     $parent = named(planParent(['title' => 'Add the invite page']), 'thread01');
