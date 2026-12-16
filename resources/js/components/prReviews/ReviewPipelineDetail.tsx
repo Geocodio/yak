@@ -188,7 +188,11 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
         body = !isDeep ? (
             <Text>The lead agent did not run.</Text>
         ) : lead.state === 'waiting' ? (
-            <Text>The lead agent starts once a sandbox is free.</Text>
+            <Text>
+                {lead.held !== null
+                    ? `Waits for the 5-hour limit of the ${lead.held.account} account (${lead.held.percent}%). Starts after ${clock(lead.held.until)}.`
+                    : 'The lead agent starts once a sandbox is free.'}
+            </Text>
         ) : (
             <>
                 <KeyValues

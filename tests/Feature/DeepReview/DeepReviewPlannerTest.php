@@ -71,8 +71,22 @@ it('runs when the fast pass asked for it', function () {
 });
 
 it('runs at the large change threshold and not below it', function () {
-    expect(plannerPlan(lines: 399)->shouldRun)->toBeFalse();
-    expect(array_column(plannerPlan(lines: 400)->reasons, 'code'))->toBe(['large_change']);
+    expect(plannerPlan(lines: 999)->shouldRun)->toBeFalse();
+    expect(array_column(plannerPlan(lines: 1000)->reasons, 'code'))->toBe(['large_change']);
+});
+
+it('counts only lines of code toward a large change when the job gives them', function () {
+    $plan = app(DeepReviewPlanner::class)->plan(
+        Repository::where('slug', 'acme/widgets')->sole(),
+        plannerReview(),
+        '',
+        ['app/Thing.php', 'tests/ThingTest.php'],
+        ['lines_added' => 2500, 'lines_removed' => 0, 'files_changed' => 2, 'code_lines' => 600],
+        [],
+        plannerClassification(),
+    );
+
+    expect($plan->shouldRun)->toBeFalse()->and($plan->changedLines)->toBe(600);
 });
 
 it('runs for a touched always_human concern with a behavior change', function () {
@@ -133,11 +147,12 @@ it('runs logic and security three times on a critical change, with three differe
         ->and(plannerPlan(files: $files, classification: plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]))->specialists[0]['file_orders'])->toBe($orders);
 });
 
-it('runs logic three times and the other specialists once when the change is not critical', function () {
+it('runs logic twice and the other specialists once when the change is not critical', function () {
     $specialists = collect(plannerPlan(plannerReview('must_fix'))->specialists)->keyBy('name');
 
-    expect($specialists['logic']['runs'])->toBe(3)->and($specialists['logic']['file_orders'])->toHaveCount(3)
-        ->and($specialists['security']['runs'])->toBe(1)->and($specialists['tests']['runs'])->toBe(1);
+    expect($specialists['logic']['runs'])->toBe(2)->and($specialists['logic']['file_orders'])->toHaveCount(2)
+        ->and($specialists['security']['runs'])->toBe(1)->and($specialists['tests']['runs'])->toBe(1)
+        ->and($specialists['logic']['model'])->toBe('fable')->and($specialists['security']['model'])->toBe('opus');
 });
 
 it('requires path specialists when their paths match and offers the rest as optional', function () {
@@ -156,9 +171,9 @@ it('survives toArray and fromArray', function () {
 });
 
 it('joins the reason texts into one sentence', function () {
-    $plan = plannerPlan(plannerReview('must_fix'), "## Deep review\nyes\nMoney logic.", lines: 500);
+    $plan = plannerPlan(plannerReview('must_fix'), "## Deep review\nyes\nMoney logic.", lines: 1500);
 
-    expect($plan->reasonSentence())->toBe('the first review found a problem that blocks the merge, the first review asked for a closer look and the change is large (500 lines)')
+    expect($plan->reasonSentence())->toBe('the first review found a problem that blocks the merge, the first review asked for a closer look and the change is large (1500 lines of code)')
         ->and(count($plan->reasons))->toBe(3)
         ->and($plan->fastPassReason)->toBe('Money logic.');
 });

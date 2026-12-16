@@ -218,7 +218,8 @@
                         "costUsd": 7.92,
                         "startedAt": "2026-03-02T09:13:00+00:00",
                         "finishedAt": "2026-03-02T09:29:00+00:00",
-                        "failure": null
+                        "failure": null,
+                        "held": null
                     },
                     "specialists": [
                         {
@@ -453,7 +454,8 @@
                         "costUsd": null,
                         "startedAt": null,
                         "finishedAt": null,
-                        "failure": null
+                        "failure": null,
+                        "held": null
                     },
                     "specialists": [],
                     "merge": {

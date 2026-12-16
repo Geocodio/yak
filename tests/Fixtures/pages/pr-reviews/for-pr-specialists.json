@@ -218,7 +218,8 @@
                         "costUsd": 2.3,
                         "startedAt": "2026-03-02T09:13:00+00:00",
                         "finishedAt": null,
-                        "failure": null
+                        "failure": null,
+                        "held": null
                     },
                     "specialists": [
                         {

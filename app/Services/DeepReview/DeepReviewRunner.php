@@ -8,16 +8,20 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Enums\TaskRunKind;
+use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewFailed;
+use App\Exceptions\DeepReviewHeld;
 use App\Exceptions\InvalidDeepReviewResult;
 use App\Jobs\RunYakReviewJob;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\DailyCost;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
@@ -25,6 +29,7 @@ use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\RunawayGuard;
 use App\Support\PathMatcher;
 use App\YakPromptBuilder;
+use Carbon\CarbonImmutable;
 
 /**
  * Runs the second review pass in the sandbox the fast pass used: the lead
@@ -41,6 +46,7 @@ class DeepReviewRunner
      * @param  bool  $isLimited  the visibility answer the sandbox was created with
      *
      * @throws AccountSlotUnavailable when no turn slot of the Claude account is free; the plan goes back to pending
+     * @throws DeepReviewHeld when the Claude account is near its 5-hour limit; the plan stays pending until the reset
      */
     public function run(
         YakTask $task,
@@ -56,12 +62,14 @@ class DeepReviewRunner
         string $footer,
         bool $isLimited,
     ): void {
+        $this->holdNearUsageLimit($task, $review);
+
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
         $progress = null;
         $costUsd = null;
 
         try {
-            $this->setPlanState($review, ['status' => 'running', 'task_run_id' => $recorder->id()]);
+            $this->setPlanState($review, ['status' => 'running', 'task_run_id' => $recorder->id(), 'held' => null]);
             $progress = new DeepReviewProgress(
                 $review,
                 (string) config('yak.pr_review.deep.lead_model'),
@@ -120,6 +128,41 @@ class DeepReviewRunner
         } finally {
             $recorder->finish();
         }
+    }
+
+    /**
+     * A deep review is the largest single use of the shared account, so it waits for the 5-hour
+     * window to reset once the account's last reading is at or above the configured share. Work
+     * that people wait on, such as threads and fast reviews, keeps the rest of the window.
+     *
+     * @throws DeepReviewHeld
+     */
+    private function holdNearUsageLimit(YakTask $task, PrReview $review): void
+    {
+        $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo);
+        $reading = $account === null ? null : ClaudeAccountUsageSample::query()
+            ->where('claude_account_id', $account->id)
+            ->where('window', UsageWindow::FiveHour->value)
+            ->latest('recorded_at')
+            ->first();
+
+        $limit = (float) config('yak.pr_review.deep.max_account_usage');
+        if ($account === null || $reading === null || $reading->resets_at->isPast() || $reading->utilisation < $limit) {
+            return;
+        }
+
+        // Spread the held reviews over the first minutes after the reset, so they do not all start at once.
+        $until = CarbonImmutable::instance($reading->resets_at)->addSeconds(random_int(60, 600));
+        $percent = (int) round($reading->utilisation * 100);
+
+        $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->name, 'percent' => $percent, 'until' => $until->toIso8601String()]]);
+        TaskLogger::warning($task, "Deep review waits: Claude account {$account->name} is at {$percent}% of its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
+            'claude_account_id' => $account->id,
+            'utilisation' => $reading->utilisation,
+            'until' => $until->toIso8601String(),
+        ]);
+
+        throw new DeepReviewHeld($until);
     }
 
     /**

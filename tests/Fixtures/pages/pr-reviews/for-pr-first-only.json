@@ -201,7 +201,7 @@
                         "state": "done",
                         "result": "not_needed",
                         "reasons": [
-                            "the change is small (38 lines, the limit is 400)",
+                            "the change is small (38 lines of code, the limit is 400)",
                             "it touches no risk area",
                             "the first review found nothing that blocks the merge",
                             "the first review did not ask for a closer look"
@@ -220,7 +220,8 @@
                         "costUsd": null,
                         "startedAt": null,
                         "finishedAt": null,
-                        "failure": null
+                        "failure": null,
+                        "held": null
                     },
                     "specialists": [],
                     "merge": {
