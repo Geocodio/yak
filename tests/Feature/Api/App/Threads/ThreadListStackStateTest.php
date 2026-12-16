@@ -5,6 +5,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadShareMode;
 use App\Enums\TurnState;
 use App\Http\Resources\StackData;
+use App\Jobs\Threads\CloseThreadJob;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -13,6 +14,7 @@ use App\Models\YakTask;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
 function startTurnFor(Thread $thread, TurnState $state): void
@@ -149,9 +151,14 @@ it('gives a sub-thread the same keys in the star and close answers as in the lis
     expect($starred->json('stackState'))->toBe($inList['stackState'])->toBe('starting')
         ->and($starred->json('takenOver'))->toBeTrue();
 
-    $this->postJson(appThreadPath($child, '/close'), [], $headers)->assertOk()
-        ->assertJsonPath('stackState', 'closed')
-        ->assertJsonPath('takenOver', true);
+    Queue::fake();
+    $this->postJson(appThreadPath($child, '/close'), [], $headers)->assertStatus(202)
+        ->assertJsonPath('stackState', 'starting')
+        ->assertJsonPath('takenOver', true)
+        ->assertJsonPath('run.status', 'pending');
+    runPushedJobs(CloseThreadJob::class);
+    $closed = $this->postJson(appThreadPath($child, '/star'), ['starred' => true], $headers)->assertOk();
+    expect($closed->json('stackState'))->toBe('closed')->and($closed->json('takenOver'))->toBeTrue();
 
     $this->postJson(appThreadPath($root, '/star'), ['starred' => true], $headers)->assertOk()->assertJsonMissingPath('stackState');
 });
@@ -175,7 +182,9 @@ it('tells on each sub-thread row whether the viewer may close it, as the close r
 
     $starred = $this->postJson(appThreadPath($privateChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', true);
     $this->postJson(appThreadPath($teamChild, '/star'), ['starred' => true], phoneHeadersFor($reader))->assertJsonPath('canClose', true);
-    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertOk()->assertJsonPath('canClose', false);
+    Queue::fake();
+    $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($reader))->assertStatus(202)->assertJsonPath('run.kind', 'thread.close');
+    runPushedJobs(CloseThreadJob::class);
     $outsider = User::factory()->create();
     expect($childRows($outsider)->has($privateChild->public_id))->toBeFalse();
     $this->postJson(appThreadPath($privateChild, '/close'), [], phoneHeadersFor($outsider))->assertNotFound();
@@ -183,7 +192,9 @@ it('tells on each sub-thread row whether the viewer may close it, as the close r
     $closedChild = Thread::factory()->child($closedRoot)->closed()->create();
     $closedChildRows = collect($this->getJson('/api/app/v1/threads?filter=closed', phoneHeadersFor($owner))->json('threads'))->flatMap(fn (array $row) => $row['children'])->keyBy('id');
     expect($closedChildRows[$closedChild->public_id]['canClose'])->toBeFalse();
-    $this->postJson(appThreadPath($teamChild, '/close'), [], phoneHeadersFor($owner))->assertOk()->assertJsonPath('canClose', false);
+    $this->postJson(appThreadPath($teamChild, '/close'), [], phoneHeadersFor($owner))->assertStatus(202);
+    runPushedJobs(CloseThreadJob::class);
+    expect($childRows($owner)[$teamChild->public_id]['canClose'] ?? false)->toBeFalse();
     $this->postJson(appThreadPath($privateRoot, '/star'), ['starred' => true], phoneHeadersFor($owner))->assertJsonMissingPath('canClose');
     expect($starred->json('canDelete'))->toBeFalse();
 });
@@ -204,6 +215,6 @@ it('adds no queries for the close flag however many sub-threads there are', func
     $withOne = $total();
     Thread::factory()->child($root)->count(5)->create(['created_by_user_id' => $user->id]);
 
-    // The list costs 27 queries with sub-threads in this setup (two read the pull request numbers, five what a thread can wait for), and the close flag adds none of them.
-    expect($withOne)->toBeLessThanOrEqual(27)->and($total())->toBe($withOne);
+    // The list costs 29 queries with sub-threads in this setup (two read the pull request numbers, five what a thread can wait for, one which closes are queued, one which texts wait for a person to read), and the close flag adds none of them.
+    expect($withOne)->toBeLessThanOrEqual(29)->and($total())->toBe($withOne);
 });

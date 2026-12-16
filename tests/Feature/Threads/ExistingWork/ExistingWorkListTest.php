@@ -2,6 +2,7 @@
 
 use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -9,9 +10,12 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    Cache::flush();
     config()->set('yak.channels.github.installation_id', 42);
     GitHubInstallationToken::query()->create(['installation_id' => 42, 'token' => 'ghs_x', 'expires_at' => now()->addHour()]);
     $this->user = User::factory()->create(['github_login' => 'jane-acme']);
@@ -35,9 +39,13 @@ function fakeRepositoryWork(array $pullRequests, array $branches = [], ?array $n
     ])]);
 }
 
+/** The first request of a read only queues it, and the sync queue runs the job at once; the next one has the answer. */
 function existingWork(array $query = []): array
 {
-    return test()->actingAs(test()->user)->getJson(route('threads.existing-work', ['repo' => 'acme/website', ...$query]))->assertOk()->json();
+    $url = route('threads.existing-work', ['repo' => 'acme/website', ...$query]);
+    $first = test()->actingAs(test()->user)->getJson($url)->assertOk();
+
+    return $first->json('state') === 'loading' ? test()->getJson($url)->assertOk()->assertJsonPath('state', 'ready')->json() : $first->json();
 }
 
 it('lists the open pull requests and the branches without one', function () {
@@ -101,7 +109,9 @@ it('says who owns a private thread and nothing else about it', function () {
 it('answers with an error that the form can show when GitHub fails', function () {
     Http::fake(['api.github.com/graphql' => Http::response([], 502)]);
 
-    $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/website']))->assertStatus(503)->assertJson(['message' => 'GitHub did not answer. Try again in a moment.']);
+    $url = route('threads.existing-work', ['repo' => 'acme/website']);
+    $this->actingAs($this->user)->getJson($url)->assertOk()->assertJsonPath('state', 'loading');
+    $this->getJson($url)->assertStatus(503)->assertJson(['message' => 'GitHub did not answer. Try again in a moment.', 'error' => 'github_unavailable', 'state' => 'unreachable']);
     $this->actingAs($this->user)->getJson(route('threads.existing-work', ['repo' => 'acme/unknown']))->assertNotFound();
 });
 
@@ -113,7 +123,8 @@ it('lists the own pull requests of a person with their failed checks', function 
         [],
     ]]]])]);
 
-    $answer = $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->json('pullRequests');
+    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('state', 'loading');
+    $answer = $this->getJson(route('threads.my-pull-requests'))->assertOk()->json('pullRequests');
 
     expect($answer)->toHaveCount(1)
         ->and($answer[0])->toMatchArray(['repo' => 'acme/website', 'number' => 1, 'isMine' => true, 'failedChecks' => 2, 'thread' => null]);
@@ -124,38 +135,53 @@ it('asks GitHub nothing for a person without a GitHub account', function () {
     Http::fake();
     $this->user->update(['github_login' => null]);
 
-    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertExactJson(['pullRequests' => []]);
+    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('pullRequests', []);
+    $this->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('state', 'ready')->assertJsonPath('pullRequests', []);
     Http::assertNothingSent();
 });
 
-it('brings the last known own pull requests with the start screen, without asking GitHub', function (string $url) {
+it('brings the last read own pull requests with the start screen, without waiting on GitHub', function (string $url) {
     $open = fn (): mixed => $this->actingAs($this->user)->get($url)->assertOk()->inertiaProps('myPullRequests');
     Http::fake(['api.github.com/graphql' => Http::response(['data' => ['search' => ['nodes' => [
         pullRequestNode(1, ['author' => ['login' => 'jane-acme'], 'repository' => ['nameWithOwner' => 'acme/website']]),
     ]]]])]);
+    Queue::fake();
 
-    expect($open())->toBeNull();
+    expect($open())->toMatchArray(['state' => 'loading', 'data' => null]);
     Http::assertNothingSent();
+    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
 
-    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk();
+    Queue::pushed(RefreshRemoteReadJob::class)->first()->handle();
     $thread = Thread::factory()->create(['repo' => 'acme/website', 'title' => 'Pricing work', 'last_activity_at' => now()]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/website', 'pull_request_number' => 1]);
 
-    expect($open())->toHaveCount(1)
-        ->and($open()[0])->toMatchArray(['number' => 1, 'title' => 'Change 1'])
-        ->and($open()[0]['thread']['title'])->toBe('Pricing work');
+    expect($open())->toMatchArray(['state' => 'ready'])
+        ->and($open()['data'])->toHaveCount(1)
+        ->and($open()['data'][0])->toMatchArray(['number' => 1, 'title' => 'Change 1'])
+        ->and($open()['data'][0]['thread']['title'])->toBe('Pricing work');
     Http::assertSentCount(1);
 
     Repository::factory()->create(['slug' => 'acme/other']);
     Repository::query()->where('slug', 'acme/website')->update(['is_active' => false]);
-    expect($open())->toBe([]);
+    expect($open()['data'])->toBe([]);
 
     $this->user->update(['github_login' => 'someone-else']);
-    expect($open())->toBeNull();
+    expect($open())->toMatchArray(['state' => 'loading', 'data' => null]);
 })->with(['home' => '/', 'new thread' => '/threads/new']);
+
+it('says what GitHub could not answer for the own pull requests, and starts again on Retry', function () {
+    Http::fake(['api.github.com/graphql' => Http::sequence()->push([], 502)->push(['data' => ['search' => ['nodes' => []]]])]);
+
+    $this->actingAs($this->user)->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('state', 'loading');
+    $this->getJson(route('threads.my-pull-requests'))->assertStatus(503)->assertJsonPath('state', 'unreachable')->assertJsonPath('error', 'github_unavailable');
+
+    $this->getJson(route('threads.my-pull-requests', ['retry' => 1]))->assertOk()->assertJsonPath('state', 'loading');
+    $this->getJson(route('threads.my-pull-requests'))->assertOk()->assertJsonPath('state', 'ready');
+});
 
 it('knows without GitHub that a person without a GitHub account has no pull requests', function () {
     $this->user->update(['github_login' => null]);
+    Queue::fake();
 
-    expect($this->actingAs($this->user)->get('/')->inertiaProps('myPullRequests'))->toBe([]);
+    expect($this->actingAs($this->user)->get('/')->inertiaProps('myPullRequests')['state'])->toBe('loading');
 });

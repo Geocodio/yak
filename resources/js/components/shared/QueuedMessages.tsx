@@ -3,7 +3,7 @@ import { Button, cn, IconButton, Textarea, toast, Tooltip } from '@geocodio/cons
 import { ArrowUp, Clock, Info, Navigation, Paperclip, Pause, Pencil, Sparkles, Split, X } from 'lucide-react';
 import { Fragment, useEffect, useState, type KeyboardEvent } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
-import { pauseLine, requestsWaiting } from '@/threads/queue/queueLabels';
+import { pauseLine, previewLine, requestsWaiting } from '@/threads/queue/queueLabels';
 import type { QueuedMessage, SteeringMode } from '@/types/tasks';
 import type { ThreadQueue } from '@/types/threads';
 
@@ -293,7 +293,7 @@ export function QueuedMessages({
                                     </span>
                                 )}
                                 <span className="min-w-0 flex-1 truncate text-body" title={message.text}>
-                                    {message.text.split('\n')[0]}
+                                    {previewLine(message.text)}
                                 </span>
                                 {source && <span className="shrink-0 text-[11px] text-faint">via {source}</span>}
                                 {message.attachments.length > 0 && (

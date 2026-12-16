@@ -6,6 +6,7 @@ use App\Agents\StreamEventHandler;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\StreamEntry;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountStatus;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
@@ -15,6 +16,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -150,6 +152,10 @@ class OneShotRuns
                         $resultEvent = ($line['type'] ?? null) === 'result' ? $line : $resultEvent;
                     }
 
+                    if (! $entry->fromBroker && ($line['type'] ?? null) === 'rate_limit_event') {
+                        app(UsageReadings::class)->record($account, $line, CarbonImmutable::now());
+                    }
+
                     $change = $tracker->apply($line, CarbonImmutable::now());
                     $failure ??= $change->failure;
                     $ended = $ended || $change->ended;
@@ -219,10 +225,10 @@ class OneShotRuns
         if ($failure->kind === AccountFailureKind::AuthFailed) {
             $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
 
-            return AgentRunResult::failure('The Claude account was rejected: authentication failed', '{}');
+            return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
 
-        return AgentRunResult::failure('The Claude account has reached its usage limit', '{}');
+        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
     }
 
     /**

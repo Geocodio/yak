@@ -9,10 +9,13 @@ use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendCoOwnerMessagesJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CoOwnerRequest;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
@@ -50,7 +53,7 @@ beforeEach(function (): void {
 // --- Follow-up on an open-PR task ---
 
 it('creates a follow-up task and dispatches RunFollowUpJob when prompted on an open-PR task', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'source' => 'linear',
@@ -72,10 +75,28 @@ it('creates a follow-up task and dispatches RunFollowUpJob when prompted on an o
     Bus::assertDispatched(RunFollowUpJob::class);
 });
 
+it('follows up on the newest task of the thread that owns the session', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $root = YakTask::factory()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-head', 'pr_url' => 'https://github.com/org/repo/pull/10']);
+    linkLinearIssue($root);
+    $head = YakTask::factory()->create(['thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'source' => 'slack', 'linear_agent_session_id' => null, 'pr_url' => 'https://github.com/org/repo/pull/10']);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-head'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $head->id)->exists())->toBeTrue();
+});
+
 // --- Stop signal cancels the task ---
 
 it('cancels the task when prompted with a stop signal', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'source' => 'linear',
@@ -104,7 +125,7 @@ it('cancels the task when prompted with a stop signal', function (): void {
 // --- Clarification reply ---
 
 it('answers the single pending question when prompted on an AwaitingClarification task', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['Small', 'Large'])->toArray()])->create([
         'source' => 'linear',
@@ -125,7 +146,7 @@ it('answers the single pending question when prompted on an AwaitingClarificatio
 });
 
 it('links to the form instead of dispatching when several questions are pending', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->withClarificationQuestions()->create([
         'source' => 'linear',
@@ -138,7 +159,7 @@ it('links to the form instead of dispatching when several questions are pending'
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-multi'],
         'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'Small']],
-    ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'clarification_form_link']);
+    ], $this->secret)->assertSuccessful()->assertWebhookJson(['handled' => 'clarification_form_link']);
 
     $link = trim((string) json_encode(ClarificationMessage::pointToForm($task->fresh())), '"');
 
@@ -150,7 +171,7 @@ it('links to the form instead of dispatching when several questions are pending'
 // --- Merged/closed PR decline ---
 
 it('does not create a follow-up and dispatches nothing when the PR is already merged', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->merged()->create([
         'source' => 'linear',
@@ -172,7 +193,7 @@ it('does not create a follow-up and dispatches nothing when the PR is already me
 // --- Before a PR exists ---
 
 it('queues a steer instead of declining when prompted on a running task with no PR', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'source' => 'linear',
@@ -189,7 +210,7 @@ it('queues a steer instead of declining when prompted on a running task with no 
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-4'],
         'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'use the existing helper']],
-    ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'steering']);
+    ], $this->secret)->assertSuccessful()->assertWebhookJson(['handled' => 'steering']);
 
     expect(PendingSteeringMessage::where('root_task_id', $task->id)->where('source', 'linear')->value('text'))->toBe('use the existing helper');
     expect(PendingSteeringMessage::where('root_task_id', $task->id)->sole()->channel_card)->toMatchArray(['channel' => 'linear', 'reference' => 'ENG-42', 'title' => 'Fix the importer', 'url' => 'https://linear.app/acme/issue/ENG-42']);
@@ -198,7 +219,7 @@ it('queues a steer instead of declining when prompted on a running task with no 
 });
 
 it('a linked Linear person\'s reply during a run stores their user id', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     $sam = User::factory()->create(['name' => 'Sam Example', 'email' => 'sam@example.com']);
     $task = YakTask::factory()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-4', 'status' => TaskStatus::Running, 'pr_url' => null]);
 
@@ -208,13 +229,13 @@ it('a linked Linear person\'s reply during a run stores their user id', function
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-4'],
         'agentActivity' => ['user' => ['name' => 'Sam E.', 'email' => 'sam@example.com'], 'content' => ['body' => 'use the existing helper']],
-    ], $this->secret)->assertJson(['handled' => 'steering']);
+    ], $this->secret)->assertWebhookJson(['handled' => 'steering']);
 
     expect(PendingSteeringMessage::where('root_task_id', $task->id)->sole()->author_user_id)->toBe($sam->id);
 });
 
 it('retries a failed task without a PR when the starter replies', function (): void {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $repository = Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => true]);
     YakTask::factory()->create([
@@ -231,7 +252,7 @@ it('retries a failed task without a PR when the starter replies', function (): v
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-retry'],
         'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'try the other approach']],
-    ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'stopped_task_reply']);
+    ], $this->secret)->assertSuccessful()->assertWebhookJson(['handled' => 'stopped_task_reply']);
 
     Queue::assertPushed(RunYakJob::class);
     Http::assertSent(fn ($request) => str_contains((string) $request->body(), 'Trying again with your note.'));
@@ -240,7 +261,7 @@ it('retries a failed task without a PR when the starter replies', function (): v
 // --- Unknown session ---
 
 it('returns 200 and dispatches nothing when the session id matches no task', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     postLinearPrompted([
         'type' => 'AgentSessionEvent',
@@ -254,7 +275,7 @@ it('returns 200 and dispatches nothing when the session id matches no task', fun
 });
 
 it('records the Linear actor name as the follow-up author when present', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->create([
         'source' => 'linear',
@@ -278,7 +299,7 @@ it('records the Linear actor name as the follow-up author when present', functio
 // --- Reply to a repo question ---
 
 it('resolves the repo from a numeric reply and dispatches RunYakJob', function (): void {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->create(['slug' => 'acme/api']);
     Repository::factory()->create(['slug' => 'acme/billing']);
 
@@ -311,7 +332,7 @@ it('resolves the repo from a numeric reply and dispatches RunYakJob', function (
 });
 
 it('lists the options again when the reply does not match a repo', function (): void {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->create(['slug' => 'acme/api']);
     Repository::factory()->create(['slug' => 'acme/billing']);
 
@@ -340,7 +361,7 @@ it('lists the options again when the reply does not match a repo', function (): 
 });
 
 it('still routes a mid-run clarification reply to the job that asked', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     YakTask::factory()->withClarificationQuestions([sampleQuestion('scope', ['A', 'B'])->toArray()])->create([
         'source' => 'linear',
@@ -360,7 +381,7 @@ it('still routes a mid-run clarification reply to the job that asked', function 
 });
 
 it('a Linear prompt on a finished research task creates a research follow-up', function () {
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->success()->create(['mode' => TaskMode::Research, 'pr_url' => null, 'repo' => 'research-repo', 'session_id' => 'sess_research', 'source' => 'linear', 'linear_agent_session_id' => 'sess-r1']);
 
@@ -370,13 +391,13 @@ it('a Linear prompt on a finished research task creates a research follow-up', f
         'organizationId' => TEST_WORKSPACE_ID,
         'agentSession' => ['id' => 'sess-r1'],
         'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'and the circuit breaker?']],
-    ], $this->secret)->assertSuccessful()->assertJson(['handled' => 'follow_up']);
+    ], $this->secret)->assertSuccessful()->assertWebhookJson(['handled' => 'follow_up']);
 
     Queue::assertPushed(ResearchFollowUpJob::class, fn (ResearchFollowUpJob $job) => $job->task->parent_task_id === $task->id);
 });
 
 it('tells the starter by DM when someone else stops the session', function (): void {
-    Queue::fake([SendNotificationJob::class]);
+    Queue::fake([SendNotificationJob::class])->except(ProcessWebhookJob::class);
     User::factory()->create(['email' => 'other@example.com']);
 
     YakTask::factory()->running()->create([
@@ -399,7 +420,7 @@ it('tells the starter by DM when someone else stops the session', function (): v
 });
 
 it('ends a task held for a co-owner as a withdraw when prompted with a stop signal', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
     configureFakeGitHubApp();
     Http::swap(new HttpFactory);
     Http::fake(gitHubTokenFake() + ['*' => Http::response([], 204)]);
@@ -422,7 +443,7 @@ it('ends a task held for a co-owner as a withdraw when prompted with a stop sign
 });
 
 it('leaves a held task alone on a stop signal while its approval is in flight', function (): void {
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     $task = YakTask::factory()->awaitingCoOwner()->create(['source' => 'linear', 'linear_agent_session_id' => 'sess-flight']);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'status' => CoOwnerRequestStatus::Approved]);
@@ -436,4 +457,81 @@ it('leaves a held task alone on a stop signal while its approval is in flight', 
     ], $this->secret)->assertSuccessful();
 
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCoOwner);
+});
+
+// --- Access to the thread ---
+
+it('refuses a prompt from a person who cannot drive the thread and makes no follow-up', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $thread = Thread::factory()->private()->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-private',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+    ]);
+    linkLinearIssue($task);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-private'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeFalse();
+    Http::assertSent(fn ($request): bool => str_contains(json_encode($request->data()), "don't have access"));
+    Bus::assertNotDispatched(RunFollowUpJob::class);
+});
+
+it('takes a prompt from the owner of a private thread', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $owner = User::findByEmail(TEST_LINEAR_PERSON_EMAIL);
+    $thread = Thread::factory()->private($owner)->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-owner',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+    ]);
+    linkLinearIssue($task);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-owner'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'also handle empty state']],
+    ], $this->secret)->assertSuccessful();
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
+});
+
+it('links the starting ticket of a closed thread without a row, so its session keeps working', function (): void {
+    Bus::fake()->except(ProcessWebhookJob::class);
+
+    $thread = Thread::factory()->closed()->create();
+    $task = YakTask::factory()->create([
+        'thread_id' => $thread->id,
+        'source' => 'linear',
+        'linear_agent_session_id' => 'sess-closed',
+        'pr_url' => 'https://github.com/org/repo/pull/10',
+        'context' => json_encode(['title' => 'Fix auth', 'linear_issue_id' => 'issue-closed', 'linear_issue_identifier' => 'ENG-9', 'linear_issue_url' => 'https://linear.app/t/issue/ENG-9']),
+    ]);
+
+    postLinearPrompted([
+        'type' => 'AgentSessionEvent',
+        'action' => 'prompted',
+        'organizationId' => TEST_WORKSPACE_ID,
+        'agentSession' => ['id' => 'sess-closed'],
+        'agentActivity' => ['user' => ['name' => 'Test person', 'email' => TEST_LINEAR_PERSON_EMAIL], 'content' => ['body' => 'one more thing']],
+    ], $this->secret)->assertSuccessful();
+
+    $row = ThreadLinearIssue::query()->sole();
+    expect($row->thread_id)->toBe($thread->id)
+        ->and($row->agent_session_id)->toBe('sess-closed')
+        ->and($row->origin)->toBe('started_thread');
 });

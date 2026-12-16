@@ -8,6 +8,8 @@ import { installReceiver, isEmbedActive } from '@/embed/bridge';
 import * as Sentry from '@sentry/react';
 import { initSentry } from '@/lib/sentry';
 import { registerServiceWorker } from '@/pwa/registerServiceWorker';
+import { noteNewVersion, takeReloadedForVersion } from '@/lib/useNewVersion';
+import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 
 const appName = 'Yak';
 
@@ -48,6 +50,15 @@ router.on('httpException', (event) => {
         toast.error('That did not work. Try again.');
 
         return false;
+    }
+});
+
+// Inertia drops a reload in the background that meets a new version of Yak, so the page would stop updating live.
+// The new version card asks the person to reload instead. The side panel's frame leaves it to the page around it.
+takeReloadedForVersion();
+router.on('location', (event) => {
+    if (event.detail.versionChange && !isPanelFrameUrl(window.location.href)) {
+        noteNewVersion();
     }
 });
 

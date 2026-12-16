@@ -6,15 +6,19 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\HeldEventKind;
 use App\Enums\TaskRunKind;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\FollowUpTaskFactory;
+use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
+use App\Services\YakCommenterAccess;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -24,6 +28,10 @@ use Illuminate\Support\Str;
  * Starts a turn on a thread for an event on one repo's pull request. The
  * prompt names the repo. A running or waiting turn is steered instead. The
  * commenter is stored as the speaker, so the co-owner check counts them.
+ *
+ * With `$requestText` set, the turn changes code only for the PR's author and
+ * the thread's owner, or when the text clearly asks for a change. Otherwise an
+ * answer-only follow-up replies on the PR and never pushes.
  */
 class StartRepositoryTurnJob implements ShouldQueue
 {
@@ -35,6 +43,8 @@ class StartRepositoryTurnJob implements ShouldQueue
         public readonly string $prompt,
         public readonly ?int $githubCommentId = null,
         public readonly ?string $commenterLogin = null,
+        public readonly ?string $prAuthorLogin = null,
+        public readonly ?string $requestText = null,
     ) {
         $this->onQueue('yak-claude');
     }
@@ -60,6 +70,12 @@ class StartRepositoryTurnJob implements ShouldQueue
             return;
         }
 
+        if ($this->requestText !== null && ! app(YakCommenterAccess::class)->mayChange((string) $this->commenterLogin, $this->prAuthorLogin, $thread, $this->requestText)) {
+            $this->answerOnly($row, $headTask);
+
+            return;
+        }
+
         $speaker = $this->commenter();
 
         try {
@@ -73,6 +89,36 @@ class StartRepositoryTurnJob implements ShouldQueue
         } catch (ThreadBusy|ThreadNotOwnedByYak) {
             $this->release(30);
         }
+    }
+
+    /**
+     * An answer-only follow-up off the thread's head, aimed at this repo's pull request. It runs in its own
+     * sandbox on the PR's branch, never pushes, and replies on the PR.
+     */
+    private function answerOnly(ThreadRepository $row, YakTask $headTask): void
+    {
+        if (! Repository::query()->where('slug', $row->repo)->exists() || $row->branch === null || $row->pull_request_url === null || $row->pull_request_number === null) {
+            TaskLogger::warning($headTask, 'Answer-only reply skipped: the pull request row has no branch or URL', ['repo' => $row->repo]);
+
+            return;
+        }
+
+        app(FollowUpTaskFactory::class)->create(
+            $headTask,
+            (string) $this->requestText,
+            'github',
+            authorName: $this->commenterLogin,
+            replier: User::query()->where('github_login', (string) $this->commenterLogin)->first(),
+            summonQuote: $this->requestText,
+            answerOnly: true,
+            attributes: [
+                'repo' => $row->repo,
+                'branch_name' => $row->branch,
+                'pr_url' => $row->pull_request_url,
+                'pr_number' => $row->pull_request_number,
+                'targets_external_pr' => true,
+            ],
+        );
     }
 
     /**

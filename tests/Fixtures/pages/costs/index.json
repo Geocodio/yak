@@ -2,6 +2,7 @@
     "component": "Costs/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -128,7 +131,7 @@
         },
         "summary": {
             "claudeCode": {
-                "amount": 2.15,
+                "amount": 5.7,
                 "tasks": 2
             },
             "apiSpend": {
@@ -136,8 +139,8 @@
                 "calls": 0
             },
             "taskCount": 2,
-            "avgCost": 1.08,
-            "avgDuration": "4m",
+            "avgCost": 2.85,
+            "avgDuration": "3m",
             "successRate": 100,
             "clarificationRate": 0
         },
@@ -158,9 +161,9 @@
                 "tasks": 2,
                 "sources": {
                     "manual": 1.62,
-                    "sentry": 0.54
+                    "sentry": 4.08
                 },
-                "total": 2.15
+                "total": 5.7
             }
         ],
         "apiSpend": [],
@@ -188,9 +191,10 @@
         }
     },
     "url": "/costs",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

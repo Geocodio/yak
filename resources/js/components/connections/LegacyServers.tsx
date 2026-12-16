@@ -1,11 +1,11 @@
 import { Badge, Button } from '@geocodio/console-ui';
-import { Trash2 } from 'lucide-react';
+import { Loader2, Trash2 } from 'lucide-react';
 import type { LegacyMcpServer } from '@/types/connections';
 
 const STATUS_TEXT: Record<LegacyMcpServer['status'], string> = { connected: 'Works', needs_auth: 'Needs sign-in', failed: 'Needs attention', pending_approval: 'Waiting for approval', token: 'Token in a file', unknown: 'Not checked' };
 
 /** Servers that are not connections yet: their token is in every sandbox. The hint says what to do about it. */
-export function LegacyServers({ servers, onRemove }: { servers: LegacyMcpServer[]; onRemove: (server: LegacyMcpServer) => void }) {
+export function LegacyServers({ servers, onRemove, removing = [] }: { servers: LegacyMcpServer[]; onRemove: (server: LegacyMcpServer) => void; removing?: string[] }) {
     if (servers.length === 0) {
         return null;
     }
@@ -26,7 +26,8 @@ export function LegacyServers({ servers, onRemove }: { servers: LegacyMcpServer[
                         <Badge tone={server.status === 'connected' || server.status === 'token' ? 'ok' : server.status === 'needs_auth' || server.status === 'failed' ? 'warn' : 'neutral'}>
                             {STATUS_TEXT[server.status]}
                         </Badge>
-                        {server.canRemove && (
+                        {removing.includes(server.name) && <span className="inline-flex items-center gap-1.5 text-[12px] text-muted" role="status"><Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden />Removing…</span>}
+                        {server.canRemove && !removing.includes(server.name) && (
                             <Button variant="tertiary" icon={<Trash2 size={13} />} onClick={() => onRemove(server)} aria-label={`Remove ${server.displayName}`}>Remove</Button>
                         )}
                     </li>

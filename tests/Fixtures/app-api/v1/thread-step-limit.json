@@ -3,7 +3,9 @@
     "status": "raised",
     "turn": {
         "canAddSteps": true,
+        "isRunning": true,
         "limit": 600,
+        "startedAt": "<volatile:string>",
         "steps": 262,
         "stepsToAdd": 300
     }

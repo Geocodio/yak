@@ -1,14 +1,20 @@
 import { Link } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
-import { ExternalLink } from 'lucide-react';
+import { ChevronRight, ExternalLink } from 'lucide-react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { levelColor } from '@/components/approvals/levels';
 import type { RepositorySettingsHeader } from '@/types/repositorySettings';
 
 const NEUTRAL_PILL = 'bg-panel-2 text-muted';
 
-function Pill({ className, children }: { className: string; children: React.ReactNode }) {
-    return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${className}`}>{children}</span>;
+/** A header pill that opens the settings where its value is changed. */
+function Pill({ href, className, style, testId, children }: { href: string; className: string; style?: React.CSSProperties; testId: string; children: React.ReactNode }) {
+    return (
+        <Link href={href} data-testid={testId} style={style} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2.5 pr-2 text-[12px] font-medium hover:opacity-80 ${className}`}>
+            {children}
+            <ChevronRight size={11} aria-hidden className="opacity-60" />
+        </Link>
+    );
 }
 
 export function defconLabel({ level, mode }: RepositorySettingsHeader['approval']): string {
@@ -35,21 +41,27 @@ export function SettingsTitle({ header }: { header: RepositorySettingsHeader }) 
 }
 
 export function SettingsPills({ header }: { header: RepositorySettingsHeader }) {
-    const approvalsUrl = header.sections.find((section) => section.slug === 'approvals')?.url ?? '#';
+    const sectionUrl = (slug: string): string => header.sections.find((section) => section.slug === slug)?.url ?? '#';
 
     return (
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="settings-pills">
-            <Pill className={header.isActive ? 'bg-ok-soft text-ok' : NEUTRAL_PILL}>{header.isActive ? 'Active' : 'Inactive'}</Pill>
-            <Pill className={NEUTRAL_PILL}>PR review {header.prReviewEnabled ? 'on' : 'off'}</Pill>
-            <Link
-                href={approvalsUrl}
-                data-testid="header-defcon"
-                className="inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[12px] font-medium hover:opacity-80"
+            <Pill href={`${sectionUrl('general')}#status`} testId="header-status" className={header.isActive ? 'bg-ok-soft text-ok' : NEUTRAL_PILL}>
+                {header.isActive ? 'Active' : 'Inactive'}
+            </Pill>
+            <Pill href={sectionUrl('review')} testId="header-review" className={NEUTRAL_PILL}>
+                PR review {header.prReviewEnabled ? 'on' : 'off'}
+            </Pill>
+            <Pill
+                href={sectionUrl('approvals')}
+                testId="header-defcon"
+                className="font-mono"
                 style={{ background: levelColor(header.approval.level, 'tint'), color: levelColor(header.approval.level, 'text') }}
             >
                 {defconLabel(header.approval)}
-            </Link>
-            <Pill className={NEUTRAL_PILL}>Previews {header.deploymentsEnabled ? 'on' : 'off'}</Pill>
+            </Pill>
+            <Pill href={sectionUrl('previews')} testId="header-previews" className={NEUTRAL_PILL}>
+                Previews {header.deploymentsEnabled ? 'on' : 'off'}
+            </Pill>
         </div>
     );
 }

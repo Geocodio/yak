@@ -77,3 +77,4 @@ ios/Packages/.build
 
 # Page tests: traces of failures
 tests/Pages/results
+/changelog/released.json

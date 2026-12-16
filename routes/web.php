@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AnalyticsController;
+use App\Http\Controllers\Api\App\ActionRunController as AppActionRunController;
 use App\Http\Controllers\Api\App\BroadcastAuthController as AppBroadcastAuthController;
 use App\Http\Controllers\Api\App\DeviceCodeController as AppDeviceCodeController;
 use App\Http\Controllers\Api\App\DeviceController as AppDeviceController;
@@ -30,6 +31,7 @@ use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
 use App\Http\Controllers\Automations\BuiltInAutomationController;
+use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\Cli\DeviceCodeController;
 use App\Http\Controllers\Cli\DeviceController;
@@ -67,6 +69,7 @@ use App\Http\Controllers\PromptVersionController;
 use App\Http\Controllers\PrReviews\PrReviewFeedbackController;
 use App\Http\Controllers\PrReviews\PrReviewForPrController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
+use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
 use App\Http\Controllers\Repositories\GitHubRepoSearchController;
 use App\Http\Controllers\Repositories\ManifestController;
@@ -76,6 +79,7 @@ use App\Http\Controllers\Repositories\RepositoryController;
 use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
+use App\Http\Controllers\Repositories\SentryAlertController;
 use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
@@ -101,6 +105,9 @@ use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
+use App\Http\Controllers\Threads\RetryExistingWorkController;
+use App\Http\Controllers\Threads\SandboxWarmupController;
+use App\Http\Controllers\Threads\SkipExistingWorkController;
 use App\Http\Controllers\Threads\Stack\ChildDiffController;
 use App\Http\Controllers\Threads\Stack\ChildOverrideController;
 use App\Http\Controllers\Threads\Stack\PublicTextCheckController;
@@ -115,6 +122,7 @@ use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadApiRequestController;
 use App\Http\Controllers\Threads\ThreadApiResponseController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
+use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
@@ -128,7 +136,9 @@ use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
 use App\Http\Controllers\Threads\ThreadFileController;
+use App\Http\Controllers\Threads\ThreadLinearIssueController;
 use App\Http\Controllers\Threads\ThreadListController;
+use App\Http\Controllers\Threads\ThreadListViewController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadNoteController;
@@ -138,6 +148,7 @@ use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Controllers\Threads\ThreadQueueController;
 use App\Http\Controllers\Threads\ThreadQueuedMessageController;
 use App\Http\Controllers\Threads\ThreadReopenController;
+use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
@@ -152,12 +163,16 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
+use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
+use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
+use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
 use Illuminate\Support\Facades\Route;
+use Laravel\Mcp\Facades\Mcp;
 
 Route::get('/', HomeController::class)->name('home');
 
@@ -207,21 +222,31 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('signed')
         ->name('task-attachments.show');
     Route::get('costs', CostDashboardController::class)->name('costs');
+    Route::get('usage', UsageLimitsController::class)->name('usage');
     Route::get('analytics', AnalyticsController::class)->name('analytics');
 
     Route::get('repos', [RepositoryController::class, 'index'])->name('repos');
-    Route::get('repos/create', [RepositoryController::class, 'create'])->name('repos.create');
-    Route::post('repos', [RepositoryController::class, 'store'])->name('repos.store');
-    Route::get('repos/github-search', GitHubRepoSearchController::class)->name('repos.github-search');
-    Route::get('repos/github-detect', GitHubCiDetectController::class)->name('repos.github-detect');
+    Route::get('repos/create', [RepositoryController::class, 'create'])->middleware('can:manageRepositories')->name('repos.create');
+    Route::post('repos', [RepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.store');
+    Route::post('repos/bulk', [BulkRepositoryController::class, 'store'])->middleware('can:manageRepositories')->name('repos.bulk-store');
+    Route::get('repos/adding', [BulkRepositoryController::class, 'adding'])->middleware('can:manageRepositories')->name('repos.adding');
+    Route::get('repos/github-search', GitHubRepoSearchController::class)->middleware('can:manageRepositories')->name('repos.github-search');
+    Route::get('repos/github-detect', GitHubCiDetectController::class)->middleware('can:manageRepositories')->name('repos.github-detect');
     Route::post('repos/{repository}/dataset/enable', [RepositoryDatasetController::class, 'enable'])
         ->name('repos.dataset.enable')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/disable', [RepositoryDatasetController::class, 'disable'])
         ->name('repos.dataset.disable')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/dataset/retry', [RepositoryDatasetController::class, 'retry'])
         ->name('repos.dataset.retry')
+        ->middleware('can:manageRepositories')
+        ->where('repository', '.+');
+    Route::post('repos/{repository}/sentry-alerts/retry', [SentryAlertController::class, 'retry'])
+        ->name('repos.sentry-alerts.retry')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::get('repos/{repository}/edit', [RepositoryController::class, 'edit'])
         ->name('repos.edit')
@@ -234,12 +259,15 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::put('repos/{repository}/approvals', [ApprovalSettingsController::class, 'update'])
         ->name('repos.approvals.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/check', [ApprovalSettingsController::class, 'check'])
         ->name('repos.approvals.check')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/approvals/review/{number}', [ApprovalSettingsController::class, 'review'])
         ->name('repos.approvals.review')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+')
         ->whereNumber('number');
     Route::get('repos/{repository}/runs', [RepositoryRunController::class, 'show'])
@@ -253,7 +281,7 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
     Route::post('repos/{repository}/runs/{task}/retry', [RepositoryRunController::class, 'retry'])
         ->name('repos.runs.retry')
-        ->middleware('task.drive')
+        ->middleware(['can:manageRepositories', 'task.drive'])
         ->where('repository', '.+');
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
@@ -261,36 +289,50 @@ Route::middleware(['auth'])->group(function () {
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::delete('repos/{repository}', [RepositoryController::class, 'destroy'])
         ->name('repos.destroy')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/toggle-active', [RepositoryActionController::class, 'toggleActive'])
         ->name('repos.toggle-active')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rerun-setup', [RepositoryActionController::class, 'rerunSetup'])
         ->name('repos.rerun-setup')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/refresh', [RepositoryActionController::class, 'refreshConfig'])
         ->name('repos.config.refresh')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/config/migrate', [RepositoryActionController::class, 'migrateConfig'])
         ->name('repos.config.migrate')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/review-open-prs', [RepositoryActionController::class, 'reviewOpenPrs'])
         ->name('repos.review-open-prs')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/concerns/draft', [RepositoryActionController::class, 'draftConcerns'])
         ->name('repos.concerns.draft')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::post('repos/{repository}/rebuild-deployments', [RepositoryActionController::class, 'rebuildDeployments'])
         ->name('repos.rebuild-deployments')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
     Route::put('repos/{repository}/manifest', [ManifestController::class, 'update'])
         ->name('repos.manifest.update')
+        ->middleware('can:manageRepositories')
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+
+    Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
+    Route::get('changelog/latest', [ChangelogController::class, 'latest'])->name('changelog.latest');
+    Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
@@ -301,6 +343,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
     Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
     Route::patch('automations/built-in/{builtIn}', [BuiltInAutomationController::class, 'update'])->name('automations.built-in.update');
+    Route::put('automations/built-in/sentry/policy', [BuiltInAutomationController::class, 'updateSentryPolicy'])->name('automations.built-in.sentry-policy.update');
     Route::get('automations/built-in/{builtIn}/runs', [BuiltInAutomationController::class, 'runs'])->name('automations.built-in.runs');
     Route::patch('automations/{automation}', [AutomationController::class, 'update'])->name('automations.update');
     Route::delete('automations/{automation}', [AutomationController::class, 'destroy'])->name('automations.destroy');
@@ -389,6 +432,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/agents/{agent:task_id}/log', [ThreadAgentController::class, 'log'])
         ->scopeBindings()
         ->name('threads.agents.log');
+    Route::post('threads/{thread}/messages/retry', [ThreadMessageController::class, 'retry'])
+        ->middleware('thread.drive')
+        ->name('threads.messages.retry');
+    Route::post('threads/{thread}/messages/discard', [ThreadMessageController::class, 'discard'])
+        ->middleware('thread.drive')
+        ->name('threads.messages.discard');
     Route::post('threads/{thread}/stop', [ThreadMessageController::class, 'stop'])
         ->middleware('thread.drive')
         ->name('threads.stop');
@@ -401,6 +450,7 @@ Route::middleware(['auth'])->group(function () {
         Route::delete('threads/{thread}/open-questions', [OpenQuestionsController::class, 'dismiss'])->name('threads.open-questions.dismiss');
         Route::post('threads/{thread}/decisions', [ThreadDecisionController::class, 'store'])->name('threads.decisions.store');
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
+        Route::post('threads/{thread}/notes/{noteId}/restore', [ThreadNoteController::class, 'restore'])->whereNumber('noteId')->name('threads.notes.restore');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
@@ -421,6 +471,7 @@ Route::middleware(['auth'])->group(function () {
             Route::post('threads/{thread}/api-responses/{apiResponse}/cancel', [ThreadApiResponseController::class, 'cancel'])->name('threads.api-requests.responses.cancel');
         });
         Route::get('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'index'])->name('threads.api-requests.index');
+        Route::get('threads/{thread}/api-requests-missing', [ThreadApiRequestController::class, 'missing'])->name('threads.api-requests.missing');
         Route::post('threads/{thread}/api-requests', [ThreadApiRequestController::class, 'store'])->name('threads.api-requests.store');
         Route::get('threads/{thread}/api-endpoints', [ThreadApiRequestController::class, 'endpoints'])->name('threads.api-requests.endpoints');
         Route::post('threads/{thread}/api-test-keys/reset', [ThreadApiRequestController::class, 'resetKeys'])->name('threads.api-requests.keys.reset');
@@ -433,7 +484,10 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('threads/{thread}/checklist/{position}', [ThreadChecklistController::class, 'update'])->whereNumber('position')->name('threads.checklist.update');
         Route::post('threads/{thread}/repository-answer', ThreadRepositoryAnswerController::class)->name('threads.repository-answer.store');
         Route::post('threads/{thread}/retry', [ThreadTaskActionController::class, 'retry'])->name('threads.retry');
+        Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
+        Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');
         Route::post('threads/{thread}/move', [ThreadTaskActionController::class, 'move'])->name('threads.move');
@@ -463,6 +517,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
+    Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
+    Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
     Route::get('threads/{thread}', [ThreadController::class, 'show'])
         ->name('threads.show');
 
@@ -472,6 +528,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Shell and thread list.
     Route::get('threads/list', ThreadListController::class)->name('threads.list');
+    Route::post('threads/views', [ThreadListViewController::class, 'store'])->name('threads.views.store');
+    Route::patch('threads/views/{view}', [ThreadListViewController::class, 'update'])->name('threads.views.update');
+    Route::delete('threads/views/{view}', [ThreadListViewController::class, 'destroy'])->name('threads.views.destroy');
+    Route::post('threads/views/{view}/hidden', [ThreadListViewController::class, 'toggleHidden'])->name('threads.views.hidden');
     Route::post('threads/{thread}/seen', ThreadSeenController::class)
         ->name('threads.seen');
     Route::post('threads/{thread}/star', ThreadStarController::class)
@@ -516,6 +576,16 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.environment.show');
     Route::post('threads/{thread}/pull-request', [ThreadPullRequestController::class, 'store'])
         ->name('threads.pull-request.store');
+    Route::get('threads/{thread}/linear-issues/search', [ThreadLinearIssueController::class, 'search'])
+        ->name('threads.linear-issues.search');
+    Route::post('threads/{thread}/linear-issues', [ThreadLinearIssueController::class, 'store'])
+        ->name('threads.linear-issues.store');
+    Route::post('threads/{thread}/linear-issues/create', [ThreadLinearIssueController::class, 'create'])
+        ->name('threads.linear-issues.create');
+    Route::delete('threads/{thread}/linear-issues/{row}', [ThreadLinearIssueController::class, 'destroy'])
+        ->name('threads.linear-issues.destroy');
+    Route::post('threads/{thread}/linear-issues/{row}/answer', [ThreadLinearIssueController::class, 'answer'])
+        ->name('threads.linear-issues.answer');
 
     // Realtime.
     Route::get('threads/{thread}/events', [ThreadEventController::class, 'index'])
@@ -611,6 +681,14 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('throttle:60,1')
         ->name('threads.repository-setup');
 
+    Route::post('threads/{thread}/repository-access/ask', [ThreadRepositoryAccessController::class, 'ask'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.ask');
+
+    Route::post('threads/{thread}/repository-access/check', [ThreadRepositoryAccessController::class, 'check'])
+        ->middleware('throttle:10,1')
+        ->name('threads.repository-access.check');
+
     Route::get('threads/{thread}/repositories', ThreadRepositoryProgressController::class)
         ->name('threads.repositories.progress');
 
@@ -648,6 +726,11 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
     });
 });
 
+// Yak tools for Claude Code on a person's computer, over MCP.
+Mcp::web('api/cli/v1/mcp', YakServer::class)
+    ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
+    ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
 // App discovery: public and outside the protocol check, so an app that is too old can still read the supported range.
 Route::get('api/app/v1/instance', AppInstanceController::class)->middleware('throttle:app-instance')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->name('app.instance');
 
@@ -660,6 +743,7 @@ Route::prefix('api/app/v1')->middleware('client.protocol:app')->withoutMiddlewar
     Route::middleware('auth.device:phone,mac')->group(function (): void {
         Route::get('me', AppMeController::class)->name('app.me');
         Route::delete('device', [AppDeviceController::class, 'destroy'])->name('app.device.destroy');
+        Route::get('action-runs/{actionRun}', [AppActionRunController::class, 'show'])->whereNumber('actionRun')->name('app.action-runs.show');
         Route::get('threads', AppThreadListController::class)->name('app.threads.index');
         Route::get('threads/new', [AppNewThreadController::class, 'create'])->name('app.threads.new');
         Route::get('threads/new/repository-access', RepositoryAccessController::class)->middleware('throttle:30,1')->name('app.threads.repository-access');

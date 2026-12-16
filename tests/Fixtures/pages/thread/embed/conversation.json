@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -88,12 +89,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -101,7 +96,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -119,7 +120,7 @@
             "viewerIsOwner": false,
             "command": "yak teleport thread01",
             "link": "yak://teleport/thread01",
-            "hasDevices": true,
+            "hasDevices": false,
             "runningTurn": false,
             "requestedRunningTurn": null,
             "openTeleportState": null,
@@ -231,7 +232,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/mk1y5jxe/walkthrough.mp4?expires=1773050400&signature=7d42e53b351eb5a4f026fdbb4d424654f45ff48d3b5d5c28f89eef666312049c",
+                "url": "/artifacts/z1mrfmx5/walkthrough.mp4?expires=1773050400&signature=f46109f349dd8af82a9bd8c50e8e9b030716c23a8189ff4fbb0ae3001d32ae01",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -248,11 +249,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9T3MPZKHAWCGND2CTS2X2DE",
+                "id": "01M9X8VTBAMHD3NS33ETEZ39ST",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9T3MPZKHAWCGND2CTS2X2DE",
+                "url": "/files/01M9X8VTBAMHD3NS33ETEZ39ST",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -363,7 +364,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "s5q23fqs",
+            "taskId": "qcve66yk",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -500,10 +501,12 @@
             "canRetryRender": false
         },
         "card": "question",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
-            "mk1y5jxe": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "z1mrfmx5": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -607,19 +610,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "44cd6e66f330e592903e69754ef44b8e",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

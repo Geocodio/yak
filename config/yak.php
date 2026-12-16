@@ -54,7 +54,9 @@ return [
     'teleport' => [
         'marketplace' => env('YAK_TELEPORT_MARKETPLACE', 'Geocodio/yak'),
         'expiry_minutes' => (int) env('YAK_TELEPORT_EXPIRY_MINUTES', 30),
-        'complete_wait_seconds' => (int) env('YAK_TELEPORT_COMPLETE_WAIT_SECONDS', 30),
+        // The prepare job asks GitHub for the pushed heads this many times, this many seconds apart.
+        'push_check_attempts' => (int) env('YAK_TELEPORT_PUSH_CHECK_ATTEMPTS', 6),
+        'push_check_seconds' => (int) env('YAK_TELEPORT_PUSH_CHECK_SECONDS', 5),
         'slot_wait_minutes' => (int) env('YAK_TELEPORT_SLOT_WAIT_MINUTES', 20),
         'slot_poll_seconds' => (int) env('YAK_TELEPORT_SLOT_POLL_SECONDS', 5),
         'held_event_tint_hours' => (int) env('YAK_TELEPORT_HELD_EVENT_TINT_HOURS', 24),
@@ -210,6 +212,8 @@ return [
         'oom_retry_memory_limit' => env('YAK_SANDBOX_OOM_RETRY_MEMORY_LIMIT', '12GB'),
         'disk_limit' => env('YAK_SANDBOX_DISK_LIMIT', '30GB'),
         'workspace_path' => env('YAK_SANDBOX_WORKSPACE_PATH', '/workspace'),
+        // Start a sandbox while a person types a new thread, so the thread finds one running. Off: every thread starts its own.
+        'warm_while_typing' => (bool) env('YAK_SANDBOX_WARM_WHILE_TYPING', true),
         // A family alias, resolved to the newest model of that family when a child starts.
         'default_child_model' => env('YAK_SANDBOX_DEFAULT_CHILD_MODEL', 'sonnet'),
         'results_path' => env('YAK_SANDBOX_RESULTS_PATH', '/results'),
@@ -331,7 +335,7 @@ return [
         // fixture-sized end-to-end render can assert the gate without
         // weakening the production floor.
         'duration_bounds' => [
-            (int) env('YAK_VIDEO_MIN_SECONDS', 30),
+            (int) env('YAK_VIDEO_MIN_SECONDS', 10),
             (int) env('YAK_VIDEO_MAX_SECONDS', 180),
         ],
         // Shoot viewport handed to `yak-browser shoot --width/--height`.
@@ -507,6 +511,14 @@ return [
             'webhook_secret' => env('YAK_SENTRY_WEBHOOK_SECRET'),
             'org_slug' => env('YAK_SENTRY_ORG_SLUG'),
             'region_url' => env('YAK_SENTRY_REGION_URL', 'https://us.sentry.io'),
+
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
+
+            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
+            // alerts with this integration as the action. Without it, alert sync is off.
+            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
 
             // Optional extra opt-in: when set, an issue is only picked up if
             // its event carries a tag with this key. Off by default — the
@@ -844,8 +856,6 @@ return [
         // Address of the auth proxy on the Incus bridge (10.100.0.1, see the incus Ansible role).
         'auth_proxy_url' => env('YAK_THREADS_AUTH_PROXY_URL', 'http://10.100.0.1:8787'),
 
-        'preview_hold_seconds' => (int) env('YAK_THREADS_PREVIEW_HOLD_SECONDS', 10),
-
         'preview_activity_minutes' => (int) env('YAK_THREADS_PREVIEW_ACTIVITY_MINUTES', 5),
 
         // Desktop Safari blocks the cross-site preview iframe cookie handshake; the panel shows an open-in-new-tab card instead.
@@ -891,6 +901,11 @@ return [
 
     'e2e' => [
         'enabled' => (bool) env('YAK_E2E', false),
+    ],
+
+    'changelog' => [
+        'path' => env('YAK_CHANGELOG_PATH', base_path('changelog')),
+        'images_path' => public_path('images/changelog'),
     ],
 
 ];

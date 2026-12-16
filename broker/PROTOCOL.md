@@ -87,7 +87,7 @@ Lifetime: one runner per thread, alive between turns and across pauses. It is re
 
 ## 4. Yak tool protocol
 
-The runner exposes in-process MCP tools to Claude: `spawn_thread`, `send_message`, `list_threads`, `add_repository`, `request_refresh` and `report_note_outcome`. They need Yak's data, so the runner forwards each call to PHP:
+The runner exposes in-process MCP tools to Claude: exactly the ones `start.yakTools` lists. Each entry is `{name, description, inputSchema, alwaysLoad}` (`inputSchema` is JSON Schema; the runner turns it into a zod shape with `z.fromJSONSchema`, and `alwaysLoad` tools are offered at the start while the others wait behind tool search). PHP builds the list per thread (`YakToolCatalog::forThread`), so a tool that has no answer in that thread is not listed. `yakTools: false` (a run without a thread) starts no Yak tools; a `start` with no `yakTools` from an older PHP does the same and the runner writes one `runner.yak_tools_missing` line. The tools need Yak's data, so the runner forwards each call to PHP:
 
 1. The runner writes `{"type":"yak.tool_call","call_id":"<uuid>","tool":"<name>","input":{...}}` on stdout. It reaches PHP as an ordinary `:out` entry.
 2. PHP answers with an inbound command `{"type":"tool_result","call_id":"<uuid>","is_error":false,"content":"<text>"}`. The broker writes it to the runner's stdin as is.

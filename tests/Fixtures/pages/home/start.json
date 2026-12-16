@@ -2,6 +2,7 @@
     "component": "Home/Welcome",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -235,12 +238,18 @@
             ]
         },
         "defaultRepo": "acme/app",
-        "myPullRequests": []
+        "myPullRequests": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        }
     },
     "url": "/",
-    "version": "122e4444c3215c69cc8879340b63a34e",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

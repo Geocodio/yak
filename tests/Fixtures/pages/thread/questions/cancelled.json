@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -17,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "823c0178-42a5-4c59-b49b-90fd83798e3d"
+            "id": "f7c4721e-dbfc-4b6f-835f-470c403b9b02"
         },
         "embed": null,
         "threadList": {
@@ -79,8 +80,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 1
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -229,12 +238,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +245,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -340,7 +349,7 @@
                 },
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
                 "text": "Cancelled the questions",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -463,7 +472,9 @@
                 "steps": 0,
                 "limit": null,
                 "canAddSteps": false,
-                "stepsToAdd": 300
+                "stepsToAdd": 300,
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "isRunning": true
             },
             "draft": ""
         },
@@ -583,8 +594,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -634,19 +647,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -689,7 +710,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "a2c8650a-ac75-4cc9-8376-54a5be3359cf",
+                        "uuid": "ec73401e-31a2-4d2b-9574-4a66c846cad5",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

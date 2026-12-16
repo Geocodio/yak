@@ -4,8 +4,8 @@ import { IconButton, cn } from '@geocodio/console-ui';
 import { ADMIN_ONLY_URLS, SECTION_COPY, isAutomationsUrl } from '@/components/shell/sections';
 import type { RailSection } from '@/components/shell/sections';
 import { isActive } from '@/components/Sidebar';
+import { formatCount } from '@/lib/format';
 import { deployments, observations, prReviews, repos } from '@/routes';
-import { edit as editRepository } from '@/routes/repos';
 import type { SharedProps } from '@/types/shared';
 
 type Trailing = { text: string; className: string };
@@ -18,10 +18,10 @@ function operationsTrailing(panel: SharedProps['operationsPanel']): Record<strin
     const entry = (count: number, text: string, className: string): Trailing | undefined => (count > 0 ? { text, className } : undefined);
 
     return {
-        [repos.url()]: entry(panel.counts.repositories, String(panel.counts.repositories), 'text-muted'),
-        [deployments.url()]: entry(panel.deploymentsRunning, `${panel.deploymentsRunning} running`, 'text-ok') ?? entry(panel.counts.deployments, String(panel.counts.deployments), 'text-muted'),
-        [prReviews.url()]: entry(panel.prReviewsOpen, `${panel.prReviewsOpen} open`, 'text-muted') ?? entry(panel.counts.prReviews, String(panel.counts.prReviews), 'text-muted'),
-        [observations.url()]: entry(panel.observationsNew, `${panel.observationsNew} new`, 'text-warn') ?? entry(panel.counts.observations, String(panel.counts.observations), 'text-muted'),
+        [repos.url()]: entry(panel.counts.repositories, formatCount(panel.counts.repositories), 'text-muted'),
+        [deployments.url()]: entry(panel.deploymentsRunning, `${formatCount(panel.deploymentsRunning)} running`, 'text-ok') ?? entry(panel.counts.deployments, formatCount(panel.counts.deployments), 'text-muted'),
+        [prReviews.url()]: entry(panel.prReviewsOpen, `${formatCount(panel.prReviewsOpen)} open`, 'text-muted') ?? entry(panel.counts.prReviews, formatCount(panel.counts.prReviews), 'text-muted'),
+        [observations.url()]: entry(panel.observationsNew, `${formatCount(panel.observationsNew)} new`, 'text-warn') ?? entry(panel.counts.observations, formatCount(panel.counts.observations), 'text-muted'),
     };
 }
 
@@ -80,26 +80,6 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
                     </div>
                 ))}
             </nav>
-            {operationsPanel && operationsPanel.repositories.length > 0 ? (
-                <div className="flex flex-col gap-px px-2" data-testid="ops-repositories">
-                    <div className="px-2 pb-1 pt-4 text-[11px] font-medium text-muted">Repositories</div>
-                    {operationsPanel.repositories.map((repository) => (
-                        <Link
-                            key={repository.slug}
-                            href={editRepository.url(repository.slug)}
-                            onClick={onNavigate}
-                            data-testid={`ops-repo-${repository.slug}`}
-                            className={cn(touch ? 'min-h-11' : 'min-h-9', 'flex items-center gap-2 rounded-control px-2 py-1 hover:bg-panel-2')}
-                        >
-                            <span className="flex size-6 shrink-0 items-center justify-center rounded-control bg-panel-2 text-[9px] font-semibold text-muted">{repository.initials}</span>
-                            <span className="flex min-w-0 flex-col">
-                                <span className="truncate font-mono text-[12px] text-body">{repository.slug}</span>
-                                <span className={cn('text-[11px]', /needs? you$/.test(repository.status) ? 'text-brand' : 'text-muted')}>{repository.status}</span>
-                            </span>
-                        </Link>
-                    ))}
-                </div>
-            ) : null}
         </div>
     );
 }

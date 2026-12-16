@@ -2,6 +2,7 @@
     "component": "Home/Welcome",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -234,8 +235,16 @@
                         "avatarUrl": null,
                         "count": 5
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 5,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -360,7 +369,7 @@
             "accounts": [
                 {
                     "id": 1,
-                    "name": "velit fugit",
+                    "name": "quia at",
                     "kind": "setup_token",
                     "icon": "briefcase",
                     "color": "violet",
@@ -454,12 +463,18 @@
             ]
         },
         "defaultRepo": "acme/app",
-        "myPullRequests": []
+        "myPullRequests": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        }
     },
     "url": "/",
-    "version": "122e4444c3215c69cc8879340b63a34e",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -513,7 +528,7 @@
                     "slug": "acme/site",
                     "name": "website",
                     "url": "http://localhost/repos/acme/site/edit",
-                    "githubUrl": "https://github.com/acme/illo-consequatur",
+                    "githubUrl": "https://github.com/acme/adipisci-nihil",
                     "isActive": true
                 }
             ],

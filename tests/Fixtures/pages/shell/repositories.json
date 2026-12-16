@@ -2,13 +2,14 @@
     "component": "Repositories/Index",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,21 +48,14 @@
             },
             "deploymentsRunning": 3,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/app",
-                    "initials": "AP",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
-            "needsYakAccount": false,
+            "needsYakAccount": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -143,6 +139,7 @@
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
+        "canAdd": true,
         "repositories": [
             {
                 "slug": "acme/app",
@@ -165,9 +162,10 @@
         ]
     },
     "url": "/repos",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

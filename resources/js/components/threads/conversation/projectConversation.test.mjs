@@ -149,6 +149,12 @@ test('keeps one card per repository', () => {
     assert.deepEqual(items.map((item) => item.key), ['repository:acme/docs', 'repository:acme/lib']);
 });
 
+test('a connected card replaces the card that waited for the repository, and only that one', () => {
+    const { items } = project(feedOf(repositoryEvent(1, 'acme/docs', 'no_access'), repositoryEvent(2, 'acme/lib', 'no_access'), repositoryEvent(3, 'acme/docs', 'connected')));
+
+    assert.deepEqual(items.map((item) => [item.key, item.repository.state]), [['repository:acme/docs', 'connected'], ['repository:acme/lib', 'no_access']]);
+});
+
 test('a tools item is running until every tool use has a result', () => {
     const open = project(feedOf(assistant(1, 'm1', [use('a', 'Bash'), use('b', 'Bash')]), toolResult(2, 'a', 'ok')));
     assert.equal(open.items[0].running, true);
@@ -431,9 +437,9 @@ test('a line between this thread and a sub-thread keeps its place among the even
 });
 
 test("Yak's own tools draw no step, and a connected service reads as words", () => {
-    const { items } = project(feedOf(assistant(1, 'm1', [use('a', 'mcp__yak__update_steps'), use('b', 'mcp__yak__read_thread'), use('c', 'mcp__linear__get_issue')])));
+    const { items } = project(feedOf(assistant(1, 'm1', [use('a', 'mcp__yak__update_steps'), use('b', 'mcp__yak__read_thread'), use('d', 'mcp__yak__send_api_request'), use('c', 'mcp__linear__get_issue')])));
 
-    assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'linear: get issue']]);
+    assert.deepEqual(items.map((item) => item.steps.map((step) => step.label)), [['Read another thread', 'Sent an API request', 'linear: get issue']]);
 });
 
 test('only the newest public_limit card is the latest, and a person, CI or stack prompt after it changes nothing', () => {
@@ -445,4 +451,36 @@ test('only the newest public_limit card is the latest, and a person, CI or stack
     assert.deepEqual(cards(first, second).map((item) => item.isLatest), [false, true]);
     assert.deepEqual(cards(first, second, entry(4, { role: 'user', text: 'CI failed on the branch', kind: 'prompt' })).map((item) => item.isLatest), [false, true]);
     assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
+});
+
+const cardEvent = (sequence, turnId, names) => ({
+    sequence,
+    type: 'api_requests.card',
+    createdAt: at,
+    data: { turnId, lines: names.map((name) => ({ requestId: `r-${name}`, responseId: `s-${name}`, name })), fingerprint: null, isStale: false },
+});
+
+test('keeps the latest API requests card of a turn at the place of its latest event', () => {
+    const { items } = project(
+        feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), cardEvent(2, 7, ['Lists orders']), assistant(3, 'm2', [{ type: 'text', text: 'later' }]), cardEvent(4, 7, ['Lists orders', 'Finds one order'])),
+    );
+
+    const ordered = mergeConversation([], [], items).map((entry) => entry.item);
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'm2:0', 'api-requests:7']);
+    assert.equal(items.find((item) => item.kind === 'apiRequests').apiRequests.lines.length, 2);
+});
+
+test('a redrawn API requests card keeps the place of the card it replaces', () => {
+    const redraw = { ...cardEvent(4, 7, ['Lists orders']), data: { ...cardEvent(4, 7, ['Lists orders']).data, isStale: true, isRedraw: true } };
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'hi' }]), cardEvent(2, 7, ['Lists orders']), assistant(3, 'm2', [{ type: 'text', text: 'later' }]), redraw));
+
+    const ordered = mergeConversation([], [], items).map((entry) => entry.item);
+    assert.deepEqual(ordered.map((item) => item.key), ['m1:0', 'api-requests:7', 'm2:0']);
+    assert.equal(items.find((item) => item.kind === 'apiRequests').apiRequests.isStale, true);
+});
+
+test('keeps one API requests card per turn', () => {
+    const { items } = project(feedOf(cardEvent(1, 7, ['A']), cardEvent(2, 8, ['B'])));
+
+    assert.deepEqual(items.map((item) => item.key), ['api-requests:7', 'api-requests:8']);
 });

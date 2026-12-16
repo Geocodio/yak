@@ -2,6 +2,7 @@
     "component": "Repositories/Settings/Review",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/api",
-                    "initials": "AP",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -144,12 +140,14 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 2,
             "slug": "acme/api",
             "name": "Api",
             "githubUrl": "https://github.com/acme/api",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -232,70 +230,88 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "coOwnerGate": {
-            "mode": "enforce",
-            "source": "file",
-            "profile": {
-                "path": ".yak/risk-profile.yml",
-                "concernCount": 2
+            "state": "ready",
+            "data": {
+                "mode": "enforce",
+                "source": "file",
+                "profile": {
+                    "path": ".yak/risk-profile.yml",
+                    "concernCount": 2
+                },
+                "fallbackOwner": {
+                    "name": "Priya Shah",
+                    "resolves": true
+                }
             },
-            "fallbackOwner": {
-                "name": "Priya Shah",
-                "resolves": true
-            }
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "requiredChecks": {
+            "state": "unreachable",
+            "data": null,
+            "updatedAt": null,
+            "error": "The service had an error."
         },
         "yakConfig": {
-            "state": "read",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/api/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "readAt": "2026-03-02T09:30:00+00:00",
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/api/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [
-                {
-                    "name": "config.yml",
-                    "valid": true,
-                    "error": null,
-                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "errorCommitSha": null,
-                    "errorCommitUrl": null,
-                    "errorPullRequest": null,
-                    "blobUrl": "https://github.com/acme/api/blob/main/.yak/config.yml",
-                    "editUrl": "https://github.com/acme/api/edit/main/.yak/config.yml"
-                },
-                {
-                    "name": "risk-profile.yml",
-                    "valid": true,
-                    "error": null,
-                    "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                    "errorCommitSha": null,
-                    "errorCommitUrl": null,
-                    "errorPullRequest": null,
-                    "blobUrl": "https://github.com/acme/api/blob/main/.yak/risk-profile.yml",
-                    "editUrl": "https://github.com/acme/api/edit/main/.yak/risk-profile.yml"
+            "state": "ready",
+            "data": {
+                "state": "read",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/api/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "readAt": "2026-03-02T09:30:00+00:00",
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/api/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [
+                    {
+                        "name": "config.yml",
+                        "valid": true,
+                        "error": null,
+                        "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "errorCommitSha": null,
+                        "errorCommitUrl": null,
+                        "errorPullRequest": null,
+                        "blobUrl": "https://github.com/acme/api/blob/main/.yak/config.yml",
+                        "editUrl": "https://github.com/acme/api/edit/main/.yak/config.yml"
+                    },
+                    {
+                        "name": "risk-profile.yml",
+                        "valid": true,
+                        "error": null,
+                        "validCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                        "errorCommitSha": null,
+                        "errorCommitUrl": null,
+                        "errorPullRequest": null,
+                        "blobUrl": "https://github.com/acme/api/blob/main/.yak/risk-profile.yml",
+                        "editUrl": "https://github.com/acme/api/edit/main/.yak/risk-profile.yml"
+                    }
+                ],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": true
                 }
-            ],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": true
-            }
-        }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/acme/api/settings/review",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

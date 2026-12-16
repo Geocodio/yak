@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Mail\EmailNotHandledMail;
 use App\Models\User;
 use App\Models\UserEmailAddress;
@@ -13,7 +14,7 @@ beforeEach(function (): void {
     config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@yak.example.test', 'require_dkim' => true]);
     (new ChannelServiceProvider(app()))->boot();
     Mail::fake();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake();
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
@@ -67,7 +68,7 @@ it('sends a verification notice that repeats nothing from the email when the wro
 it('emails the verification notice when an email to Yak fails DKIM', function () {
     Process::fake(['*' => Process::result('signature verification failed', exitCode: 1)]);
 
-    test()->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', postmarkPayload())->assertOk()->assertJson(['skipped' => 'dkim_failed']);
+    test()->withBasicAuth('yak', 'secret')->postJson('/webhooks/email', postmarkPayload())->assertOk()->assertWebhookJson(['skipped' => 'dkim_failed']);
 
     Mail::assertQueued(EmailNotHandledMail::class, fn (EmailNotHandledMail $mail): bool => $mail->hasTo('amorgan@example.com')
         && $mail->reason === EmailNotHandledMail::REASON_UNVERIFIED

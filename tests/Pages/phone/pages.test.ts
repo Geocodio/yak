@@ -41,6 +41,18 @@ test.describe('the dashboard on a phone', () => {
         await expect(page.getByText('Hibernates after').first()).toBeVisible();
     });
 
+    test('keeps the skills catalog states on a phone', async ({ yak, page }) => {
+        await yak.open('phone/skills');
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'ready');
+
+        await yak.open('phone/skills', (props) => { props.catalog = { state: 'loading', data: null, updatedAt: null, error: null }; });
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'loading');
+
+        await yak.open('phone/skills', (props) => { props.catalog = { state: 'unreachable', data: null, updatedAt: null, error: 'No answer.' }; });
+        await expect(page.getByTestId('skills-catalog')).toHaveAttribute('data-state', 'unreachable');
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+
     test('the skills header folds its secondary action into a menu and keeps the search visible', async ({ yak, page }) => {
         await yak.open('phone/skills');
         await expect(page.getByTestId('open-install-from-url')).toBeVisible();

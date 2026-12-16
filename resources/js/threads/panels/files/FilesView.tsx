@@ -41,12 +41,12 @@ export default function FilesView(props: PanelProps) {
             {isNarrow && <div className="shrink-0 border-b border-hair px-4 py-2">{modeSwitch}</div>}
             {shown.current.has('changed') && (
                 <div className={cn('min-h-0 flex-1 flex-col', mode === 'changed' ? 'flex' : 'hidden')}>
-                    <ChangesPanel {...props} isNarrow={isNarrow} modeSwitch={mode === 'changed' ? treeSwitch : undefined} />
+                    <ChangesPanel {...props} isNarrow={isNarrow} isShown={mode === 'changed'} modeSwitch={mode === 'changed' ? treeSwitch : undefined} />
                 </div>
             )}
             {shown.current.has('everything') && (
                 <div className={cn('min-h-0 flex-1', mode === 'everything' ? 'flex' : 'hidden')}>
-                    <FilesPanel {...props} modeSwitch={mode === 'everything' ? treeSwitch : undefined} />
+                    <FilesPanel {...props} isShown={mode === 'everything'} modeSwitch={mode === 'everything' ? treeSwitch : undefined} />
                 </div>
             )}
         </div>

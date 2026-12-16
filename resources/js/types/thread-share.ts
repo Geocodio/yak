@@ -10,6 +10,8 @@ export type ThreadShareState = {
     secretFiles: string[];
     memoryFolder: string | null;
     memoryFiles: string[];
+    /** The thread has recorded API responses; sharing shares them. */
+    hasApiResponses: boolean;
 };
 
 /** Mirrors `ThreadAccessRequestData::openFor`: the requests the owner can decide on. */

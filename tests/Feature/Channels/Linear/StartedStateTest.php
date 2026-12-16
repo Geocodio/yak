@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -33,7 +34,7 @@ it('moves the Linear issue to the configured state when started_state_id is set'
     $secret = enableLinearChannel();
     config()->set('yak.channels.linear.started_state_id', 'started-state-uuid');
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     fakeLinearGraphqlWithStates([]);
     Repository::factory()->default()->create();
 
@@ -49,7 +50,7 @@ it('moves the Linear issue to the configured state when started_state_id is set'
 it('auto-discovers the team started state when no started_state_id is configured', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     fakeLinearGraphqlWithStates([
         ['id' => 'state-todo', 'name' => 'Todo', 'type' => 'unstarted', 'position' => 1],
         ['id' => 'state-progress', 'name' => 'In Progress', 'type' => 'started', 'position' => 2],
@@ -65,7 +66,7 @@ it('auto-discovers the team started state when no started_state_id is configured
 it('does not move the issue when the connection toggle is off', function () {
     $secret = enableLinearChannel();
     linearConnection()->update(['move_issues_to_started_state' => false]);
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     fakeLinearGraphqlWithStates([
         ['id' => 'state-progress', 'name' => 'In Progress', 'type' => 'started', 'position' => 1],
     ]);
@@ -80,7 +81,7 @@ it('does not move the issue when the connection toggle is off', function () {
 it('still picks up the task when the team has no started-type state', function () {
     $secret = enableLinearChannel();
     linearConnection();
-    Queue::fake();
+    Queue::fake()->except(ProcessWebhookJob::class);
     fakeLinearGraphqlWithStates([
         ['id' => 'state-done', 'name' => 'Done', 'type' => 'completed', 'position' => 1],
     ]);

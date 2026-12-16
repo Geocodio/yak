@@ -1,0 +1,2310 @@
+{
+    "component": "UsageLimits/Index",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "now": "2026-03-02T09:30:00+00:00",
+        "historyDays": 35,
+        "firstSampleAt": "2026-01-28T13:00:00+00:00",
+        "hasOwnAccount": true,
+        "accounts": [
+            {
+                "id": 1,
+                "name": "Yak",
+                "icon": "bot",
+                "color": "slate",
+                "isShared": true,
+                "status": "active",
+                "blockedThreads": 3,
+                "readAt": "2026-03-02T09:29:00+00:00",
+                "hasFiveHour": true,
+                "current": {
+                    "fiveHour": {
+                        "percent": 93,
+                        "resetsAt": "2026-03-02T10:20:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-02T09:29:00+00:00",
+                        "isReset": false
+                    },
+                    "sevenDay": {
+                        "percent": 81,
+                        "resetsAt": "2026-03-05T09:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-02T09:29:00+00:00",
+                        "isReset": false
+                    }
+                },
+                "pace": {
+                    "runsOutAt": "2026-03-03T08:10:00+00:00",
+                    "endPercent": null
+                },
+                "weeks": [
+                    {
+                        "startsAt": "2026-01-29T09:00:00+00:00",
+                        "endsAt": "2026-02-05T09:00:00+00:00",
+                        "peak": 88,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-05T09:00:00+00:00",
+                        "endsAt": "2026-02-12T09:00:00+00:00",
+                        "peak": 100,
+                        "isCurrent": false,
+                        "limitReached": true,
+                        "waitMinutes": 840
+                    },
+                    {
+                        "startsAt": "2026-02-12T09:00:00+00:00",
+                        "endsAt": "2026-02-19T09:00:00+00:00",
+                        "peak": 72,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-19T09:00:00+00:00",
+                        "endsAt": "2026-02-26T09:00:00+00:00",
+                        "peak": 96,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-26T09:00:00+00:00",
+                        "endsAt": "2026-03-05T09:00:00+00:00",
+                        "peak": 81,
+                        "isCurrent": true,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    }
+                ],
+                "windows": [
+                    {
+                        "startsAt": "2026-01-29T09:00:00+00:00",
+                        "endsAt": "2026-01-29T14:00:00+00:00",
+                        "lastReadAt": "2026-01-29T13:00:00+00:00",
+                        "peak": 37,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 6
+                    },
+                    {
+                        "startsAt": "2026-01-29T15:00:00+00:00",
+                        "endsAt": "2026-01-29T20:00:00+00:00",
+                        "lastReadAt": "2026-01-29T19:00:00+00:00",
+                        "peak": 73,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 13
+                    },
+                    {
+                        "startsAt": "2026-01-30T09:00:00+00:00",
+                        "endsAt": "2026-01-30T14:00:00+00:00",
+                        "lastReadAt": "2026-01-30T13:00:00+00:00",
+                        "peak": 49,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 19
+                    },
+                    {
+                        "startsAt": "2026-01-30T15:00:00+00:00",
+                        "endsAt": "2026-01-30T20:00:00+00:00",
+                        "lastReadAt": "2026-01-30T19:00:00+00:00",
+                        "peak": 81,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 25
+                    },
+                    {
+                        "startsAt": "2026-01-31T09:00:00+00:00",
+                        "endsAt": "2026-01-31T14:00:00+00:00",
+                        "lastReadAt": "2026-01-31T13:00:00+00:00",
+                        "peak": 41,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 31
+                    },
+                    {
+                        "startsAt": "2026-01-31T15:00:00+00:00",
+                        "endsAt": "2026-01-31T20:00:00+00:00",
+                        "lastReadAt": "2026-01-31T19:00:00+00:00",
+                        "peak": 65,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 38
+                    },
+                    {
+                        "startsAt": "2026-02-01T09:00:00+00:00",
+                        "endsAt": "2026-02-01T14:00:00+00:00",
+                        "lastReadAt": "2026-02-01T13:00:00+00:00",
+                        "peak": 24,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 44
+                    },
+                    {
+                        "startsAt": "2026-02-01T15:00:00+00:00",
+                        "endsAt": "2026-02-01T20:00:00+00:00",
+                        "lastReadAt": "2026-02-01T19:00:00+00:00",
+                        "peak": 57,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 50
+                    },
+                    {
+                        "startsAt": "2026-02-02T09:00:00+00:00",
+                        "endsAt": "2026-02-02T14:00:00+00:00",
+                        "lastReadAt": "2026-02-02T13:00:00+00:00",
+                        "peak": 37,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 57
+                    },
+                    {
+                        "startsAt": "2026-02-02T15:00:00+00:00",
+                        "endsAt": "2026-02-02T20:00:00+00:00",
+                        "lastReadAt": "2026-02-02T19:00:00+00:00",
+                        "peak": 73,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 63
+                    },
+                    {
+                        "startsAt": "2026-02-03T09:00:00+00:00",
+                        "endsAt": "2026-02-03T14:00:00+00:00",
+                        "lastReadAt": "2026-02-03T13:00:00+00:00",
+                        "peak": 49,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 69
+                    },
+                    {
+                        "startsAt": "2026-02-03T15:00:00+00:00",
+                        "endsAt": "2026-02-03T20:00:00+00:00",
+                        "lastReadAt": "2026-02-03T19:00:00+00:00",
+                        "peak": 81,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 75
+                    },
+                    {
+                        "startsAt": "2026-02-04T09:00:00+00:00",
+                        "endsAt": "2026-02-04T14:00:00+00:00",
+                        "lastReadAt": "2026-02-04T13:00:00+00:00",
+                        "peak": 41,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 82
+                    },
+                    {
+                        "startsAt": "2026-02-04T15:00:00+00:00",
+                        "endsAt": "2026-02-04T20:00:00+00:00",
+                        "lastReadAt": "2026-02-04T19:00:00+00:00",
+                        "peak": 65,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 88
+                    },
+                    {
+                        "startsAt": "2026-02-05T09:00:00+00:00",
+                        "endsAt": "2026-02-05T14:00:00+00:00",
+                        "lastReadAt": "2026-02-05T13:00:00+00:00",
+                        "peak": 47,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 7
+                    },
+                    {
+                        "startsAt": "2026-02-05T15:00:00+00:00",
+                        "endsAt": "2026-02-05T20:00:00+00:00",
+                        "lastReadAt": "2026-02-05T19:00:00+00:00",
+                        "peak": 94,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 14
+                    },
+                    {
+                        "startsAt": "2026-02-06T09:00:00+00:00",
+                        "endsAt": "2026-02-06T14:00:00+00:00",
+                        "lastReadAt": "2026-02-06T13:00:00+00:00",
+                        "peak": 63,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-06T15:00:00+00:00",
+                        "endsAt": "2026-02-06T20:00:00+00:00",
+                        "lastReadAt": "2026-02-06T19:00:00+00:00",
+                        "peak": 100,
+                        "limitReached": true,
+                        "waitMinutes": 60,
+                        "weeklyAfter": 29
+                    },
+                    {
+                        "startsAt": "2026-02-07T09:00:00+00:00",
+                        "endsAt": "2026-02-07T14:00:00+00:00",
+                        "lastReadAt": "2026-02-07T13:00:00+00:00",
+                        "peak": 52,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 36
+                    },
+                    {
+                        "startsAt": "2026-02-07T15:00:00+00:00",
+                        "endsAt": "2026-02-07T20:00:00+00:00",
+                        "lastReadAt": "2026-02-07T19:00:00+00:00",
+                        "peak": 84,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 43
+                    },
+                    {
+                        "startsAt": "2026-02-08T09:00:00+00:00",
+                        "endsAt": "2026-02-08T14:00:00+00:00",
+                        "lastReadAt": "2026-02-08T13:00:00+00:00",
+                        "peak": 31,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 50
+                    },
+                    {
+                        "startsAt": "2026-02-08T15:00:00+00:00",
+                        "endsAt": "2026-02-08T20:00:00+00:00",
+                        "lastReadAt": "2026-02-08T19:00:00+00:00",
+                        "peak": 73,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 57
+                    },
+                    {
+                        "startsAt": "2026-02-09T09:00:00+00:00",
+                        "endsAt": "2026-02-09T14:00:00+00:00",
+                        "lastReadAt": "2026-02-09T13:00:00+00:00",
+                        "peak": 47,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 64
+                    },
+                    {
+                        "startsAt": "2026-02-09T15:00:00+00:00",
+                        "endsAt": "2026-02-09T20:00:00+00:00",
+                        "lastReadAt": "2026-02-09T19:00:00+00:00",
+                        "peak": 94,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 71
+                    },
+                    {
+                        "startsAt": "2026-02-10T09:00:00+00:00",
+                        "endsAt": "2026-02-10T14:00:00+00:00",
+                        "lastReadAt": "2026-02-10T13:00:00+00:00",
+                        "peak": 63,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 79
+                    },
+                    {
+                        "startsAt": "2026-02-10T15:00:00+00:00",
+                        "endsAt": "2026-02-10T20:00:00+00:00",
+                        "lastReadAt": "2026-02-10T19:00:00+00:00",
+                        "peak": 100,
+                        "limitReached": true,
+                        "waitMinutes": 60,
+                        "weeklyAfter": 86
+                    },
+                    {
+                        "startsAt": "2026-02-11T09:00:00+00:00",
+                        "endsAt": "2026-02-11T14:00:00+00:00",
+                        "lastReadAt": "2026-02-11T13:00:00+00:00",
+                        "peak": 52,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 93
+                    },
+                    {
+                        "startsAt": "2026-02-11T15:00:00+00:00",
+                        "endsAt": "2026-02-11T20:00:00+00:00",
+                        "lastReadAt": "2026-02-11T19:00:00+00:00",
+                        "peak": 84,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 100
+                    },
+                    {
+                        "startsAt": "2026-02-12T09:00:00+00:00",
+                        "endsAt": "2026-02-12T14:00:00+00:00",
+                        "lastReadAt": "2026-02-12T13:00:00+00:00",
+                        "peak": 30,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 5
+                    },
+                    {
+                        "startsAt": "2026-02-12T15:00:00+00:00",
+                        "endsAt": "2026-02-12T20:00:00+00:00",
+                        "lastReadAt": "2026-02-12T19:00:00+00:00",
+                        "peak": 59,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 10
+                    },
+                    {
+                        "startsAt": "2026-02-13T09:00:00+00:00",
+                        "endsAt": "2026-02-13T14:00:00+00:00",
+                        "lastReadAt": "2026-02-13T13:00:00+00:00",
+                        "peak": 40,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 15
+                    },
+                    {
+                        "startsAt": "2026-02-13T15:00:00+00:00",
+                        "endsAt": "2026-02-13T20:00:00+00:00",
+                        "lastReadAt": "2026-02-13T19:00:00+00:00",
+                        "peak": 66,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-14T09:00:00+00:00",
+                        "endsAt": "2026-02-14T14:00:00+00:00",
+                        "lastReadAt": "2026-02-14T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 26
+                    },
+                    {
+                        "startsAt": "2026-02-14T15:00:00+00:00",
+                        "endsAt": "2026-02-14T20:00:00+00:00",
+                        "lastReadAt": "2026-02-14T19:00:00+00:00",
+                        "peak": 53,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 31
+                    },
+                    {
+                        "startsAt": "2026-02-15T09:00:00+00:00",
+                        "endsAt": "2026-02-15T14:00:00+00:00",
+                        "lastReadAt": "2026-02-15T13:00:00+00:00",
+                        "peak": 20,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 36
+                    },
+                    {
+                        "startsAt": "2026-02-15T15:00:00+00:00",
+                        "endsAt": "2026-02-15T20:00:00+00:00",
+                        "lastReadAt": "2026-02-15T19:00:00+00:00",
+                        "peak": 46,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    },
+                    {
+                        "startsAt": "2026-02-16T09:00:00+00:00",
+                        "endsAt": "2026-02-16T14:00:00+00:00",
+                        "lastReadAt": "2026-02-16T13:00:00+00:00",
+                        "peak": 30,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 46
+                    },
+                    {
+                        "startsAt": "2026-02-16T15:00:00+00:00",
+                        "endsAt": "2026-02-16T20:00:00+00:00",
+                        "lastReadAt": "2026-02-16T19:00:00+00:00",
+                        "peak": 59,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 51
+                    },
+                    {
+                        "startsAt": "2026-02-17T09:00:00+00:00",
+                        "endsAt": "2026-02-17T14:00:00+00:00",
+                        "lastReadAt": "2026-02-17T13:00:00+00:00",
+                        "peak": 40,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 57
+                    },
+                    {
+                        "startsAt": "2026-02-17T15:00:00+00:00",
+                        "endsAt": "2026-02-17T20:00:00+00:00",
+                        "lastReadAt": "2026-02-17T19:00:00+00:00",
+                        "peak": 66,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 62
+                    },
+                    {
+                        "startsAt": "2026-02-18T09:00:00+00:00",
+                        "endsAt": "2026-02-18T14:00:00+00:00",
+                        "lastReadAt": "2026-02-18T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 67
+                    },
+                    {
+                        "startsAt": "2026-02-18T15:00:00+00:00",
+                        "endsAt": "2026-02-18T20:00:00+00:00",
+                        "lastReadAt": "2026-02-18T19:00:00+00:00",
+                        "peak": 53,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 72
+                    },
+                    {
+                        "startsAt": "2026-02-19T09:00:00+00:00",
+                        "endsAt": "2026-02-19T14:00:00+00:00",
+                        "lastReadAt": "2026-02-19T13:00:00+00:00",
+                        "peak": 46,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 7
+                    },
+                    {
+                        "startsAt": "2026-02-19T15:00:00+00:00",
+                        "endsAt": "2026-02-19T20:00:00+00:00",
+                        "lastReadAt": "2026-02-19T19:00:00+00:00",
+                        "peak": 91,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 14
+                    },
+                    {
+                        "startsAt": "2026-02-20T09:00:00+00:00",
+                        "endsAt": "2026-02-20T14:00:00+00:00",
+                        "lastReadAt": "2026-02-20T13:00:00+00:00",
+                        "peak": 61,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-20T15:00:00+00:00",
+                        "endsAt": "2026-02-20T20:00:00+00:00",
+                        "lastReadAt": "2026-02-20T19:00:00+00:00",
+                        "peak": 100,
+                        "limitReached": true,
+                        "waitMinutes": 60,
+                        "weeklyAfter": 27
+                    },
+                    {
+                        "startsAt": "2026-02-21T09:00:00+00:00",
+                        "endsAt": "2026-02-21T14:00:00+00:00",
+                        "lastReadAt": "2026-02-21T13:00:00+00:00",
+                        "peak": 51,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 34
+                    },
+                    {
+                        "startsAt": "2026-02-21T15:00:00+00:00",
+                        "endsAt": "2026-02-21T20:00:00+00:00",
+                        "lastReadAt": "2026-02-21T19:00:00+00:00",
+                        "peak": 81,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    },
+                    {
+                        "startsAt": "2026-02-22T09:00:00+00:00",
+                        "endsAt": "2026-02-22T14:00:00+00:00",
+                        "lastReadAt": "2026-02-22T13:00:00+00:00",
+                        "peak": 30,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 48
+                    },
+                    {
+                        "startsAt": "2026-02-22T15:00:00+00:00",
+                        "endsAt": "2026-02-22T20:00:00+00:00",
+                        "lastReadAt": "2026-02-22T19:00:00+00:00",
+                        "peak": 71,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 55
+                    },
+                    {
+                        "startsAt": "2026-02-23T09:00:00+00:00",
+                        "endsAt": "2026-02-23T14:00:00+00:00",
+                        "lastReadAt": "2026-02-23T13:00:00+00:00",
+                        "peak": 46,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 62
+                    },
+                    {
+                        "startsAt": "2026-02-23T15:00:00+00:00",
+                        "endsAt": "2026-02-23T20:00:00+00:00",
+                        "lastReadAt": "2026-02-23T19:00:00+00:00",
+                        "peak": 91,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 69
+                    },
+                    {
+                        "startsAt": "2026-02-24T09:00:00+00:00",
+                        "endsAt": "2026-02-24T14:00:00+00:00",
+                        "lastReadAt": "2026-02-24T13:00:00+00:00",
+                        "peak": 61,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 75
+                    },
+                    {
+                        "startsAt": "2026-02-24T15:00:00+00:00",
+                        "endsAt": "2026-02-24T20:00:00+00:00",
+                        "lastReadAt": "2026-02-24T19:00:00+00:00",
+                        "peak": 100,
+                        "limitReached": true,
+                        "waitMinutes": 60,
+                        "weeklyAfter": 82
+                    },
+                    {
+                        "startsAt": "2026-02-25T09:00:00+00:00",
+                        "endsAt": "2026-02-25T14:00:00+00:00",
+                        "lastReadAt": "2026-02-25T13:00:00+00:00",
+                        "peak": 51,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 89
+                    },
+                    {
+                        "startsAt": "2026-02-25T15:00:00+00:00",
+                        "endsAt": "2026-02-25T20:00:00+00:00",
+                        "lastReadAt": "2026-02-25T19:00:00+00:00",
+                        "peak": 81,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 96
+                    },
+                    {
+                        "startsAt": "2026-02-26T09:00:00+00:00",
+                        "endsAt": "2026-02-26T14:00:00+00:00",
+                        "lastReadAt": "2026-02-26T13:00:00+00:00",
+                        "peak": 40,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 10
+                    },
+                    {
+                        "startsAt": "2026-02-26T15:00:00+00:00",
+                        "endsAt": "2026-02-26T20:00:00+00:00",
+                        "lastReadAt": "2026-02-26T19:00:00+00:00",
+                        "peak": 79,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 20
+                    },
+                    {
+                        "startsAt": "2026-02-27T09:00:00+00:00",
+                        "endsAt": "2026-02-27T14:00:00+00:00",
+                        "lastReadAt": "2026-02-27T13:00:00+00:00",
+                        "peak": 53,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 30
+                    },
+                    {
+                        "startsAt": "2026-02-27T15:00:00+00:00",
+                        "endsAt": "2026-02-27T20:00:00+00:00",
+                        "lastReadAt": "2026-02-27T19:00:00+00:00",
+                        "peak": 88,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    },
+                    {
+                        "startsAt": "2026-02-28T09:00:00+00:00",
+                        "endsAt": "2026-02-28T14:00:00+00:00",
+                        "lastReadAt": "2026-02-28T13:00:00+00:00",
+                        "peak": 44,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 51
+                    },
+                    {
+                        "startsAt": "2026-02-28T15:00:00+00:00",
+                        "endsAt": "2026-02-28T20:00:00+00:00",
+                        "lastReadAt": "2026-02-28T19:00:00+00:00",
+                        "peak": 70,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 61
+                    },
+                    {
+                        "startsAt": "2026-03-01T09:00:00+00:00",
+                        "endsAt": "2026-03-01T14:00:00+00:00",
+                        "lastReadAt": "2026-03-01T13:00:00+00:00",
+                        "peak": 26,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 71
+                    },
+                    {
+                        "startsAt": "2026-03-01T15:00:00+00:00",
+                        "endsAt": "2026-03-01T20:00:00+00:00",
+                        "lastReadAt": "2026-03-01T19:00:00+00:00",
+                        "peak": 62,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 81
+                    },
+                    {
+                        "startsAt": "2026-03-02T05:20:00+00:00",
+                        "endsAt": "2026-03-02T10:20:00+00:00",
+                        "lastReadAt": "2026-03-02T09:29:00+00:00",
+                        "peak": 93,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 81
+                    }
+                ],
+                "weeklySeries": [
+                    {
+                        "at": "2026-01-29T13:00:00+00:00",
+                        "percent": 6
+                    },
+                    {
+                        "at": "2026-01-29T19:00:00+00:00",
+                        "percent": 13
+                    },
+                    {
+                        "at": "2026-01-30T13:00:00+00:00",
+                        "percent": 19
+                    },
+                    {
+                        "at": "2026-01-30T19:00:00+00:00",
+                        "percent": 25
+                    },
+                    {
+                        "at": "2026-01-31T13:00:00+00:00",
+                        "percent": 31
+                    },
+                    {
+                        "at": "2026-01-31T19:00:00+00:00",
+                        "percent": 38
+                    },
+                    {
+                        "at": "2026-02-01T13:00:00+00:00",
+                        "percent": 44
+                    },
+                    {
+                        "at": "2026-02-01T19:00:00+00:00",
+                        "percent": 50
+                    },
+                    {
+                        "at": "2026-02-02T13:00:00+00:00",
+                        "percent": 57
+                    },
+                    {
+                        "at": "2026-02-02T19:00:00+00:00",
+                        "percent": 63
+                    },
+                    {
+                        "at": "2026-02-03T13:00:00+00:00",
+                        "percent": 69
+                    },
+                    {
+                        "at": "2026-02-03T19:00:00+00:00",
+                        "percent": 75
+                    },
+                    {
+                        "at": "2026-02-04T13:00:00+00:00",
+                        "percent": 82
+                    },
+                    {
+                        "at": "2026-02-04T19:00:00+00:00",
+                        "percent": 88
+                    },
+                    {
+                        "at": "2026-02-05T13:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-05T19:00:00+00:00",
+                        "percent": 14
+                    },
+                    {
+                        "at": "2026-02-06T13:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-06T19:00:00+00:00",
+                        "percent": 29
+                    },
+                    {
+                        "at": "2026-02-07T13:00:00+00:00",
+                        "percent": 36
+                    },
+                    {
+                        "at": "2026-02-07T19:00:00+00:00",
+                        "percent": 43
+                    },
+                    {
+                        "at": "2026-02-08T13:00:00+00:00",
+                        "percent": 50
+                    },
+                    {
+                        "at": "2026-02-08T19:00:00+00:00",
+                        "percent": 57
+                    },
+                    {
+                        "at": "2026-02-09T13:00:00+00:00",
+                        "percent": 64
+                    },
+                    {
+                        "at": "2026-02-09T19:00:00+00:00",
+                        "percent": 71
+                    },
+                    {
+                        "at": "2026-02-10T13:00:00+00:00",
+                        "percent": 79
+                    },
+                    {
+                        "at": "2026-02-10T19:00:00+00:00",
+                        "percent": 86
+                    },
+                    {
+                        "at": "2026-02-11T13:00:00+00:00",
+                        "percent": 93
+                    },
+                    {
+                        "at": "2026-02-11T19:00:00+00:00",
+                        "percent": 100
+                    },
+                    {
+                        "at": "2026-02-12T13:00:00+00:00",
+                        "percent": 5
+                    },
+                    {
+                        "at": "2026-02-12T19:00:00+00:00",
+                        "percent": 10
+                    },
+                    {
+                        "at": "2026-02-13T13:00:00+00:00",
+                        "percent": 15
+                    },
+                    {
+                        "at": "2026-02-13T19:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-14T13:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-02-14T19:00:00+00:00",
+                        "percent": 31
+                    },
+                    {
+                        "at": "2026-02-15T13:00:00+00:00",
+                        "percent": 36
+                    },
+                    {
+                        "at": "2026-02-15T19:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-02-16T13:00:00+00:00",
+                        "percent": 46
+                    },
+                    {
+                        "at": "2026-02-16T19:00:00+00:00",
+                        "percent": 51
+                    },
+                    {
+                        "at": "2026-02-17T13:00:00+00:00",
+                        "percent": 57
+                    },
+                    {
+                        "at": "2026-02-17T19:00:00+00:00",
+                        "percent": 62
+                    },
+                    {
+                        "at": "2026-02-18T13:00:00+00:00",
+                        "percent": 67
+                    },
+                    {
+                        "at": "2026-02-18T19:00:00+00:00",
+                        "percent": 72
+                    },
+                    {
+                        "at": "2026-02-19T13:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-19T19:00:00+00:00",
+                        "percent": 14
+                    },
+                    {
+                        "at": "2026-02-20T13:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-20T19:00:00+00:00",
+                        "percent": 27
+                    },
+                    {
+                        "at": "2026-02-21T13:00:00+00:00",
+                        "percent": 34
+                    },
+                    {
+                        "at": "2026-02-21T19:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-02-22T13:00:00+00:00",
+                        "percent": 48
+                    },
+                    {
+                        "at": "2026-02-22T19:00:00+00:00",
+                        "percent": 55
+                    },
+                    {
+                        "at": "2026-02-23T13:00:00+00:00",
+                        "percent": 62
+                    },
+                    {
+                        "at": "2026-02-23T19:00:00+00:00",
+                        "percent": 69
+                    },
+                    {
+                        "at": "2026-02-24T13:00:00+00:00",
+                        "percent": 75
+                    },
+                    {
+                        "at": "2026-02-24T19:00:00+00:00",
+                        "percent": 82
+                    },
+                    {
+                        "at": "2026-02-25T13:00:00+00:00",
+                        "percent": 89
+                    },
+                    {
+                        "at": "2026-02-25T19:00:00+00:00",
+                        "percent": 96
+                    },
+                    {
+                        "at": "2026-02-26T13:00:00+00:00",
+                        "percent": 10
+                    },
+                    {
+                        "at": "2026-02-26T19:00:00+00:00",
+                        "percent": 20
+                    },
+                    {
+                        "at": "2026-02-27T13:00:00+00:00",
+                        "percent": 30
+                    },
+                    {
+                        "at": "2026-02-27T19:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-02-28T13:00:00+00:00",
+                        "percent": 51
+                    },
+                    {
+                        "at": "2026-02-28T19:00:00+00:00",
+                        "percent": 61
+                    },
+                    {
+                        "at": "2026-03-01T13:00:00+00:00",
+                        "percent": 71
+                    },
+                    {
+                        "at": "2026-03-01T19:00:00+00:00",
+                        "percent": 81
+                    },
+                    {
+                        "at": "2026-03-02T09:29:00+00:00",
+                        "percent": 81
+                    }
+                ]
+            },
+            {
+                "id": 3,
+                "name": "Personal",
+                "icon": "home",
+                "color": "teal",
+                "isShared": false,
+                "status": "active",
+                "blockedThreads": null,
+                "readAt": "2026-03-01T19:00:00+00:00",
+                "hasFiveHour": false,
+                "current": {
+                    "fiveHour": null,
+                    "sevenDay": {
+                        "percent": 22,
+                        "resetsAt": "2026-03-04T18:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-01T19:00:00+00:00",
+                        "isReset": false
+                    }
+                },
+                "pace": {
+                    "runsOutAt": null,
+                    "endPercent": 35
+                },
+                "weeks": [
+                    {
+                        "startsAt": "2026-01-28T18:00:00+00:00",
+                        "endsAt": "2026-02-04T18:00:00+00:00",
+                        "peak": 35,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-04T18:00:00+00:00",
+                        "endsAt": "2026-02-11T18:00:00+00:00",
+                        "peak": 52,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-11T18:00:00+00:00",
+                        "endsAt": "2026-02-18T18:00:00+00:00",
+                        "peak": 28,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-18T18:00:00+00:00",
+                        "endsAt": "2026-02-25T18:00:00+00:00",
+                        "peak": 47,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-25T18:00:00+00:00",
+                        "endsAt": "2026-03-04T18:00:00+00:00",
+                        "peak": 22,
+                        "isCurrent": true,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    }
+                ],
+                "windows": [],
+                "weeklySeries": [
+                    {
+                        "at": "2026-01-28T13:00:00+00:00",
+                        "percent": 2
+                    },
+                    {
+                        "at": "2026-01-28T19:00:00+00:00",
+                        "percent": 5
+                    },
+                    {
+                        "at": "2026-01-29T13:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-01-29T19:00:00+00:00",
+                        "percent": 10
+                    },
+                    {
+                        "at": "2026-01-30T13:00:00+00:00",
+                        "percent": 13
+                    },
+                    {
+                        "at": "2026-01-30T19:00:00+00:00",
+                        "percent": 15
+                    },
+                    {
+                        "at": "2026-01-31T13:00:00+00:00",
+                        "percent": 18
+                    },
+                    {
+                        "at": "2026-01-31T19:00:00+00:00",
+                        "percent": 20
+                    },
+                    {
+                        "at": "2026-02-01T13:00:00+00:00",
+                        "percent": 23
+                    },
+                    {
+                        "at": "2026-02-01T19:00:00+00:00",
+                        "percent": 25
+                    },
+                    {
+                        "at": "2026-02-02T13:00:00+00:00",
+                        "percent": 27
+                    },
+                    {
+                        "at": "2026-02-02T19:00:00+00:00",
+                        "percent": 30
+                    },
+                    {
+                        "at": "2026-02-03T13:00:00+00:00",
+                        "percent": 33
+                    },
+                    {
+                        "at": "2026-02-03T19:00:00+00:00",
+                        "percent": 35
+                    },
+                    {
+                        "at": "2026-02-04T13:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-02-04T19:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-05T13:00:00+00:00",
+                        "percent": 11
+                    },
+                    {
+                        "at": "2026-02-05T19:00:00+00:00",
+                        "percent": 15
+                    },
+                    {
+                        "at": "2026-02-06T13:00:00+00:00",
+                        "percent": 19
+                    },
+                    {
+                        "at": "2026-02-06T19:00:00+00:00",
+                        "percent": 22
+                    },
+                    {
+                        "at": "2026-02-07T13:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-02-07T19:00:00+00:00",
+                        "percent": 30
+                    },
+                    {
+                        "at": "2026-02-08T13:00:00+00:00",
+                        "percent": 33
+                    },
+                    {
+                        "at": "2026-02-08T19:00:00+00:00",
+                        "percent": 37
+                    },
+                    {
+                        "at": "2026-02-09T13:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-02-09T19:00:00+00:00",
+                        "percent": 45
+                    },
+                    {
+                        "at": "2026-02-10T13:00:00+00:00",
+                        "percent": 48
+                    },
+                    {
+                        "at": "2026-02-10T19:00:00+00:00",
+                        "percent": 52
+                    },
+                    {
+                        "at": "2026-02-11T13:00:00+00:00",
+                        "percent": 2
+                    },
+                    {
+                        "at": "2026-02-11T19:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-02-12T13:00:00+00:00",
+                        "percent": 6
+                    },
+                    {
+                        "at": "2026-02-12T19:00:00+00:00",
+                        "percent": 8
+                    },
+                    {
+                        "at": "2026-02-13T13:00:00+00:00",
+                        "percent": 10
+                    },
+                    {
+                        "at": "2026-02-13T19:00:00+00:00",
+                        "percent": 12
+                    },
+                    {
+                        "at": "2026-02-14T13:00:00+00:00",
+                        "percent": 14
+                    },
+                    {
+                        "at": "2026-02-14T19:00:00+00:00",
+                        "percent": 16
+                    },
+                    {
+                        "at": "2026-02-15T13:00:00+00:00",
+                        "percent": 18
+                    },
+                    {
+                        "at": "2026-02-15T19:00:00+00:00",
+                        "percent": 20
+                    },
+                    {
+                        "at": "2026-02-16T13:00:00+00:00",
+                        "percent": 22
+                    },
+                    {
+                        "at": "2026-02-16T19:00:00+00:00",
+                        "percent": 24
+                    },
+                    {
+                        "at": "2026-02-17T13:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-02-17T19:00:00+00:00",
+                        "percent": 28
+                    },
+                    {
+                        "at": "2026-02-18T13:00:00+00:00",
+                        "percent": 3
+                    },
+                    {
+                        "at": "2026-02-18T19:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-19T13:00:00+00:00",
+                        "percent": 10
+                    },
+                    {
+                        "at": "2026-02-19T19:00:00+00:00",
+                        "percent": 13
+                    },
+                    {
+                        "at": "2026-02-20T13:00:00+00:00",
+                        "percent": 17
+                    },
+                    {
+                        "at": "2026-02-20T19:00:00+00:00",
+                        "percent": 20
+                    },
+                    {
+                        "at": "2026-02-21T13:00:00+00:00",
+                        "percent": 24
+                    },
+                    {
+                        "at": "2026-02-21T19:00:00+00:00",
+                        "percent": 27
+                    },
+                    {
+                        "at": "2026-02-22T13:00:00+00:00",
+                        "percent": 30
+                    },
+                    {
+                        "at": "2026-02-22T19:00:00+00:00",
+                        "percent": 34
+                    },
+                    {
+                        "at": "2026-02-23T13:00:00+00:00",
+                        "percent": 37
+                    },
+                    {
+                        "at": "2026-02-23T19:00:00+00:00",
+                        "percent": 40
+                    },
+                    {
+                        "at": "2026-02-24T13:00:00+00:00",
+                        "percent": 44
+                    },
+                    {
+                        "at": "2026-02-24T19:00:00+00:00",
+                        "percent": 47
+                    },
+                    {
+                        "at": "2026-02-25T13:00:00+00:00",
+                        "percent": 2
+                    },
+                    {
+                        "at": "2026-02-25T19:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-02-26T13:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-26T19:00:00+00:00",
+                        "percent": 9
+                    },
+                    {
+                        "at": "2026-02-27T13:00:00+00:00",
+                        "percent": 11
+                    },
+                    {
+                        "at": "2026-02-27T19:00:00+00:00",
+                        "percent": 13
+                    },
+                    {
+                        "at": "2026-02-28T13:00:00+00:00",
+                        "percent": 15
+                    },
+                    {
+                        "at": "2026-02-28T19:00:00+00:00",
+                        "percent": 18
+                    },
+                    {
+                        "at": "2026-03-01T13:00:00+00:00",
+                        "percent": 20
+                    },
+                    {
+                        "at": "2026-03-01T19:00:00+00:00",
+                        "percent": 22
+                    }
+                ]
+            },
+            {
+                "id": 2,
+                "name": "Work",
+                "icon": "briefcase",
+                "color": "amber",
+                "isShared": false,
+                "status": "active",
+                "blockedThreads": null,
+                "readAt": "2026-03-02T09:24:00+00:00",
+                "hasFiveHour": true,
+                "current": {
+                    "fiveHour": {
+                        "percent": 38,
+                        "resetsAt": "2026-03-02T12:10:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-02T09:24:00+00:00",
+                        "isReset": false
+                    },
+                    "sevenDay": {
+                        "percent": 41,
+                        "resetsAt": "2026-03-06T06:00:00+00:00",
+                        "status": "allowed",
+                        "recordedAt": "2026-03-02T09:24:00+00:00",
+                        "isReset": false
+                    }
+                },
+                "pace": {
+                    "runsOutAt": null,
+                    "endPercent": 90
+                },
+                "weeks": [
+                    {
+                        "startsAt": "2026-01-30T06:00:00+00:00",
+                        "endsAt": "2026-02-06T06:00:00+00:00",
+                        "peak": 61,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-06T06:00:00+00:00",
+                        "endsAt": "2026-02-13T06:00:00+00:00",
+                        "peak": 74,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-13T06:00:00+00:00",
+                        "endsAt": "2026-02-20T06:00:00+00:00",
+                        "peak": 58,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-20T06:00:00+00:00",
+                        "endsAt": "2026-02-27T06:00:00+00:00",
+                        "peak": 83,
+                        "isCurrent": false,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    },
+                    {
+                        "startsAt": "2026-02-27T06:00:00+00:00",
+                        "endsAt": "2026-03-06T06:00:00+00:00",
+                        "peak": 41,
+                        "isCurrent": true,
+                        "limitReached": false,
+                        "waitMinutes": 0
+                    }
+                ],
+                "windows": [
+                    {
+                        "startsAt": "2026-01-30T09:00:00+00:00",
+                        "endsAt": "2026-01-30T14:00:00+00:00",
+                        "lastReadAt": "2026-01-30T13:00:00+00:00",
+                        "peak": 27,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 4
+                    },
+                    {
+                        "startsAt": "2026-01-30T15:00:00+00:00",
+                        "endsAt": "2026-01-30T20:00:00+00:00",
+                        "lastReadAt": "2026-01-30T19:00:00+00:00",
+                        "peak": 54,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 9
+                    },
+                    {
+                        "startsAt": "2026-01-31T09:00:00+00:00",
+                        "endsAt": "2026-01-31T14:00:00+00:00",
+                        "lastReadAt": "2026-01-31T13:00:00+00:00",
+                        "peak": 36,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 13
+                    },
+                    {
+                        "startsAt": "2026-01-31T15:00:00+00:00",
+                        "endsAt": "2026-01-31T20:00:00+00:00",
+                        "lastReadAt": "2026-01-31T19:00:00+00:00",
+                        "peak": 61,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 17
+                    },
+                    {
+                        "startsAt": "2026-02-01T09:00:00+00:00",
+                        "endsAt": "2026-02-01T14:00:00+00:00",
+                        "lastReadAt": "2026-02-01T13:00:00+00:00",
+                        "peak": 30,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 22
+                    },
+                    {
+                        "startsAt": "2026-02-01T15:00:00+00:00",
+                        "endsAt": "2026-02-01T20:00:00+00:00",
+                        "lastReadAt": "2026-02-01T19:00:00+00:00",
+                        "peak": 48,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 26
+                    },
+                    {
+                        "startsAt": "2026-02-02T09:00:00+00:00",
+                        "endsAt": "2026-02-02T14:00:00+00:00",
+                        "lastReadAt": "2026-02-02T13:00:00+00:00",
+                        "peak": 18,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 31
+                    },
+                    {
+                        "startsAt": "2026-02-02T15:00:00+00:00",
+                        "endsAt": "2026-02-02T20:00:00+00:00",
+                        "lastReadAt": "2026-02-02T19:00:00+00:00",
+                        "peak": 42,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 35
+                    },
+                    {
+                        "startsAt": "2026-02-03T09:00:00+00:00",
+                        "endsAt": "2026-02-03T14:00:00+00:00",
+                        "lastReadAt": "2026-02-03T13:00:00+00:00",
+                        "peak": 27,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 39
+                    },
+                    {
+                        "startsAt": "2026-02-03T15:00:00+00:00",
+                        "endsAt": "2026-02-03T20:00:00+00:00",
+                        "lastReadAt": "2026-02-03T19:00:00+00:00",
+                        "peak": 54,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 44
+                    },
+                    {
+                        "startsAt": "2026-02-04T09:00:00+00:00",
+                        "endsAt": "2026-02-04T14:00:00+00:00",
+                        "lastReadAt": "2026-02-04T13:00:00+00:00",
+                        "peak": 36,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 48
+                    },
+                    {
+                        "startsAt": "2026-02-04T15:00:00+00:00",
+                        "endsAt": "2026-02-04T20:00:00+00:00",
+                        "lastReadAt": "2026-02-04T19:00:00+00:00",
+                        "peak": 61,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 52
+                    },
+                    {
+                        "startsAt": "2026-02-05T09:00:00+00:00",
+                        "endsAt": "2026-02-05T14:00:00+00:00",
+                        "lastReadAt": "2026-02-05T13:00:00+00:00",
+                        "peak": 30,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 57
+                    },
+                    {
+                        "startsAt": "2026-02-05T15:00:00+00:00",
+                        "endsAt": "2026-02-05T20:00:00+00:00",
+                        "lastReadAt": "2026-02-05T19:00:00+00:00",
+                        "peak": 48,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 61
+                    },
+                    {
+                        "startsAt": "2026-02-06T09:00:00+00:00",
+                        "endsAt": "2026-02-06T14:00:00+00:00",
+                        "lastReadAt": "2026-02-06T13:00:00+00:00",
+                        "peak": 34,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 5
+                    },
+                    {
+                        "startsAt": "2026-02-06T15:00:00+00:00",
+                        "endsAt": "2026-02-06T20:00:00+00:00",
+                        "lastReadAt": "2026-02-06T19:00:00+00:00",
+                        "peak": 67,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 11
+                    },
+                    {
+                        "startsAt": "2026-02-07T09:00:00+00:00",
+                        "endsAt": "2026-02-07T14:00:00+00:00",
+                        "lastReadAt": "2026-02-07T13:00:00+00:00",
+                        "peak": 45,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 16
+                    },
+                    {
+                        "startsAt": "2026-02-07T15:00:00+00:00",
+                        "endsAt": "2026-02-07T20:00:00+00:00",
+                        "lastReadAt": "2026-02-07T19:00:00+00:00",
+                        "peak": 75,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-08T09:00:00+00:00",
+                        "endsAt": "2026-02-08T14:00:00+00:00",
+                        "lastReadAt": "2026-02-08T13:00:00+00:00",
+                        "peak": 37,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 26
+                    },
+                    {
+                        "startsAt": "2026-02-08T15:00:00+00:00",
+                        "endsAt": "2026-02-08T20:00:00+00:00",
+                        "lastReadAt": "2026-02-08T19:00:00+00:00",
+                        "peak": 60,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 32
+                    },
+                    {
+                        "startsAt": "2026-02-09T09:00:00+00:00",
+                        "endsAt": "2026-02-09T14:00:00+00:00",
+                        "lastReadAt": "2026-02-09T13:00:00+00:00",
+                        "peak": 22,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 37
+                    },
+                    {
+                        "startsAt": "2026-02-09T15:00:00+00:00",
+                        "endsAt": "2026-02-09T20:00:00+00:00",
+                        "lastReadAt": "2026-02-09T19:00:00+00:00",
+                        "peak": 52,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 42
+                    },
+                    {
+                        "startsAt": "2026-02-10T09:00:00+00:00",
+                        "endsAt": "2026-02-10T14:00:00+00:00",
+                        "lastReadAt": "2026-02-10T13:00:00+00:00",
+                        "peak": 34,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 48
+                    },
+                    {
+                        "startsAt": "2026-02-10T15:00:00+00:00",
+                        "endsAt": "2026-02-10T20:00:00+00:00",
+                        "lastReadAt": "2026-02-10T19:00:00+00:00",
+                        "peak": 67,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 53
+                    },
+                    {
+                        "startsAt": "2026-02-11T09:00:00+00:00",
+                        "endsAt": "2026-02-11T14:00:00+00:00",
+                        "lastReadAt": "2026-02-11T13:00:00+00:00",
+                        "peak": 45,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 58
+                    },
+                    {
+                        "startsAt": "2026-02-11T15:00:00+00:00",
+                        "endsAt": "2026-02-11T20:00:00+00:00",
+                        "lastReadAt": "2026-02-11T19:00:00+00:00",
+                        "peak": 75,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 63
+                    },
+                    {
+                        "startsAt": "2026-02-12T09:00:00+00:00",
+                        "endsAt": "2026-02-12T14:00:00+00:00",
+                        "lastReadAt": "2026-02-12T13:00:00+00:00",
+                        "peak": 37,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 69
+                    },
+                    {
+                        "startsAt": "2026-02-12T15:00:00+00:00",
+                        "endsAt": "2026-02-12T20:00:00+00:00",
+                        "lastReadAt": "2026-02-12T19:00:00+00:00",
+                        "peak": 60,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 74
+                    },
+                    {
+                        "startsAt": "2026-02-13T09:00:00+00:00",
+                        "endsAt": "2026-02-13T14:00:00+00:00",
+                        "lastReadAt": "2026-02-13T13:00:00+00:00",
+                        "peak": 25,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 4
+                    },
+                    {
+                        "startsAt": "2026-02-13T15:00:00+00:00",
+                        "endsAt": "2026-02-13T20:00:00+00:00",
+                        "lastReadAt": "2026-02-13T19:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 8
+                    },
+                    {
+                        "startsAt": "2026-02-14T09:00:00+00:00",
+                        "endsAt": "2026-02-14T14:00:00+00:00",
+                        "lastReadAt": "2026-02-14T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 12
+                    },
+                    {
+                        "startsAt": "2026-02-14T15:00:00+00:00",
+                        "endsAt": "2026-02-14T20:00:00+00:00",
+                        "lastReadAt": "2026-02-14T19:00:00+00:00",
+                        "peak": 55,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 17
+                    },
+                    {
+                        "startsAt": "2026-02-15T09:00:00+00:00",
+                        "endsAt": "2026-02-15T14:00:00+00:00",
+                        "lastReadAt": "2026-02-15T13:00:00+00:00",
+                        "peak": 28,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-15T15:00:00+00:00",
+                        "endsAt": "2026-02-15T20:00:00+00:00",
+                        "lastReadAt": "2026-02-15T19:00:00+00:00",
+                        "peak": 44,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 25
+                    },
+                    {
+                        "startsAt": "2026-02-16T09:00:00+00:00",
+                        "endsAt": "2026-02-16T14:00:00+00:00",
+                        "lastReadAt": "2026-02-16T13:00:00+00:00",
+                        "peak": 17,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 29
+                    },
+                    {
+                        "startsAt": "2026-02-16T15:00:00+00:00",
+                        "endsAt": "2026-02-16T20:00:00+00:00",
+                        "lastReadAt": "2026-02-16T19:00:00+00:00",
+                        "peak": 39,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 33
+                    },
+                    {
+                        "startsAt": "2026-02-17T09:00:00+00:00",
+                        "endsAt": "2026-02-17T14:00:00+00:00",
+                        "lastReadAt": "2026-02-17T13:00:00+00:00",
+                        "peak": 25,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 37
+                    },
+                    {
+                        "startsAt": "2026-02-17T15:00:00+00:00",
+                        "endsAt": "2026-02-17T20:00:00+00:00",
+                        "lastReadAt": "2026-02-17T19:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    },
+                    {
+                        "startsAt": "2026-02-18T09:00:00+00:00",
+                        "endsAt": "2026-02-18T14:00:00+00:00",
+                        "lastReadAt": "2026-02-18T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 46
+                    },
+                    {
+                        "startsAt": "2026-02-18T15:00:00+00:00",
+                        "endsAt": "2026-02-18T20:00:00+00:00",
+                        "lastReadAt": "2026-02-18T19:00:00+00:00",
+                        "peak": 55,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 50
+                    },
+                    {
+                        "startsAt": "2026-02-19T09:00:00+00:00",
+                        "endsAt": "2026-02-19T14:00:00+00:00",
+                        "lastReadAt": "2026-02-19T13:00:00+00:00",
+                        "peak": 28,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 54
+                    },
+                    {
+                        "startsAt": "2026-02-19T15:00:00+00:00",
+                        "endsAt": "2026-02-19T20:00:00+00:00",
+                        "lastReadAt": "2026-02-19T19:00:00+00:00",
+                        "peak": 44,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 58
+                    },
+                    {
+                        "startsAt": "2026-02-20T09:00:00+00:00",
+                        "endsAt": "2026-02-20T14:00:00+00:00",
+                        "lastReadAt": "2026-02-20T13:00:00+00:00",
+                        "peak": 38,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 6
+                    },
+                    {
+                        "startsAt": "2026-02-20T15:00:00+00:00",
+                        "endsAt": "2026-02-20T20:00:00+00:00",
+                        "lastReadAt": "2026-02-20T19:00:00+00:00",
+                        "peak": 75,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 12
+                    },
+                    {
+                        "startsAt": "2026-02-21T09:00:00+00:00",
+                        "endsAt": "2026-02-21T14:00:00+00:00",
+                        "lastReadAt": "2026-02-21T13:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 18
+                    },
+                    {
+                        "startsAt": "2026-02-21T15:00:00+00:00",
+                        "endsAt": "2026-02-21T20:00:00+00:00",
+                        "lastReadAt": "2026-02-21T19:00:00+00:00",
+                        "peak": 84,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 24
+                    },
+                    {
+                        "startsAt": "2026-02-22T09:00:00+00:00",
+                        "endsAt": "2026-02-22T14:00:00+00:00",
+                        "lastReadAt": "2026-02-22T13:00:00+00:00",
+                        "peak": 42,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 30
+                    },
+                    {
+                        "startsAt": "2026-02-22T15:00:00+00:00",
+                        "endsAt": "2026-02-22T20:00:00+00:00",
+                        "lastReadAt": "2026-02-22T19:00:00+00:00",
+                        "peak": 67,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 36
+                    },
+                    {
+                        "startsAt": "2026-02-23T09:00:00+00:00",
+                        "endsAt": "2026-02-23T14:00:00+00:00",
+                        "lastReadAt": "2026-02-23T13:00:00+00:00",
+                        "peak": 25,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 42
+                    },
+                    {
+                        "startsAt": "2026-02-23T15:00:00+00:00",
+                        "endsAt": "2026-02-23T20:00:00+00:00",
+                        "lastReadAt": "2026-02-23T19:00:00+00:00",
+                        "peak": 59,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 47
+                    },
+                    {
+                        "startsAt": "2026-02-24T09:00:00+00:00",
+                        "endsAt": "2026-02-24T14:00:00+00:00",
+                        "lastReadAt": "2026-02-24T13:00:00+00:00",
+                        "peak": 38,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 53
+                    },
+                    {
+                        "startsAt": "2026-02-24T15:00:00+00:00",
+                        "endsAt": "2026-02-24T20:00:00+00:00",
+                        "lastReadAt": "2026-02-24T19:00:00+00:00",
+                        "peak": 75,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 59
+                    },
+                    {
+                        "startsAt": "2026-02-25T09:00:00+00:00",
+                        "endsAt": "2026-02-25T14:00:00+00:00",
+                        "lastReadAt": "2026-02-25T13:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 65
+                    },
+                    {
+                        "startsAt": "2026-02-25T15:00:00+00:00",
+                        "endsAt": "2026-02-25T20:00:00+00:00",
+                        "lastReadAt": "2026-02-25T19:00:00+00:00",
+                        "peak": 84,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 71
+                    },
+                    {
+                        "startsAt": "2026-02-26T09:00:00+00:00",
+                        "endsAt": "2026-02-26T14:00:00+00:00",
+                        "lastReadAt": "2026-02-26T13:00:00+00:00",
+                        "peak": 42,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 77
+                    },
+                    {
+                        "startsAt": "2026-02-26T15:00:00+00:00",
+                        "endsAt": "2026-02-26T20:00:00+00:00",
+                        "lastReadAt": "2026-02-26T19:00:00+00:00",
+                        "peak": 67,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 83
+                    },
+                    {
+                        "startsAt": "2026-02-27T09:00:00+00:00",
+                        "endsAt": "2026-02-27T14:00:00+00:00",
+                        "lastReadAt": "2026-02-27T13:00:00+00:00",
+                        "peak": 25,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 7
+                    },
+                    {
+                        "startsAt": "2026-02-27T15:00:00+00:00",
+                        "endsAt": "2026-02-27T20:00:00+00:00",
+                        "lastReadAt": "2026-02-27T19:00:00+00:00",
+                        "peak": 50,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 14
+                    },
+                    {
+                        "startsAt": "2026-02-28T09:00:00+00:00",
+                        "endsAt": "2026-02-28T14:00:00+00:00",
+                        "lastReadAt": "2026-02-28T13:00:00+00:00",
+                        "peak": 33,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 21
+                    },
+                    {
+                        "startsAt": "2026-02-28T15:00:00+00:00",
+                        "endsAt": "2026-02-28T20:00:00+00:00",
+                        "lastReadAt": "2026-02-28T19:00:00+00:00",
+                        "peak": 55,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 27
+                    },
+                    {
+                        "startsAt": "2026-03-01T09:00:00+00:00",
+                        "endsAt": "2026-03-01T14:00:00+00:00",
+                        "lastReadAt": "2026-03-01T13:00:00+00:00",
+                        "peak": 28,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 34
+                    },
+                    {
+                        "startsAt": "2026-03-01T15:00:00+00:00",
+                        "endsAt": "2026-03-01T20:00:00+00:00",
+                        "lastReadAt": "2026-03-01T19:00:00+00:00",
+                        "peak": 44,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    },
+                    {
+                        "startsAt": "2026-03-02T07:10:00+00:00",
+                        "endsAt": "2026-03-02T12:10:00+00:00",
+                        "lastReadAt": "2026-03-02T09:24:00+00:00",
+                        "peak": 38,
+                        "limitReached": false,
+                        "waitMinutes": 0,
+                        "weeklyAfter": 41
+                    }
+                ],
+                "weeklySeries": [
+                    {
+                        "at": "2026-01-30T13:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-01-30T19:00:00+00:00",
+                        "percent": 9
+                    },
+                    {
+                        "at": "2026-01-31T13:00:00+00:00",
+                        "percent": 13
+                    },
+                    {
+                        "at": "2026-01-31T19:00:00+00:00",
+                        "percent": 17
+                    },
+                    {
+                        "at": "2026-02-01T13:00:00+00:00",
+                        "percent": 22
+                    },
+                    {
+                        "at": "2026-02-01T19:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-02-02T13:00:00+00:00",
+                        "percent": 31
+                    },
+                    {
+                        "at": "2026-02-02T19:00:00+00:00",
+                        "percent": 35
+                    },
+                    {
+                        "at": "2026-02-03T13:00:00+00:00",
+                        "percent": 39
+                    },
+                    {
+                        "at": "2026-02-03T19:00:00+00:00",
+                        "percent": 44
+                    },
+                    {
+                        "at": "2026-02-04T13:00:00+00:00",
+                        "percent": 48
+                    },
+                    {
+                        "at": "2026-02-04T19:00:00+00:00",
+                        "percent": 52
+                    },
+                    {
+                        "at": "2026-02-05T13:00:00+00:00",
+                        "percent": 57
+                    },
+                    {
+                        "at": "2026-02-05T19:00:00+00:00",
+                        "percent": 61
+                    },
+                    {
+                        "at": "2026-02-06T13:00:00+00:00",
+                        "percent": 5
+                    },
+                    {
+                        "at": "2026-02-06T19:00:00+00:00",
+                        "percent": 11
+                    },
+                    {
+                        "at": "2026-02-07T13:00:00+00:00",
+                        "percent": 16
+                    },
+                    {
+                        "at": "2026-02-07T19:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-08T13:00:00+00:00",
+                        "percent": 26
+                    },
+                    {
+                        "at": "2026-02-08T19:00:00+00:00",
+                        "percent": 32
+                    },
+                    {
+                        "at": "2026-02-09T13:00:00+00:00",
+                        "percent": 37
+                    },
+                    {
+                        "at": "2026-02-09T19:00:00+00:00",
+                        "percent": 42
+                    },
+                    {
+                        "at": "2026-02-10T13:00:00+00:00",
+                        "percent": 48
+                    },
+                    {
+                        "at": "2026-02-10T19:00:00+00:00",
+                        "percent": 53
+                    },
+                    {
+                        "at": "2026-02-11T13:00:00+00:00",
+                        "percent": 58
+                    },
+                    {
+                        "at": "2026-02-11T19:00:00+00:00",
+                        "percent": 63
+                    },
+                    {
+                        "at": "2026-02-12T13:00:00+00:00",
+                        "percent": 69
+                    },
+                    {
+                        "at": "2026-02-12T19:00:00+00:00",
+                        "percent": 74
+                    },
+                    {
+                        "at": "2026-02-13T13:00:00+00:00",
+                        "percent": 4
+                    },
+                    {
+                        "at": "2026-02-13T19:00:00+00:00",
+                        "percent": 8
+                    },
+                    {
+                        "at": "2026-02-14T13:00:00+00:00",
+                        "percent": 12
+                    },
+                    {
+                        "at": "2026-02-14T19:00:00+00:00",
+                        "percent": 17
+                    },
+                    {
+                        "at": "2026-02-15T13:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-15T19:00:00+00:00",
+                        "percent": 25
+                    },
+                    {
+                        "at": "2026-02-16T13:00:00+00:00",
+                        "percent": 29
+                    },
+                    {
+                        "at": "2026-02-16T19:00:00+00:00",
+                        "percent": 33
+                    },
+                    {
+                        "at": "2026-02-17T13:00:00+00:00",
+                        "percent": 37
+                    },
+                    {
+                        "at": "2026-02-17T19:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-02-18T13:00:00+00:00",
+                        "percent": 46
+                    },
+                    {
+                        "at": "2026-02-18T19:00:00+00:00",
+                        "percent": 50
+                    },
+                    {
+                        "at": "2026-02-19T13:00:00+00:00",
+                        "percent": 54
+                    },
+                    {
+                        "at": "2026-02-19T19:00:00+00:00",
+                        "percent": 58
+                    },
+                    {
+                        "at": "2026-02-20T13:00:00+00:00",
+                        "percent": 6
+                    },
+                    {
+                        "at": "2026-02-20T19:00:00+00:00",
+                        "percent": 12
+                    },
+                    {
+                        "at": "2026-02-21T13:00:00+00:00",
+                        "percent": 18
+                    },
+                    {
+                        "at": "2026-02-21T19:00:00+00:00",
+                        "percent": 24
+                    },
+                    {
+                        "at": "2026-02-22T13:00:00+00:00",
+                        "percent": 30
+                    },
+                    {
+                        "at": "2026-02-22T19:00:00+00:00",
+                        "percent": 36
+                    },
+                    {
+                        "at": "2026-02-23T13:00:00+00:00",
+                        "percent": 42
+                    },
+                    {
+                        "at": "2026-02-23T19:00:00+00:00",
+                        "percent": 47
+                    },
+                    {
+                        "at": "2026-02-24T13:00:00+00:00",
+                        "percent": 53
+                    },
+                    {
+                        "at": "2026-02-24T19:00:00+00:00",
+                        "percent": 59
+                    },
+                    {
+                        "at": "2026-02-25T13:00:00+00:00",
+                        "percent": 65
+                    },
+                    {
+                        "at": "2026-02-25T19:00:00+00:00",
+                        "percent": 71
+                    },
+                    {
+                        "at": "2026-02-26T13:00:00+00:00",
+                        "percent": 77
+                    },
+                    {
+                        "at": "2026-02-26T19:00:00+00:00",
+                        "percent": 83
+                    },
+                    {
+                        "at": "2026-02-27T13:00:00+00:00",
+                        "percent": 7
+                    },
+                    {
+                        "at": "2026-02-27T19:00:00+00:00",
+                        "percent": 14
+                    },
+                    {
+                        "at": "2026-02-28T13:00:00+00:00",
+                        "percent": 21
+                    },
+                    {
+                        "at": "2026-02-28T19:00:00+00:00",
+                        "percent": 27
+                    },
+                    {
+                        "at": "2026-03-01T13:00:00+00:00",
+                        "percent": 34
+                    },
+                    {
+                        "at": "2026-03-01T19:00:00+00:00",
+                        "percent": 41
+                    },
+                    {
+                        "at": "2026-03-02T09:24:00+00:00",
+                        "percent": 41
+                    }
+                ]
+            }
+        ]
+    },
+    "url": "/usage",
+    "version": "bce66dfabd9a928343a81af322cb5433",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

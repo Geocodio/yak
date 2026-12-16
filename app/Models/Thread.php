@@ -464,6 +464,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<ThreadLinearIssue, $this>
+     */
+    public function linearIssues(): HasMany
+    {
+        return $this->hasMany(ThreadLinearIssue::class);
+    }
+
+    /**
      * The task the thread works on now: the latest by id. The open question, answers, needs-you and sends all use it.
      */
     public function headTask(): ?YakTask
@@ -600,6 +608,16 @@ class Thread extends Model
     {
         // Unscoped: access decisions must see a root the viewer cannot.
         return $this->belongsTo(self::class, 'root_thread_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * This thread's id and the ids of its direct sub-threads only (no deeper levels): the threads whose API responses a note on this thread may point at.
+     *
+     * @return list<int>
+     */
+    public function idsWithSubThreads(): array
+    {
+        return array_values([$this->id, ...array_map(intval(...), self::query()->withoutGlobalScopes()->where('parent_thread_id', $this->id)->pluck('id')->all())]);
     }
 
     /**
@@ -803,7 +821,7 @@ class Thread extends Model
      */
     public function apiRequests(): HasMany
     {
-        return $this->hasMany(ThreadApiRequest::class);
+        return $this->hasMany(ThreadApiRequest::class)->where('is_kept', true);
     }
 
     /**
@@ -811,7 +829,7 @@ class Thread extends Model
      */
     public function apiResponses(): HasMany
     {
-        return $this->hasMany(ThreadApiResponse::class);
+        return $this->hasMany(ThreadApiResponse::class)->whereHas('request', fn ($query) => $query->where('is_kept', true));
     }
 
     /**

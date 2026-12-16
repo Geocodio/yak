@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 import embed from './embed'
 import device from './device'
+import actionRuns from './action-runs'
 import threads from './threads'
 import broadcasting from './broadcasting'
 import observations from './observations'
@@ -9,6 +10,7 @@ import desktopSession from './desktop-session'
 import pushTokens from './push-tokens'
 import notifications from './notifications'
 import liveActivities from './live-activities'
+import sandboxWarmups from './sandbox-warmups'
 import webSession from './web-session'
 import media from './media'
 /**
@@ -148,6 +150,7 @@ const app = {
     instance: Object.assign(instance, instance),
     device: Object.assign(device, device),
     me: Object.assign(me, me),
+    actionRuns: Object.assign(actionRuns, actionRuns),
     threads: Object.assign(threads, threads),
     broadcasting: Object.assign(broadcasting, broadcasting),
     observations: Object.assign(observations, observations),
@@ -156,6 +159,7 @@ const app = {
     pushTokens: Object.assign(pushTokens, pushTokens),
     notifications: Object.assign(notifications, notifications),
     liveActivities: Object.assign(liveActivities, liveActivities),
+    sandboxWarmups: Object.assign(sandboxWarmups, sandboxWarmups),
     search: Object.assign(search, search),
     webSession: Object.assign(webSession, webSession),
     media: Object.assign(media, media),

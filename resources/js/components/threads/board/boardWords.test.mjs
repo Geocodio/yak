@@ -96,8 +96,8 @@ test('steps are counted, and a long list keeps the part around the active step',
     const steps = (done, total) => Array.from({ length: total }, (_, index) => ({ title: `Step ${index + 1}`, state: index < done ? 'done' : index === done ? 'active' : 'pending' }));
 
     assert.equal(stepsWords([]), null);
-    assert.equal(stepsWords(steps(4, 6)), '4 of 6 steps');
-    assert.equal(stepsWords(steps(0, 1)), '0 of 1 step');
+    assert.equal(stepsWords(steps(4, 6)), 'Plan · 4 of 6 done');
+    assert.equal(stepsWords(steps(0, 1)), 'Plan · 0 of 1 done');
     assert.equal(visibleSteps(steps(4, 6)).hidden, 0);
     assert.deepEqual(visibleSteps(steps(12, 30)).steps.map(({ title }) => title), ['Step 11', 'Step 12', 'Step 13', 'Step 14', 'Step 15', 'Step 16', 'Step 17', 'Step 18']);
     assert.equal(visibleSteps(steps(12, 30)).hidden, 22);
@@ -106,18 +106,36 @@ test('steps are counted, and a long list keeps the part around the active step',
 
 test('each kind of check says what the buttons do and what leaving it out costs', () => {
     assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).send, 'Send and start');
-    assert.match(checkWords({ kind: 'brief', repo: 'acme/cli' }).consequence, /stops this part of the plan/);
+    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).consequence, 'Yak skips this sub-thread.');
     assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).send, 'Send');
     assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).title, 'Check the message for acme/cli');
     assert.match(checkWords({ kind: 'message', repo: 'acme/cli' }).consequence, /only drops this message/);
     assert.equal(checkWords({ kind: 'rerun', repo: 'acme/cli' }).send, 'Send and run again');
+
+    for (const kind of ['brief', 'message', 'rerun']) {
+        assert.equal(checkWords({ kind, repo: 'acme/cli' }).leaveOut, "Don't send");
+    }
 });
 
 test('a brief names the repo, and two checks on one row get two labels', () => {
-    assert.equal(checkWords({ kind: 'brief', repo: 'acme/cli' }).title, 'Check what goes to acme/cli');
+    const words = checkWords({ kind: 'brief', repo: 'acme/cli' });
+
+    assert.equal(words.title, 'Check this brief before Yak starts');
+    assert.equal(words.intro, 'Yak wrote this brief from a private thread, and acme/cli is public. What you send can show up in a public pull request, so take out anything private first.');
+    assert.equal(checkWords({ kind: 'message', repo: 'acme/cli' }).intro, 'Yak wrote this from a private thread, and acme/cli is public. What you send can show up in a public pull request, so take out anything private first.');
     assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 0, 1), 'Message for acme/cli');
     assert.equal(checkLabel({ kind: 'brief', repo: 'acme/cli' }, 0, 2), 'Brief 1 of 2 for acme/cli');
     assert.equal(checkLabel({ kind: 'message', repo: 'acme/cli' }, 1, 2), 'Message 2 of 2 for acme/cli');
+});
+
+test('a brief that the viewer cannot send names the person who decides', () => {
+    const named = checkWords({ kind: 'brief', repo: 'acme/cli' }, { canDrive: false, decider: 'Jane Cooper' });
+    const unknown = checkWords({ kind: 'brief', repo: 'acme/cli' }, { canDrive: false, decider: null });
+
+    assert.equal(named.title, 'This brief waits for Jane Cooper');
+    assert.equal(named.intro, 'Yak wrote this brief from a private thread, and acme/cli is public. Jane Cooper checks it for private details before Yak starts.');
+    assert.equal(unknown.title, 'This brief waits for a person');
+    assert.match(unknown.intro, /A person checks it for private details before Yak starts\.$/);
 });
 
 test('the length is counted like the server counts it', () => {

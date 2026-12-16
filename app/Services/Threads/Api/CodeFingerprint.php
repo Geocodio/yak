@@ -111,7 +111,7 @@ run git write-tree > "$temporary/tree" || exit 1
 cat "$temporary/tree"
 BASH;
 
-    public function __construct(private readonly SandboxManager $sandboxes, private readonly ApiRequests $requests, private readonly int $lockWaitSeconds = self::LOCK_WAIT_SECONDS) {}
+    public function __construct(private readonly SandboxManager $sandboxes, private readonly ApiRequests $requests, private readonly ApiRequestCards $cards, private readonly int $lockWaitSeconds = self::LOCK_WAIT_SECONDS) {}
 
     /**
      * Stores the fingerprint on the thread and returns it; null when it could not be made.
@@ -156,6 +156,7 @@ BASH;
 
         if ($previous !== null && $thread->apiRequests()->exists()) {
             $this->requests->publishQuietly($thread);
+            $this->cards->republishLatest($thread);
         }
     }
 

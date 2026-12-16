@@ -7,6 +7,7 @@ use App\Enums\ApiResponseState;
 use App\Models\Concerns\HasPublicId;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadApiResponseFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -41,6 +42,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $duration_ms
  * @property string|null $error
  * @property string|null $code_fingerprint
+ * @property int|null $base_branch_port Set when the send goes to the default branch on this port of 127.0.0.1.
  * @property list<string>|null $shown_paths
  * @property CarbonImmutable|null $sent_at
  * @property CarbonImmutable|null $finished_at
@@ -60,6 +62,17 @@ class ThreadApiResponse extends Model
         static::creating(function (self $response): void {
             $response->thread_id = ThreadApiRequest::query()->whereKey($response->thread_api_request_id)->value('thread_id');
         });
+    }
+
+    /**
+     * Responses sent to the default branch for a walkthrough recording (`base:<sha>`) are for the export only: the
+     * panel, the cards, the notes and the comparisons never show them.
+     *
+     * @param  Builder<ThreadApiResponse>  $query
+     */
+    public function scopeNotBaseBranch(Builder $query): void
+    {
+        $query->where(fn (Builder $inner) => $inner->whereNull($query->qualifyColumn('code_fingerprint'))->orWhere($query->qualifyColumn('code_fingerprint'), 'not like', 'base:%'));
     }
 
     /**

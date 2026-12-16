@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\ActionRun;
 use App\Models\PushDevice;
 use App\Models\User;
 use Tests\Support\FakePushEndpoint;
@@ -71,7 +72,8 @@ it('sends an aes128gcm request with a vapid header from the test button', functi
     $user = User::factory()->create();
     $device = $fake->subscription($user);
 
-    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertSessionHas('success');
+    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertRedirect();
+    expect(ActionRun::query()->where('kind', "push.test:{$device->id}")->firstOrFail()->status)->toBe('done');
 
     $fake->assertSentTo($device->endpoint);
     expect($fake->requests())->toHaveCount(1);
@@ -87,9 +89,10 @@ it('removes the device when the push service answers 410', function () {
     $user = User::factory()->create();
     $device = $fake->subscription($user);
 
-    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertSessionHas('error');
+    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertRedirect();
 
-    expect(PushDevice::count())->toBe(0);
+    expect(PushDevice::count())->toBe(0)
+        ->and(ActionRun::query()->where('kind', "push.test:{$device->id}")->firstOrFail()->status)->toBe('failed');
 });
 
 it('records other failures on the device', function () {
@@ -97,7 +100,8 @@ it('records other failures on the device', function () {
     $user = User::factory()->create();
     $device = $fake->subscription($user);
 
-    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertSessionHas('error');
+    $this->actingAs($user)->post(route('settings.notifications.devices.test', $device))->assertRedirect();
 
-    expect($device->fresh()->last_error)->not->toBeNull();
+    expect($device->fresh()->last_error)->not->toBeNull()
+        ->and(ActionRun::query()->where('kind', "push.test:{$device->id}")->firstOrFail()->status)->toBe('failed');
 });

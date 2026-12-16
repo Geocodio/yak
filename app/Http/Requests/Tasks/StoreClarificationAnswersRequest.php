@@ -24,6 +24,18 @@ class StoreClarificationAnswersRequest extends FormRequest
             'decide' => ['sometimes', 'boolean'],
             'cancel' => ['sometimes', 'boolean'],
             'answers' => [Rule::requiredIf(! $this->boolean('decide') && ! $this->boolean('cancel')), 'array', 'max:10'],
+            ...self::answerRules(),
+        ];
+    }
+
+    /**
+     * The size and shape limits of the answers and the note.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function answerRules(): array
+    {
+        return [
             'answers.*' => ['array'],
             'answers.*.choices' => ['present', 'array', 'max:' . ClarificationQuestion::MAX_OPTIONS],
             'answers.*.choices.*' => ['string', 'max:500'],
@@ -42,42 +54,58 @@ class StoreClarificationAnswersRequest extends FormRequest
                 return;
             }
 
-            $questions = collect($this->head()->pendingClarificationQuestions())->keyBy(fn (ClarificationQuestion $question): string => $question->id);
-
-            if ($questions->isEmpty()) {
-                return;
-            }
-
-            $answered = 0;
-
-            foreach ((array) $this->input('answers', []) as $id => $answer) {
-                $question = $questions->get($id);
-
-                if ($question === null) {
-                    $validator->errors()->add('answers', 'An answer does not match any question.');
-
-                    continue;
-                }
-
-                $choices = array_values((array) ($answer['choices'] ?? []));
-
-                if (array_diff($choices, $question->labels()) !== []) {
-                    $validator->errors()->add("answers.{$id}", 'Pick one of the listed options.');
-                }
-
-                if (! $question->multiSelect && count($choices) > 1) {
-                    $validator->errors()->add("answers.{$id}", 'Pick only one option.');
-                }
-
-                if ($choices !== [] || trim((string) ($answer['other'] ?? '')) !== '') {
-                    $answered++;
-                }
-            }
-
-            if ($answered === 0) {
-                $validator->errors()->add('answers', 'Answer at least one question.');
+            foreach (self::answerProblems($this->head(), (array) $this->input('answers', [])) as $key => $problem) {
+                $validator->errors()->add($key, $problem);
             }
         }];
+    }
+
+    /**
+     * What is wrong with the answers to the questions the task waits on, by field. Nothing is wrong when no question waits.
+     *
+     * @param  array<array-key, mixed>  $answers
+     * @return array<string, string>
+     */
+    public static function answerProblems(YakTask $head, array $answers): array
+    {
+        $questions = collect($head->pendingClarificationQuestions())->keyBy(fn (ClarificationQuestion $question): string => $question->id);
+
+        if ($questions->isEmpty()) {
+            return [];
+        }
+
+        $problems = [];
+        $answered = 0;
+
+        foreach ($answers as $id => $answer) {
+            $question = $questions->get($id);
+
+            if ($question === null) {
+                $problems['answers'] = 'An answer does not match any question.';
+
+                continue;
+            }
+
+            $choices = array_values((array) ($answer['choices'] ?? []));
+
+            if (array_diff($choices, $question->labels()) !== []) {
+                $problems["answers.{$id}"] = 'Pick one of the listed options.';
+            }
+
+            if (! $question->multiSelect && count($choices) > 1) {
+                $problems["answers.{$id}"] = 'Pick only one option.';
+            }
+
+            if ($choices !== [] || trim((string) ($answer['other'] ?? '')) !== '') {
+                $answered++;
+            }
+        }
+
+        if ($answered === 0) {
+            $problems['answers'] = 'Answer at least one question.';
+        }
+
+        return $problems;
     }
 
     /**

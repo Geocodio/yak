@@ -92,7 +92,7 @@ export default function Index({ observations, week, filters }: Props) {
                                 {days.map((day) => (
                                     <section key={day.key} data-testid="observation-day">
                                         <h2 className="sticky top-0 z-[2] bg-app pt-4 pb-2 pl-[68px] text-[15px] font-semibold tracking-tight @max-2xl:pl-2">{formatDayLabel(day.date.toISOString())}</h2>
-                                        <ol className="relative before:absolute before:top-5 before:bottom-6 before:left-[81px] before:w-px before:bg-hair-strong @max-2xl:before:left-[21px]">
+                                        <ol className="relative before:absolute before:top-5 before:bottom-6 before:left-[84px] before:w-px before:bg-hair-strong @max-2xl:before:left-[24px]">
                                             {day.entries.map((entry) => (
                                                 <ObservationEntry
                                                     key={entry.key}

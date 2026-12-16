@@ -57,6 +57,8 @@ type Server struct {
 	// With neither set the route answers 501 like the server before the ssh feature ships.
 	SSHBody             map[string]any
 	SSHNoKeySettingsURL string
+	// MCPMissing makes POST /mcp answer 404; MCPStream makes it answer as text/event-stream.
+	MCPMissing, MCPStream bool
 
 	faults   []*Fault
 	codes    map[string]*pendingCode // by device_code
@@ -170,6 +172,8 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request, body []byte) {
 			"device": device.info(), "user": s.User,
 			"protocol": map[string]int{"current": 1, "min": s.MinProtocol}, "base_url": s.srv.URL,
 		})
+	case r.Method == "POST" && p == "/mcp":
+		s.mcpRoute(w, body)
 	case r.Method == "DELETE" && p == "/device":
 		device.Revoked = true
 		w.WriteHeader(204)

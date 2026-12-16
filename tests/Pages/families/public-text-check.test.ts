@@ -38,11 +38,11 @@ test('opens the row with the text that waits, the public badge, and the words of
     await expect(row(page).getByTestId('public-repo-badge').first()).toContainText('Public repo');
     await expect(row(page)).toContainText('Waits for you');
     await expect(checks(page)).toHaveCount(2);
-    await expect(checks(page).nth(0)).toContainText('Check what goes to acme/cli');
-    await expect(checks(page).nth(0)).toContainText('This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.');
+    await expect(checks(page).nth(0)).toContainText('Check this brief before Yak starts');
+    await expect(checks(page).nth(0)).toContainText('Yak wrote this brief from a private thread, and acme/cli is public. What you send can show up in a public pull request, so take out anything private first.');
     await expect(input(page, 0)).toHaveValue(brief);
     await expect(send(page, 0)).toHaveText('Send and start');
-    await expect(checks(page).nth(0)).toContainText('Leaving it out stops this part of the plan.');
+    await expect(checks(page).nth(0)).toContainText('Yak skips this sub-thread.');
     await expect(checks(page).nth(1)).toContainText('Check the message for acme/cli');
     await expect(send(page, 1)).toHaveText('Send');
     await expect(checks(page).nth(1)).toContainText('Leaving it out only drops this message.');
@@ -244,7 +244,7 @@ test('a row that works keeps its state, its Stop button and ring, and says that 
     });
 
     await expect(row(page).getByTestId('board-stop')).toBeVisible();
-    await expect(row(page).getByTestId('board-row-steps')).toContainText('1 of 2 steps');
+    await expect(row(page).getByTestId('board-row-steps')).toContainText('Plan · 1 of 2 done');
     await expect(row(page).getByTestId('board-row-text-waits')).toHaveText('Text waits for you');
     await expect(row(page).getByTestId('board-row-toggle')).toContainText('Working, text waits for you');
 });
@@ -318,7 +318,9 @@ test('shows the text without buttons to a viewer who cannot decide, and says who
     });
 
     await expect(checks(page).nth(0).getByTestId('public-text-readonly')).toHaveText(brief);
-    await expect(checks(page).nth(0).getByTestId('public-text-decider')).toHaveText('Jane Cooper decides whether this is sent.');
+    await expect(checks(page).nth(0)).toContainText('This brief waits for Jane Cooper');
+    await expect(checks(page).nth(0)).toContainText('Jane Cooper checks it for private details before Yak starts.');
+    await expect(checks(page).nth(1).getByTestId('public-text-decider')).toHaveText('Jane Cooper decides whether this is sent.');
     await expect(row(page).getByTestId('public-text-send')).toHaveCount(0);
     await expect(row(page).getByTestId('public-text-leave-out')).toHaveCount(0);
     await expect(row(page).getByTestId('public-text-input')).toHaveCount(0);

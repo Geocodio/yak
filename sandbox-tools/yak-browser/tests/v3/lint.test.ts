@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { lintScriptStatic } from '../../src/v3/lint.ts';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { lintScriptStatic, lintScriptWarnings } from '../../src/v3/lint.ts';
 
 /** A minimal script that passes every static rule. */
 export function validScript(): any {
@@ -69,10 +72,10 @@ test('rejects an outro over 160 characters', () => {
   assert.ok(lintScriptStatic(s).some((e) => /outro/.test(e) && /160/.test(e)));
 });
 
-test('rejects fewer than two summary bullets', () => {
+test('rejects an empty summary', () => {
   const s = validScript();
-  s.summary = ['only one'];
-  assert.ok(lintScriptStatic(s).some((e) => /summary must have 2-5/.test(e)));
+  s.summary = [];
+  assert.ok(lintScriptStatic(s).some((e) => /summary must have 1-5/.test(e)));
 });
 
 test('rejects a summary bullet over 60 characters', () => {
@@ -81,10 +84,18 @@ test('rejects a summary bullet over 60 characters', () => {
   assert.ok(lintScriptStatic(s).some((e) => /summary\[0\]/.test(e) && /60/.test(e)));
 });
 
-test('rejects fewer than three shots', () => {
+test('accepts one shot and one chapter', () => {
   const s = validScript();
-  s.shots = s.shots.slice(0, 2);
-  assert.ok(lintScriptStatic(s).some((e) => /shots must have 3-12/.test(e)));
+  s.shots = s.shots.slice(0, 1);
+  s.summary = ['One'];
+  s.screenshots = [{ id: 'levels-shot', caption: 'The levels', after_shot: 'levels' }];
+  assert.deepStrictEqual(lintScriptStatic(s), []);
+});
+
+test('rejects 13 shots', () => {
+  const s = validScript();
+  s.shots = Array.from({ length: 13 }, (_, i) => ({ id: `s${i}`, chapter: 'A', say: 'The page shows it.', do: [{ scroll_to: `#s${i}` }] }));
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('shots must have 1-12 entries')));
 });
 
 test('rejects duplicate shot ids', () => {
@@ -147,10 +158,10 @@ test('rejects a numeric wait over 5000 ms', () => {
   assert.ok(lintScriptStatic(s).some((e) => /wait.*5000/.test(e)));
 });
 
-test('rejects a single chapter', () => {
+test('accepts a single chapter', () => {
   const s = validScript();
   for (const shot of s.shots) shot.chapter = 'Only one';
-  assert.ok(lintScriptStatic(s).some((e) => /2-5 distinct chapters/.test(e)));
+  assert.deepStrictEqual(lintScriptStatic(s), []);
 });
 
 test('rejects more than five chapters', () => {
@@ -161,7 +172,7 @@ test('rejects more than five chapters', () => {
     say: 'The page shows the change.',
     do: [{ scroll_to: 'body' }],
   }));
-  assert.ok(lintScriptStatic(s).some((e) => /2-5 distinct chapters/.test(e)));
+  assert.ok(lintScriptStatic(s).some((e) => /1-5 distinct chapters/.test(e)));
 });
 
 test('rejects non-contiguous chapters', () => {
@@ -206,12 +217,16 @@ test('rejects the word Yak in text fields', () => {
   assert.ok(lintScriptStatic(s).some((e) => /must not mention "Yak"/.test(e)));
 });
 
-test('rejects a script whose estimated cut is under 30 seconds', () => {
+// The reading-time floors make an estimate under 10 s unreachable (one shot,
+// one chapter, shortest text is about 15 s), so the 10 s check is a guard only.
+test('the shortest possible script clears the 10 s floor', () => {
   const s = validScript();
-  for (const shot of s.shots) shot.say = 'Short.';
-  s.intro = 'Short intro.';
+  s.shots = [{ id: 'a', chapter: 'A', say: 'Short.', do: [{ scroll_to: 'body' }] }];
+  s.intro = 'Short.';
   s.outro = 'Done.';
-  assert.ok(lintScriptStatic(s).some((e) => /estimated cut length/.test(e)));
+  s.summary = ['One'];
+  s.screenshots = [{ id: 'a-shot', caption: 'It', after_shot: 'a' }];
+  assert.deepStrictEqual(lintScriptStatic(s), []);
 });
 
 test('rejects a script whose estimated cut is over 150 seconds', () => {
@@ -334,7 +349,7 @@ test('a missing summary produces lint errors instead of throwing', () => {
   assert.doesNotThrow(() => {
     errors = lintScriptStatic(s);
   });
-  assert.ok(errors.some((e) => /summary must have 2-5 bullets/.test(e)));
+  assert.ok(errors.some((e) => /summary must have 1-5 bullets/.test(e)));
 });
 
 test('a non-array summary produces lint errors instead of throwing', () => {
@@ -344,5 +359,139 @@ test('a non-array summary produces lint errors instead of throwing', () => {
   assert.doesNotThrow(() => {
     errors = lintScriptStatic(s);
   });
-  assert.ok(errors.some((e) => /summary must have 2-5 bullets/.test(e)));
+  assert.ok(errors.some((e) => /summary must have 1-5 bullets/.test(e)));
+});
+
+// New shot kinds
+
+function withShots(shots: any[]): any {
+  const s = validScript();
+  s.shots = shots.map((shot, i) => ({ id: `n${i}`, chapter: 'Proof', say: 'The result is shown here.', ...shot }));
+  s.screenshots = [{ id: 'n0-shot', caption: 'It', after_shot: 'n0' }];
+  return s;
+}
+
+test('accepts each new action', () => {
+  const s = withShots([
+    { do: [{ request: 'Free tier used up', compare: true }] },
+    { do: [{ run: 'tool --version', highlight: ['1.2'] }] },
+    { do: [{ code: 'app/X.php', lines: '10-20', diff: true }] },
+    { do: [{ show: 'visuals/t.html' }] },
+    { do: [{ step: 2 }] },
+  ]);
+  assert.deepStrictEqual(lintScriptStatic(s), []);
+});
+
+test('rejects a hostname in run', () => {
+  const s = withShots([{ do: [{ run: 'curl http://localhost:8000/x' }] }]);
+  assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: run contains a hostname'));
+});
+
+test('rejects code lines over 18', () => {
+  const s = withShots([{ do: [{ code: 'app/X.php', lines: '1-19' }] }]);
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('code shows at most 18 lines')));
+});
+
+test('rejects malformed code lines', () => {
+  const s = withShots([{ do: [{ code: 'app/X.php', lines: '20-10' }] }]);
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('lines must look like')));
+});
+
+test('rejects a visual with no proof next to it', () => {
+  const s = withShots([{ do: [{ show: 'visuals/t.html' }] }]);
+  assert.ok(lintScriptStatic(s).includes('shots[0]: a visual must sit next to a page, request, terminal or code shot of the same chapter'));
+});
+
+test('a visual next to a proof of another chapter is rejected', () => {
+  const s = withShots([{ do: [{ request: 'A' }] }, { chapter: 'Other', do: [{ show: 'v.html' }] }]);
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('shots[1]: a visual must sit next to')));
+});
+
+test('rejects code identifiers in spoken text', () => {
+  for (const spoken of ['The free_tier_low flag is set.', 'It sends X-Credits-Remaining back.']) {
+    const token = spoken.includes('_') ? 'free_tier_low' : 'X-Credits-Remaining';
+    const say = withShots([{ say: spoken, do: [{ scroll_to: 'body' }] }]);
+    assert.ok(lintScriptStatic(say).includes(`shots[0].say: say it in plain words; the narration reads this aloud: ${token}`));
+    const intro = validScript();
+    intro.intro = spoken;
+    assert.ok(lintScriptStatic(intro).includes(`intro: say it in plain words; the narration reads this aloud: ${token}`));
+    const outro = validScript();
+    outro.outro = spoken;
+    assert.ok(lintScriptStatic(outro).includes(`outro: say it in plain words; the narration reads this aloud: ${token}`));
+  }
+});
+
+test('warns when most shots are code', () => {
+  const codeShot = (i: number) => ({ do: [{ code: `app/F${i}.php`, lines: '1-5' }] });
+  const warned = lintScriptWarnings(withShots([codeShot(0), codeShot(1), { do: [{ scroll_to: 'body' }] }]));
+  assert.deepStrictEqual(warned, ['most shots are code; prove the change with requests, pages or the terminal and keep code for points nothing running can show']);
+  assert.deepStrictEqual(lintScriptWarnings(withShots([codeShot(0), { do: [{ scroll_to: 'body' }] }, { do: [{ run: 'ls' }] }])), []);
+  assert.deepStrictEqual(lintScriptWarnings('nope'), []);
+});
+
+test('rejects step without a visual before it', () => {
+  const s = withShots([{ do: [{ scroll_to: 'body' }] }, { do: [{ step: 2 }] }]);
+  assert.ok(lintScriptStatic(s).some((e) => e.includes('step needs a show in this shot or in an earlier shot that only steps through it')));
+});
+
+test('step is fine after a show in the same shot', () => {
+  const s = withShots([{ do: [{ scroll_to: 'body' }] }, { do: [{ show: 'v.html' }, { step: 2 }] }]);
+  assert.deepStrictEqual(lintScriptStatic(s), []);
+});
+
+test('context: unknown request, compare and diff checks', () => {
+  const ctx = {
+    requestNames: new Set(['Known']),
+    comparable: new Set<string>(),
+    diffFiles: new Map<string, [number, number][]>([['app/Y.php', [[1, 5]]]]),
+  };
+  const lint = (action: any) => lintScriptStatic(withShots([{ do: [action] }]), ctx);
+  assert.ok(lint({ request: 'X' }).includes('shots[0].do[0]: request "X" is not in requests.json'));
+  assert.ok(lint({ request: 'Known', compare: true }).includes('shots[0].do[0]: request "Known" has no response from other code to compare'));
+  assert.ok(lint({ code: 'app/X.php', lines: '1-5' }).includes('shots[0].do[0]: code: app/X.php is not in the diff'));
+  assert.ok(lint({ code: 'app/Y.php', lines: '10-20' }).includes('shots[0].do[0]: code: app/Y.php 10-20 is not in the diff'));
+  assert.deepStrictEqual(lint({ code: 'app/Y.php', lines: '3-9' }), []);
+});
+
+test('context: show file must exist and be self-contained', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lint-'));
+  mkdirSync(join(dir, 'visuals'));
+  writeFileSync(join(dir, 'visuals/ok.html'), '<svg></svg>');
+  writeFileSync(join(dir, 'visuals/bad.html'), '<script>1</script>');
+  writeFileSync(join(dir, 'visuals/ext.html'), '<img src="https://x.test/a.png">');
+  const lint = (file: string) => lintScriptStatic(withShots([{ do: [{ request: 'A' }] }, { do: [{ show: file }] }]), { artifactsDir: dir });
+  assert.ok(lint('visuals/t.html').includes('shots[1].do[0]: show: visuals/t.html does not exist'));
+  assert.ok(lint('visuals/bad.html').includes('shots[1].do[0]: show: visuals/bad.html must be self-contained (no script, iframe, foreignObject or @import)'));
+  assert.ok(lint('visuals/ext.html').some((e) => e.includes('must be self-contained')));
+  assert.deepStrictEqual(lint('visuals/ok.html'), []);
+  assert.ok(lint('../secret.html').includes('shots[1].do[0]: show: ../secret.html must be an .html or .svg file under visuals/'));
+  assert.ok(lint('visuals/../notes.html').some((e) => e.includes('under visuals/')));
+  assert.ok(lint('visuals/notes.txt').includes('shots[1].do[0]: show: visuals/notes.txt must be an .html or .svg file under visuals/'));
+});
+
+test('code needs lines', () => {
+  const s = withShots([{ do: [{ code: 'app/X.php' }] }]);
+  assert.ok(lintScriptStatic(s).includes('shots[0].do[0]: code needs lines, at most 18'));
+});
+
+test('a step carries through step-only shots after a show, and not past a page shot', () => {
+  const ok = withShots([{ do: [{ run: 'ls' }] }, { do: [{ show: 'visuals/t.html' }] }, { do: [{ step: 2 }] }, { do: [{ step: 3 }] }]);
+  assert.deepStrictEqual(lintScriptStatic(ok), []);
+  const broken = withShots([{ do: [{ show: 'visuals/t.html' }] }, { do: [{ scroll_to: 'body' }] }, { do: [{ step: 2 }] }]);
+  assert.ok(lintScriptStatic(broken).some((e) => e.includes('shots[2].do[0]: step needs a show')));
+});
+
+test('the example actions the recording prompt teaches lint clean', () => {
+  const s = withShots([
+    { do: [{ navigate: '/orders/42' }, { scroll_to: '#total' }], focus: '#total' },
+    { do: [{ request: 'Order total', compare: true }] },
+    { do: [{ run: 'acme export --format csv orders.csv', highlight: ['orders.csv'] }] },
+    { do: [{ code: 'app/Orders/Totals.php', lines: '12-24', diff: true }] },
+    { do: [{ show: 'visuals/order-flow.svg' }] },
+    { do: [{ step: 2 }] },
+    { do: [{ step: 3 }] },
+  ]);
+  assert.deepStrictEqual(lintScriptStatic(s), []);
+  const known = new Set(['Order total']);
+  assert.deepStrictEqual(lintScriptStatic(s, { requestNames: known, comparable: known }).filter((e) => e.includes('request')), []);
 });

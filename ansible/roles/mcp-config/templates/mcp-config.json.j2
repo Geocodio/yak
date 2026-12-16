@@ -3,12 +3,12 @@
     "context7": {
       "command": "npx",
       "args": ["-y", "@upstash/context7-mcp@latest"]
-    }{% if sentry_auth_token is defined and sentry_auth_token | length > 0 %},
+    }{# Sandboxes get only the read-only token. The main sentry_auth_token can edit alerts and never goes in here. #}{% if sentry_sandbox_auth_token is defined and sentry_sandbox_auth_token | length > 0 %},
     "sentry": {
       "command": "npx",
       "args": ["-y", "@sentry/mcp-server"],
       "env": {
-        "SENTRY_AUTH_TOKEN": "{{ sentry_auth_token }}",
+        "SENTRY_AUTH_TOKEN": "{{ sentry_sandbox_auth_token }}",
         "SENTRY_ORG_SLUG": "{{ sentry_org_slug | default('') }}"
       }
     }{% endif %}

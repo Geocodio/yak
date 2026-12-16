@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 
-#[Signature('yak:healthcheck')]
+#[Signature('yak:healthcheck {--exit-zero : Exit successfully even when checks fail; failures are reported to Slack and the log}')]
 #[Description('Run health checks and post to Slack on failure')]
 class HealthCheckCommand extends Command
 {
@@ -98,7 +98,7 @@ class HealthCheckCommand extends Command
             Cache::forever(self::AWAITING_RECOVERY_CACHE_KEY, true);
         }
 
-        return self::FAILURE;
+        return $this->option('exit-zero') ? self::SUCCESS : self::FAILURE;
     }
 
     /**

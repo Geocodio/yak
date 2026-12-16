@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Automations;
 
+use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Automations\UpdateBuiltInAutomationRequest;
+use App\Http\Requests\Automations\UpdateSentryPolicyRequest;
 use App\Http\Resources\BuiltInAutomationData;
+use App\Jobs\SyncSentryAlertsJob;
 use App\Models\User;
 use App\Services\Automations\BuiltInAutomations;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +28,18 @@ class BuiltInAutomationController extends Controller
         if (array_key_exists('excludedRepositories', $validated)) {
             $builtIns->exclude($builtIn, array_values($validated['excludedRepositories']));
         }
+
+        if ($builtIn === BuiltInAutomation::SentryIssues) {
+            SyncSentryAlertsJob::dispatchForAll();
+        }
+
+        return back();
+    }
+
+    public function updateSentryPolicy(UpdateSentryPolicyRequest $request): RedirectResponse
+    {
+        SentryPolicy::saveGlobal($request->validated());
+        SyncSentryAlertsJob::dispatchForAll();
 
         return back();
     }

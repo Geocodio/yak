@@ -7,6 +7,7 @@ use App\Enums\NoteSurface;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
+use App\Models\ThreadApiResponse;
 use App\Models\ThreadNote;
 use App\Models\User;
 use Closure;
@@ -14,7 +15,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}|array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
  */
 final class ThreadNotesData
 {
@@ -35,6 +36,7 @@ final class ThreadNotesData
 
         $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderByDesc('number')->limit(self::LIMIT)->get()->reverse()->values();
         $resolver = self::authorResolver($thread, array_values($notes->all()));
+        $requestIds = self::requestIds($notes->all());
 
         $waiting = [];
 
@@ -47,7 +49,7 @@ final class ThreadNotesData
         }
 
         return [
-            'notes' => array_values($notes->map(fn (ThreadNote $note): array => self::item($note, $viewer, $resolver))->all()),
+            'notes' => array_values($notes->map(fn (ThreadNote $note): array => self::item($note, $viewer, $resolver, $requestIds))->all()),
             'waitingSendKeys' => $waiting,
         ];
     }
@@ -59,7 +61,7 @@ final class ThreadNotesData
      */
     public static function itemFor(Thread $thread, ThreadNote $note, User $viewer): array
     {
-        return self::item($note, $viewer, self::authorResolver($thread, [$note]));
+        return self::item($note, $viewer, self::authorResolver($thread, [$note]), self::requestIds([$note]));
     }
 
     /**
@@ -123,10 +125,42 @@ final class ThreadNotesData
     }
 
     /**
+     * The request that holds each noted response now and the thread that owns it (the page's or a sub-thread's), by the
+     * response's public id: one query for the whole answer. A response that was deleted has no entry.
+     *
+     * @param  array<int, ThreadNote>  $notes
+     * @return array<string, array{requestId: string, threadId: string, app: string}>
+     */
+    private static function requestIds(array $notes): array
+    {
+        $responseIds = collect($notes)->filter(fn (ThreadNote $note): bool => $note->surface === NoteSurface::ApiResponse)->map(fn (ThreadNote $note): string => $note->apiResponseAnchor()['responseId'])->all();
+
+        if ($responseIds === []) {
+            return [];
+        }
+
+        return ThreadApiResponse::query()->notBaseBranch()->with(['request:id,public_id,app', 'thread' => fn ($query) => $query->withoutGlobalScopes()->select(['id', 'public_id'])])->whereIn('public_id', $responseIds)->get(['public_id', 'thread_id', 'thread_api_request_id'])
+            ->filter(fn (ThreadApiResponse $response): bool => $response->request !== null && $response->thread !== null)
+            ->mapWithKeys(fn (ThreadApiResponse $response): array => [$response->public_id => ['requestId' => (string) $response->request?->public_id, 'threadId' => (string) $response->thread?->public_id, 'app' => (string) $response->request?->app]])->all();
+    }
+
+    /**
+     * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
+     * @return array{responseId: string, requestId: ?string, threadId: ?string, app: ?string, requestName: string, method: string, path: string, status: ?int}
+     */
+    private static function apiResponseAnchor(ThreadNote $note, array $requestIds): array
+    {
+        $anchor = $note->apiResponseAnchor();
+
+        return ['responseId' => $anchor['responseId'], 'requestId' => $requestIds[$anchor['responseId']]['requestId'] ?? null, 'threadId' => $requestIds[$anchor['responseId']]['threadId'] ?? null, 'app' => $requestIds[$anchor['responseId']]['app'] ?? null, 'requestName' => $anchor['requestName'], 'method' => $anchor['method'], 'path' => $anchor['path'], 'status' => $anchor['status']];
+    }
+
+    /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
+     * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
      * @return ThreadNoteItem
      */
-    private static function item(ThreadNote $note, User $viewer, Closure $author): array
+    private static function item(ThreadNote $note, User $viewer, Closure $author, array $requestIds): array
     {
         $isMine = $note->author_user_id !== null && $note->author_user_id === $viewer->id;
 
@@ -139,6 +173,7 @@ final class ThreadNotesData
                 NoteSurface::Code => self::codeAnchor($note),
                 NoteSurface::SharedFile => self::sharedFileAnchor($note),
                 NoteSurface::App => self::appAnchor($note),
+                NoteSurface::ApiResponse => self::apiResponseAnchor($note, $requestIds),
             },
             'body' => $note->body,
             'isMine' => $isMine,

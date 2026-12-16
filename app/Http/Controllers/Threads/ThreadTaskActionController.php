@@ -6,10 +6,12 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Threads\Concerns\RespondsToThreadActions;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\ClarificationAnswerSubmitter;
-use App\Services\Threads\ThreadAccess;
+use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadTaskActions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,9 +27,21 @@ class ThreadTaskActionController extends Controller
 
     public function __construct(private readonly ThreadTaskActions $actions) {}
 
-    public function retry(Thread $thread): RedirectResponse
+    public const RETRY_KIND = 'task.retry';
+
+    public const REQUEST_REVIEW_KIND = 'task.request-review';
+
+    /**
+     * Retry may read GitHub to see whether CI can resume, so the work runs in a job.
+     */
+    public function retry(Request $request, Thread $thread): RedirectResponse
     {
-        return $this->respond($thread, fn (): string => $this->actions->retry($thread)->sentence);
+        return $this->respond($thread, function () use ($request, $thread): null {
+            $this->actions->guardRetry($thread);
+            $this->queue($request, $thread, self::RETRY_KIND, RunThreadTaskActionJob::RETRY);
+
+            return null;
+        });
     }
 
     public function setUpRepositoryAndContinue(Request $request, Thread $thread): RedirectResponse
@@ -57,14 +71,13 @@ class ThreadTaskActionController extends Controller
         });
     }
 
-    public function requestReview(Request $request, Thread $thread, ThreadAccess $access): RedirectResponse
+    public function requestReview(Request $request, Thread $thread): RedirectResponse
     {
-        return $this->respond($thread, function () use ($request, $thread, $access): RedirectResponse {
-            $outcome = $this->actions->requestReview($thread);
-            $reviewThread = $outcome->isNewReview ? $outcome->task->thread : null;
-            $target = $reviewThread !== null && $access->canSee($request->user(), $reviewThread) ? $reviewThread : $thread;
+        return $this->respond($thread, function () use ($request, $thread): null {
+            $this->actions->guardRequestReview($thread);
+            $this->queue($request, $thread, self::REQUEST_REVIEW_KIND, RunThreadTaskActionJob::REQUEST_REVIEW);
 
-            return redirect()->route('threads.show', $target)->with($outcome->isError ? 'error' : 'success', $outcome->sentence);
+            return null;
         });
     }
 
@@ -89,6 +102,12 @@ class ThreadTaskActionController extends Controller
 
             return 'Sent to Yak.';
         });
+    }
+
+    private function queue(Request $request, Thread $thread, string $kind, string $action): void
+    {
+        $user = $this->user($request);
+        $run = ActionRuns::startAndDispatch($thread, $kind, $user, fn (ActionRun $run) => RunThreadTaskActionJob::dispatch($run->id, $thread->id, $user->id, $action));
     }
 
     private function user(Request $request): User

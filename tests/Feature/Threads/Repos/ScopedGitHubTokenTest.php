@@ -338,3 +338,25 @@ it('lets only a teleport of the owner make a token that pushes', function (strin
     'co-worker' => ['co-worker', TeleportState::Preparing, 'contents read'],
     'cancelled' => ['owner', TeleportState::Cancelled, 'contents read'],
 ]);
+
+it('records the access it prepared for as read before the mint, so rights lost during the mint ask for another write', function () {
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    $sandboxes = Mockery::mock(IncusThreadSandboxManager::class);
+    $sandboxes->shouldReceive('exec')->andReturn(Process::result());
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('installationAccountLogin')->andReturn('acme');
+    $github->shouldReceive('listInstallationRepositories')->andReturn([['full_name' => 'acme/app', 'private' => true]]);
+    $github->shouldReceive('installationPermissions')->andReturn([]);
+    $github->shouldReceive('getScopedInstallationToken')->andReturnUsing(function () {
+        Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => 'public']);
+
+        return 'ghs_write';
+    });
+    $github->shouldReceive('getAgentInstallationToken')->andReturn('ghs_agent');
+    $credentials = new ThreadGitHubCredentials($github, $sandboxes);
+
+    $credentials->ensureFresh($thread);
+
+    expect($thread->fresh()->lostPrivateAccess())->toBeTrue()
+        ->and($credentials->isCurrent($thread->fresh()))->toBeFalse();
+});

@@ -1,8 +1,13 @@
+import { Link } from '@inertiajs/react';
+import { Laptop, MessageSquare } from 'lucide-react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { ThreadEventDataMap } from '@/types/thread-events';
+import { show } from '@/routes/threads';
 import { waitedSentence } from '@/threads/queue/queueLabels';
 import { actionSentence } from './actionSentence';
 import { Timestamp } from './Timestamp';
+
+const viaChip = 'inline-flex h-[18px] items-center gap-1 rounded-chip bg-panel-2 px-1.5 text-[11.5px] text-muted';
 
 type Action = ThreadEventDataMap['action'];
 
@@ -21,6 +26,23 @@ export function ActionRow({ action, at }: { action: Action; at: string }) {
             ) : (
                 <span>
                     <span className="font-semibold">{action.actor.firstName}</span> {actionSentence(action)}
+                </span>
+            )}
+            {action.via?.source === 'thread' && action.via.threadId && action.via.title ? (
+                <Link href={show.url(action.via.threadId)} className={`${viaChip} hover:text-body`} title={`From the thread ${action.via.title}`} data-testid="action-via">
+                    <MessageSquare size={12} aria-hidden="true" />
+                    <span className="font-mono text-[11px]">{action.via.title}</span>
+                </Link>
+            ) : action.via?.source === 'thread' ? (
+                <span className={viaChip} data-testid="action-via">
+                    <MessageSquare size={12} aria-hidden="true" />
+                    Private thread
+                </span>
+            ) : null}
+            {action.via?.source === 'device' && (
+                <span className={viaChip} title="Through Yak's tools in Claude Code" data-testid="action-via">
+                    <Laptop size={12} aria-hidden="true" />
+                    Claude Code
                 </span>
             )}
             <Timestamp at={at} className="text-faint" />

@@ -112,3 +112,14 @@ test('smoothScrollTo settles at the target', { skip: skipWithoutChromium }, asyn
     assert.strictEqual(await page.evaluate(() => window.scrollY), y, 'scroll should have finished before returning');
   });
 });
+
+test('request renders the saved response and needs a known name', { skip: skipWithoutChromium }, async () => {
+  const { readWalkthroughData } = await import('../../src/v3/walkthroughData.ts');
+  const data = readWalkthroughData(join(here, '..', 'fixtures', 'walkthrough'));
+  await withPage(async (page, base) => {
+    const ctx: any = { artifactsDir: '.', shotId: 's', projectRoot: '.', data, transcript: [], runIndex: 0, rerun: false };
+    await runAction(page, { request: data.requests[0].name, compare: true }, base, ctx);
+    assert.strictEqual(await page.locator('[data-testid=compare]').count(), 1);
+    await assert.rejects(() => runAction(page, { request: 'nope' }, base, ctx), /request "nope" is not in requests.json/);
+  });
+});

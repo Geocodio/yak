@@ -21,6 +21,15 @@
     "ownerInitials": null,
     "pullRequests": [],
     "repo": "example/api",
+    "run": {
+        "finishedAt": "<volatile:null>",
+        "id": "<volatile:int>",
+        "kind": "thread.close",
+        "message": null,
+        "result": null,
+        "startedAt": "<volatile:string>",
+        "status": "pending"
+    },
     "source": {
         "key": "dashboard",
         "label": "Dashboard",
@@ -32,7 +41,7 @@
         "key": "user:1",
         "name": "Test person"
     },
-    "status": "closed",
+    "status": "closing",
     "step": null,
     "title": "Retry failed uploads",
     "type": "thread"

@@ -15,6 +15,7 @@ use App\Models\ThreadTurnMessage;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Stacks\StackProgress;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
@@ -32,6 +33,9 @@ class WalkthroughTurn
     public const SOURCE = 'system';
 
     public const INTENT = 'record_walkthrough';
+
+    /** The intents of a recording turn, whoever started it: Yak after the pull request, or a person's button. */
+    public const INTENTS = ['record_walkthrough', 'record_walkthrough_and_open_pr'];
 
     public const MAX_INTERRUPTIONS = 2;
 
@@ -77,6 +81,9 @@ class WalkthroughTurn
             return;
         }
 
+        app(SandboxManager::class)->pushRecorder($thread);
+        app(WalkthroughExport::class)->write($thread);
+
         try {
             $run = app(ThreadTurns::class)->start(
                 $task,
@@ -106,6 +113,18 @@ class WalkthroughTurn
             ->where('kind', TurnMessageKind::Prompt)
             ->where('source', self::SOURCE)
             ->where('intent', self::INTENT)
+            ->exists();
+    }
+
+    /**
+     * Whether the turn is a recording turn of any starter, by its intent. The export is handed over for every one.
+     */
+    public function isRecordingTurn(?TaskRun $run): bool
+    {
+        return $run !== null && ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Prompt)
+            ->whereIn('intent', self::INTENTS)
             ->exists();
     }
 

@@ -7,7 +7,9 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Resources\ApprovalSettingsPageData;
 use App\Jobs\CheckOpenPullRequestApprovalsJob;
 use App\Jobs\CheckPullRequestApprovalJob;
+use App\Jobs\Repositories\ReviewPullRequestJob;
 use App\Jobs\RunYakReviewJob;
+use App\Models\ActionRun;
 use App\Models\ApprovalPreview;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -16,6 +18,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
@@ -112,7 +115,7 @@ it('keeps the good rows when GitHub cannot list pull requests', function () {
 
 it('exposes why the last listing failed and clears it on the next success', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $this->github->shouldReceive('listOpenPullRequests')->once()->andThrow(new RuntimeException('500'));
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
 
@@ -234,13 +237,13 @@ it('marks the row failed when GitHub errors', function () {
 });
 
 it('shapes the open pull request prop and reloads it alone', function () {
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
     $inertia = fn (?string $only = null): array => ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request())]
         + ($only === null ? [] : ['X-Inertia-Partial-Component' => 'Repositories/Approvals', 'X-Inertia-Partial-Data' => $only]);
 
     $this->actingAs($user)->get(route('repos.approvals.show', $this->repo), $inertia())
         ->assertJsonPath('props.openPullRequests', ['checkedAt' => null, 'error' => null, 'isChecking' => false, 'pending' => 0, 'rows' => []])
-        ->assertJsonMissingPath('props.repositoryHolds');
+        ->assertJsonPath('props.repositoryHolds.state', 'loading');
 
     ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7']);
     ApprovalPreview::factory()->create(['repository_id' => $this->repo->id, 'pr_number' => 8]);
@@ -253,7 +256,7 @@ it('shapes the open pull request prop and reloads it alone', function () {
 
 it('dispatches the check once and reports a check that is already running', function () {
     Queue::fake();
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
 
     $this->actingAs($user)->post(route('repos.approvals.check', $this->repo))->assertSessionHas('success');
     $this->actingAs($user)->post(route('repos.approvals.check', $this->repo))->assertSessionHas('error', 'A check is already running.');
@@ -270,22 +273,61 @@ it('clears the running flag when the listing fails', function () {
     expect(Cache::has("approval-check-running:{$this->repo->id}"))->toBeFalse();
 });
 
+/**
+ * Runs the queued review request as the worker would, and returns the latest run of that pull request.
+ */
+function runQueuedReview(int $number): ActionRun
+{
+    Queue::pushed(ReviewPullRequestJob::class)->each(fn (ReviewPullRequestJob $job) => $job->handle());
+
+    return ActionRun::where('kind', "review-pr:{$number}")->latest('id')->firstOrFail();
+}
+
+it('answers a review request at once and queues the job without calling GitHub', function () {
+    Queue::fake();
+    $this->github->shouldNotReceive('getPullRequestOrFail');
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('repos.approvals.review', [$this->repo, 7]))->assertRedirect();
+    $this->post(route('repos.approvals.review', [$this->repo, 7]));
+
+    Queue::assertPushed(ReviewPullRequestJob::class, 1);
+    expect(ActionRun::where('kind', 'review-pr:7')->value('status'))->toBe('pending');
+});
+
 it('refuses to review a closed pull request', function () {
+    Queue::fake();
     $this->github->shouldReceive('getPullRequestOrFail')->andReturn(['state' => 'closed']);
 
-    $this->actingAs(User::factory()->create())->post(route('repos.approvals.review', [$this->repo, 7]))->assertSessionHas('error');
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
+
+    $run = runQueuedReview(7);
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('Pull request #7 is not open for review.');
+});
+
+it('fails the review request when GitHub cannot load the pull request', function () {
+    Queue::fake();
+    Exceptions::fake();
+    $this->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('boom'));
+
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
+
+    expect(runQueuedReview(7)->message)->toBe('Could not load the pull request from GitHub. Try again.');
 });
 
 it('requests a review through the same path as the review-open-prs action and dispatches it', function () {
     Queue::fake();
     linkGitHubPerson();
     $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest(7, 'sha7', ['head' => ['ref' => 'feature'], 'base' => ['sha' => 'base'], 'html_url' => 'https://github.com/acme/api/pull/7']));
-    $user = User::factory()->create();
+    $user = User::factory()->create(['is_admin' => true]);
 
-    $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]))->assertSessionHas('success');
-    $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]))->assertSessionHas('error');
+    $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]));
+    $first = runQueuedReview(7);
+    $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]));
+    $second = runQueuedReview(7);
 
-    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
+    expect($first->status)->toBe('done')->and($first->result['message'])->toBe('Review of pull request #7 requested.')
+        ->and($second->status)->toBe('failed')->and($second->message)->toBe('A review of pull request #7 is already queued for this commit.')
+        ->and(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
     Queue::assertPushed(RunYakReviewJob::class, 1);
 });
 
@@ -294,9 +336,10 @@ it('does not queue a review when the repository does not review pull requests', 
     $this->repo->update(['pr_review_enabled' => false]);
     $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest());
 
-    $this->actingAs(User::factory()->create())->post(route('repos.approvals.review', [$this->repo, 7]))->assertSessionHas('error');
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
 
-    expect(YakTask::count())->toBe(0);
+    expect(runQueuedReview(7)->status)->toBe('failed')
+        ->and(YakTask::count())->toBe(0);
 });
 
 it('checks a waiting row again once the review has landed', function () {

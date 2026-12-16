@@ -2,34 +2,32 @@
 
 namespace App\Http\Controllers\Threads;
 
-use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ThreadActionRunsData;
+use App\Jobs\Threads\DeleteThreadJob;
+use App\Models\ActionRun;
 use App\Models\Thread;
-use App\Services\Threads\ThreadDeleter;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class ThreadDestroyController extends Controller
 {
-    public function __invoke(Thread $thread, ThreadDeleter $deleter): RedirectResponse
+    public function __invoke(Request $request, Thread $thread): RedirectResponse
     {
         // A hidden thread answers exactly like a missing one.
         abort_unless(Gate::allows('view', $thread), 404);
         Gate::authorize('drive', $thread);
 
+        $user = $request->user() ?? abort(401);
         $parent = $thread->parent_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->parent_thread_id);
-
-        try {
-            $deleter->delete($thread);
-        } catch (ThreadSandboxNotDestroyed) {
-            return back()->with('error', ThreadSandboxNotDestroyed::SENTENCE);
-        }
-
         // Deleting from the sidebar list leaves the person on the page they are reading.
-        if (! str_contains(url()->previous(), $thread->public_id)) {
-            return back()->with('success', 'Thread deleted.');
-        }
+        $redirectTo = ! str_contains(url()->previous(), $thread->public_id) ? null : ($parent === null ? route('home') : route('threads.show', $parent));
 
-        return ($parent === null ? redirect()->route('home') : redirect()->route('threads.show', $parent))->with('success', 'Thread deleted.');
+        // The thread is gone when the job ends, so the run belongs to the person who asked.
+        $run = ActionRuns::startAndDispatch($user, ThreadActionRunsData::deleteKind($thread), $user, fn (ActionRun $run) => DeleteThreadJob::dispatch($run->id, $thread->id, $redirectTo));
+
+        return back();
     }
 }

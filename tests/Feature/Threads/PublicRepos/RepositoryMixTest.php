@@ -28,6 +28,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Remote\RemoteAudience;
 use App\Services\RepoClarificationResolver;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Teleport\TeleportUpCompleter;
@@ -55,6 +56,11 @@ beforeEach(function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {
@@ -348,6 +354,11 @@ it('checks the repo that arranging made the primary like any repo a person picks
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
         public function __construct() {}
+
+        public function lookup(string $slug, RemoteAudience $audience): array
+        {
+            return ['result' => $this->check($slug), 'state' => 'ready'];
+        }
 
         public function check(string $slug): RepositoryAccessResult
         {

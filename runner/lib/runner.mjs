@@ -49,6 +49,12 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     write(object);
   };
   const yak = createYakTools({ write, tool, createSdkMcpServer });
+  // yakTools is the list PHP built for this thread: false for a run without a thread, absent from an older PHP.
+  const yakServer = (start) => {
+    if (start.yakTools === false) return {};
+    if (!Array.isArray(start.yakTools)) { runnerLine('yak_tools_missing', { error: 'start has no yakTools list; starting without Yak tools' }); return {}; }
+    return { yak: yak.createServer(start.yakTools) };
+  };
   const questions = createQuestionBridge({ write });
   const runnerLine = (event, extra = {}) => emit({ type: 'runner', event, ...extra });
   const describe = (error) => String(error?.stack || error?.message || error);
@@ -140,7 +146,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...(start.yakTools === false ? {} : { yak: yak.createServer(start.hiddenYakTools) }) }, start.askUserQuestion ? questions.canUseTool : undefined) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {

@@ -15,6 +15,7 @@ use App\Support\ReleaseBranch;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 use Inertia\ScrollProp;
@@ -40,7 +41,7 @@ class DeploymentController extends Controller
         // The phone's web view only reads: the cards of these props are hidden there, so they are never sent.
         $controls = Auth::getDefaultDriver() === 'app-embed' ? [] : [
             'hibernation' => fn () => $this->hibernationData($deployment),
-            'manifest' => fn () => $this->manifestData($deployment),
+            'manifest' => fn () => Gate::allows('manageRepositories') ? $this->manifestData($deployment) : null,
             'shareLink' => fn () => $this->shareLinkData($deployment),
             'mintedUrl' => fn () => $request->session()->get('mintedUrl'),
         ];
@@ -124,7 +125,7 @@ class DeploymentController extends Controller
      */
     private function appsData(BranchDeployment $deployment, mixed $mintedToken): array
     {
-        $manifest = PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest());
+        $manifest = PreviewManifest::fromArray($deployment->preview_manifest ?? $deployment->repository->storedSettings()->previewManifest());
         $apps = $manifest->apps;
         usort($apps, fn (PreviewApp $left, PreviewApp $right): int => $right->isDefault <=> $left->isDefault);
 
@@ -177,7 +178,7 @@ class DeploymentController extends Controller
      */
     private function manifestData(BranchDeployment $deployment): array
     {
-        $manifest = $deployment->preview_manifest ?? $deployment->repository->settings()->previewManifest() ?? [];
+        $manifest = $deployment->preview_manifest ?? $deployment->repository->storedSettings()->previewManifest() ?? [];
 
         return [
             'port' => PreviewManifest::fromArray($manifest)->defaultPort(),

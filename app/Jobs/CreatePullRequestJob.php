@@ -129,11 +129,17 @@ class CreatePullRequestJob implements ShouldQueue
             // noise. A run with neither still gets the placeholder so the
             // reviewer sees that Yak finished.
             if (($summary !== null && trim($summary) !== '') || ! $hasReplies) {
+                if ($this->task->pushed_nothing) {
+                    $comment = $summary !== null && trim($summary) !== '' ? $summary : 'Done. I made no changes.';
+                } else {
+                    $comment = ($this->task->parent_task_id === null && $this->task->buildsOnExistingBranch() ? 'Yak pushed changes to this pull request:' : 'Yak pushed changes addressing your feedback:') . "\n\n" . ($summary ?? '_No summary available._');
+                }
+
                 $gitHub->commentOnPullRequest(
                     $installationId,
                     $repository->github_full_name,
                     (int) $existing['number'],
-                    mb_convert_encoding(($this->task->parent_task_id === null && $this->task->buildsOnExistingBranch() ? 'Yak pushed changes to this pull request:' : 'Yak pushed changes addressing your feedback:') . "\n\n" . ($summary ?? '_No summary available._'), 'UTF-8', 'UTF-8'),
+                    mb_convert_encoding($comment, 'UTF-8', 'UTF-8'),
                 );
             }
 

@@ -17,6 +17,9 @@ class AppService
 {
     private const TOKEN_BUFFER_SECONDS = 300;
 
+    /** An installation's accepted permissions change only when an owner accepts or removes one, so a short cache keeps each message from asking again. */
+    private const INSTALLATION_PERMISSIONS_CACHE_SECONDS = 600;
+
     /** Label colours of the `risk: <level>` labels, without the leading `#`. */
     private const RISK_LABEL_COLORS = [
         'high' => 'eb6834',
@@ -120,7 +123,7 @@ class AppService
     }
 
     /**
-     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string}>
+     * @return array<int, array{id: int, full_name: string, name: string, description: ?string, default_branch: string, clone_url: string, pushed_at: ?string, private: bool, language: ?string, archived: bool}>
      */
     public function listInstallationRepositories(int $installationId): array
     {
@@ -152,6 +155,7 @@ class AppService
                     'pushed_at' => $repo['pushed_at'] ?? null,
                     'private' => (bool) ($repo['private'] ?? false),
                     'language' => $repo['language'] ?? null,
+                    'archived' => (bool) ($repo['archived'] ?? false),
                 ];
             }
 
@@ -212,7 +216,7 @@ class AppService
     /**
      * Fetch a single repository's metadata (description, topics, etc.) from GitHub.
      *
-     * @return array{description: ?string, topics: array<int, string>}|null
+     * @return array{id: ?int, full_name: ?string, name: ?string, clone_url: ?string, description: ?string, topics: array<int, string>, private: bool, language: ?string, default_branch: ?string, pushed_at: ?string}|null
      */
     public function getRepository(int $installationId, string $repoSlug, bool $isTimeBounded = false): ?array
     {
@@ -228,9 +232,31 @@ class AppService
         }
 
         return [
+            'id' => $response->json('id'),
+            'full_name' => $response->json('full_name'),
+            'name' => $response->json('name'),
+            'clone_url' => $response->json('clone_url'),
             'description' => $response->json('description'),
             'topics' => $response->json('topics', []),
+            'private' => (bool) $response->json('private', false),
+            'language' => $response->json('language'),
+            'default_branch' => $response->json('default_branch'),
+            'pushed_at' => $response->json('pushed_at'),
         ];
+    }
+
+    /**
+     * Whether this installation covers the repository. An installation token reads every public repository, so only the
+     * app's own answer (`GET /repos/{repo}/installation`, which is 404 when the app is not installed there) tells.
+     */
+    public function isInstalledOn(int $installationId, string $repoSlug): bool
+    {
+        $response = Http::withToken($this->generateJwt())
+            ->connectTimeout(2)->timeout(3)
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->get("https://api.github.com/repos/{$repoSlug}/installation");
+
+        return $response->successful() && $response->json('id') === $installationId;
     }
 
     /**
@@ -1404,7 +1430,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1437,7 +1463,7 @@ GRAPHQL;
                 ->throw()
                 ->json();
 
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1509,7 +1535,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1570,7 +1596,7 @@ GRAPHQL;
             }
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1615,7 +1641,7 @@ GRAPHQL;
                 ]);
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -1857,13 +1883,24 @@ GRAPHQL;
      */
     public function hasRequiredStatusChecks(int $installationId, string $repoSlug, string $branch): bool
     {
+        return $this->requiredStatusChecks($installationId, $repoSlug, $branch)['present'];
+    }
+
+    /**
+     * The same read as {@see hasRequiredStatusChecks()}, with the names of the required checks when GitHub
+     * lists them.
+     *
+     * @return array{present: bool, names: list<string>}
+     */
+    public function requiredStatusChecks(int $installationId, string $repoSlug, string $branch): array
+    {
         $client = $this->installationClient($installationId)->timeout(20);
         $encodedBranch = self::encodeRef($branch);
 
         $branchResponse = $client->get("https://api.github.com/repos/{$repoSlug}/branches/{$encodedBranch}");
 
         if ($branchResponse->status() === 404) {
-            return false;
+            return ['present' => false, 'names' => []];
         }
 
         $protection = (array) $branchResponse->throw()->json('protection');
@@ -1872,18 +1909,38 @@ GRAPHQL;
         if (($protection['enabled'] ?? false) === true
             && ($required['enforcement_level'] ?? null) !== 'off'
             && (! empty($required['checks'] ?? []) || ! empty($required['contexts'] ?? []))) {
-            return true;
+            return ['present' => true, 'names' => self::checkNames((array) ($required['checks'] ?? []), (array) ($required['contexts'] ?? []))];
         }
 
         $rules = $client->get("https://api.github.com/repos/{$repoSlug}/rules/branches/{$encodedBranch}")->throw()->json();
 
         foreach ((array) $rules as $rule) {
             if (($rule['type'] ?? null) === 'required_status_checks' && ! empty($rule['parameters']['required_status_checks'] ?? [])) {
-                return true;
+                return ['present' => true, 'names' => self::checkNames((array) $rule['parameters']['required_status_checks'], [])];
             }
         }
 
-        return false;
+        return ['present' => false, 'names' => []];
+    }
+
+    /**
+     * @param  array<int, mixed>  $checks  Entries with a `context`, or plain names
+     * @param  array<int, mixed>  $contexts
+     * @return list<string>
+     */
+    private static function checkNames(array $checks, array $contexts): array
+    {
+        $names = [];
+
+        foreach ([...$checks, ...$contexts] as $check) {
+            $name = is_array($check) ? ($check['context'] ?? null) : $check;
+
+            if (is_string($name) && $name !== '') {
+                $names[$name] = $name;
+            }
+        }
+
+        return array_values($names);
     }
 
     /** A ref for a URL path: every segment is percent-encoded and the slashes are too. */
@@ -1893,7 +1950,7 @@ GRAPHQL;
     }
 
     /**
-     * Every commit on a PR, oldest first. Used to count commits that
+     * Every commit on a PR, oldest first. Throws on a GitHub error. Used to count commits that
      * someone other than Yak pushed to a Yak branch before it merged.
      *
      * @return array<int, array<string, mixed>>
@@ -1908,10 +1965,11 @@ GRAPHQL;
                 ->get("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/commits", [
                     'per_page' => 100,
                     'page' => $page,
-                ]);
+                ])
+                ->throw();
 
             $batch = $response->json();
-            if (! is_array($batch) || $batch === []) {
+            if (! is_array($batch) || ! array_is_list($batch) || $batch === []) {
                 break;
             }
 
@@ -2272,11 +2330,15 @@ GRAPHQL;
      */
     public function installationPermissions(int $installationId): array
     {
-        return (array) Http::withToken($this->generateJwt())
-            ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->throw()
-            ->get("https://api.github.com/app/installations/{$installationId}")
-            ->json('permissions', []);
+        return Cache::remember(
+            "github-installation-permissions:{$installationId}",
+            self::INSTALLATION_PERMISSIONS_CACHE_SECONDS,
+            fn (): array => (array) Http::withToken($this->generateJwt())
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->throw()
+                ->get("https://api.github.com/app/installations/{$installationId}")
+                ->json('permissions', []),
+        );
     }
 
     /**

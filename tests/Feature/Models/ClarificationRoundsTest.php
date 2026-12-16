@@ -41,6 +41,7 @@ it('picks the job that asked', function (array $attributes, string $expected) {
 })->with([
     'fix' => [['mode' => TaskMode::Fix], RunYakJob::class],
     'fix follow-up' => [['mode' => TaskMode::Fix, 'parent_task_id' => true], RunFollowUpJob::class],
+    'summon on a person\'s pull request' => [['mode' => TaskMode::Fix, 'targets_external_pr' => true], RunFollowUpJob::class],
     'research' => [['mode' => TaskMode::Research], ResearchYakJob::class],
     'research follow-up' => [['mode' => TaskMode::Research, 'parent_task_id' => true], ResearchFollowUpJob::class],
 ]);

@@ -5,7 +5,9 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
@@ -202,3 +204,60 @@ it('a thread that waits for its turn says so and needs nobody', function (Thread
 
     expect($row['isQueued'])->toBeTrue()->and($row['needsYouReason'])->toBeNull();
 })->with([ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForAccount]);
+
+function runningThread(array $attributes): Thread
+{
+    $thread = Thread::factory()->create($attributes);
+    TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+
+    return $thread;
+}
+
+/**
+ * @return array<string, array{count: int, workingCount: int}>
+ */
+function repoFacets(array $list): array
+{
+    return collect($list['facets']['repos'])->keyBy('key')->map(fn (array $facet): array => ['count' => $facet['count'], 'workingCount' => $facet['workingCount']])->all();
+}
+
+it('marks a repository as working only where a running thread works', function () {
+    $viewer = User::factory()->create();
+    $idleRoot = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'repo' => 'acme/app']);
+    runningThread(['parent_thread_id' => $idleRoot->id, 'created_by_user_id' => $viewer->id, 'repo' => 'acme/docs']);
+    $runningRoot = runningThread(['created_by_user_id' => $viewer->id, 'repo' => 'acme/web']);
+    Thread::factory()->child($runningRoot)->create(['created_by_user_id' => $viewer->id, 'repo' => 'acme/site']);
+
+    expect(repoFacets(ThreadList::for($viewer)))->toBe([
+        'acme/app' => ['count' => 1, 'workingCount' => 0],
+        'acme/docs' => ['count' => 1, 'workingCount' => 1],
+        'acme/site' => ['count' => 1, 'workingCount' => 0],
+        'acme/web' => ['count' => 1, 'workingCount' => 1],
+    ]);
+});
+
+it('counts and filters a repository a thread changes, but not one it only reads', function () {
+    $viewer = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $viewer->id, 'repo' => 'acme/app']);
+    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/docs', 'role' => RepositoryRole::Changes]);
+    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/handbook', 'role' => RepositoryRole::Context]);
+
+    $list = ThreadList::for($viewer, repos: ['acme/docs']);
+
+    expect(listedRow($list, $thread))->not->toBeNull()
+        ->and(array_keys(repoFacets($list)))->toBe(['acme/app', 'acme/docs'])
+        ->and(listedRow($list, $thread))->not->toHaveKey('repoWork');
+});
+
+it('finds a folded failure by the repository of any thread it folds', function () {
+    $viewer = User::factory()->create();
+    failedThread($viewer, 'Fix the flaky test', ['repo' => 'acme/app', 'last_activity_at' => now()]);
+    failedThread($viewer, 'Fix the flaky test', ['repo' => 'acme/docs', 'last_activity_at' => now()->subHour()]);
+
+    $list = ThreadList::for($viewer, repos: ['acme/docs']);
+    $rows = [...$list['needsYou'], ...$list['threads']];
+
+    expect($rows)->toHaveCount(1)
+        ->and($rows[0]['failureCount'])->toBe(2)
+        ->and(array_keys(repoFacets($list)))->toBe(['acme/app', 'acme/docs']);
+});

@@ -3,6 +3,22 @@ import { expect, test } from '../support/yak.ts';
 type Connection = { id: string; slug: string; access: string; personIds: number[] };
 
 test.describe('the connections of a team', () => {
+    test('lists the servers outside connections once they are read', async ({ yak, page }) => {
+        await yak.open('settings/connections');
+
+        await expect(page.getByTestId('legacy-servers-fetched')).toHaveAttribute('data-state', 'ready');
+        await expect(page.getByText('playwright').first()).toBeVisible();
+    });
+
+    test('shows a skeleton while the servers are being read, and a retry when they cannot be', async ({ yak, page }) => {
+        await yak.open('settings/connections', (props) => { props.legacyServers = { state: 'loading', data: null, updatedAt: null, error: null }; });
+        await expect(page.getByTestId('legacy-servers-fetched')).toHaveAttribute('data-state', 'loading');
+
+        await yak.open('settings/connections', (props) => { props.legacyServers = { state: 'unreachable', data: null, updatedAt: null, error: 'No answer.' }; });
+        await expect(page.getByTestId('legacy-servers-fetched')).toHaveAttribute('data-state', 'unreachable');
+        await expect(page.getByText('Could not reach the Claude command line tool.')).toBeVisible();
+    });
+
     test('asks who may use a connection when the access changes to chosen people', async ({ yak, page }) => {
         await yak.open('settings/connections');
         const connection = yak.props.connections.find((each: Connection) => each.slug === 'analytics') as Connection;

@@ -70,7 +70,9 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `add_repository` | Adds a repository to this thread. `role` is `changes` (Claude will edit it, it gets a PR) or `context` (read only). See [Multi-repo threads](multi-repo.md) |
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |
 | `request_refresh` | Asks Yak to refresh the sandbox environment |
+| `send_api_request` | Sends an HTTP request to the thread's running app and reads the status, headers and the first 32 KB of the body. `name`, `expected_status` and `path` are required; `keep: false` explores without keeping the request, and `shows` names up to 3 JSON paths for the card. Only for apps with an `api` block. See [Requests that Claude sends](previews.md#requests-that-claude-sends) |
 | `report_note_outcome` | Reports, per pinned note of a note set, whether it was done and what was done |
+| `link_linear_issue` | Links a Linear ticket, given as `ENG-123` or its link, to the thread. `created` is true for a ticket made in this turn |
 | `propose_plan` | Splits a job into parts that sub-threads do side by side, each with its own pull request. A second call replaces the parts that have not started. Inputs: `headline` and `parts` (each with a `key`, `name`, `brief`, and optional `repo`, `model`, `merge_after` and `why`), optional `wait_for_approval` and `needs_joint_test`. See [One job with several pull requests](sub-threads.md#one-job-with-several-pull-requests) |
 | `update_steps` | Keeps the list of steps of a longer piece of work (`pending`, `active` or `done`) |
 | `set_checklist` | Leaves at most three things for a person to check before merging |
@@ -80,7 +82,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `propose_automation`, `finish_run` | Drafts or changes an automation, and ends one of its runs. See [Automations](automations.md) |
 | `find_threads`, `read_thread` | Finds earlier threads by words of the title, pull request or issue key, and reads one. See [Yak's own tools](connections.md#yaks-own-tools) |
 
-Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
+Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, `link_linear_issue` for every thread outside public repos, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
 
 ## The Yak System Prompt
 
@@ -178,7 +180,7 @@ Because Claude finds the dev server command, URL and test login in `CLAUDE.md`, 
 MCP servers give Claude extra tools. Where they come from depends on the kind of run.
 
 - **Thread turns** always get the `yak` server described above. Yak's start message passes no other server list. Other servers come from Claude's own configuration in the thread's config directory and from the repo's `.mcp.json`, through the setting sources.
-- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when that channel is enabled. The sandbox sees it at `/home/yak/mcp-config.json`.
+- **One-shot runs** (PR review and setup) have no `yak` server. They load the file at `YAK_MCP_CONFIG_PATH`, which Ansible generates with only the servers for enabled channels: Context7 always, Sentry when `sentry_sandbox_auth_token` is set (a read-only token, separate from the channel's own). The sandbox sees it at `/home/yak/mcp-config.json`.
 
 **Connections** (Settings > Connections) are the preferred way to give Yak a remote tool. Yak calls them from the server with the account of the person who asked, and no token reaches a sandbox. See [Connections](connections.md). Servers outside connections are listed at the bottom of the same page.
 

@@ -4,6 +4,7 @@ use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\TriageReviewJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\FollowUpPendingComment;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -29,7 +30,7 @@ beforeEach(function () {
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
     Cache::flush();
-    Bus::fake();
+    Bus::fake()->except(ProcessWebhookJob::class);
 
     Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true, 'ci_system' => 'github_actions']);
 });
@@ -149,7 +150,7 @@ it('ignores a check result for a commit of a fork that reuses a Yak branch name'
     test()->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'check_suite',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertJsonPath('skipped', 'commit is not the head of the branch on the repository');
+    ])->assertOk()->assertWebhookJsonPath('skipped', 'commit is not the head of the branch on the repository');
 
     Bus::assertNotDispatched(ProcessCIResultJob::class);
 });
@@ -167,7 +168,7 @@ it('counts a check result for the head of the branch on the repository', functio
     test()->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'check_suite',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertJsonPath('dispatched', true);
+    ])->assertOk()->assertWebhookJsonPath('dispatched', true);
 
     Bus::assertDispatched(ProcessCIResultJob::class, fn ($job): bool => $job->task->is($task));
 });
