@@ -14,6 +14,9 @@ use App\Services\Threads\TurnRequester;
  */
 class ThreadGhIdentity
 {
+    /** Sources that bind the sender to a Yak user strongly: typed in Yak, or a signed Slack webhook matched by slack_user_id. A GitHub login can be renamed and taken, and an email sender can be spoofed. */
+    private const array PERSON_SOURCES = ['thread', 'slack'];
+
     public static function for(Thread $thread): GhIdentity
     {
         $turn = ThreadTurns::activeTurn($thread);
@@ -32,7 +35,7 @@ class ThreadGhIdentity
 
         $user = $requester->user;
 
-        if ($user === null) {
+        if ($user === null || ! in_array($requester->source, self::PERSON_SOURCES, true)) {
             return GhIdentity::read();
         }
 
