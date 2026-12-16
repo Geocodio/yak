@@ -114,6 +114,9 @@ public struct Me: Decodable, Sendable, Equatable {
     /// Absent on a server without preview hosts.
     public let previews: Previews?
 
+    /// The host suffix of branch previews; nil when the instance serves none, or on an older server.
+    public var previewHostSuffix: String? { previews?.hostSuffix }
+
     /// Nil on an older server, which has no Review or Closed tab and takes `yak` as a filter.
     public var threadFilterWords: [String]? { threadFilters?.names }
 

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src file:; script-src 'unsafe-inline'">
+    <title>Yak</title>
+    <link rel="stylesheet" href="notice.css">
+</head>
+<body>
+    <main>
+        <div id="spinner" class="spinner" hidden></div>
+        <h1 id="title"></h1>
+        <p id="detail" hidden></p>
+        <a id="action" class="button" hidden></a>
+    </main>
+    <script>
+        const query = new URLSearchParams(location.search);
+        const name = query.get('name') || 'this installation';
+        let seconds = Number(query.get('seconds')) || 0;
+        const notices = {
+            couldNotSignIn: { title: 'Could not sign in to ' + name, action: 'Try again', href: 'yak-notice:retry' },
+            signedOut: { title: 'Signed out of ' + name, action: 'Sign in', href: 'yak-notice:signIn' },
+            startingQuick: { title: 'Starting Yak Quick', spinner: true },
+            quickDidNotStart: { title: 'Yak Quick did not start', action: 'Try again', href: 'yak-notice:retry' },
+            doesNotAnswer: { title: name + ' does not answer', detail: 'Trying again in ' + seconds + ' s', action: 'Try now', href: 'yak-notice:retry' },
+            tooOld: { title: name + ' is too old for this app', detail: 'Ask whoever runs it to update Yak' },
+        };
+        const notice = notices[query.get('notice')] || notices.couldNotSignIn;
+        document.getElementById('title').textContent = notice.title;
+        document.getElementById('spinner').hidden = !notice.spinner;
+        const detail = document.getElementById('detail');
+        detail.hidden = !notice.detail;
+        detail.textContent = notice.detail || '';
+        const action = document.getElementById('action');
+        action.hidden = !notice.action;
+        action.textContent = notice.action || '';
+        action.href = notice.href || '#';
+        if (notice.action) action.focus();
+        if (query.get('notice') === 'doesNotAnswer') {
+            const timer = setInterval(() => {
+                seconds = Math.max(0, seconds - 1);
+                detail.textContent = 'Trying again in ' + seconds + ' s';
+                if (seconds === 0) clearInterval(timer);
+            }, 1000);
+        }
+    </script>
+</body>
+</html>

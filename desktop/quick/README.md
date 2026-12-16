@@ -5,7 +5,7 @@ A menu bar app for macOS 15 or later (Apple Silicon) that starts tasks on one or
 ## Setup
 
 1. Install Xcode (the version in `../../ios/.xcode-version`) and XcodeGen: `brew install xcodegen`.
-2. Copy `Config.example.xcconfig` to `Config.xcconfig` (gitignored) and fill in your team ID and a bundle identifier. Nothing in this folder holds a team ID or bundle identifier.
+2. Copy `Config.example.xcconfig` to `Config.xcconfig` (gitignored) and fill in your team ID, a bundle identifier and the bundle identifier of the main window app (`YAK_SHELL_BUNDLE_ID`). Nothing in this folder holds a team ID or bundle identifier.
 3. `xcodegen generate` creates `YakQuick.xcodeproj`.
 4. `xcodebuild -project YakQuick.xcodeproj -scheme YakQuick -allowProvisioningUpdates build`, or open the project in Xcode and run it. The icon appears in the menu bar with "Quit Yak".
 
@@ -20,6 +20,18 @@ A menu bar app for macOS 15 or later (Apple Silicon) that starts tasks on one or
 - `Sources/QuickCore/Sessions/`: `QuickSessions` runs one `InstanceSession` per installation and `InstallationHealth` says how each is doing. Models are `@MainActor @Observable` and take a session or a closure, never a window.
 - `App/`: the app, one folder per window as they are added (`Connect/` signs in with the browser). `Theme.swift` holds every color.
 - The logic of pairing and talking to a Yak is `YakKit` (`../../ios/Packages/YakKit`), shared with the iPhone app.
+
+## The main window link
+
+The main window app (`../shell`) never holds a token. It asks Yak Quick over a Unix socket, `~/Library/Application Support/<bundle id>/desktop.sock` (folder mode 0700, socket 0600), for the list of installations and for single-use sign-in codes (`App/DesktopLink/`, logic in `Sources/QuickCore/DesktopLink/`). One JSON object per line, at most 64 KiB; every request has an `id` that its answer repeats:
+
+- `{"id","type":"installations"}` answers `{"id","installations":[{"id","name","url","letter","state","previewHostSuffix"}],"defaultInstallation"}`; `state` is `ready`, `signedOut`, `unreachable` or `tooOld`.
+- `{"id","type":"sessionCode","installation","path"}` answers `{"id","redeemUrl","code"}` or `{"id","error"}` (`unknownInstallation`, `signedOut`, `unreachable`, `tooOld`, `refused`). A path must start with one slash; anything else is `refused` without a request to the server.
+- `{"id","type":"openConnect"}` answers `{"id","ok":true}` and shows the Connect window.
+- A line that is not understood answers `unknownRequest` or `badRequest`; a line over the limit answers `lineTooLong` and ends the connection. Yak Quick sends `{"type":"installationsChanged"}` (no id) when the list or a state changes (a sign-in, the network, a failing or recovering request, the default, a rename).
+- Answers on one connection are sent in order, so a slow code request delays the next answer on that connection. A code request waits at most 10 seconds for Yak. A peer that closes its writing side still gets the answers it asked for.
+
+A release build reads a peer only when its audit token passes the code-signing requirement `PeerRequirement.string`: the same team and the identifier `YAK_SHELL_BUNDLE_ID`, both read from `Info.plist` (`YakTeamIdentifier`, `YakShellBundleIdentifier`, filled from the build settings). A debug build, signed by whoever builds it, accepts a peer of the same user instead; the choice is made with `#if DEBUG`. A build without the two values starts no socket. Codes and tokens are never logged. `MainWindowThreadOpening` opens pages in the main window with `yak-desktop://open?installation=<uuid>&path=<path>` and uses the browser when no app handles that address.
 
 ## Signing and the Keychain
 
@@ -150,3 +162,5 @@ For each row, check both columns of the spec's table, with the set-up named:
 - Files are in Application Support under the bundle identifier.
 - The Mac wake notification calls `QuickSessions.wake()`, which restarts sessions that could not read their token and lets every session catch up.
 - Signing in as a Mac needs a server that answers `macApp: true` on `instance`; an older server shows as too old.
+
+The release build of Yak Quick is embedded in the main window app by `desktop/shell/scripts/build-quick.sh`.

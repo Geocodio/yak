@@ -81,6 +81,7 @@ import { dismissedRecaps, nextRecapLatch, recapKey } from '@/threads/recap/recap
 import { recapNowLine } from '@/threads/recap/recapWords';
 import type { PersonRef } from '@/types/people';
 import { useFragmentScroll } from '@/components/threads/useFragmentScroll';
+import { desktopBridge, tabStatusForThread } from '@/lib/desktop';
 import { openingFragment } from '@/lib/initialFragment';
 import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
@@ -240,6 +241,14 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     // viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
     const isPhone = useMediaQuery('(max-width: 639px)') || isEmbed;
     const progress = withStoppedStep(storedProgress, request.status.key);
+    const statusKey = request.status.key;
+    // The Mac app's tab shows the same dot the thread list does; it clears when the page goes away.
+    useEffect(() => {
+        const bridge = desktopBridge();
+        bridge?.setTabStatus(tabStatusForThread({ status: { key: statusKey }, hasFailed }));
+
+        return () => bridge?.setTabStatus('none');
+    }, [statusKey, hasFailed]);
     // A sub-thread whose brief a person read has a Review step after Received, and waits for an agent on the later of the two.
     const isQueued = request.status.key === 'working' && progress?.steps[progress.steps[1]?.key === 'review' ? 1 : 0]?.state === 'current';
     const isBriefWaiting = publicReview?.checks.some((check) => check.kind === 'brief') ?? false;

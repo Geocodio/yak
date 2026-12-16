@@ -231,16 +231,6 @@
         }
       }
     },
-    "Sign in with your browser" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in with your browser"
-          }
-        }
-      }
-    },
     "Signing you in" : {
       "localizations" : {
         "en" : {
@@ -417,16 +407,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "You are offline. Yak starts this when you are back online."
-          }
-        }
-      }
-    },
-    "Your browser opens, you approve this Mac, and you come back here signed in." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your browser opens, you approve this Mac, and you come back here signed in."
           }
         }
       }

@@ -36,7 +36,9 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
 use Sentry\Laravel\Integration;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -91,7 +93,7 @@ return Application::configure(basePath: dirname(__DIR__))
         Integration::handles($exceptions);
 
         // Internal endpoints (forward_auth targets) must return 401, not a login redirect.
-        $exceptions->render(function (AuthenticationException $e, Request $request): Response|JsonResponse|null {
+        $exceptions->render(function (AuthenticationException $e, Request $request): Response|JsonResponse|SymfonyResponse|null {
             if ($request->is('internal/*')) {
                 return response('Unauthenticated.', 401);
             }
@@ -105,6 +107,11 @@ return Application::configure(basePath: dirname(__DIR__))
 
             if ($api !== null) {
                 return response()->json(['error' => 'unauthenticated', 'message' => ClientApi::unauthenticatedMessage($api)], 401);
+            }
+
+            // An Inertia visit that finds the session gone would show the login page in an overlay; a full visit shows it as a page.
+            if ($request->isMethod('GET') && $request->header('X-Inertia') !== null) {
+                return Inertia::location($request->fullUrl());
             }
 
             return null;

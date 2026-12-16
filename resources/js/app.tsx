@@ -97,8 +97,8 @@ router.on('error', (event) => {
 });
 
 healStandaloneViewport();
-// The app's web view takes push natively; a service worker there would only cache nothing for nobody.
-if (!navigator.userAgent.includes('YakApp/')) {
+// The iPhone app's web view takes push natively, and the Mac app's window has no service worker to use; a service worker there would only cache nothing for nobody.
+if (!/YakApp\/|YakDesktop\//.test(navigator.userAgent)) {
     if (document.readyState === 'complete') {
         void registerServiceWorker();
     } else {

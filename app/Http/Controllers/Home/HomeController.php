@@ -13,7 +13,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Guests get the landing page. Signed-in people always land on the Welcome page:
+ * Guests get the landing page; the desktop app is sent to the login page. Signed-in people always land on the Welcome page:
  * the setup checklist until a repository and a Claude account exist, then the
  * start screen. Their threads are one click away in the sidebar.
  */
@@ -24,6 +24,11 @@ class HomeController extends Controller
         $user = $request->user();
 
         if ($user === null) {
+            // The desktop app has no use for the landing page: /login starts its sign-in.
+            if (str_contains((string) $request->userAgent(), ' YakDesktop/')) {
+                return redirect()->route('login');
+            }
+
             return view('welcome');
         }
 

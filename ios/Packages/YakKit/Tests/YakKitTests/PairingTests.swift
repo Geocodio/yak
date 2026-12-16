@@ -437,6 +437,17 @@ private final class MemoryDefaults: KeyValueStore, @unchecked Sendable {
         #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previews == nil)
     }
 
+    @Test func meReadsThePreviewHostSuffix() throws {
+        let withPreviews = meOK.replacingOccurrences(
+            of: #""features":{}"#, with: #""features":{},"previews":{"hostSuffix":"preview.example.test"}"#)
+        let me = try JSONDecoder().decode(Me.self, from: Data(withPreviews.utf8))
+        #expect(me.previewHostSuffix == "preview.example.test")
+    }
+
+    @Test func meWithoutPreviewsHasNoSuffix() throws {
+        #expect(try JSONDecoder().decode(Me.self, from: Data(meOK.utf8)).previewHostSuffix == nil)
+    }
+
     @Test func macPairingAsAnotherPersonMakesANewInstance() async throws {
         let harness = Harness(
             ["device/pair": [.json(200, pairOK)], "me": [.json(200, meOK)]], platform: .mac)

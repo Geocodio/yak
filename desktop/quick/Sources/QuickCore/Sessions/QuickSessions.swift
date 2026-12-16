@@ -61,6 +61,26 @@ public final class QuickSessions {
     /// Called after an installation was removed, for what lives outside the sessions: its background uploads.
     @ObservationIgnored public var removed: (@MainActor (UUID) async -> Void)?
 
+    /// Returns once the session of `id` has an answer (any status but `starting`), or after `limit`. A request right
+    /// after launch would otherwise find no signed-in client yet.
+    public func waitUntilSettled(_ id: UUID, limit: Duration) async {
+        let changes = sessionChanges()
+        guard statuses[id] == .starting else { return }
+        let clock = clock
+        let (done, finish) = AsyncStream<Void>.makeStream()
+        let watcher = Task { @MainActor [weak self] in
+            for await changed in changes where changed == id && self?.statuses[id] != .starting { break }
+            finish.yield()
+        }
+        let timer = Task {
+            try? await clock.sleep(for: limit)
+            finish.yield()
+        }
+        for await _ in done { break }
+        watcher.cancel()
+        timer.cancel()
+    }
+
     /// The id of an installation each time its session was replaced or its status changed, so a reader of the
     /// session's outbox knows when to look again.
     public func sessionChanges() -> AsyncStream<UUID> {
@@ -85,15 +105,18 @@ public final class QuickSessions {
 
     public func setDefault(_ id: UUID) {
         guard installations.contains(where: { $0.id == id }) else { return }
+        let changed = defaultID != id
         defaultID = id
         defaults.set(Data(id.uuidString.utf8), forKey: Self.defaultKey)
+        if changed { announceChange(id) }
     }
 
     /// A request to this installation answered, or did not. Only a request the person made counts.
     public func noteRequest(_ id: UUID, failed: Bool) {
         if failed {
-            failedRequests.insert(id)
+            if failedRequests.insert(id).inserted { announceChange(id) }
         } else if failedRequests.remove(id) != nil {
+            announceChange(id)
             // The installation answers again: the uploads that failed meanwhile start again.
             let session = sessions[id]
             Task { await session?.retryFailedUploads() }
@@ -108,6 +131,9 @@ public final class QuickSessions {
         hasLoadedInstallations = true
         await eraseReplaced()
     }
+
+    /// False when the stored installation list could not be decoded: `installations` is then empty without any being unpaired.
+    public func isStoreReadable() async -> Bool { await instances.isListReadable }
 
     /// Starts a session for every stored installation at the same time, watches the network and asks the installations
     /// that are too old again every half hour.
@@ -253,8 +279,10 @@ public final class QuickSessions {
     }
 
     private func setNetwork(_ isOnline: Bool) {
+        let changed = hasNetwork != isOnline || (isOnline && !failedRequests.isEmpty)
         hasNetwork = isOnline
         if isOnline { failedRequests.removeAll() }
+        if changed { for instance in installations { announceChange(instance.id) } }
     }
 
     private func reactToNetwork(_ isOnline: Bool) async {
@@ -370,6 +398,8 @@ public final class QuickSessions {
     private func refreshNames() async {
         let stored = await instances.all()
         installations = Self.ordered(installations.map { current in stored.first { $0.id == current.id } ?? current })
+        // A name, a count or the preview host may have changed with `me`; a reader compares what it shows.
+        for instance in installations { announceChange(instance.id) }
     }
 
     private func endSession(_ id: UUID) async {

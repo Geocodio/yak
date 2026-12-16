@@ -2,3 +2,6 @@
 YAK_TEAM_ID = YOUR_TEAM_ID
 YAK_BUNDLE_ID = com.example.yak.mac.quick
 YAK_DISPLAY_NAME = Yak Quick
+// The main window app (desktop/shell): the Quick bundle id's base plus .desktop. A release build answers only this app,
+// signed by the team above.
+YAK_SHELL_BUNDLE_ID = com.example.yak.mac.desktop
