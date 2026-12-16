@@ -338,7 +338,7 @@ it('refuses a merge without the seen head, a method the repository never had, or
     Queue::assertNothingPushed();
 });
 
-it('queues merge all only with a head for every open pull request', function () {
+it('queues merge all only with heads of this thread\'s open pull requests', function () {
     $world = mergeWorld();
     Queue::fake();
     $url = route('threads.pull-requests.merge-all', $world['thread']);
@@ -348,6 +348,61 @@ it('queues merge all only with a head for every open pull request', function () 
     Queue::assertPushed(MergeAllPullRequestsJob::class, fn (MergeAllPullRequestsJob $job): bool => $job->seenHeadShas === [$world['row']->id => 'abc123def']);
     Http::assertNothingSent();
 });
+
+it('queues merge all for a subset of the open pull requests', function () {
+    $world = mergeWorld();
+    $second = ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
+    Queue::fake();
+
+    $this->actingAs($world['user'])->postJson(route('threads.pull-requests.merge-all', $world['thread']), ['heads' => [(string) $world['row']->id => 'abc123def']])->assertStatus(202);
+    Queue::assertPushed(MergeAllPullRequestsJob::class, fn (MergeAllPullRequestsJob $job): bool => $job->seenHeadShas === [$world['row']->id => 'abc123def']);
+    $this->actingAs($world['user'])->postJson(route('threads.pull-requests.merge-all', $world['thread']), ['heads' => [(string) $world['row']->id => 'abc123def', (string) $second->id + 1000 => 'bbb222']])->assertUnprocessable();
+});
+
+it('merges exactly the pull requests it is given, in the stored order', function () {
+    $world = mergeWorld();
+    $second = ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
+    $third = ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(9)->create(['repo' => 'acme/docs', 'pull_request_head_sha' => 'ccc333', 'merge_position' => 3]);
+    RemoteRead::put('merge-settings:acme/web', ['squash' => true, 'merge' => true, 'rebase' => true, 'deletesBranchOnMerge' => false]);
+    Http::fake(['api.github.com/graphql' => Http::sequence()->push(githubPullRequest())->push(githubPullRequest(['headRefOid' => 'bbb222'])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
+
+    $run = ActionRuns::start($world['thread'], MergeAllPullRequestsJob::KIND, $world['user']);
+    (new MergeAllPullRequestsJob($run->id, $world['thread']->id, $world['user']->id, [$second->id => 'bbb222', $world['row']->id => 'abc123def'], null))->handle();
+
+    expect(array_column($run->refresh()->result['merged'], 'number'))->toBe([7, 8])
+        ->and($third->refresh()->pull_request_state)->toBe('open');
+});
+
+it('says why GitHub did not answer instead of saying the pull request is missing', function (array $answer, string $reason) {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(...$answer)]);
+
+    $result = runMerge($world)->result;
+
+    expect($result['outcome'])->toBe('refused')->and($result['reason'])->toBe($reason);
+})->with([
+    'saml' => [[['message' => 'Resource protected by organization SAML enforcement.'], 403], 'Resource protected by organization SAML enforcement.'],
+    'rate limit' => [[['errors' => [['type' => 'RATE_LIMITED', 'message' => 'API rate limit exceeded']]], 200], 'API rate limit exceeded'],
+    'not found' => [[['data' => ['repository' => null], 'errors' => [['type' => 'NOT_FOUND', 'message' => 'Could not resolve']]], 200], 'GitHub cannot find this pull request.'],
+]);
+
+it('does not treat failures as optional when the pull request targets another branch', function (string $base, bool $startsFix) {
+    config()->set('yak.channels.github.installation_id', 99);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'default_branch' => 'main']);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn(['base' => ['ref' => $base]]);
+    $github->shouldReceive('requiredStatusChecks')->andReturn(['present' => true, 'names' => ['tests']]);
+    $world = mergeWorld(['role' => 'changes', 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'coverage', 'state' => 'failing']]]);
+    $world['row']->update(['sandbox_path' => '/workspace/api']);
+    Queue::fake([RetryRepositoryCiJob::class]);
+
+    app(RepositoryCiRetry::class)->handleResult($world['row'], false, 'boom', 'abc');
+
+    $startsFix ? Queue::assertPushed(RetryRepositoryCiJob::class) : Queue::assertNotPushed(RetryRepositoryCiJob::class);
+})->with([
+    'default base' => ['main', false],
+    'release base' => ['release/1', true],
+]);
 
 it('asks Yak to fix merge conflicts through the existing fix flow', function () {
     $world = mergeWorld(['pull_request_mergeable_state' => 'dirty', 'ci_status' => 'passing', 'role' => 'changes']);
@@ -361,7 +416,9 @@ it('asks Yak to fix merge conflicts through the existing fix flow', function () 
 it('does not start a CI fix when only checks the base branch does not require fail', function (array $required, bool $startsFix) {
     config()->set('yak.channels.github.installation_id', 99);
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
-    $this->mock(AppService::class)->shouldReceive('requiredStatusChecks')->andReturn($required);
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn(['base' => ['ref' => 'main']]);
+    $github->shouldReceive('requiredStatusChecks')->andReturn($required);
     $world = mergeWorld(['role' => 'changes', 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'coverage', 'state' => 'failing']]]);
     $world['row']->update(['sandbox_path' => '/workspace/api']);
     Queue::fake([RetryRepositoryCiJob::class]);

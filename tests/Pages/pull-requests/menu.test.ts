@@ -305,6 +305,21 @@ test.describe('several pull requests', () => {
         expect(sent.body.method).toBe('squash');
     });
 
+    test('the merge for the ready ones sends only the heads of the pull requests it names', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/several', (data) => {
+            data.pullRequests[1].isDraft = false;
+            data.pullRequests[1].merge.isMergeable = true;
+            data.pullRequests[2].isDraft = true;
+            data.pullRequests[2].merge.isMergeable = false;
+        });
+        answerWith(yak, '/threads/thread01/pull-requests/merge-all', () => ({ id: 97, kind: 'pull-request.merge-all', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await page.getByTestId('thread-header-pull-requests').click();
+        await page.getByTestId('merge-all-button').click();
+
+        const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/merge-all');
+        expect(Object.keys(sent.body.heads)).toHaveLength(2);
+    });
+
     test('merging out of order asks first', async ({ yak, page }) => {
         await openWith(yak, 'thread/pull-request-menu/several', (data) => {
             data.pullRequests[1].isDraft = false;

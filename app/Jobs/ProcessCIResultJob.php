@@ -203,7 +203,7 @@ class ProcessCIResultJob implements ShouldQueue
         $repository = Repository::where('slug', $this->task->repo)->first();
         $names = self::failedCheckNames((string) $this->output);
 
-        return $repository !== null && $names !== [] && app(OptionalCheckFailures::class)->areAllOptional($repository, $names);
+        return $repository !== null && $names !== [] && app(OptionalCheckFailures::class)->areAllOptional($repository, $names, $this->task->pullRequestNumber());
     }
 
     /**

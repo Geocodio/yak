@@ -3,6 +3,7 @@
 namespace App\Channels\GitHub;
 
 use App\Exceptions\GitHubNeedsToken;
+use App\Exceptions\GitHubRequestFailed;
 use App\Models\User;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
@@ -76,16 +77,24 @@ GRAPHQL;
      * @return PullRequestState|null
      *
      * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
      */
     public function pullRequest(User $user, string $repoFullName, int $number): ?array
     {
         [$owner, $name] = explode('/', $repoFullName, 2) + [1 => ''];
-        $json = $this->graphql($user, self::PULL_REQUEST_QUERY, ['owner' => $owner, 'name' => $name, 'number' => $number])->json();
+        $response = $this->graphql($user, self::PULL_REQUEST_QUERY, ['owner' => $owner, 'name' => $name, 'number' => $number]);
+        $json = $response->json();
         $repository = $json['data']['repository'] ?? null;
         $pullRequest = $repository['pullRequest'] ?? null;
 
         if (! is_array($pullRequest)) {
-            return null;
+            $error = $json['errors'][0] ?? null;
+
+            if ($response->successful() && ($error === null || ($error['type'] ?? null) === 'NOT_FOUND')) {
+                return null;
+            }
+
+            throw new GitHubRequestFailed(is_string($error['message'] ?? null) ? $error['message'] : (is_string($json['message'] ?? null) ? $json['message'] : 'GitHub did not answer (HTTP ' . $response->status() . ').'));
         }
 
         $reviews = $pullRequest['latestOpinionatedReviews']['nodes'] ?? [];

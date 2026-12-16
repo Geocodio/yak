@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Actions\RecordPullRequestOutcome;
 use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
+use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
@@ -54,6 +55,8 @@ class PullRequestMerger
             $state = $this->github->pullRequest($user, $repoName, $number);
         } catch (GitHubNeedsToken) {
             return $this->result($row, 'needs_token');
+        } catch (GitHubRequestFailed $failure) {
+            return $this->result($row, 'refused', ['reason' => $failure->getMessage()]);
         }
 
         if ($state === null || $state['state'] !== 'OPEN') {

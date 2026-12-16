@@ -43,7 +43,7 @@ export type PullRequestFlow = {
     requestMerge: (row: PullRequestRow, options: MergeOptions) => void;
     /** Skips the order question: the person said merge it anyway. */
     startMerge: (row: PullRequestRow, options: MergeOptions) => void;
-    requestMergeAll: (method: MergeMethod | null, trigger: Element | null) => void;
+    requestMergeAll: (rows: PullRequestRow[], method: MergeMethod | null, trigger: Element | null) => void;
     change: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>, body?: Record<string, unknown>) => void;
     askToFix: (row: PullRequestRow) => void;
     markReviewed: (row: PullRequestRow) => void;
@@ -178,7 +178,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
         startMerge(row, options);
     }, [data, startMerge]);
 
-    const requestMergeAll = useCallback((method: MergeMethod | null, trigger: Element | null) => {
+    const requestMergeAll = useCallback((rows: PullRequestRow[], method: MergeMethod | null, trigger: Element | null) => {
         if (data === null) {
             return;
         }
@@ -191,7 +191,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             return;
         }
 
-        const heads = Object.fromEntries(data.pullRequests.filter((row) => row.state === 'open' && row.headSha !== null).map((row) => [row.rowId, row.headSha]));
+        const heads = Object.fromEntries(rows.filter((row) => row.headSha !== null).map((row) => [row.rowId, row.headSha]));
         const origin = originOf(trigger);
         post(mergeAll.url(thread.id), { heads, ...(method === null ? {} : { method }) })
             .then((run) => track({ runId: run.id, type: 'merge-all', origin, isHandled: false }))

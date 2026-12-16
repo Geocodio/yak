@@ -81,7 +81,7 @@ class RepositoryCiRetry
         $row->recordChecks('failing', $commitSha);
 
         // Checks the base branch does not require cannot stop a merge, so they do not spend a fix.
-        if ($repository !== null && $this->optionalChecks->areAllOptional($repository, array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name'))) {
+        if ($repository !== null && $this->optionalChecks->areAllOptional($repository, array_column(array_filter($row->ci_checks ?? [], fn (array $check): bool => $check['state'] === 'failing'), 'name'), $row->pull_request_number)) {
             return;
         }
 

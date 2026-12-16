@@ -55,9 +55,7 @@ class PullRequestActionsController extends Controller
         /** @var array<int|string, string> $heads */
         $heads = $request->validated('heads');
         $givenIds = array_map('intval', array_keys($heads));
-        sort($openIds);
-        sort($givenIds);
-        abort_if($openIds === [] || $openIds !== $givenIds, 422, 'Send the head commit of every open pull request.');
+        abort_if($givenIds === [] || array_diff($givenIds, $openIds) !== [], 422, 'Send the head commit of open pull requests of this thread.');
 
         $method = $request->validated('method');
         $seen = array_combine(array_map('intval', array_keys($heads)), array_values($heads));

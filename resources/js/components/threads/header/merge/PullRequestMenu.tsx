@@ -302,7 +302,7 @@ export function SeveralPullRequestsList({ rows, canDrive, showRepository }: { ro
                             Merging…
                         </ActionButton>
                     ) : (
-                        <MergeSplit label={plan.button} methods={commonMethods(open)} method={method} onMethod={setMethod} onMerge={(trigger) => flow.requestMergeAll(method, trigger)} testId="merge-all-button" />
+                        <MergeSplit label={plan.button} methods={commonMethods(open)} method={method} onMethod={setMethod} onMerge={(trigger) => flow.requestMergeAll(plan.toMerge, method, trigger)} testId="merge-all-button" />
                     )}
                     <div className="text-[11.5px] text-muted" data-testid="merge-all-caption">{plan.caption}</div>
                 </div>

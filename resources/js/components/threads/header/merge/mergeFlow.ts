@@ -107,7 +107,7 @@ export function stayReason(row: MergeRow): string {
  * The pull requests "Merge #a and #b" merges: the open ones from the front of the merge order up to the first that cannot
  * merge. The rest stay, and the caption says why.
  */
-export function mergeAllPlan(rows: MergeRow[], methodLabelText: string): { toMerge: MergeRow[]; button: string; caption: string } | null {
+export function mergeAllPlan<T extends MergeRow>(rows: T[], methodLabelText: string): { toMerge: T[]; button: string; caption: string } | null {
     const open = rows.filter((row) => row.state === 'open');
     const stopAt = open.findIndex((row) => row.isDraft || !row.merge.isMergeable);
     const toMerge = stopAt === -1 ? open : open.slice(0, stopAt);

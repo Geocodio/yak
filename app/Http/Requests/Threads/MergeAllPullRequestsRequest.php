@@ -7,7 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Merge all sends, for every open pull request, the head commit the page showed (`heads`, keyed by row id).
+ * Merge all sends the head commit, for each open pull request it merges, the page showed (`heads`, keyed by row id).
  */
 class MergeAllPullRequestsRequest extends FormRequest
 {

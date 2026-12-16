@@ -11,7 +11,7 @@ use App\Services\Threads\PullRequests\MergeOrder;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 
 /**
- * "Merge all": merges the thread's open pull requests in the stored merge order, one after the other, and stops
+ * "Merge all": merges the open pull requests that have a head in `seenHeadShas`, in the stored merge order, one after the other, and stops
  * at the first one that does not merge. The result lists what merged and, when it stopped, the pull request and
  * the merge result that says why.
  *
@@ -22,7 +22,7 @@ class MergeAllPullRequestsJob extends ThreadActionJob
     public const KIND = 'pull-request.merge-all';
 
     /**
-     * @param  array<int, string>  $seenHeadShas  head commit the person saw, by repository row id
+     * @param  array<int, string>  $seenHeadShas  head commit the person saw, by repository row id; only these pull requests merge
      */
     public function __construct(int $actionRunId, public readonly int $threadId, public readonly int $userId, public readonly array $seenHeadShas, public readonly ?string $method)
     {
@@ -38,7 +38,7 @@ class MergeAllPullRequestsJob extends ThreadActionJob
     {
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
         $user = User::query()->findOrFail($this->userId);
-        $rows = app(MergeOrder::class)->forThread($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest());
+        $rows = app(MergeOrder::class)->forThread($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && array_key_exists($row->id, $this->seenHeadShas));
         $merged = [];
 
         foreach ($rows as $row) {

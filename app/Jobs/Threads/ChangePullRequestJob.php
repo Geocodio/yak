@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
+use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -55,6 +56,10 @@ class ChangePullRequestJob extends ThreadActionJob
             };
         } catch (GitHubNeedsToken) {
             $run->succeed(['outcome' => 'needs_token', 'reason' => null]);
+
+            return;
+        } catch (GitHubRequestFailed $failure) {
+            $run->succeed(['outcome' => 'refused', 'reason' => $failure->getMessage()]);
 
             return;
         }

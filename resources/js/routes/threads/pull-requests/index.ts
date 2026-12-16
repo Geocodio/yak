@@ -344,7 +344,7 @@ merge.post = (args: { thread: string | { public_id: string }, row: string | numb
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::draft
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:75
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/draft'
 */
 export const draft = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -359,7 +359,7 @@ draft.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::draft
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:75
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/draft'
 */
 draft.url = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions) => {
@@ -387,7 +387,7 @@ draft.url = (args: { thread: string | { public_id: string }, row: string | numbe
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::draft
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:75
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:73
 * @route '/threads/{thread}/pull-requests/{row}/draft'
 */
 draft.post = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -397,7 +397,7 @@ draft.post = (args: { thread: string | { public_id: string }, row: string | numb
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::ready
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:80
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:78
 * @route '/threads/{thread}/pull-requests/{row}/ready'
 */
 export const ready = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -412,7 +412,7 @@ ready.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::ready
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:80
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:78
 * @route '/threads/{thread}/pull-requests/{row}/ready'
 */
 ready.url = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions) => {
@@ -440,7 +440,7 @@ ready.url = (args: { thread: string | { public_id: string }, row: string | numbe
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::ready
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:80
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:78
 * @route '/threads/{thread}/pull-requests/{row}/ready'
 */
 ready.post = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -450,7 +450,7 @@ ready.post = (args: { thread: string | { public_id: string }, row: string | numb
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::updateBranch
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:85
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:83
 * @route '/threads/{thread}/pull-requests/{row}/update-branch'
 */
 export const updateBranch = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -465,7 +465,7 @@ updateBranch.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::updateBranch
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:85
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:83
 * @route '/threads/{thread}/pull-requests/{row}/update-branch'
 */
 updateBranch.url = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions) => {
@@ -493,7 +493,7 @@ updateBranch.url = (args: { thread: string | { public_id: string }, row: string 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::updateBranch
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:85
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:83
 * @route '/threads/{thread}/pull-requests/{row}/update-branch'
 */
 updateBranch.post = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -503,7 +503,7 @@ updateBranch.post = (args: { thread: string | { public_id: string }, row: string
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::requestReview
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:90
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:88
 * @route '/threads/{thread}/pull-requests/{row}/request-review'
 */
 export const requestReview = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -518,7 +518,7 @@ requestReview.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::requestReview
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:90
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:88
 * @route '/threads/{thread}/pull-requests/{row}/request-review'
 */
 requestReview.url = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions) => {
@@ -546,7 +546,7 @@ requestReview.url = (args: { thread: string | { public_id: string }, row: string
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::requestReview
-* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:90
+* @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:88
 * @route '/threads/{thread}/pull-requests/{row}/request-review'
 */
 requestReview.post = (args: { thread: string | { public_id: string }, row: string | number } | [thread: string | { public_id: string }, row: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
