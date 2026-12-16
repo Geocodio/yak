@@ -20,6 +20,7 @@ describe('InstallationsController', () => {
         const installationSet = new InstallationSet();
         const tabs = new TabManager({ onTabAdded: () => undefined, onTabRemoved: () => undefined, onActiveChanged: () => undefined, onStateChanged: () => undefined });
         const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
+        const showNotice = vi.fn();
         const clearInstallationData = vi.fn((_id: string) => Promise.resolve());
         const ensureQuickRunning = vi.fn(() => Promise.resolve<'running' | 'unavailable'>('running'));
         const quick = {
@@ -35,7 +36,7 @@ describe('InstallationsController', () => {
             tabs,
             persistence,
             savePersistedWindow: () => undefined,
-            notices: { show: () => undefined, remove: () => undefined, entries: () => [] },
+            notices: { show: showNotice, remove: () => undefined, entries: () => [] },
             resumeTab: () => undefined,
             resumeSignedOut: () => undefined,
             hasView: () => false,
@@ -46,7 +47,7 @@ describe('InstallationsController', () => {
             openConnect: () => calls.push('connect'),
             appUrl: () => 'about:blank',
         });
-        return { controller, ensureQuickRunning, quick, installationSet, calls, tabs, persistence, clearInstallationData };
+        return { controller, ensureQuickRunning, quick, installationSet, calls, tabs, persistence, clearInstallationData, showNotice };
     }
 
     it('anInstallationsChangeAfterAnUnavailableLoadStartsYakQuickAgain', async () => {
@@ -116,6 +117,14 @@ describe('InstallationsController', () => {
         await controller.refresh();
         expect(tabs.state.tabs.some((tab) => tab.installationId === second.id)).toBe(false);
         expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith(second.id);
+    });
+
+    it('anUnreadableStoreOnTheFirstListShowsItsOwnNoticeInsteadOfDidNotStart', async () => {
+        const { controller, tabs, showNotice } = setup([{ installations: [], defaultInstallation: null, isStoreReadable: false }]);
+        const tab = tabs.open('https://yak.example.test/', true, { installationId: null });
+        await controller.startTab(tab);
+        expect(showNotice).toHaveBeenCalledWith(tab.id, 'quickStoreUnreadable', null);
+        expect(showNotice).not.toHaveBeenCalledWith(expect.anything(), 'quickDidNotStart', expect.anything());
     });
 
     it('theWindowStaysHiddenWhileTheFirstAnswerIsPending', () => {
