@@ -133,12 +133,6 @@ jobs:
           fi
           export APPLE_API_KEY="$RUNNER_TEMP/AuthKey.p8"
           scripts/release.sh
-          # electron-builder notarizes and staples the app; the dmg gets the same.
-          for dmg in release/*.dmg; do
-            codesign --sign "$YAK_SIGNING_IDENTITY" --timestamp "$dmg"
-            xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER" --wait
-            xcrun stapler staple "$dmg"
-          done
       - name: Verify
         working-directory: desktop/shell/release
         run: |
@@ -183,7 +177,7 @@ jobs:
             echo "mac-latest has $current, which is newer than $YAK_VERSION: the feed stays."
             exit 0
           fi
-          # The dmg checksum in latest-mac.yml predates signing and stapling the dmg; the updater reads only the zip.
+          # latest-mac.yml names only the zip, which the updater reads.
           cp ./*.dmg Yak.dmg
           gh release upload mac-latest ./*.zip ./*.zip.blockmap Yak.dmg --clobber
           # The manifest goes last, so a client never reads one that names a file not yet there.
