@@ -52,7 +52,7 @@ function checksUrl(ciChecks: ThreadCiChecks): string | null {
     return ciChecks.pullRequestUrl === null ? null : `${ciChecks.pullRequestUrl}/checks`;
 }
 
-function SplitBar({ counts }: { counts: ThreadCiChecks['counts'] }) {
+function SplitBar({ counts, className = 'mx-3.5 mb-3' }: { counts: ThreadCiChecks['counts']; className?: string }) {
     const parts = [
         { count: counts.failing, className: 'bg-fail' },
         { count: counts.running, className: 'bg-warn ci-stripes' },
@@ -61,7 +61,7 @@ function SplitBar({ counts }: { counts: ThreadCiChecks['counts'] }) {
     ];
 
     return (
-        <span className="mx-3.5 mb-3 flex h-1.5 gap-0.5 overflow-hidden rounded-full" aria-hidden>
+        <span className={`${className} flex h-1.5 gap-0.5 overflow-hidden rounded-full`} aria-hidden>
             {parts.filter((part) => part.count > 0).map((part) => (
                 <span key={part.className} className={part.className} style={{ flex: part.count }} />
             ))}
@@ -102,7 +102,7 @@ function RunningRow({ check, now }: { check: ThreadCiCheck; now: number }) {
                 <span className="relative size-2.5 rounded-full bg-warn" />
             </span>
             <span className="min-w-0 flex-1 truncate text-[13px]">{check.name}</span>
-            <span className="text-[12px] tabular-nums text-muted">Running for {elapsed(secondsSince(check.startedAt, now))}</span>
+            <span className="text-[12px] tabular-nums text-muted">{elapsed(secondsSince(check.startedAt, now))}</span>
             {check.url !== null && <a href={check.url} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent-text hover:underline">Details</a>}
         </div>
     );
@@ -110,14 +110,23 @@ function RunningRow({ check, now }: { check: ThreadCiCheck; now: number }) {
 
 const COLLAPSED_KEY = 'yak.ci-checks.collapsed';
 
-/** Whether the viewer folded the running checks list last time; storage is a convenience, so it falls back to open. */
+/** Windows shorter than this start with the running checks folded to one row. */
+const SHORT_WINDOW_QUERY = '(max-height: 899px)';
+
+/** Whether the running checks list is folded: the viewer's last choice, else folded on a short window. Storage is a convenience, so it falls back to the window height. */
 function useRunningChecksCollapsed(): [boolean, () => void] {
     const [isCollapsed, setIsCollapsed] = useState(() => {
         try {
-            return window.localStorage.getItem(COLLAPSED_KEY) === '1';
+            const stored = window.localStorage.getItem(COLLAPSED_KEY);
+
+            if (stored !== null) {
+                return stored === '1';
+            }
         } catch {
-            return false;
+            // Without storage the window height decides.
         }
+
+        return window.matchMedia(SHORT_WINDOW_QUERY).matches;
     });
 
     const toggle = () => setIsCollapsed((collapsed) => {
@@ -136,42 +145,40 @@ function useRunningChecksCollapsed(): [boolean, () => void] {
 function RunningCard({ ciChecks, isUnreachable = false }: { ciChecks: ThreadCiChecks; isUnreachable?: boolean }) {
     const now = useNow(!isUnreachable);
     const [isCollapsed, toggleCollapsed] = useRunningChecksCollapsed();
-    const running = ciChecks.checks.filter((check) => check.status === 'running');
+    const [isSettledShown, setIsSettledShown] = useState(false);
     const { counts } = ciChecks;
+    const active = ciChecks.checks.filter((check) => check.status === 'running' || check.status === 'failed');
+    const settled = ciChecks.checks.filter((check) => check.status !== 'running' && check.status !== 'failed');
     const startedAt = ciChecks.checks.map((check) => check.startedAt).filter((value): value is string => value !== null).sort()[0] ?? null;
-    const summary = [`${counts.running} running`, counts.failing > 0 ? `${counts.failing} failing` : null, `${counts.passed} passed`, counts.skipped > 0 ? `${counts.skipped} skipped` : null, startedAt !== null ? `started ${elapsed(secondsSince(startedAt, now))} ago` : null].filter(Boolean).join(' · ');
+    const summary = [`${counts.passed} of ${ciChecks.checks.length} passed`, `${counts.running} running`, counts.failing > 0 ? `${counts.failing} failing` : null, counts.skipped > 0 ? `${counts.skipped} skipped` : null, startedAt !== null ? elapsed(secondsSince(startedAt, now)) : null].filter(Boolean).join(' · ');
     const link = checksUrl(ciChecks);
+    const settledSummary = [counts.passed > 0 ? `${counts.passed} passed` : null, counts.skipped > 0 ? `${counts.skipped} skipped` : null].filter(Boolean).join(', ');
 
     return (
         <section className={`overflow-hidden rounded-card border border-border bg-panel${isUnreachable ? ' opacity-70 grayscale' : ''}`} data-unreachable={isUnreachable} aria-labelledby="ci-title" data-testid="card-ci-checks" data-state="running">
             <div className="relative">
                 <h2 className="text-[14px]">
-                    <button type="button" className="group flex w-full flex-col text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent" aria-expanded={!isCollapsed} aria-controls="ci-checks-list" onClick={toggleCollapsed} data-testid="ci-checks-toggle">
-                        <span className={`flex items-baseline gap-x-2 px-3.5 pb-2.5 pt-3 ${link !== null ? 'pr-36' : ''}`}>
-                            <ChevronRight className={`size-3.5 shrink-0 self-center text-muted transition-transform group-hover:text-text ${isCollapsed ? '' : 'rotate-90'}`} aria-hidden />
-                            <span className="flex flex-wrap items-baseline gap-x-2">
-                                <span id="ci-title" className="font-semibold">Checks</span>
-                                <span className="text-[13px] tabular-nums text-muted" data-testid="ci-summary">{summary}</span>
-                            </span>
-                        </span>
-                        <SplitBar counts={counts} />
+                    <button type="button" className={`group flex h-11 w-full items-center gap-2.5 px-3.5 text-left transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${link !== null ? 'pr-20' : ''}`} aria-expanded={!isCollapsed} aria-controls="ci-checks-list" onClick={toggleCollapsed} data-testid="ci-checks-toggle">
+                        <ChevronRight className={`size-3.5 shrink-0 text-muted transition-transform group-hover:text-text ${isCollapsed ? '' : 'rotate-90'}`} aria-hidden />
+                        <span id="ci-title" className="shrink-0 font-semibold">Checks</span>
+                        <SplitBar counts={counts} className="w-22 shrink-0 max-sm:hidden" />
+                        <span className="min-w-0 truncate text-[13px] font-normal tabular-nums text-muted" data-testid="ci-summary">{summary}</span>
                     </button>
                 </h2>
-                {link !== null && <a href={link} target="_blank" rel="noreferrer" className="absolute right-3.5 top-3 flex items-center gap-1 whitespace-nowrap text-[12.5px] text-accent-text hover:underline">#{pullRequestNumber(ciChecks.pullRequestUrl)} on GitHub<ExternalLink className="size-3" aria-hidden /></a>}
+                {link !== null && <a href={link} target="_blank" rel="noreferrer" className="absolute right-3.5 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap text-[12.5px] text-accent-text hover:underline" aria-label={`Pull request #${pullRequestNumber(ciChecks.pullRequestUrl)} checks on GitHub`}>#{pullRequestNumber(ciChecks.pullRequestUrl)}<ExternalLink className="size-3" aria-hidden /></a>}
             </div>
-            {isCollapsed ? (
-                <button type="button" className="flex w-full items-center gap-2.5 border-t border-border px-3.5 py-2.5 text-left text-[12.5px] text-muted transition-colors hover:bg-panel-2" onClick={toggleCollapsed} data-testid="ci-checks-peek">
-                    {running.length > 0 && <span className="size-2.5 shrink-0 rounded-full bg-warn" aria-hidden />}
-                    <span className="min-w-0 flex-1 truncate">{running.length > 0 ? `Waiting on ${running.map((check) => check.name).join(', ')}` : 'All checks finished'}</span>
-                    <span className="whitespace-nowrap text-accent-text">Show all {ciChecks.checks.length}</span>
-                </button>
-            ) : (
-                <>
-                    <div id="ci-checks-list" className="flex flex-col gap-2.5 border-t border-border px-3.5 py-3">
-                        {ciChecks.checks.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
-                    </div>
-                    <p className="border-t border-border bg-panel-2 px-3.5 py-2.5 text-[12.5px] text-muted">Yak opens the pull request for review when these pass, and reads the logs of any that fail.</p>
-                </>
+            {!isCollapsed && (
+                <div id="ci-checks-list" className="flex flex-col gap-2 border-t border-border px-3.5 py-2.5">
+                    {active.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
+                    {settled.length > 0 && (
+                        <button type="button" className="flex items-center gap-2.5 text-left text-[13px] text-muted hover:text-text" aria-expanded={isSettledShown} onClick={() => setIsSettledShown((shown) => !shown)} data-testid="ci-settled-toggle">
+                            <Check className="size-4 shrink-0 text-ok" aria-hidden />
+                            <span className="min-w-0 flex-1 truncate">{settled.map((check) => check.name).join(' · ')}</span>
+                            <span className="whitespace-nowrap text-[12.5px] text-accent-text">{settledSummary}</span>
+                        </button>
+                    )}
+                    {isSettledShown && settled.map((check) => <FinishedRow key={check.name} check={check} />)}
+                </div>
             )}
         </section>
     );
