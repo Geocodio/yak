@@ -9,6 +9,7 @@ use App\Enums\TaskMode;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
@@ -166,4 +167,11 @@ it('tells the person on the dashboard that a fork is not reviewed', function () 
 
     expect($outcome->sentence)->toContain('pull requests from forks are not reviewed')
         ->and(reviewTaskCount())->toBe(1);
+});
+
+it('skips a pull request Yak opened as a person', function () {
+    config()->set('yak.pr_review.self_review_enabled', false);
+    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 5, 'pull_request_url' => 'https://github.com/acme/web/pull/5']);
+
+    expect(app(EnqueuePrReview::class)->skipReason($this->repository, originPullRequest()))->toBe('yak-authored PR');
 });

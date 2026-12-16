@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Channels\GitHub;
+
+use App\Enums\TaskMode;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+
+/**
+ * Recognises Yak's own pull requests. Yak opens them as the person who started the work, so the author alone
+ * does not tell: a pull request is Yak's when the bot authored it or when a thread or a task that opened it records its URL. A review task records the URL of the pull request it reviews, so it does not count.
+ */
+class YakPullRequests
+{
+    public static function isYaks(string $repoFullName, int $number, string $authorLogin): bool
+    {
+        if (strcasecmp($authorLogin, app(AppService::class)->appBotLogin()) === 0) {
+            return true;
+        }
+
+        $url = strtolower("https://github.com/{$repoFullName}/pull/{$number}");
+
+        return ThreadRepository::query()->whereRaw('LOWER(pull_request_url) = ?', [$url])->exists()
+            || YakTask::query()->where('mode', '!=', TaskMode::Review)->whereRaw('LOWER(pr_url) = ?', [$url])->exists();
+    }
+}
