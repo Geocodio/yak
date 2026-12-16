@@ -1,6 +1,7 @@
 import AppKit
 import Observation
 import QuickCore
+import YakKit
 
 /// The icon of Yak Quick in the menu bar and the menu under it: the tasks that need the person, then those that
 /// work, wait or finished (boards A2 to A3d).
@@ -12,6 +13,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         /// Nil disables the item.
         var openSettings: (() -> Void)?
         var open: (ActiveTaskRow) -> Void
+        /// The hover Merge of a "Ready to merge" row; the menu opens the thread when the merge is not clean.
+        var merge: (ActiveTaskRow) async -> PullRequestMergeOutcome
         var solve: (InstallationProblem) -> Void
         var showAll: (UUID) -> Void
         var hotkeyLabel: () -> String?
@@ -46,6 +49,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// Follows the model: every change of the tasks updates the icon and, while the menu is open, the menu.
     private func track() {
         withObservationTracking {
+            _ = model.mergingRows
             apply(model.tasks)
         } onChange: { [weak self] in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.track() } }
@@ -100,7 +104,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         // The rows that stay change their text where they are.
         for entry in entries {
             switch entry {
-            case .row(let row): rowViews[row.id]?.update(.init(row: row), isActionable: row.opening != nil)
+            case .row(let row):
+                rowViews[row.id]?.update(
+                    .init(row: row, merging: model.mergingRows), isActionable: isActionable(row))
             case .header(let id, let title, let count): headerViews[id]?.update(title: title, count: count)
             case .problem(let problem):
                 rowViews[entry.id]?.update(.init(problem: problem), isActionable: problem.actionTitle != nil)
@@ -125,8 +131,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
                 headerViews[id] = view
                 menu.addItem(viewItem(view, isEnabled: false))
             case .row(let row):
-                let view = MenuRowView(content: .init(row: row), isActionable: row.opening != nil)
+                let view = MenuRowView(
+                    content: .init(row: row, merging: model.mergingRows), isActionable: isActionable(row))
                 view.onClick = { [actions] in actions.open(row) }
+                view.onMerge = { [weak self] in self?.merge(row) }
                 register(view, id: row.id)
                 menu.addItem(viewItem(view))
             case .showAll(_, let installation, let letter):
@@ -147,6 +155,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         }
         if entries.first != .quiet { menu.addItem(.separator()) }
         addFixedItems()
+    }
+
+    private func merge(_ row: ActiveTaskRow) {
+        Task { @MainActor in
+            guard await actions.merge(row) == .openThread else { return }
+            menu.cancelTracking()
+            actions.open(row)
+        }
+    }
+
+    private func isActionable(_ row: ActiveTaskRow) -> Bool {
+        row.opening != nil && row.mergeState(merging: model.mergingRows) != .merging
     }
 
     private func register(_ view: MenuRowView, id: String) {

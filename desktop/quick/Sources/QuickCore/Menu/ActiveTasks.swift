@@ -77,6 +77,19 @@ public struct ActiveTaskRow: Equatable, Identifiable, Sendable {
     public let opening: ActiveTaskOpening?
     /// The word on the button at the end of the row: "Edit" or "Fix".
     public let actionTitle: String?
+    /// The thread a hover "Merge" merges; nil where the row has no such button.
+    public let mergeThreadID: String?
+
+    /// What the end of the row shows, given the rows whose merge is running.
+    public func mergeState(merging: Set<String>) -> RowMergeState {
+        guard mergeThreadID != nil else { return .none }
+        return merging.contains(id) ? .merging : .available
+    }
+}
+
+/// The merge button of a row: not there, shown on hover in place of the age, or running.
+public enum RowMergeState: Equatable, Sendable {
+    case none, available, merging
 }
 
 public struct ActiveTaskGroup: Equatable, Sendable {
@@ -178,14 +191,15 @@ public struct ActiveTasks: Equatable, Sendable {
             let letter = usesLetters ? InstanceInitial.make(name: source.name, host: source.host) : nil
             func make(
                 _ id: String, _ title: String, _ subtitle: String, date: Date?, marker: ActiveTaskMarker,
-                opening: ActiveTaskOpening?, actionTitle: String? = nil, showsAge: Bool = true
+                opening: ActiveTaskOpening?, actionTitle: String? = nil, showsAge: Bool = true,
+                mergeThreadID: String? = nil
             ) -> Dated {
                 Dated(
                     date: date,
                     row: ActiveTaskRow(
                         id: "\(source.id.uuidString)|\(id)", installation: source.id, installationLetter: letter,
                         title: title, subtitle: subtitle, age: showsAge ? date.map { age(of: $0, now: now) } : nil,
-                        marker: marker, opening: opening, actionTitle: actionTitle))
+                        marker: marker, opening: opening, actionTitle: actionTitle, mergeThreadID: mergeThreadID))
             }
             waiting += waitingRows(
                 of: source, make: { make($0, $1, $2, date: nil, marker: $3, opening: $4, actionTitle: $5) })
@@ -264,7 +278,9 @@ public struct ActiveTasks: Equatable, Sendable {
                             make(row.id, row.title, line, date: date, marker: .needsYou, opening: opening))
                     case .readyToMerge:
                         readyToMerge.append(
-                            make(row.id, row.title, line, date: date, marker: .unseen, opening: opening))
+                            make(
+                                row.id, row.title, line, date: date, marker: .unseen, opening: opening,
+                                mergeThreadID: row.id))
                     case .working:
                         let subtitle: String
                         if isStaleSource, let asOf = source.listAsOf {
