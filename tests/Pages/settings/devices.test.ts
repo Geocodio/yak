@@ -77,6 +77,25 @@ test.describe('the devices of a person', () => {
         await expect(page.getByTestId('teleport-install-command')).toContainText('/install | sh');
         await expect(page.getByTestId('teleport-waiting')).toContainText('Waiting for your computer');
     });
+
+    test('offers the Mac download to a person without devices, unless the URL is missing or the session is the Mac app', async ({ yak, page }) => {
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
+        });
+        await expect(page.getByTestId('mac-download').getByRole('link', { name: 'Download' })).toHaveAttribute('href', 'https://downloads.example.test/Yak.dmg');
+
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = null;
+        });
+        await expect(page.getByTestId('no-devices')).toBeVisible();
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
+
+        await yak.open('settings/devices-empty', (props) => {
+            props.macDownloadUrl = 'https://downloads.example.test/Yak.dmg';
+            props.isDesktopSession = true;
+        });
+        await expect(page.getByTestId('mac-download')).toHaveCount(0);
+    });
 });
 
 test.describe('the page that approves a device', () => {

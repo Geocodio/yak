@@ -53,7 +53,7 @@ function LoadingRows() {
     );
 }
 
-function EmptyDevices({ isDesktopSession }: { isDesktopSession?: boolean }) {
+function EmptyDevices({ isDesktopSession, macDownloadUrl }: { isDesktopSession?: boolean; macDownloadUrl?: string | null }) {
     const guideUrl = useDocsUrl('teleport/');
 
     return (
@@ -67,6 +67,7 @@ function EmptyDevices({ isDesktopSession }: { isDesktopSession?: boolean }) {
                 />
             </Card>
             {!isDesktopSession && <AddComputerCard heading="Pair your first computer" />}
+            {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}
         </div>
     );
 }
@@ -233,7 +234,7 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
                                         {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}
                                     </div>
                                 )
-                                : <EmptyDevices isDesktopSession={isDesktopSession} />}
+                                : <EmptyDevices isDesktopSession={isDesktopSession} macDownloadUrl={macDownloadUrl} />}
                         </Deferred>
                     )}
                 </section>
