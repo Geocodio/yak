@@ -267,7 +267,7 @@ it('stops git and leaves nothing behind when the script is terminated', function
 
     $process->signal($signal);
     $process->wait();
-    usleep(200000);
+    waitUntilFingerprintCleanedUp($temporary, $slow);
 
     expect(glob("{$temporary}/yak-fingerprint.*"))->toBe([])
         ->and(posix_kill($slow, 0))->toBeFalse();
@@ -368,13 +368,15 @@ it('follows a relative alternate and gives null for a path it cannot pass on', f
 
 it('works in a linked worktree and in a repository with a submodule', function () {
     $workspace = $this->git->workspace;
-    $identity = ['git', '-c', 'user.name=A', '-c', 'user.email=a@example.com'];
+    // Git's automatic maintenance runs detached after a commit or a fetch, and its lock and repacks would change the
+    // `.git` tree this test compares.
+    $identity = ['git', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=A', '-c', 'user.email=a@example.com'];
     Process::path($workspace)->run([...$identity, 'commit', '--allow-empty', '-m', 'base'])->throw();
     Process::path($workspace)->run(['git', 'worktree', 'add', "{$this->tempDir}/linked"])->throw();
     $inner = fingerprintCheckout("{$this->tempDir}/inner");
     Process::path($inner)->run(['git', 'add', '-A'])->throw();
     Process::path($inner)->run([...$identity, 'commit', '-m', 'inner'])->throw();
-    Process::path($workspace)->run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', $inner, 'sub'])->throw();
+    Process::path($workspace)->run([...$identity, '-c', 'protocol.file.allow=always', 'submodule', 'add', $inner, 'sub'])->throw();
 
     $linked = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
     ThreadRepository::factory()->create(['thread_id' => $linked->id, 'role' => RepositoryRole::Primary, 'sandbox_path' => "{$this->tempDir}/linked"]);
@@ -461,7 +463,7 @@ it('ends a slow git at the limit inside the sandbox and leaves no directory and 
 
     $result = Process::path($this->git->workspace)->env(['TMPDIR' => $temporary, 'PATH' => "{$bin}:" . getenv('PATH')])
         ->run(TimeLimit::command(2, ['bash', '-c', CodeFingerprint::SCRIPT, 'yak-fingerprint', '.']));
-    usleep(300000);
+    waitUntilFingerprintCleanedUp($temporary, (int) trim((string) file_get_contents("{$this->tempDir}/slow.pid")));
 
     expect($result->exitCode())->toBe(TimeLimit::TIMED_OUT)
         ->and(glob("{$temporary}/yak-fingerprint.*"))->toBe([])
@@ -528,6 +530,19 @@ it('stamps the response before a send and sends on when git fails', function () 
     expect($response->fresh())->state->toBe(ApiResponseState::Answered)
         ->and($response->fresh()->code_fingerprint)->toBeNull();
 });
+
+/**
+ * Waits until the stopped script removed its directory and its slow git ended, or five seconds passed. A busy machine
+ * runs the cleanup trap later than an idle one.
+ */
+function waitUntilFingerprintCleanedUp(string $temporary, int $slowPid): void
+{
+    $deadline = microtime(true) + 5;
+
+    while ((glob("{$temporary}/yak-fingerprint.*") !== [] || posix_kill($slowPid, 0)) && microtime(true) < $deadline) {
+        usleep(50000);
+    }
+}
 
 function cardEvents(Thread $thread): array
 {

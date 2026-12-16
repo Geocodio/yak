@@ -44,6 +44,7 @@ class VisibilityRoutes
         'threads.environment.show' => ['GET', '/threads/{thread}/environment'],
         'threads.files.tree' => ['GET', '/threads/{thread}/files?scope=repo'],
         'threads.files.show' => ['GET', '/threads/{thread}/files/content?scope=repo&path=README.md'],
+        'threads.files.image' => ['GET', '/threads/{thread}/files/image?scope=repo&path=logo.png'],
         'threads.files.update' => ['PUT', '/threads/{thread}/files/content', ['scope' => 'repo', 'path' => 'a.txt', 'content' => 'x', 'base_sha256' => ''], 409],
         'threads.preview.warm' => ['POST', '/threads/{thread}/preview/warm'],
         'threads.events.index' => ['GET', '/threads/{thread}/events'],

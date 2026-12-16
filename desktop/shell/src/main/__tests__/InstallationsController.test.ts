@@ -20,6 +20,7 @@ describe('InstallationsController', () => {
         const installationSet = new InstallationSet();
         const tabs = new TabManager({ onTabAdded: () => undefined, onTabRemoved: () => undefined, onActiveChanged: () => undefined, onStateChanged: () => undefined });
         const persistence: { current: PersistedWindow } = { current: emptyPersistedWindow };
+        const showNotice = vi.fn();
         const clearInstallationData = vi.fn((_id: string) => Promise.resolve());
         const ensureQuickRunning = vi.fn(() => Promise.resolve<'running' | 'unavailable'>('running'));
         const quick = {
@@ -35,7 +36,7 @@ describe('InstallationsController', () => {
             tabs,
             persistence,
             savePersistedWindow: () => undefined,
-            notices: { show: () => undefined, remove: () => undefined, entries: () => [] },
+            notices: { show: showNotice, remove: () => undefined, entries: () => [] },
             resumeTab: () => undefined,
             resumeSignedOut: () => undefined,
             hasView: () => false,
@@ -46,7 +47,7 @@ describe('InstallationsController', () => {
             openConnect: () => calls.push('connect'),
             appUrl: () => 'about:blank',
         });
-        return { controller, ensureQuickRunning, quick, installationSet, calls, tabs, persistence, clearInstallationData };
+        return { controller, ensureQuickRunning, quick, installationSet, calls, tabs, persistence, clearInstallationData, showNotice };
     }
 
     it('anInstallationsChangeAfterAnUnavailableLoadStartsYakQuickAgain', async () => {
@@ -88,13 +89,21 @@ describe('InstallationsController', () => {
         expect(clearInstallationData).not.toHaveBeenCalled();
     });
 
-    it('aFirstListMissingASavedInstallationClosesItsTabsButKeepsItsData', async () => {
+    it('aFirstListMissingASavedInstallationClosesItsTabsAndClearsItsData', async () => {
         const { controller, persistence, tabs, clearInstallationData } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
         persistence.current = { activeInstallation: null, installations: { 'saved-only': { urls: ['https://old.example.test/'], activeIndex: 0 } } };
         tabs.open('https://old.example.test/', true, { installationId: 'saved-only' });
         await controller.load();
         expect(tabs.state.tabs.some((tab) => tab.installationId === 'saved-only')).toBe(false);
-        expect(clearInstallationData).not.toHaveBeenCalled();
+        expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith('saved-only');
+    });
+
+    it('anInstallationUnpairedWhileTheShellWasClosedHasItsDataClearedOnTheFirstList', async () => {
+        const { controller, persistence, clearInstallationData } = setup([{ installations: [installation], defaultInstallation: installation.id }]);
+        persistence.current = { activeInstallation: null, installations: { 'unpaired-while-closed': { urls: ['https://old.example.test/'], activeIndex: 0 } } };
+        await controller.load();
+        expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith('unpaired-while-closed');
+        expect(Object.keys(persistence.current.installations)).not.toContain('unpaired-while-closed');
     });
 
     it('anInstallationRemovedFromANonEmptyListLosesItsTabsAndData', async () => {
@@ -108,6 +117,14 @@ describe('InstallationsController', () => {
         await controller.refresh();
         expect(tabs.state.tabs.some((tab) => tab.installationId === second.id)).toBe(false);
         expect(clearInstallationData).toHaveBeenCalledExactlyOnceWith(second.id);
+    });
+
+    it('anUnreadableStoreOnTheFirstListShowsItsOwnNoticeInsteadOfDidNotStart', async () => {
+        const { controller, tabs, showNotice } = setup([{ installations: [], defaultInstallation: null, isStoreReadable: false }]);
+        const tab = tabs.open('https://yak.example.test/', true, { installationId: null });
+        await controller.startTab(tab);
+        expect(showNotice).toHaveBeenCalledWith(tab.id, 'quickStoreUnreadable', null);
+        expect(showNotice).not.toHaveBeenCalledWith(expect.anything(), 'quickDidNotStart', expect.anything());
     });
 
     it('theWindowStaysHiddenWhileTheFirstAnswerIsPending', () => {

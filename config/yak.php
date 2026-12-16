@@ -312,6 +312,9 @@ return [
     |--------------------------------------------------------------------------
     */
 
+    // How long a pushed commit gets to show any CI activity on GitHub before Yak opens the pull request.
+    'ci_start_grace_seconds' => (int) env('YAK_CI_START_GRACE_SECONDS', 180),
+
     'ci_timeout_minutes' => (int) env('YAK_CI_TIMEOUT_MINUTES', 30),
 
     // Hard ceiling for a task in awaiting_ci while GitHub still reports a
@@ -790,6 +793,7 @@ return [
 
     'files' => [
         'max_edit_bytes' => (int) env('YAK_FILES_MAX_EDIT_BYTES', 1_000_000),
+        'max_image_bytes' => (int) env('YAK_FILES_MAX_IMAGE_BYTES', 10_000_000),
         'tree_limit' => (int) env('YAK_FILES_TREE_LIMIT', 2000),
     ],
 

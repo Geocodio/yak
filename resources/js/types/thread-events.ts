@@ -276,6 +276,8 @@ export type ThreadEventState = {
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
     apiRequestsVersion: number;
+    /** How many `diff.updated` events arrived; the diff and the change totals read again when it changes. */
+    diffVersion: number;
     connection: 'connecting' | 'live' | 'catching-up' | 'offline';
     lastSequence: number;
 };

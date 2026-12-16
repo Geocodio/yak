@@ -42,6 +42,7 @@ export class InstallationsController {
     private loading: Promise<LoadStatus> | null = null;
     private loadGeneration = 0;
     private isRetryingQuick = false;
+    private isStoreUnreadable = false;
 
     constructor(private readonly dependencies: InstallationsDependencies) {}
 
@@ -50,7 +51,8 @@ export class InstallationsController {
         this.loading ??= (async (): Promise<LoadStatus> => {
             if ((await this.dependencies.ensureQuickRunning()) === 'unavailable') return this.markUnavailable();
             const answer = await this.dependencies.quick.installations();
-            if ('error' in answer || answer.isStoreReadable === false) return this.markUnavailable();
+            this.isStoreUnreadable = !('error' in answer) && answer.isStoreReadable === false;
+            if ('error' in answer || this.isStoreUnreadable) return this.markUnavailable();
             this.state = 'ready';
             this.applyAnswer(answer);
             return 'ready';
@@ -109,8 +111,8 @@ export class InstallationsController {
         ]);
         const goneSet = new Set(gone);
         tabs.closeWhere((tab) => tab.installationId === null || goneSet.has(tab.installationId));
-        // Stored data goes only for an installation that was in the previous list; an id known only from the saved window loses its tabs, not its sign-in.
-        for (const id of removed) void dependencies.clearInstallationData(id);
+        // A readable list is the truth: every installation that is gone loses its stored data, including one unpaired while the shell was closed.
+        for (const id of gone) void dependencies.clearInstallationData(id);
         // A changed list may mean the person signed in: tabs that show "Signed out" try again.
         dependencies.resumeSignedOut();
         persistence.current = dropUnknownInstallations(persistence.current, knownIds);
@@ -155,12 +157,12 @@ export class InstallationsController {
         try {
             this.loading = null;
             this.loadGeneration += 1;
-            const affected = (): number[] => tabsShowing(notices.entries(), ['quickDidNotStart', 'startingQuick']);
+            const affected = (): number[] => tabsShowing(notices.entries(), ['quickDidNotStart', 'quickStoreUnreadable', 'startingQuick']);
             for (const tabId of affected()) notices.show(tabId, 'startingQuick', this.installationOfTab(tabId));
             const status = await this.load();
             for (const tabId of affected()) {
                 notices.remove(tabId);
-                if (status === 'unavailable') notices.show(tabId, 'quickDidNotStart', this.installationOfTab(tabId));
+                if (status === 'unavailable') notices.show(tabId, this.unavailablePage(), this.installationOfTab(tabId));
                 else if (this.dependencies.hasView(tabId)) this.dependencies.resumeTab(tabId);
             }
             if (status === 'ready') {
@@ -185,7 +187,7 @@ export class InstallationsController {
         clearTimeout(pendingTimer);
         // A retry started a newer attempt: this answer is stale.
         if (generation !== this.loadGeneration || !stillShown() || dependencies.hasView(tab.id)) return;
-        const page = quickStartNotice(status === 'ready' ? 'running' : 'unavailable');
+        const page = status === 'ready' ? quickStartNotice('running') : this.unavailablePage();
         if (page !== null) {
             dependencies.notices.show(tab.id, page, null);
             return;
@@ -193,6 +195,11 @@ export class InstallationsController {
         dependencies.notices.remove(tab.id);
         const installation = dependencies.installationSet.get(tab.installationId);
         if (installation !== null) dependencies.createView(tab, installation);
+    }
+
+    /** Yak Quick runs but could not read its installations: opening Yak Quick helps, starting it again does not. */
+    private unavailablePage(): 'quickDidNotStart' | 'quickStoreUnreadable' {
+        return this.isStoreUnreadable ? 'quickStoreUnreadable' : 'quickDidNotStart';
     }
 
     private installationOfTab(tabId: number): Installation | null {

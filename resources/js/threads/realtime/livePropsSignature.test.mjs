@@ -15,6 +15,10 @@ test('stays the same when nothing behind the props changed', () => {
     assert.equal(livePropsSignature('t1', { turn: null, thread: thread() }), livePropsSignature('t1', { turn: null, thread: thread() }));
 });
 
+test('changes when a fresh diff is stored, so the header totals reload', () => {
+    assert.notEqual(livePropsSignature('t1', { turn: null, thread: thread(), diffVersion: 0 }), livePropsSignature('t1', { turn: null, thread: thread(), diffVersion: 1 }));
+});
+
 test('changes when the cards above the composer change, so the page reloads its props', () => {
     assert.notEqual(livePropsSignature('t1', { turn: null, thread: thread({ showKey: 'a1' }) }), livePropsSignature('t1', { turn: null, thread: thread({ showKey: 'b2' }) }));
 });

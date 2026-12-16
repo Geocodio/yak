@@ -7,26 +7,34 @@ export function useDockState(): { activeId: string | null; setActiveId: (id: str
     const [activeId, setActiveIdState] = useState<string | null>(() => (typeof window === 'undefined' ? null : parseDockHash(window.location.hash)));
 
     const path = useRef(typeof window === 'undefined' ? '' : window.location.pathname);
+    // The panel shown, for the handlers below; every change of it goes through a hash change or `setActiveId`.
+    const active = useRef(activeId);
 
     useEffect(() => {
-        const onHashChange = () => setActiveIdState(parseDockHash(window.location.hash));
+        const onHashChange = () => {
+            active.current = parseDockHash(window.location.hash);
+            setActiveIdState(active.current);
+        };
         window.addEventListener('hashchange', onHashChange);
 
         return () => window.removeEventListener('hashchange', onHashChange);
     }, []);
 
-    // A refresh that started before the panel opened ends with the address it started with, which has no panel in it.
+    // A refresh ends with the address it started with: Inertia puts back the hash of that address. One that started
+    // before the panel opened has no panel in it, and one that started before the panel closed still has it, so the
+    // address no longer says what shows and a link to that panel would not change it. The panel shown wins.
     useEffect(
         () =>
             router.on('success', () => {
-                if (activeId !== null && window.location.hash === '' && window.location.pathname === path.current) {
-                    writeDockHash(activeId);
+                if (window.location.pathname === path.current && parseDockHash(window.location.hash) !== active.current) {
+                    writeDockHash(active.current);
                 }
             }),
-        [activeId],
+        [],
     );
 
     const setActiveId = useCallback((id: string | null) => {
+        active.current = id;
         setActiveIdState(id);
         path.current = window.location.pathname;
         writeDockHash(id);

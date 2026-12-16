@@ -8,6 +8,7 @@ use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Events\TaskStatusChanged;
+use App\Jobs\CheckCiStartedJob;
 use App\Jobs\FlushSteeringMessagesJob;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\ReRequestReviewJob;
@@ -213,6 +214,10 @@ class YakTask extends Model
                     $original instanceof TaskStatus ? $original : TaskStatus::tryFrom((string) $original),
                     $task->status,
                 );
+            }
+
+            if ($task->wasChanged('status') && $task->status === TaskStatus::AwaitingCi) {
+                CheckCiStartedJob::dispatchIfGitHubActions($task);
             }
 
             if ($task->wasChanged('status') && $task->status === TaskStatus::Success) {

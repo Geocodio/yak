@@ -722,6 +722,7 @@
                         "additions": 1,
                         "deletions": 1,
                         "isBinary": false,
+                        "sizeBytes": null,
                         "isTooLarge": false
                     }
                 ]

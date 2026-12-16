@@ -33,3 +33,20 @@ extension XCUIApplication {
         return "screen:\n" + lines.prefix(limit).joined(separator: "\n")
     }
 }
+
+extension XCUIElement {
+    /// Taps the element once its frame has stopped moving. A menu item exists while the menu is still sliding into
+    /// place, and on a slow hosted simulator a tap computed from that first frame lands beside the item: the menu
+    /// closes and its action never runs.
+    func tapWhenSettled(timeout: TimeInterval = Wait.appear) {
+        var previous = CGRect.null
+        let settled = NSPredicate { [self] _, _ in
+            guard exists, isHittable else { return false }
+            let current = frame
+            defer { previous = current }
+            return current == previous
+        }
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: timeout)
+        tap()
+    }
+}

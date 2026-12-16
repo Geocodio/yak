@@ -123,6 +123,8 @@ it('does not call the sandbox when the row was canceled before the send began', 
 });
 
 it('says in plain words how a send went wrong', function (string $error, string $method, string $sentence, ApiResponseState $state) {
+    // The limit counts the seconds the job has used, so a slow runner would otherwise name 299 seconds.
+    $this->freezeTime();
     $response = apiRow($this->thread, ApiResponseState::Queued, ['method' => $method]);
     $this->curl->shouldReceive('send')->once()->andReturn($error === 'incomplete' ? answered(['error' => $error, 'body' => 'par', 'bodyBytes' => 100, 'isBodyCut' => false]) : ApiCallResult::failed($error));
 

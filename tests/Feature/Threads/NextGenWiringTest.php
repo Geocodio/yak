@@ -19,7 +19,7 @@ use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 
-it('runs a natural turn from start to pause and keeps a private thread off another user\'s list', function () {
+it('runs a natural turn from start to finish, leaves the sandbox awake for a reply and keeps a private thread off another user\'s list', function () {
     Event::fake([TurnCompleted::class]);
     $owner = User::factory()->create();
     $other = User::factory()->create();

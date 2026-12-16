@@ -55,7 +55,7 @@ it('keeps the streams when the runner dies mid-turn', function () {
     expect($streams->channels('threads:'))->toBe(['threads:' . $thread->id]);
 });
 
-it('syncs the session and leaves the sandbox awake for a reply after a turn', function () {
+it('syncs the session and leaves the sandbox awake after a turn', function () {
     Queue::fake();
     $sessions = Mockery::mock(SessionFileSync::class);
     $sessions->shouldReceive('syncFromSandbox')->once();

@@ -19,7 +19,7 @@ beforeEach(function () {
     Process::fake();
     $github = Mockery::mock(AppService::class);
     $github->shouldReceive('getPullRequest')->andReturn([]);
-    $github->shouldReceive('knownAppBotLogin')->andReturn('yak[bot]');
+    $github->shouldReceive('knownAppBotLogin')->andReturn('yak-test[bot]');
     app()->instance(AppService::class, $github);
     config(['yak.deployments.hostname_suffix' => 'test']);
     // The catch-up window lives in Redis; the sweep reads the database fallback.

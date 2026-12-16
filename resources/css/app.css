@@ -1433,3 +1433,10 @@ details[open] > summary > .activity-chevron {
         transform: translateX(2px);
     }
 }
+
+/* The checkerboard under an image, so a transparent pixel is visible in both themes. */
+.checkerboard {
+    background-color: light-dark(#fff, #1d1e20);
+    background-image: conic-gradient(light-dark(#eceef1, #26272a) 25%, transparent 0 50%, light-dark(#eceef1, #26272a) 0 75%, transparent 0);
+    background-size: 16px 16px;
+}
