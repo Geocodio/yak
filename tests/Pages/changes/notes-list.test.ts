@@ -151,9 +151,10 @@ test('lists how Yak answered each note of a finished set, without edit or remove
 });
 
 test('removing the last unsent note next to a finished set does not reopen the list when Undo is over', async ({ yak, page }) => {
-    await yak.open('thread/changes/notes-settled');
-    const first = notesOf(yak)[0];
-    notesOf(yak).push({ ...first, id: 9, number: 9, state: 'ready', body: 'One more thing.', isMine: true, canEdit: true, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null });
+    await yak.open('thread/changes/notes-settled', undefined, undefined, (saved) => {
+        const notes = saved.answers!['/threads/thread01/notes'].notes;
+        notes.push({ ...notes[0], id: 9, number: 9, state: 'ready', body: 'One more thing.', isMine: true, canEdit: true, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null });
+    });
     yak.answer('DELETE', '/threads/thread01/notes/*', () => ({ status: 204 }));
     await openDiff(page);
 
