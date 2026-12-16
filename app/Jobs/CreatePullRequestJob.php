@@ -95,7 +95,7 @@ class CreatePullRequestJob implements ShouldQueue
             }
 
             $this->task->update(['pr_url' => $existing['html_url'], 'pr_number' => $existing['number'], 'pr_opened_at' => $this->task->pr_opened_at ?? now()]);
-            $this->syncPrimaryRow((int) $existing['number'], (string) $existing['html_url'], (string) ($existing['title'] ?? ''), (array) $existing);
+            $this->syncPrimaryRow((int) $existing['number'], (string) $existing['html_url'], (string) ($existing['title'] ?? ''), (array) $existing, keepOpenedByYak: true);
             $this->markCoOwned($gitHub, $repository, $installationId, (int) $existing['number']);
 
             return;
@@ -110,7 +110,7 @@ class CreatePullRequestJob implements ShouldQueue
                 'pr_url' => $existing['html_url'],
                 'pr_number' => $existing['number'],
             ]);
-            $this->syncPrimaryRow((int) $existing['number'], (string) $existing['html_url'], (string) ($existing['title'] ?? ''), (array) $existing);
+            $this->syncPrimaryRow((int) $existing['number'], (string) $existing['html_url'], (string) ($existing['title'] ?? ''), (array) $existing, keepOpenedByYak: true);
 
             Telemetry::record('pr.updated', ['pr_number' => (int) $existing['number']], task: $this->task);
 
@@ -198,6 +198,12 @@ class CreatePullRequestJob implements ShouldQueue
 
         $prNumber = $prResponse['number'];
         $prUrl = $prResponse['html_url'];
+        $openedAt = now();
+
+        // The URL, number and opening time are saved at once, and the thread flag with them, so Yak's own pull request
+        // is recognised before any further GitHub call and a screenshot link is served once the conversation has one.
+        $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber, 'pr_opened_at' => $openedAt]);
+        $this->syncPrimaryRow((int) $prNumber, (string) $prUrl, $title, (array) $prResponse);
 
         $this->bestEffort(fn () => app(PullRequestAuthor::class)->assignWhenOpenedByBot($gitHub, $person, $asPerson, $installationId, $repository->github_full_name, (int) $prNumber));
 
@@ -210,13 +216,8 @@ class CreatePullRequestJob implements ShouldQueue
             $labels[] = 'yak-co-owned';
         }
 
-        $openedAt = now();
-
-        // An approved PR is already open, so its URL is saved before anything
-        // that can fail, and the follow-up calls are best effort.
+        // An approved PR is already open, so the follow-up calls are best effort.
         if ($this->approvedRequest !== null) {
-            $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber, 'pr_opened_at' => $openedAt]);
-            $this->syncPrimaryRow((int) $prNumber, (string) $prUrl, $title, (array) $prResponse);
             $this->bestEffort(fn () => $gitHub->addLabels($installationId, $repository->github_full_name, $prNumber, $labels));
             $this->bestEffort(fn () => app(ResponsibleAssignee::class)->assign($this->task, $repository, $installationId, (int) $prNumber));
             $this->bestEffort(fn () => $this->recordOpened($prNumber, $openedAt));
@@ -226,14 +227,8 @@ class CreatePullRequestJob implements ShouldQueue
             return;
         }
 
-        // The address is saved first: a screenshot link is served only once its conversation has a pull request.
-        $this->task->update(['pr_url' => $prUrl, 'pr_number' => $prNumber]);
-
         $gitHub->addLabels($installationId, $repository->github_full_name, $prNumber, $labels);
         $this->bestEffort(fn () => app(ResponsibleAssignee::class)->assign($this->task, $repository, $installationId, (int) $prNumber));
-
-        $this->task->update(['pr_opened_at' => $openedAt]);
-        $this->syncPrimaryRow((int) $prNumber, (string) $prUrl, $title, (array) $prResponse);
 
         $this->recordOpened($prNumber, $openedAt);
         $this->dispatchDescriptionSync($repository, (int) $prNumber);
@@ -253,7 +248,7 @@ class CreatePullRequestJob implements ShouldQueue
     /**
      * @param  array<string, mixed>  $pullRequest
      */
-    private function syncPrimaryRow(int $number, string $url, string $title, array $pullRequest): void
+    private function syncPrimaryRow(int $number, string $url, string $title, array $pullRequest, bool $keepOpenedByYak = false): void
     {
         if ($this->task->thread_id === null) {
             return;
@@ -265,6 +260,15 @@ class CreatePullRequestJob implements ShouldQueue
             ->first();
 
         if ($row !== null) {
+            // A row that already records this pull request keeps who opened it: a person's linked pull request stays theirs.
+            $wasLinkedByPerson = $keepOpenedByYak && $row->pull_request_url === $url && ! $row->pull_request_opened_by_yak;
+
+            if ($wasLinkedByPerson) {
+                app(ThreadPullRequestSync::class)->recordLinked($row, $pullRequest + ['number' => $number, 'html_url' => $url, 'title' => $title !== '' ? $title : (string) $row->pull_request_title]);
+
+                return;
+            }
+
             app(ThreadPullRequestSync::class)->recordOpened($row, $number, $url, $title !== '' ? $title : (string) $row->pull_request_title, $pullRequest);
         }
     }

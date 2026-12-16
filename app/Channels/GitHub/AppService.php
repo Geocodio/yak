@@ -346,12 +346,13 @@ class AppService
      * @param  array<string, mixed>  $prData
      * @return array<string, mixed>
      */
-    public function createPullRequest(int $installationId, string $repoSlug, array $prData, ?string $userToken = null): array
+    public function createPullRequest(int $installationId, string $repoSlug, array $prData, #[\SensitiveParameter] ?string $userToken = null): array
     {
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
         $response = Http::withToken($userToken ?? $this->getInstallationToken($installationId))
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->withOptions(['allow_redirects' => ['strict' => true]])
             ->post("https://api.github.com/repos/{$repoSlug}/pulls", $prData);
 
         if ($userToken !== null && in_array($response->status(), [401, 403, 404], true)) {
@@ -369,13 +370,13 @@ class AppService
      * @param  array<string, mixed>  $prData
      * @return array<string, mixed>
      */
-    public function openPullRequest(int $installationId, string $repoSlug, array $prData, ?string $userToken = null): array
+    public function openPullRequest(int $installationId, string $repoSlug, array $prData, #[\SensitiveParameter] ?string $userToken = null): array
     {
         $this->refuseEmptyPullRequest($installationId, $repoSlug, $prData);
 
         $client = $userToken === null
             ? $this->installationClient($installationId)
-            : Http::withToken($userToken)->withHeaders(['Accept' => 'application/vnd.github+json']);
+            : Http::withToken($userToken)->withHeaders(['Accept' => 'application/vnd.github+json'])->withOptions(['allow_redirects' => ['strict' => true]]);
 
         /** @var array<string, mixed> */
         return $client

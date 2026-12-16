@@ -403,7 +403,7 @@ it('asks a person who never linked GitHub to link it', function () {
 });
 
 it('does not retry as the bot when GitHub answers 422 to the starter', function () {
-    expect(fn () => openWebPullRequestAs(starterWithToken(), Http::response(['message' => 'Validation Failed'], 422)))->not->toThrow(Throwable::class);
+    expect(fn () => openWebPullRequestAs(starterWithToken(), Http::response(['message' => 'Validation Failed'], 422)))->toThrow(RuntimeException::class, 'Validation Failed');
 
     expect(pullsPostTokens())->toBe(['Bearer ghu_alice']);
 });

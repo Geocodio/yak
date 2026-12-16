@@ -96,7 +96,7 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
             throw new \RuntimeException('Yak could not confirm its own bot login, so the pull request\'s author cannot be checked.');
         }
 
-        if (! OwnedPullRequest::isAuthoredBy($pullRequest, $botLogin)) {
+        if (! OwnedPullRequest::isYours($pullRequest, $botLogin, $fullName, $this->prNumber)) {
             Log::channel('yak')->warning('SyncPullRequestDescriptionJob: the description was not synced because the pull request\'s author is not Yak\'s bot', [
                 'repo' => $this->repoSlug,
                 'pr_number' => $this->prNumber,

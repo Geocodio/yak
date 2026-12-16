@@ -40,7 +40,7 @@ class PullRequestAuthor
     {
         $token = $person === null ? null : app(GitHubUserTokens::class)->for($person);
 
-        if ($token !== null) {
+        if ($person !== null && $token !== null) {
             try {
                 return ['pull' => $create($token), 'asPerson' => true];
             } catch (RequestException $exception) {
@@ -51,14 +51,14 @@ class PullRequestAuthor
                 }
 
                 if ($status === 401) {
-                    app(GitHubUserTokens::class)->forget($person);
+                    app(GitHubUserTokens::class)->forgetIfStill($person, $token);
                 }
             }
         }
 
         $pull = $create(null);
 
-        if ($person !== null && $logTo !== null) {
+        if ($person !== null && $logTo !== null && isset($pull['number'])) {
             TaskLogger::info($logTo, $person->github_id === null
                 ? 'Opened as Yak. Link GitHub in Settings to open pull requests as you.'
                 : 'Opened as Yak. Link GitHub again in Settings to open pull requests as you.');

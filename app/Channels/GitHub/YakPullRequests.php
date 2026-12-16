@@ -20,7 +20,7 @@ class YakPullRequests
 
         $url = strtolower("https://github.com/{$repoFullName}/pull/{$number}");
 
-        return ThreadRepository::query()->where('pull_request_opened_by_yak', true)->whereRaw('LOWER(pull_request_url) = ?', [$url])->exists()
-            || YakTask::query()->where('mode', '!=', TaskMode::Review)->where('targets_external_pr', false)->whereNotNull('pr_opened_at')->whereRaw('LOWER(pr_url) = ?', [$url])->exists();
+        return ThreadRepository::query()->withoutGlobalScopes()->where('pull_request_opened_by_yak', true)->whereRaw('LOWER(pull_request_url) = ?', [$url])->exists()
+            || YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->where('targets_external_pr', false)->whereNotNull('pr_opened_at')->whereRaw('LOWER(pr_url) = ?', [$url])->exists();
     }
 }

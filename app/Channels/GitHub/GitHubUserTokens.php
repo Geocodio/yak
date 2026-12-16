@@ -48,6 +48,16 @@ class GitHubUserTokens
         }
     }
 
+    /** Clears the token GitHub refused, unless another job has stored a newer one since. */
+    public function forgetIfStill(User $user, #[\SensitiveParameter] string $refusedToken): void
+    {
+        $user->refresh();
+
+        if ($user->github_access_token === $refusedToken) {
+            $this->forget($user);
+        }
+    }
+
     public function forget(User $user): void
     {
         $user->forceFill([
@@ -94,7 +104,14 @@ class GitHubUserTokens
 
         $accessToken = $response->json('access_token');
 
-        if (! $response->successful() || $response->json('error') !== null || ! is_string($accessToken)) {
+        $error = $response->json('error');
+
+        // Only a refresh token GitHub names as bad is dropped; a client-credentials or other error is not the person's to fix.
+        if ($error !== null && $error !== 'bad_refresh_token') {
+            return null;
+        }
+
+        if ($response->clientError() || $error !== null || ! is_string($accessToken)) {
             $this->forget($user);
 
             return null;

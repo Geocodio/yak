@@ -83,6 +83,26 @@ it('clears the token when the refresh is refused', function () {
     assertTokensCleared($user);
 });
 
+it('keeps the token when GitHub answers with an error that is not a bad refresh token', function () {
+    Http::fake(['github.com/login/oauth/access_token' => Http::response(['error' => 'incorrect_client_credentials'])]);
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
+    expect($user->fresh()->github_refresh_token)->toBe('ghr_old')
+        ->and($user->fresh()->github_access_token)->toBe('ghu_old');
+});
+
+it('clears only the token that was refused', function () {
+    $user = userWithGitHubToken();
+    User::find($user->id)->forceFill(['github_access_token' => 'ghu_newer'])->save();
+
+    app(GitHubUserTokens::class)->forgetIfStill($user, 'ghu_old');
+    expect($user->fresh()->github_access_token)->toBe('ghu_newer');
+
+    app(GitHubUserTokens::class)->forgetIfStill($user, 'ghu_newer');
+    assertTokensCleared($user);
+});
+
 it('clears the token when the refresh token has expired', function () {
     $user = userWithGitHubToken([
         'github_access_token_expires_at' => now()->subMinute(),

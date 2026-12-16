@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\FollowUpCommentParser;
 use App\Channels\GitHub\PullRequestSummonReplier;
+use App\Channels\GitHub\YakPullRequests;
 use App\Enums\HeldEventKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -144,7 +145,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
         $formatter = app(ReviewFeedbackFormatter::class);
         $feedbackText = $formatter->format('', '', $feedbackComments, '');
         $instructions = $mayChange
-            ? (data_get($pullRequest, 'user.type') === 'Bot' ? self::BOT_PREAMBLE : self::PREAMBLE) . "\n\n" . $this->descriptionRules((string) ($pullRequest['body'] ?? '')) . "\n\n" . $feedbackText
+            ? (YakPullRequests::isYaks($this->repoFullName, $this->prNumber, (string) data_get($pullRequest, 'user.login', '')) ? self::BOT_PREAMBLE : self::PREAMBLE) . "\n\n" . $this->descriptionRules((string) ($pullRequest['body'] ?? '')) . "\n\n" . $feedbackText
             : self::ANSWER_PREAMBLE . "\n\n" . $feedbackText;
         $reviewFeedback = $formatter->toReviewFeedback('', '', $feedbackComments, $this->summonerLogin, $prUrl);
 

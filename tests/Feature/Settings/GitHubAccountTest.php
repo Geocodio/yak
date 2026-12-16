@@ -179,7 +179,7 @@ it('forgets the user token on disconnect', function () {
         ->and($user->github_refresh_token_expires_at)->toBeNull();
 });
 
-it('stores only the GitHub id, login and linked time', function () {
+it('changes only the GitHub id, login, linked time and access token on linking', function () {
     $user = User::factory()->create();
     fakeGitHubUser();
     $this->actingAs($user);
