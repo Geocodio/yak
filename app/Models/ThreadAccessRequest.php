@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ThreadAccessRequestStatus;
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadAccessRequestFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -24,6 +25,8 @@ class ThreadAccessRequest extends Model
 {
     /** @use HasFactory<ThreadAccessRequestFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 

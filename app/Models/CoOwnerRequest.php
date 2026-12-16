@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\CoOwnerRequestFactory;
@@ -40,6 +41,8 @@ class CoOwnerRequest extends Model
 {
     /** @use HasFactory<CoOwnerRequestFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 
@@ -117,5 +120,10 @@ class CoOwnerRequest extends Model
     public function askedUsers(): Collection
     {
         return User::whereIn('id', $this->asked_user_ids)->get();
+    }
+
+    protected function threadIdForStates(): ?int
+    {
+        return YakTask::query()->withoutGlobalScopes()->whereKey($this->task_id)->value('thread_id');
     }
 }

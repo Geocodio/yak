@@ -14,6 +14,7 @@ use App\Jobs\RunFollowUpJob;
 use App\Jobs\SummarizeTaskDescriptionJob;
 use App\Models\Concerns\HasClarificationRounds;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskScope;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
@@ -90,6 +91,8 @@ class YakTask extends Model
 {
     /** @use HasFactory<YakTaskFactory> */
     use HasClarificationRounds, HasFactory, HasPublicId, ModelHasStateMachine;
+
+    use RecordsThreadStates;
 
     public const MAX_CLARIFICATION_ROUNDS = 3;
 
@@ -714,5 +717,13 @@ class YakTask extends Model
         $summary = (string) $this->description_summary;
 
         return $summary !== '' && strlen($summary) < strlen($firstLine) ? $summary : $firstLine;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function threadStateColumns(): array
+    {
+        return ['status', 'early_warning', 'tagged_co_owner_user_id', 'clarification_options', 'stop_kind'];
     }
 }

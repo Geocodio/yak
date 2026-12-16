@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
@@ -63,6 +64,8 @@ use Illuminate\Support\Str;
  */
 class ThreadRepository extends Model
 {
+    use RecordsThreadStates;
+
     /** Under the sandbox user's home, the one place the runner user can create directories. */
     public const EXTRAS_ROOT = '/home/yak/extras';
 
@@ -244,5 +247,10 @@ class ThreadRepository extends Model
     protected function openPullRequests(Builder $query): void
     {
         $query->where('pull_request_state', 'open');
+    }
+
+    protected function changesThreadStates(): bool
+    {
+        return $this->wasRecentlyCreated || array_filter(array_keys($this->getChanges()), fn (string $column): bool => str_starts_with($column, 'pull_request_') || in_array($column, ['ci_status', 'merge_position'], true)) !== [];
     }
 }

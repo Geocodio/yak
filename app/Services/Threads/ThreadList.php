@@ -807,7 +807,7 @@ class ThreadList
             $ids->push($root->owner_user_id);
         }
 
-        return $ids->filter()->map(fn (mixed $id): int => (int) $id)->unique()->values()->all();
+        return array_values($ids->filter()->map(fn (mixed $id): int => (int) $id)->unique()->all());
     }
 
     /**

@@ -14,13 +14,17 @@ beforeEach(function () {
     $this->device = $this->push->subscription($this->owner);
 });
 
-it('pushes the owner for opened, ci failed and ci passed', function (string $method) {
+it('pushes the owner for opened and ci failed', function (string $method) {
     $this->push->respondWith();
 
     app(PullRequestPush::class)->{$method}($this->task);
 
     $this->push->assertSentTo($this->device->endpoint);
-})->with(['opened', 'ciFailed', 'ciPassed']);
+})->with(['opened', 'ciFailed']);
+
+it('no longer pushes when CI passes', function () {
+    expect(method_exists(PullRequestPush::class, 'ciPassed'))->toBeFalse();
+});
 
 it('pushes nothing for a task without a thread', function () {
     app(PullRequestPush::class)->opened(YakTask::factory()->create(['thread_id' => null]));

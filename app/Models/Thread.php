@@ -19,6 +19,7 @@ use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
@@ -146,6 +147,8 @@ use Illuminate\Support\Str;
 #[ScopedBy(VisibleThreadScope::class)]
 class Thread extends Model
 {
+    use RecordsThreadStates;
+
     public const UNKNOWN_REPOSITORY = 'unknown';
 
     /** @use HasFactory<ThreadFactory> */
@@ -893,5 +896,18 @@ class Thread extends Model
     public function isOpen(): bool
     {
         return $this->status === ThreadStatus::Open;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function threadStateColumns(): array
+    {
+        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason'];
+    }
+
+    protected function threadIdForStates(): ?int
+    {
+        return $this->id;
     }
 }

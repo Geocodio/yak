@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StackThreadMessageKind;
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\StackThreadMessageFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,8 @@ class StackThreadMessage extends Model
 {
     /** @use HasFactory<StackThreadMessageFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 
@@ -84,5 +87,10 @@ class StackThreadMessage extends Model
     public function fromUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'from_user_id');
+    }
+
+    protected function threadIdForStates(): ?int
+    {
+        return $this->root_thread_id;
     }
 }

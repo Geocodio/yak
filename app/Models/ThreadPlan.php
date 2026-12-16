@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JointTestState;
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadPlanFactory;
 use Illuminate\Database\Eloquent\Collection;
@@ -32,6 +33,8 @@ class ThreadPlan extends Model
 {
     /** @use HasFactory<ThreadPlanFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 
