@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     Queue::fake();
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->admin()->create();
     $this->thread = Thread::factory()->create(['repo' => 'acme/website', 'owner_user_id' => $this->user->id, 'created_by_user_id' => $this->user->id, 'branch' => null]);
 });
 
