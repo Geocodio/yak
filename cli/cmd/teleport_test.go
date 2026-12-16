@@ -169,3 +169,50 @@ func TestSlashTeleportTakesDefaultsWithoutPrompting(t *testing.T) {
 		t.Fatalf("changes left behind:\n%s", status)
 	}
 }
+
+// writeNewerSession puts a second, more recently written session in the rig's project folder.
+func writeNewerSession(t *testing.T, r *teleportRig) string {
+	t.Helper()
+	other := "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
+	transcript := filepath.Join(r.ctx.Env("CLAUDE_CONFIG_DIR"), "projects", session.ProjectFolderName(r.ctx.Cwd), other+".jsonl")
+	if err := os.WriteFile(transcript, []byte(`{"type":"user","message":{"role":"user","content":"Other work"}}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return other
+}
+
+func TestSlashTeleportMovesThePluginsSessionNotTheNewest(t *testing.T) {
+	r := newTeleportRig(t)
+	r.local.Git("switch", "-q", "-c", "feat")
+	other := writeNewerSession(t, r)
+	if code := Run(r.ctx, []string{"slash-teleport", "--session", cmdSession, ""}); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, r.out, r.errb)
+	}
+	if _, ok := config.ReadMarker(r.ctx.ConfigDir, cmdSession); !ok {
+		t.Fatal("the plugin's session was not moved")
+	}
+	if _, ok := config.ReadMarker(r.ctx.ConfigDir, other); ok {
+		t.Fatal("the newest session was moved")
+	}
+}
+
+func TestSlashTeleportWithoutASessionIDNeverGuesses(t *testing.T) {
+	r := newTeleportRig(t)
+	r.local.Git("switch", "-q", "-c", "feat")
+	other := writeNewerSession(t, r)
+	if code := Run(r.ctx, []string{"slash-teleport", "--session", "", ""}); code == 0 {
+		t.Fatalf("a teleport without a session id succeeded: %s", r.out)
+	}
+	output := r.out.String() + r.errb.String()
+	if !strings.Contains(output, "Which session should move? Pass --session <id>.") || !strings.Contains(output, other) || !strings.Contains(output, cmdSession) {
+		t.Fatalf("output does not name the recent sessions:\n%s", output)
+	}
+	for _, id := range []string{cmdSession, other} {
+		if _, ok := config.ReadMarker(r.ctx.ConfigDir, id); ok {
+			t.Fatalf("session %s was moved", id)
+		}
+	}
+	if len(r.srv.Threads) != 0 {
+		t.Fatal("Yak was asked to take a thread")
+	}
+}

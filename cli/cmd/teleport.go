@@ -59,9 +59,18 @@ func init() {
 
 // runSlashTeleport runs teleport for the raw text after /yak.
 func runSlashTeleport(ctx *Context, args []string) int {
+	// The plugin passes the id of the session that ran the command, so the teleport never has to guess which one it is.
+	sessionID := ""
+	if len(args) >= 2 && args[0] == "--session" {
+		sessionID, args = args[1], args[2:]
+	}
 	argv, err := slash.TeleportArgs(strings.Join(args, " "))
 	if err != nil {
 		return usageError(ctx, err.Error())
+	}
+	if sessionID != "" {
+		// A --session typed into the command comes later and wins.
+		argv = append([]string{"--session", sessionID}, argv...)
 	}
 	// A slash command has no terminal for questions, so every prompt takes its default without being shown.
 	// The flow stays interactive so the defaults match a terminal run: tracked and untracked changes travel.
