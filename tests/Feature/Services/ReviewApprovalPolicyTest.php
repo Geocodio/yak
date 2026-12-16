@@ -5,10 +5,13 @@ use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
+use App\Enums\ThreadSource;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Ai;
@@ -76,16 +79,32 @@ it('stays off at level 1 and for inactive repositories', function () {
     expect(policyEvaluate(policyFiles(), policyReview())['mode'])->toBe('off');
 });
 
-it('holds a pull request Yak opened as a person', function () {
-    ThreadRepository::factory()->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
+it('holds a pull request Yak opened with no person behind the work', function (array $thread) {
+    ThreadRepository::factory()->for(Thread::factory()->state($thread))->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
 
     $decision = policyEvaluate(policyFiles(), policyReview());
-    expect($decision['reasons'])->toContain('Yak opened this pull request.');
-});
+    expect($decision['reasons'])->toBe(['Yak opened this pull request on its own.']);
+})->with([
+    'no creator' => [[]],
+    'automation' => [fn () => ['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Automation]],
+]);
+
+it('treats a pull request a person asked Yak for like their own, Yak commits included', function (string $author) {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Linear]))
+        ->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
+    $this->livePullRequest['user']['login'] = $author;
+    $this->pullRequestCommits = [['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']]];
+    $this->repo->setApproval(5, 'enforce', null);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview(), ['author' => $author]))->toMatchArray(['event' => 'APPROVE', 'reasons' => []]);
+    expect(policyEvaluate(policyFiles(), policyReview([new ReviewFinding('app/Thing.php', 3, 'must_fix', 'Bug', 'Broken.')]), ['author' => $author])['event'])->toBe('REQUEST_CHANGES');
+})->with(['opened as the person' => 'alice', 'opened as the bot' => 'yak[bot]']);
 
 it('holds a Yak-opened pull request', function () {
     $decision = policyEvaluate(policyFiles(), policyReview(), ['author' => 'Yak[bot]']);
-    expect($decision['reasons'])->toBe(['Yak opened this pull request.']);
+    expect($decision['reasons'])->toBe(['Yak opened this pull request on its own.']);
 });
 
 it('holds a pull request with a commit Yak wrote or co-authored', function (array $commit) {
@@ -329,7 +348,7 @@ it('holds when the live pull request no longer matches the review', function (ca
     'file count' => [fn ($t) => $t->livePullRequest['changed_files'] = 2, 'Changed file list is incomplete.'],
     'not found' => [fn ($t) => $t->github->shouldReceive('getPullRequestOrFail')->andReturn(null), 'Could not verify the pull request on GitHub.'],
     'throws' => [fn ($t) => $t->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('500')), 'Could not verify the pull request on GitHub.'],
-    'live author is the bot' => [fn ($t) => $t->livePullRequest['user']['login'] = 'yak[bot]', 'Yak opened this pull request.'],
+    'live author is the bot' => [fn ($t) => $t->livePullRequest['user']['login'] = 'yak[bot]', 'Yak opened this pull request on its own.'],
     'live author empty' => [fn ($t) => $t->livePullRequest['user'] = [], 'Pull request author is unknown.'],
 ]);
 
