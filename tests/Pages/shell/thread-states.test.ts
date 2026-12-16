@@ -131,3 +131,54 @@ test('a thread that comes onto the list on the live channel arrives with a short
     await expect(page.getByTestId('thread-row-arrived1').getByRole('link').first()).toHaveClass(/thread-row-arrive/);
     await expect(page.getByTestId('thread-row-parent01').getByRole('link').first()).not.toHaveClass(/thread-row-arrive/);
 });
+
+/** Notes every row that plays its arrival from now on; the class leaves when the motion ends, so a later look misses it. */
+async function recordArrivals(yak: Yak): Promise<() => Promise<string[]>> {
+    await yak.page.evaluate(() => {
+        const seen: string[] = [];
+        (window as unknown as { arrivals: string[] }).arrivals = seen;
+        const note = () => document.querySelectorAll('.thread-row-arrive').forEach((link) => {
+            const id = link.closest('[data-testid^="thread-row-"]')?.getAttribute('data-testid') ?? '';
+            if (!seen.includes(id)) {
+                seen.push(id);
+            }
+        });
+        new MutationObserver(note).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
+
+    return () => yak.page.evaluate(() => (window as unknown as { arrivals: string[] }).arrivals);
+}
+
+test('a row that arrives in a folded group shows plainly when the group is unfolded later', async ({ yak, page, live }) => {
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    await expect(page.getByTestId('thread-group-toggle-merged')).toBeVisible();
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+
+    const list = structuredClone(saved.props.threadList);
+    list.merged.push({ ...list.merged[0], id: 'merged02', title: 'Merged just now' });
+    answerThreadList(yak, { everyone: list });
+    live.send('private-user.1', 'thread-list.changed', {});
+    await expect(page.getByTestId('thread-group-merged').getByTestId('thread-group-count')).toHaveText('2');
+
+    const arrivals = await recordArrivals(yak);
+    await page.getByTestId('thread-group-toggle-merged').click();
+    await expect(page.getByTestId('thread-row-merged02')).toBeVisible();
+    expect(await arrivals()).toEqual([]);
+});
+
+test('switching back to Mine never plays the arrival for rows the refetch adds to the list the page brought', async ({ yak, page }) => {
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    const list = structuredClone(saved.props.threadList);
+    list.threads.unshift({ ...list.threads.find((row: Json) => row.id === 'parent01'), id: 'fetched1', title: 'Only in the refetch', children: [] });
+    answerThreadList(yak, { everyone: list });
+
+    await page.getByTestId('thread-filter-everyone').click();
+    await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
+    const arrivals = await recordArrivals(yak);
+    await page.getByTestId('thread-filter-mine').click();
+
+    // The tab shows the list the page brought, then the refetch puts the extra row back.
+    await expect.poll(() => yak.sentTo('GET', '/threads/list').length).toBeGreaterThan(1);
+    await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
+    expect(await arrivals()).toEqual([]);
+});

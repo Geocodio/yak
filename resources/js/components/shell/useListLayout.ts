@@ -66,20 +66,26 @@ export function useArrival(id: string): [boolean, () => void] {
 /**
  * The list as drawn. A refresh that moves a row to another group slides it there with a view transition, each row
  * carrying its own `view-transition-name`; a refresh that adds a row opens its place the same way while the row fades
- * in. Without support, or with reduced motion, the rows swap at once. `listKey` names the tab and filters: the first
- * answer for another list is a new list, not rows arriving.
+ * in. Without support, or with reduced motion, the rows swap at once. `listGeneration` grows with each answer for a
+ * newly picked tab or filter: that answer is a new list, not rows arriving.
  */
-export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping, listKey = ''): ThreadListData | null {
+export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping, listGeneration = 0): ThreadListData | null {
     const [shown, setShown] = useState(data);
-    const shownKey = useRef(listKey);
+    const shownGeneration = useRef(listGeneration);
+
+    // The rows have read their arrival by now (child layout effects run first); a row drawn later, such as one in a
+    // group unfolded afterwards, shows plainly.
+    useLayoutEffect(() => {
+        arriving.clear();
+    }, [shown]);
 
     // Before paint, so a refresh that moves nothing never shows the old rows for a frame.
     useLayoutEffect(() => {
         if (data === shown) {
             return;
         }
-        const isSameList = shownKey.current === listKey;
-        shownKey.current = listKey;
+        const isSameList = shownGeneration.current === listGeneration;
+        shownGeneration.current = listGeneration;
         const arrived = isSameList ? arrivedRows(shown, data) : [];
         arriving.clear();
         arrived.forEach((id) => arriving.add(id));

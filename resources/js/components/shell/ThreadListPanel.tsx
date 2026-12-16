@@ -60,9 +60,10 @@ export function ThreadListPanel({
         clearFilters,
         applyView,
         isLoading,
+        listGeneration,
     } = useThreadList(props.threadList, { threadId: activeThreadId, listTab: (props as { listTab?: unknown }).listTab ?? null });
     const { hasStates, grouping, collapsed, pickGrouping, showGrouping, toggleGroup } = useListPreferences(latest ?? props.threadList);
-    const data = useListMotion(latest, grouping, JSON.stringify([filter, sources, starters, repos]));
+    const data = useListMotion(latest, grouping, listGeneration);
     const groups = data === null ? [] : hasStates ? listGroups(data, grouping) : legacyGroups(data);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
