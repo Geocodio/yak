@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright/test';
 import { expect, priya, test, type Yak } from '../support/yak.ts';
-import { previewTab } from './helpers.ts';
+import { choose, pickResponse, previewTab } from './helpers.ts';
 
 /* The request client of the Preview panel: the list of requests and the editor. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';
@@ -171,24 +171,26 @@ test('a body offers its named examples, an upload-only endpoint says so, and old
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();
     await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
-    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await choose(page, 'Method', 'POST');
     await page.getByTestId('api-tab-body').click();
 
     const examples = page.getByLabel('Example', { exact: true });
-    await expect(examples.locator('option')).toHaveText(['Two orders', 'One order']);
+    await examples.click();
+    await expect(page.getByRole('option')).toHaveText(['Two orders', 'One order']);
+    await page.keyboard.press('Escape');
     const body = page.getByRole('textbox', { name: 'Body', exact: true });
     await expect(body).toContainText('red widget');
-    await examples.selectOption('One order');
+    await choose(page, 'Example', 'One order');
     await expect(body).toContainText('blue widget');
     await expect(body).not.toContainText('red widget');
     await expect(body).not.toContainText('red widget');
 
     await page.getByLabel('Path', { exact: true }).fill('/v1/orders/upload');
-    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await choose(page, 'Method', 'POST');
     await expect(page.getByTestId('api-upload-only')).toBeVisible();
 
     await page.getByLabel('Path', { exact: true }).fill('/v1.1/search');
-    await page.getByLabel('Method', { exact: true }).selectOption('GET');
+    await choose(page, 'Method', 'GET');
     await expect(page.getByText('Hints are from v1.2.')).toBeVisible();
 });
 
@@ -198,7 +200,9 @@ test('two keys are listed with No key, and Make new keys sends nothing', async (
     await page.getByTestId('api-tab-headers').click();
 
     const key = page.getByLabel('API key', { exact: true });
-    await expect(key.locator('option')).toHaveText(['Test key', 'Admin key', 'No key']);
+    await key.click();
+    await expect(page.getByRole('option')).toHaveText(['Test key', 'Admin key', 'No key']);
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Make new keys' }).click();
     await yak.waitForSent('POST', '/threads/thread01/api-test-keys/reset');
     expect(yak.sentTo('POST', list)).toHaveLength(0);
@@ -249,7 +253,7 @@ test('Enter in a field sends, and so does Cmd+Enter in the body', async ({ yak, 
 
     await page.getByTestId('api-new-request').click();
     await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
-    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await choose(page, 'Method', 'POST');
     await page.getByTestId('api-tab-body').click();
     await page.getByRole('textbox', { name: 'Body', exact: true }).fill('["a"]');
     await page.getByRole('textbox', { name: 'Body', exact: true }).press('Meta+Enter');
@@ -262,7 +266,7 @@ test('invalid JSON warns and still sends, and an empty path parameter blocks the
     await openRequests(yak, page);
     await page.getByTestId('api-new-request').click();
     await page.getByLabel('Path', { exact: true }).fill('/v1/orders');
-    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await choose(page, 'Method', 'POST');
     await page.getByTestId('api-tab-body').click();
     await page.getByRole('textbox', { name: 'Body', exact: true }).fill('{"a":');
     await expect(page.getByText('This is not valid JSON. You can still send it.')).toBeVisible();
@@ -345,7 +349,7 @@ test('a new request takes the body of its endpoint only when the method is the e
     await page.getByTestId('api-tab-body').click();
     await expect(page.getByRole('textbox', { name: 'Body', exact: true })).not.toContainText('widget');
 
-    await page.getByLabel('Method', { exact: true }).selectOption('POST');
+    await choose(page, 'Method', 'POST');
     await expect(page.getByRole('textbox', { name: 'Body', exact: true })).toContainText('widget');
 });
 
@@ -419,11 +423,11 @@ test('an optional parameter that was only suggested is off until a value is type
     await page.getByTestId('api-new-request').click();
     await page.getByTestId('api-endpoint-suggestions').getByRole('button').first().click();
 
-    await expect(page.getByLabel('Send min_total')).not.toBeChecked();
-    await expect(page.getByLabel('Send q')).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Send min_total' })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Send q' })).toBeChecked();
 
     await value(page, 'min_total').fill('0.5');
-    await expect(page.getByLabel('Send min_total')).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Send min_total' })).toBeChecked();
 
     await value(page, 'q').fill('blue');
     await page.getByTestId('api-send').click();

@@ -1,4 +1,4 @@
-import { Button, cn } from '@geocodio/console-ui';
+import { Button, Select, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, type ClipboardEvent } from 'react';
 import { methodTone } from './methodTone';
 
@@ -38,11 +38,7 @@ export function AddressBar({ method, path, host, isNew, isSending, isDisabled, o
     return (
         <div className="flex items-center gap-2 px-3 pt-3 @max-[44rem]:flex-wrap">
             <div className="flex min-w-0 flex-1 items-center rounded-control border border-hair bg-app focus-within:border-accent @max-[44rem]:basis-full">
-                <select aria-label="Method" value={method} onChange={(event) => onMethod(event.target.value)} className={cn('shrink-0 cursor-pointer border-r border-hair bg-transparent py-1.5 pl-2.5 pr-1 font-mono text-[12px] font-semibold outline-none', methodTone(method))}>
-                    {methods.map((candidate) => (
-                        <option key={candidate}>{candidate}</option>
-                    ))}
-                </select>
+                <Select aria-label="Method" options={methods.map((candidate) => ({ value: candidate, label: candidate }))} value={method} onChange={(next) => next !== null && onMethod(next)} className={cn('h-auto shrink-0 gap-1 rounded-none border-0 border-r border-hair-strong bg-transparent py-1.5 pl-2.5 pr-1.5 font-mono text-[12px] font-semibold shadow-none', methodTone(method))} />
                 {host !== null && <span className="shrink-0 pl-1.5 font-mono text-[12.5px] text-faint" data-testid="api-host">{host}</span>}
                 <input
                     ref={pathInput}

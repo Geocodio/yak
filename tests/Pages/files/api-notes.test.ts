@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { previewTab, showFromList } from './helpers.ts';
+import { pickResponse, previewTab, showFromList } from './helpers.ts';
 
 
 /* A note on an API response. The server is the saved page `thread/api-requests`. */
@@ -99,7 +99,9 @@ test('a note that opens its response while Requests is shown selects it', async 
 
     await showFromList(page, 2);
     await expect(item(page, 'apireq01')).toHaveAttribute('aria-current', 'true');
-    await expect(page.getByLabel('Response shown')).toHaveValue('apireq01old');
+    await page.getByLabel('Response shown').click();
+    await expect(page.getByTestId('api-response-option-apireq01old')).toHaveAttribute('aria-checked', 'true');
+    await page.keyboard.press('Escape');
 });
 
 test('a note in the conversation opens its response in Requests', async ({ yak, page }) => {

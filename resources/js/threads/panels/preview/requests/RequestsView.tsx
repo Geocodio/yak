@@ -306,7 +306,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
         // A container query styles what is inside the container, so the layout that follows the panel's width sits one level down.
         <div className="@container flex min-h-0 min-w-0 flex-1" data-testid="api-requests-view">
             <div
-                className="flex min-h-0 min-w-0 flex-1 @max-[44rem]:flex-col @max-[44rem]:[&_[role=tab]]:min-w-11 @max-[44rem]:[&_button]:min-h-11 @max-[44rem]:[&_button]:min-w-11 @max-[44rem]:[&_input:not([type=checkbox])]:min-h-11 @max-[44rem]:[&_select]:min-h-11"
+                className="flex min-h-0 min-w-0 flex-1 @max-[44rem]:flex-col @max-[44rem]:[&_[role=tab]]:min-w-11 @max-[44rem]:[&_button]:min-h-11 @max-[44rem]:[&_button]:min-w-11 @max-[44rem]:[&_input:not([type=checkbox])]:min-h-11"
                 onKeyDown={(event) => {
                     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
                         event.preventDefault();

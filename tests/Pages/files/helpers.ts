@@ -69,3 +69,15 @@ export async function showFromList(page: Page, number: number): Promise<void> {
     await page.getByTestId('notes-tray-toggle').click();
     await page.getByTestId('notes-list').locator(`[data-testid="notes-list-row"][data-note-number="${number}"]`).getByTestId('notes-list-show').click();
 }
+
+/** Picks an option of a console-ui select by its label and the option's name. */
+export async function choose(page: Page, label: string, option: string): Promise<void> {
+    await page.getByLabel(label, { exact: true }).click();
+    await page.getByRole('option', { name: option, exact: true }).click();
+}
+
+/** Opens the response history menu and picks the response with this id. */
+export async function pickResponse(page: Page, id: string): Promise<void> {
+    await page.getByLabel('Response shown').click();
+    await page.getByTestId(`api-response-option-${id}`).click();
+}
