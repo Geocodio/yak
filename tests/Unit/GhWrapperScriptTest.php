@@ -38,23 +38,45 @@ it('refuses merges and deletes', function (array $arguments) {
     'merge endpoint' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/merge']],
     'merges endpoint' => [['api', 'repos/o/r/merges', '-f', 'base=main']],
     'ref delete' => [['api', '--method', 'DELETE', 'repos/o/r/git/refs/heads/x']],
+    'joined -XDELETE' => [['api', '-XDELETE', 'repos/o/r/git/refs/heads/x']],
+    'lowercase -X delete' => [['api', '-X', 'delete', 'repos/o/r/git/refs/heads/x']],
+    'lowercase --method=delete' => [['api', '--method=delete', 'repos/o/r/git/refs/heads/x']],
 ]);
 
 it('hands the token file content to the real gh as GH_TOKEN', function () {
-    $token = 'ghu_example';
+    $files = [];
+    try {
+        $realGh = $files[] = tempnam(sys_get_temp_dir(), 'realgh');
+        file_put_contents($realGh, "#!/bin/sh\nprintf '%s' \"\$GH_TOKEN\"\n");
+        chmod($realGh, 0755);
+
+        $tokenFile = $files[] = tempnam(sys_get_temp_dir(), 'ghtoken');
+        file_put_contents($tokenFile, 'ghu_example');
+
+        $wrapper = $files[] = tempnam(sys_get_temp_dir(), 'ghwrapper');
+        file_put_contents($wrapper, str_replace('/home/yak/.config/yak/gh-token', $tokenFile, IncusSandboxManager::ghWrapperScript()));
+        chmod($wrapper, 0755);
+
+        $process = new Process([$wrapper, 'pr', 'view'], null, ['YAK_REAL_GH' => $realGh]);
+        $process->run();
+
+        expect($process->getOutput())->toBe('ghu_example');
+    } finally {
+        array_map('unlink', $files);
+    }
+});
+
+it('passes arguments with spaces and quotes through unchanged', function () {
     $realGh = tempnam(sys_get_temp_dir(), 'realgh');
-    file_put_contents($realGh, "#!/bin/sh\nprintf '%s' \"\$GH_TOKEN\"\n");
-    chmod($realGh, 0755);
+    try {
+        file_put_contents($realGh, "#!/bin/sh\nfor argument in \"\$@\"; do printf '%s\\n' \"\$argument\"; done\n");
+        chmod($realGh, 0755);
 
-    $script = str_replace('/home/yak/.config/yak/gh-token', $tokenFile = tempnam(sys_get_temp_dir(), 'ghtoken'), IncusSandboxManager::ghWrapperScript());
-    file_put_contents($tokenFile, $token);
-    $wrapper = tempnam(sys_get_temp_dir(), 'ghwrapper');
-    file_put_contents($wrapper, $script);
-    chmod($wrapper, 0755);
+        $body = 'it\'s a "test" here';
+        [$exitCode, $output] = runGhWrapper(['issue', 'comment', '1', '--body', $body], $realGh);
 
-    $process = new Process([$wrapper, 'pr', 'view'], null, ['YAK_REAL_GH' => $realGh]);
-    $process->run();
-
-    expect($process->getOutput())->toBe($token);
-    array_map('unlink', [$realGh, $tokenFile, $wrapper]);
+        expect($exitCode)->toBe(0)->and($output)->toBe("issue\ncomment\n1\n--body\n{$body}");
+    } finally {
+        unlink($realGh);
+    }
 });

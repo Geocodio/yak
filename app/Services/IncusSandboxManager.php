@@ -357,13 +357,14 @@ if [ "$1" = "api" ]; then
             */merge | */merges) refuse ;;
             */git/refs/*) hasRefsPath=1 ;;
         esac
-        case "$previous:$argument" in
-            -X:DELETE | --method:DELETE) isDelete=1 ;;
+        upper="$(printf '%s' "$argument" | tr '[:lower:]' '[:upper:]')"
+        case "$previous:$upper" in
+            -X:DELETE | --METHOD:DELETE) isDelete=1 ;;
         esac
-        case "$argument" in
-            --method=DELETE) isDelete=1 ;;
+        case "$upper" in
+            -XDELETE | --METHOD=DELETE) isDelete=1 ;;
         esac
-        previous="$argument"
+        previous="$upper"
     done
     if [ -n "$isDelete" ] && [ -n "$hasRefsPath" ]; then
         refuse
