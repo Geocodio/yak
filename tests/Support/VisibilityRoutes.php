@@ -77,7 +77,7 @@ class VisibilityRoutes
         'threads.decisions.pick' => ['POST', '/threads/{thread}/decisions/5/pick', ['pick' => 'a'], 404],
         'threads.notes.update' => ['PATCH', '/threads/{thread}/notes/5', ['body' => 'Edited'], 404],
         'threads.notes.destroy' => ['DELETE', '/threads/{thread}/notes/5', [], 404],
-        'threads.notes.restore' => ['POST', '/threads/{thread}/notes/5/restore', [], 410],
+        'threads.notes.restore' => ['POST', '/threads/{thread}/notes/5/restore', [], 302],
         'threads.stop' => ['POST', '/threads/{thread}/stop'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
