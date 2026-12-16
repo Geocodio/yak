@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Settings;
 
-use App\Channels\GitHub\GitHubUserTokens;
 use App\Http\Controllers\Controller;
 use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
@@ -70,8 +69,8 @@ class GitHubAccountController extends Controller
     public function disconnect(GitHubKeyDirectory $keyDirectory): RedirectResponse
     {
         $user = $this->authenticatedUser();
-        // A usable token, so the grant is found at GitHub; an expired one answers 404 and leaves the grant alive.
-        $accessToken = app(GitHubUserTokens::class)->for($user) ?? $user->github_access_token;
+        $accessToken = $user->github_access_token;
+        $refreshToken = $user->github_refresh_token;
 
         $user->forceFill([
             'github_id' => null,
@@ -86,7 +85,7 @@ class GitHubAccountController extends Controller
         $keyDirectory->revoke($user);
 
         if ($accessToken !== null) {
-            RevokeGitHubGrantJob::dispatch($user->id, $accessToken);
+            RevokeGitHubGrantJob::dispatch($user->id, $accessToken, $refreshToken);
         }
 
         return redirect()->route('profile.edit')->with('success', 'GitHub disconnected.');

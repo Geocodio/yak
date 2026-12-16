@@ -19,7 +19,9 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -342,17 +344,57 @@ it('retries retiring a token that could not be rotated', function () {
     expect(fn () => app()->call([new RetirePersonGhTokensJob($thread->id), 'handle']))->toThrow(RuntimeException::class);
 });
 
-it('disconnecting GitHub revokes the person\'s live sandbox tokens', function () {
+it('disconnecting GitHub makes no call to GitHub and queues the revocation', function () {
     $thread = personGhThread();
     personGhTurn($thread, $this->jane);
     app(ThreadGitHubCredentials::class)->install($thread);
+    Http::preventStrayRequests();
+    Http::fake();
 
     $this->actingAs($this->jane)->delete(route('settings.github.disconnect'))->assertRedirect();
 
-    Queue::assertPushed(RevokeGitHubGrantJob::class);
-    Http::fake(['api.github.com/applications/*/grant' => Http::response(null, 204), '*' => Http::response([])]);
-    Queue::pushed(RevokeGitHubGrantJob::class)->each(fn (RevokeGitHubGrantJob $job) => app()->call([$job, 'handle']));
+    Http::assertNothingSent();
+    Queue::assertPushed(RevokeGitHubGrantJob::class, fn (RevokeGitHubGrantJob $job): bool => $job->accessToken === 'ghu_a' && $job->refreshToken === 'ghr_old');
+});
 
-    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_contains($request->url(), '/grant') && $request['access_token'] === 'ghu_a');
+it('the revocation job revokes the grant and moves the person\'s sandboxes to read-only', function () {
+    $thread = personGhThread();
+    personGhTurn($thread, $this->jane);
+    app(ThreadGitHubCredentials::class)->install($thread);
+    $this->jane->forceFill(['github_id' => null, 'github_access_token' => null, 'github_refresh_token' => null])->save();
+    Http::swap(new Factory);
+    Http::fake(['api.github.com/applications/*/grant' => Http::response(null, 204)]);
+
+    app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_a', 'ghr_old'), 'handle']);
+
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_ends_with($request->url(), '/grant') && $request['access_token'] === 'ghu_a');
+    Http::assertSentCount(1);
     Queue::assertPushed(InstallThreadGhTokenJob::class, fn (InstallThreadGhTokenJob $job): bool => $job->threadId === $thread->id);
+});
+
+it('the revocation job trades the refresh token for a new access token when the first one is unknown', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/applications/*/grant' => Http::sequence()->push(null, 404)->push(null, 204),
+        'github.com/login/oauth/access_token' => Http::response(['access_token' => 'ghu_fresh', 'refresh_token' => 'ghr_next']),
+    ]);
+
+    app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_expired', 'ghr_old'), 'handle']);
+
+    $deleted = Http::recorded(fn (Request $request): bool => $request->method() === 'DELETE')->map(fn (array $pair) => $pair[0]['access_token'])->values()->all();
+    expect($deleted)->toBe(['ghu_expired', 'ghu_fresh']);
+});
+
+it('the revocation job counts a refused refresh as done and a GitHub outage as a retry', function () {
+    Http::swap(new Factory);
+    Http::fake([
+        'api.github.com/applications/*/grant' => Http::response(null, 404),
+        'github.com/login/oauth/access_token' => Http::response(['error' => 'bad_refresh_token']),
+    ]);
+    app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_expired', 'ghr_old'), 'handle']);
+    Http::assertSentCount(2);
+
+    Http::swap(new Factory);
+    Http::fake(['api.github.com/applications/*/grant' => Http::response(null, 502)]);
+    expect(fn () => app()->call([new RevokeGitHubGrantJob($this->jane->id, 'ghu_a', 'ghr_old'), 'handle']))->toThrow(RequestException::class);
 });
