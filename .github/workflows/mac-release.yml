@@ -81,13 +81,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      # Build intermediates only: no signed product and no key is in this folder.
-      - name: Cache the Swift build
-        uses: actions/cache@v6
-        with:
-          path: desktop/quick/.build/DerivedData
-          key: swift-derived-${{ runner.os }}-${{ hashFiles('ios/.xcode-version') }}-${{ hashFiles('desktop/quick/**/*.swift', 'desktop/quick/project.yml', 'ios/Shared/Uploads/**/*.swift', 'desktop/quick/Package.resolved') }}
-          restore-keys: swift-derived-${{ runner.os }}-${{ hashFiles('ios/.xcode-version') }}-
       - name: Install packages
         working-directory: desktop/shell
         run: npm ci
