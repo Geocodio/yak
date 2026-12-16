@@ -8,7 +8,7 @@ import { HtmlFullscreen } from './htmlFullscreen';
 import { decideFullscreenLayout } from './fullscreenLayout';
 import { consumeUpdateMarker, decideKeptHidden, startIdleInstallWatcher, writeUpdateMarker } from './idleInstall';
 import { prepareUpdateInstall } from './updater';
-import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall, ShutdownFlag as recoverInstall, restartToUpdate, startInstall } from './windowClose';
+import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVisibility, QuitGuard, recoverFromInstall as recoverInstall, ShutdownFlag, restartToUpdate, startInstall } from './windowClose';
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
