@@ -72,6 +72,7 @@ SH);
     $result = runInstallScript($this->sandbox, $this->get(route('install'))->getContent());
 
     expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
+    expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
     expect(trim(file_get_contents($this->sandbox . '/home/calls.log')))->toBe(implode("\n", [
         'claude plugin marketplace add Acme/yak-fork',
         'claude plugin install yak@yak',
