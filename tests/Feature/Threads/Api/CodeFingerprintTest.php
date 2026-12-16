@@ -368,13 +368,15 @@ it('follows a relative alternate and gives null for a path it cannot pass on', f
 
 it('works in a linked worktree and in a repository with a submodule', function () {
     $workspace = $this->git->workspace;
-    $identity = ['git', '-c', 'user.name=A', '-c', 'user.email=a@example.com'];
+    // Git's automatic maintenance runs detached after a commit or a fetch, and its lock and repacks would change the
+    // `.git` tree this test compares.
+    $identity = ['git', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', '-c', 'user.name=A', '-c', 'user.email=a@example.com'];
     Process::path($workspace)->run([...$identity, 'commit', '--allow-empty', '-m', 'base'])->throw();
     Process::path($workspace)->run(['git', 'worktree', 'add', "{$this->tempDir}/linked"])->throw();
     $inner = fingerprintCheckout("{$this->tempDir}/inner");
     Process::path($inner)->run(['git', 'add', '-A'])->throw();
     Process::path($inner)->run([...$identity, 'commit', '-m', 'inner'])->throw();
-    Process::path($workspace)->run(['git', '-c', 'protocol.file.allow=always', 'submodule', 'add', $inner, 'sub'])->throw();
+    Process::path($workspace)->run([...$identity, '-c', 'protocol.file.allow=always', 'submodule', 'add', $inner, 'sub'])->throw();
 
     $linked = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
     ThreadRepository::factory()->create(['thread_id' => $linked->id, 'role' => RepositoryRole::Primary, 'sandbox_path' => "{$this->tempDir}/linked"]);
