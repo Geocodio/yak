@@ -379,6 +379,10 @@ class WebhookController extends Controller
 
     private function handleCheckSuite(Request $request, AppService $github): JsonResponse
     {
+        if ($request->input('action') === 'rerequested') {
+            return $this->rerunConfigCheck($request);
+        }
+
         if ($request->input('action') !== 'completed') {
             return response()->json(['ok' => true, 'skipped' => 'not a check_suite.completed event']);
         }
@@ -556,6 +560,28 @@ class WebhookController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * "Re-run all checks" on Yak's own check suite runs the `yak / config` check again on the same
+     * commit, for a change to the rules that Yak took up after the check ran.
+     */
+    private function rerunConfigCheck(Request $request): JsonResponse
+    {
+        $appId = (string) config('yak.channels.github.app_id');
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($appId === '' || (string) $request->input('check_suite.app.id', '') !== $appId || $repository === null || ! $repository->is_active) {
+            return response()->json(['ok' => true, 'skipped' => 'not a check suite of Yak on an active repository']);
+        }
+
+        $pullRequestNumbers = $this->checkSuitePullRequestNumbers($request);
+
+        foreach ($pullRequestNumbers as $pullRequestNumber) {
+            RunConfigCheckJob::dispatch($repository->id, $pullRequestNumber, (string) $request->input('check_suite.head_sha'));
+        }
+
+        return response()->json(['ok' => true, 'config_checks' => count($pullRequestNumbers)]);
     }
 
     /**
