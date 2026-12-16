@@ -43,3 +43,40 @@ test('nothing is shown once everything is set up', async ({ yak, page }) => {
     await expect(page.getByTestId('rail-settings')).toBeVisible();
     await expect(page.getByTestId('setup-bar')).toHaveCount(0);
 });
+
+test('a person whose GitHub link has no token is asked to reconnect, and the bar can be dismissed', async ({ yak, page }) => {
+    await yak.open('shell/devices', (props) => {
+        props.setup.opensPullRequestsAsYou = false;
+    });
+
+    const bar = page.getByTestId('setup-bar');
+    await expect(bar).toHaveAttribute('data-state', 'github-reconnect');
+    await expect(bar).toContainText('Your pull requests open as Yak');
+    await expect(bar).toContainText('Reconnect GitHub once and they open under your name.');
+    await expect(page.getByTestId('setup-bar-reconnect-github')).toHaveText('Reconnect GitHub');
+
+    await page.getByTestId('setup-bar-dismiss').click();
+    await expect(bar).toHaveCount(0);
+});
+
+test('a person with no linked GitHub is asked to connect it, ahead of the Claude and Teleport rows', async ({ yak, page }) => {
+    await yak.open('shell/devices', (props) => {
+        props.setup.hasLinkedGitHub = false;
+        props.setup.opensPullRequestsAsYou = false;
+    });
+
+    const bar = page.getByTestId('setup-bar');
+    await expect(bar).toHaveAttribute('data-state', 'github-connect');
+    await expect(bar).toContainText('Connect GitHub and they open under your name.');
+    await expect(page.getByTestId('setup-bar-connect-github')).toHaveText('Connect GitHub');
+    await expect(page.getByTestId('setup-bar-dismiss')).toBeVisible();
+});
+
+test('the Mac app is not offered the GitHub bar, only the other setup rows', async ({ yak, page }) => {
+    await yak.open('shell/devices', (props) => {
+        props.isDesktopSession = true;
+        props.setup.hasLinkedGitHub = false;
+    });
+
+    await expect(page.getByTestId('setup-bar')).toHaveAttribute('data-state', 'both');
+});

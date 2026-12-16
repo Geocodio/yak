@@ -32,6 +32,7 @@ class ProfileController extends Controller
                 'github' => $user->hasLinkedGitHub() ? [
                     'login' => $user->github_login,
                     'linkedAt' => Carbon::parse($user->github_linked_at)->toIso8601String(),
+                    'opensPullRequestsAsYou' => $user->github_access_token !== null,
                 ] : null,
                 'emailToYak' => $this->emailToYak($user),
             ],

@@ -3,7 +3,7 @@
 namespace App\Actions;
 
 use App\Channels\GitHub\AllowedPeople;
-use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\YakPullRequests;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PrReview;
@@ -80,7 +80,7 @@ class EnqueuePrReview
             return 'draft PR';
         }
 
-        if (! config('yak.pr_review.self_review_enabled') && (string) ($pr['user']['login'] ?? '') === app(AppService::class)->appBotLogin()) {
+        if (! config('yak.pr_review.self_review_enabled') && YakPullRequests::isYaks($repository->github_full_name, (int) ($pr['number'] ?? 0), (string) ($pr['user']['login'] ?? ''))) {
             return 'yak-authored PR';
         }
 

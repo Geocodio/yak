@@ -73,6 +73,10 @@ class GitHubAccountController extends Controller
             'github_id' => null,
             'github_login' => null,
             'github_linked_at' => null,
+            'github_access_token' => null,
+            'github_refresh_token' => null,
+            'github_access_token_expires_at' => null,
+            'github_refresh_token_expires_at' => null,
         ])->save();
 
         $keyDirectory->revoke($user);

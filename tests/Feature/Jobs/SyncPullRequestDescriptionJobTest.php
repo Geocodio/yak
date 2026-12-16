@@ -67,6 +67,7 @@ function syncGitHub(string $body, array $overrides = [], int $fileCount = 9): ob
             'body' => ++$state->reads === 1 && $state->firstReadBody !== null ? $state->firstReadBody : $state->body,
         ], $overrides));
         $mock->shouldReceive('confirmedAppBotLogin')->andReturnUsing(fn (): ?string => $state->botLogin);
+        $mock->shouldReceive('appBotLogin')->andReturn('yak-bot[bot]');
         $mock->shouldReceive('listPullRequestFilesOrFail')->andReturn($files);
         $mock->shouldReceive('updatePullRequest')->andReturnUsing(function (int $installation, string $repo, int $number, array $data) use ($state): array {
             $state->patches++;
@@ -227,6 +228,15 @@ it('writes nothing when a person opened the pull request', function () {
     runSync();
 
     expect($github->patches)->toBe(0)->and($github->labels)->toBe([]);
+});
+
+it('syncs a pull request Yak opened as a person and sets its risk label', function () {
+    $this->task->forceFill(['pr_url' => 'https://github.com/acme/web/pull/9', 'pr_opened_at' => now()])->save();
+    $github = syncGitHub(syncBody(), ['user' => ['login' => 'ada-lovelace', 'type' => 'User']]);
+
+    runSync();
+
+    expect($github->patches)->toBeGreaterThan(0)->and($github->labels)->toBe(['high']);
 });
 
 it('warns on the yak log when the pull request author is not Yak\'s bot', function () {

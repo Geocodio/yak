@@ -5,6 +5,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\Enums\TaskMode;
 use App\Facades\Telemetry;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
@@ -127,7 +128,7 @@ beforeEach(function () {
     Queue::fake([AddReviewGraphicsJob::class]);
 
     $this->repository = Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'pr_review_enabled' => true, 'is_active' => true]);
-    $this->task = YakTask::factory()->create(['repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/42']);
+    $this->task = YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/widgets', 'pr_url' => 'https://github.com/acme/widgets/pull/42']);
     $this->posted = [];
 
     $this->github = mock(GitHubAppService::class);
