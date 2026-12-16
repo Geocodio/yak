@@ -15,6 +15,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\CoOwnerDecisions;
+use App\Services\Remote\ActionRuns;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 
@@ -222,4 +223,18 @@ it('names the branch of the row in the messages, the panel and the compare link,
         ->and($request->judgedBranch())->toBe('yak/row-branch')
         ->and($blocks)->toContain('CI passed on yak/row-branch')->toContain('o/r/compare/main...' . $request->judged_commit_sha)->not->toContain('task-branch')
         ->and(CoOwnerPanelData::forRequest($request, User::factory()->create()))->toMatchArray(['branch' => 'yak/row-branch']);
+});
+
+it('tells the co-owner panel that the GitHub account is taken, from the failed connect run', function () {
+    workspaceGateFakes();
+    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    OpenRepositoryPullRequestJob::dispatchSync($row->id);
+    $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole()->load('task', 'repository');
+    $viewer = User::factory()->create();
+    $run = ActionRuns::start($viewer, 'github.connect', $viewer);
+    $run->forceFill(['result' => ['taken' => ['name' => 'Casey Brown', 'login' => 'amorgan']]])->save();
+    $run->fail('That GitHub account is already linked.');
+
+    expect(CoOwnerPanelData::forRequest($request, $viewer)['linkError'])
+        ->toBe(['kind' => 'taken', 'code' => null, 'ownerName' => 'Casey Brown', 'ownerLogin' => 'amorgan']);
 });

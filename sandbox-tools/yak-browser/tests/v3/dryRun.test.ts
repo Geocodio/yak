@@ -2,11 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
-import { dryRunSelectors } from '../../src/v3/dryRun.ts';
+import { dryRunSelectors, firstNavigate, needsBase } from '../../src/v3/dryRun.ts';
 import type { Script } from '../../src/v3/types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -66,4 +66,31 @@ test('a focus selector missing on the shot final page is reported', { skip: skip
   } finally {
     await server.close();
   }
+});
+
+test('a run action is never executed in a dry run', { skip: skipWithoutChromium }, async () => {
+  const marker = join(mkdtempSync(join(tmpdir(), 'dry-')), 'ran');
+  const s = script();
+  s.shots = [{ id: 'term', chapter: 'One', say: 'The terminal shows the command.', do: [{ run: `touch ${marker}` }] }];
+  s.screenshots = [];
+  const result = await dryRunSelectors(s, undefined, emptyProjectRoot());
+  assert.deepStrictEqual(result.selectorErrors, []);
+  assert.strictEqual(existsSync(marker), false);
+});
+
+test('firstNavigate finds the first navigate in shot order, or nothing', () => {
+  assert.strictEqual(firstNavigate(script()), '/');
+  const s = script();
+  s.shots = [{ id: 'a', chapter: 'One', say: 'Text.', do: [{ run: 'ls' }] }, { id: 'b', chapter: 'One', say: 'Text.', do: [{ click: '#x' }, { navigate: '/z' }] }];
+  assert.strictEqual(firstNavigate(s), '/z');
+  s.shots.pop();
+  assert.strictEqual(firstNavigate(s), undefined);
+});
+
+test('needsBase is true for a page shot that never navigates', () => {
+  const s = script();
+  s.shots = [{ id: 'p', chapter: 'A', say: 'x', do: [{ scroll_to: '#a' }] }];
+  assert.strictEqual(needsBase(s), true);
+  s.shots = [{ id: 't', chapter: 'A', say: 'x', do: [{ run: 'echo hi' }] }];
+  assert.strictEqual(needsBase(s), false);
 });

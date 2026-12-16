@@ -62,11 +62,12 @@ function captureStderr(): { lines: () => string; restore: () => void } {
 // shoot() call in the codebase went through the skipPreflight test escape
 // hatch. These exercise the command layer end to end via its real exit codes.
 
-test('runShoot exits 2 without --base', async () => {
+test('runShoot exits 2 without --base when a shot navigates', async () => {
+  const path = writeScript(validScript());
   const err = captureStderr();
   let code: number;
   try {
-    code = await runShoot({ scriptPath: 'irrelevant.json', artifactsDir: mkdtempSync(join(tmpdir(), 'yak-shoot-cmd-')) });
+    code = await runShoot({ scriptPath: path, artifactsDir: mkdtempSync(join(tmpdir(), 'yak-shoot-cmd-')) });
   } finally {
     err.restore();
   }

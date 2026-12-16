@@ -2,6 +2,7 @@
 
 namespace App\Channels\Linear;
 
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
@@ -14,9 +15,12 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
 use App\Jobs\SendNotificationJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\LinearOauthConnection;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
@@ -25,12 +29,15 @@ use App\Services\ClarificationMessage;
 use App\Services\CoOwner\CoOwnerDecisionException;
 use App\Services\CoOwner\CoOwnerDecisions;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Linear\LinearIssueSync;
+use App\Services\Linear\ThreadLinearIssues;
 use App\Services\RepoClarificationResolver;
 use App\Services\RepoDetector;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
+use App\Services\Threads\ThreadAccess;
 use App\Services\YakPersonality;
 use App\Support\ChannelCard;
 use Illuminate\Http\JsonResponse;
@@ -77,16 +84,34 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'duplicate delivery']);
         }
 
-        if ($event === 'InboxNotificationEvent') {
-            return $this->handleInboxNotification($request);
-        }
-
-        if ($event !== 'AgentSessionEvent') {
+        if (! in_array($event, ['InboxNotificationEvent', 'AgentSessionEvent'], true)) {
             return response()->json(['ok' => true, 'skipped' => "unhandled event: {$event}"]);
         }
 
-        if ($this->resolveConnection($request) === null) {
+        if ($event === 'AgentSessionEvent' && $this->resolveConnection($request) === null) {
             return response()->json(['ok' => true, 'skipped' => 'no connection for workspace']);
+        }
+
+        // Replying, reading the issue and classifying the request call Linear and the model; the job does them.
+        $action = (string) $request->input('action', '');
+        $sessionId = (string) $request->input('agentSession.id', $request->input('notification.issueId', ''));
+
+        ProcessWebhookJob::dispatch(
+            self::class,
+            'processEvent',
+            $request->all(),
+            [$event],
+            $sessionId === '' ? null : "linear-session:{$sessionId}",
+            ['channel' => 'linear', 'event' => $action !== '' ? "{$event}.{$action}" : $event],
+        );
+
+        return response()->json(['ok' => true, 'queued' => true]);
+    }
+
+    public function processEvent(Request $request, string $event): JsonResponse
+    {
+        if ($event === 'InboxNotificationEvent') {
+            return $this->handleInboxNotification($request);
         }
 
         return match ((string) $request->input('action')) {
@@ -272,6 +297,8 @@ class WebhookController extends Controller
 
         TaskLogger::info($task, 'Task created', ['source' => 'linear', 'repo' => $repoSlug]);
 
+        $this->linkStartingIssue($task, $description->metadata);
+
         if ($detection->needsClarification) {
             return $this->askWhichRepo($task, $repoOptions);
         }
@@ -289,15 +316,36 @@ class WebhookController extends Controller
             timeoutSeconds: 2,
         );
         app(NotificationDriver::class)
-            ->send($task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
+            ->sendToSession((string) $task->linear_agent_session_id, $task, NotificationType::Acknowledgment, PublicRepoSentence::appendTo($ackMessage, PublicRepoSentence::for($task)));
         app(NotificationDriver::class)->setSessionDashboardUrl($task);
 
-        $this->moveIssueToStartedState($task, (string) ($description->metadata['linear_issue_id'] ?? ''));
+        app(LinearIssueSync::class)->workStarted($task);
 
         $this->dispatchAgentJob($task);
         SendEarlyWarningJob::dispatch($task);
 
         return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Records the issue that started the thread as the thread's first linked ticket.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function linkStartingIssue(YakTask $task, array $metadata): void
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
+
+        if ($thread === null || empty($metadata['linear_issue_id'])) {
+            return;
+        }
+
+        app(ThreadLinearIssues::class)->link($thread, new LinearIssueSnapshot(
+            id: (string) $metadata['linear_issue_id'],
+            identifier: (string) ($metadata['linear_issue_identifier'] ?? ''),
+            title: (string) ($metadata['title'] ?? ''),
+            url: (string) ($metadata['linear_issue_url'] ?? ''),
+        ), 'started_thread', $task->startedBy, $task->linear_agent_session_id);
     }
 
     /**
@@ -379,28 +427,23 @@ class WebhookController extends Controller
     }
 
     /**
-     * Move the freshly picked-up issue to a "started" workflow state.
-     * `YAK_LINEAR_STARTED_STATE_ID` acts as an explicit override; without
-     * it the state is auto-discovered from the issue's team when the
-     * connection's toggle is on. Never blocks pickup — a missing state
-     * or failed lookup simply skips the move.
+     * The task a thread works on now, for the thread whose linked ticket owns this agent session.
      */
-    private function moveIssueToStartedState(YakTask $task, string $issueId): void
+    private function headTaskOfSession(string $sessionId): ?YakTask
     {
-        $stateId = (string) config('yak.channels.linear.started_state_id');
+        $row = ThreadLinearIssue::query()->where('agent_session_id', $sessionId)->first();
 
-        if ($stateId === '') {
-            $connection = LinearOauthConnection::active();
-            if ($connection === null || ! $connection->move_issues_to_started_state) {
-                return;
-            }
+        return $row?->threadOrFail()->tasks()->withoutGlobalScopes()->latest('id')->first();
+    }
 
-            $stateId = (string) app(WorkflowStateResolver::class)->forIssue($issueId);
-        }
+    /**
+     * Whether the person may steer the task's thread. A task without a thread has no access rules to apply.
+     */
+    private function mayDrive(User $actor, YakTask $task): bool
+    {
+        $thread = $task->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($task->thread_id);
 
-        if ($stateId !== '') {
-            app(NotificationDriver::class)->setIssueState($task, $stateId);
-        }
+        return $thread === null || app(ThreadAccess::class)->canDrive($actor, $thread);
     }
 
     /**
@@ -475,7 +518,17 @@ class WebhookController extends Controller
             return $this->refuseUnknownPerson($sessionId);
         }
 
-        $task = YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
+        $task = $this->headTaskOfSession($sessionId);
+
+        if ($task === null) {
+            // A thread the ticket started before tickets were linked has no row yet: the starting task links it now.
+            $task = YakTask::where('linear_agent_session_id', $sessionId)->latest()->first();
+
+            if ($task !== null) {
+                $this->linkStartingIssue($task, (array) json_decode((string) $task->context, true));
+                $task = $this->headTaskOfSession($sessionId) ?? $task;
+            }
+        }
 
         if ($task === null) {
             app(NotificationDriver::class)->postAgentActivity(
@@ -485,6 +538,16 @@ class WebhookController extends Controller
             );
 
             return response()->json(['ok' => true]);
+        }
+
+        if (! $this->mayDrive($actor, $task)) {
+            app(NotificationDriver::class)->postAgentActivity(
+                $sessionId,
+                type: 'response',
+                body: "You don't have access to this thread in Yak, so I can't take instructions from you here. Ask someone on the thread to add you.",
+            );
+
+            return response()->json(['ok' => true, 'skipped' => 'no thread access']);
         }
 
         // Immediate ack within the 10-second SLA — use same personality

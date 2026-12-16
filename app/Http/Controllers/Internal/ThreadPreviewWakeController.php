@@ -49,7 +49,7 @@ class ThreadPreviewWakeController
 
         $this->activity->record($thread);
 
-        $outcome = $this->waker->wake($thread, (int) config('yak.threads.preview_hold_seconds'));
+        $outcome = $this->waker->requestWake($thread);
 
         $port = $outcome->port;
 

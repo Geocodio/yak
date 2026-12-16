@@ -56,18 +56,6 @@ export const previewSandbox = 'allow-scripts allow-same-origin allow-forms allow
 
 export const previewReferrerPolicy = 'no-referrer';
 
-/** One detail line per wake step; null when the manifest does not say. */
-export function stepDetails(preview: { port: number | null; coldStartCommand: string | null }): [string, string | null, string | null] {
-    return ['about 10 seconds', preview.coldStartCommand, preview.port === null ? null : `Wait for the app to answer on port ${preview.port}`];
-}
-
-/** Share of the wake that is finished: each step is a third, an active step counts half. */
-export function progressPercent(statuses: StepStatus[]): number {
-    const total = statuses.reduce((sum, status) => sum + (status === 'done' ? 1 : status === 'active' ? 0.5 : 0), 0);
-
-    return Math.round((total / statuses.length) * 100);
-}
-
 /** How long after the frame loads the notes script has to say `ready` before notes count as unavailable. */
 export const APP_NOTES_READY_MS = 5000;
 
@@ -78,4 +66,42 @@ export function appNotesUnavailableReason(input: { isSafari: boolean; isReady: b
     }
 
     return !input.isReady && input.hasTimedOut ? 'not_ready' : null;
+}
+
+export type PreviewView = 'page' | 'requests';
+
+const VIEW_KEY = 'yak.preview.view.';
+
+/** The view the address asks for (`?view=requests`), else the one remembered for this thread in this browser, else the page. */
+export function previewViewFor(search: string, remembered: string | null): PreviewView {
+    const asked = new URLSearchParams(search).get('view') ?? remembered;
+
+    return asked === 'requests' ? 'requests' : 'page';
+}
+
+export function rememberedPreviewView(threadId: string): string | null {
+    try {
+        return window.localStorage.getItem(VIEW_KEY + threadId);
+    } catch {
+        return null;
+    }
+}
+
+/** Keeps the choice for the thread in the browser and in the address, so that a reload or a shared link shows it again. */
+export function rememberPreviewView(threadId: string, view: PreviewView): void {
+    try {
+        window.localStorage.setItem(VIEW_KEY + threadId, view);
+    } catch {
+        // Without storage the address still carries the choice.
+    }
+
+    const url = new URL(window.location.href);
+
+    if (view === 'requests') {
+        url.searchParams.set('view', 'requests');
+    } else {
+        url.searchParams.delete('view');
+    }
+
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 }

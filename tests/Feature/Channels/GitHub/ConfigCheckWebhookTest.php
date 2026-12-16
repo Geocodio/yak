@@ -1,6 +1,8 @@
 <?php
 
 use App\Jobs\RunConfigCheckJob;
+use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\Repository;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Http;
@@ -14,7 +16,7 @@ beforeEach(function () {
         'app_bot_login' => 'yak-bot[bot]',
     ]);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake();
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 });
 
 function postConfigCheckPullRequest(string $action, string $fullName = 'example-org/example-repo', string $headRepository = 'example-org/example-repo'): void
@@ -56,7 +58,7 @@ it('keeps the synchronize response unchanged', function () {
     $this->postJson('/webhooks/ci/github', $payload, [
         'X-GitHub-Event' => 'pull_request',
         'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertJson(['skipped' => 'synchronize does not trigger review']);
+    ])->assertOk()->assertWebhookJson(['skipped' => 'synchronize does not trigger review']);
 });
 
 it('dispatches nothing for an unknown repository or an unrelated action', function () {
@@ -93,3 +95,36 @@ it('dispatches no config check for a pull request from a fork', function (string
 
     Queue::assertNotPushed(RunConfigCheckJob::class);
 })->with(['opened', 'synchronize']);
+
+function postConfigCheckSuite(string $action, string $appId, array $pullRequests): void
+{
+    $payload = [
+        'action' => $action,
+        'check_suite' => ['app' => ['id' => $appId], 'head_sha' => 'abcd1234', 'head_branch' => 'feat/x', 'pull_requests' => $pullRequests],
+        'repository' => ['full_name' => 'example-org/example-repo'],
+    ];
+
+    test()->postJson('/webhooks/ci/github', $payload, [
+        'X-GitHub-Event' => 'check_suite',
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
+    ])->assertOk();
+}
+
+it('runs the config check again when Yak\'s check suite is re-requested', function () {
+    $repository = Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
+
+    postConfigCheckSuite('rerequested', '123', [['number' => 42], ['number' => 43]]);
+
+    Queue::assertPushed(RunConfigCheckJob::class, 2);
+    Queue::assertPushed(RunConfigCheckJob::class, fn (RunConfigCheckJob $job): bool => $job->repositoryId === $repository->id
+        && $job->pullRequestNumber === 42
+        && $job->headSha === 'abcd1234');
+});
+
+it('leaves a re-requested check suite of another app alone', function () {
+    Repository::factory()->create(['slug' => 'example-org/example-repo', 'is_active' => true, 'deployments_enabled' => false]);
+
+    postConfigCheckSuite('rerequested', '999', [['number' => 42]]);
+
+    Queue::assertNotPushed(RunConfigCheckJob::class);
+});

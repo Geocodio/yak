@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 const PushTestController = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ PushTestController.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 PushTestController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ PushTestController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Push\PushTestController::__invoke
-* @see app/Http/Controllers/Api/App/Push/PushTestController.php:24
+* @see app/Http/Controllers/Api/App/Push/PushTestController.php:20
 * @route '/api/app/v1/push-tokens/alert/test'
 */
 PushTestController.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

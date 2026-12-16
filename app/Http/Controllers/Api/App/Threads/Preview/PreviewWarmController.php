@@ -12,17 +12,15 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Throwable;
 
-use function Illuminate\Support\defer;
-
 /**
- * Answers at once; the wake runs after the response. The state comes from status.
+ * Answers at once; the wake runs in a queued job. The state comes from status.
  */
 class PreviewWarmController extends Controller
 {
     /** Matches the window of the web's ThreadPreviewWarmController, so a web warm and an app warm share one throttle. */
     private const THROTTLE_SECONDS = 5;
 
-    public function __invoke(Request $request, Thread $thread, ThreadPreviewActivity $activity): Response
+    public function __invoke(Request $request, Thread $thread, ThreadPreviewActivity $activity, ThreadPreviewWaker $waker): Response
     {
         // A hidden thread answers exactly like a missing one.
         abort_unless(Gate::allows('view', $thread), 404);
@@ -36,19 +34,12 @@ class PreviewWarmController extends Controller
             }
 
             $activity->record($thread);
+            $waker->requestWake($thread, $isRetry);
         } catch (Throwable $exception) {
             report($exception);
 
             return response()->noContent();
         }
-
-        defer(function () use ($thread, $isRetry): void {
-            try {
-                app(ThreadPreviewWaker::class)->wake($thread, 0, $isRetry);
-            } catch (Throwable $exception) {
-                report($exception);
-            }
-        }, "thread-preview-warm:{$thread->id}");
 
         return response()->noContent();
     }

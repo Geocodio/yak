@@ -15,6 +15,9 @@ use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
+use App\Jobs\Threads\RunThreadTaskActionJob;
+use App\Jobs\Threads\SyncLinearIssuesJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\GitHubInstallationToken;
 use App\Models\LinearOauthConnection;
@@ -33,16 +36,38 @@ use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
+/**
+ * Posts Retry and runs the job it queued, as the queue worker would.
+ */
+function retryThread(YakTask $task): TestResponse
+{
+    $response = test()->post(route('threads.retry', $task->thread));
+    runPushedJobs(RunThreadTaskActionJob::class);
+
+    return $response;
+}
+
+/**
+ * A retry that does nothing still queues its own action job; no job that runs the agent follows it.
+ */
+function assertNoAgentJobPushed(): void
+{
+    foreach ([RunYakJob::class, RetryYakJob::class, ResearchYakJob::class, SetupYakJob::class, RunYakReviewJob::class, ProcessCIResultJob::class] as $job) {
+        Queue::assertNotPushed($job);
+    }
+}
+
 test('retry re-queues a failed task and dispatches RunYakJob', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'error_log' => 'boom']);
 
-    $this->post(route('threads.retry', $task->thread))
+    retryThread($task)
         ->assertRedirect(TaskPageUrl::forOrLog($task));
 
     Queue::assertPushed(RunYakJob::class);
@@ -55,7 +80,7 @@ test('a retry leaves queued requests queued', function () {
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Jane\'s title']);
     $request = PendingSteeringMessage::queueFor($task, 'Update Cory\'s title too', 'slack', authorName: 'Sam Example');
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($task->fresh()->description)->toBe('Update Jane\'s title')
         ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeTrue();
@@ -67,7 +92,7 @@ test('a retry folds Yak\'s own notes into the fresh run', function () {
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update Jane\'s title']);
     PendingSteeringMessage::queueFor($task, 'CI failed on an earlier push', 'ci');
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($task->fresh()->description)->toBe("Update Jane's title\n\nReplies added in the thread since this request:\n\n- CI failed on an earlier push")
         ->and(PendingSteeringMessage::count())->toBe(0);
@@ -100,7 +125,7 @@ test('retry continues a task that failed CI on its existing branch', function ()
     ]);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
 
-    $this->post(route('threads.retry', $task->thread))
+    retryThread($task)
         ->assertRedirect(TaskPageUrl::forOrLog($task));
 
     Queue::assertNotPushed(RunYakJob::class);
@@ -126,7 +151,7 @@ test('retry starts over when CI never reported on the branch', function () {
         'attempts' => 2,
     ]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RunYakJob::class);
     Queue::assertNotPushed(RetryYakJob::class);
@@ -149,7 +174,7 @@ test('retry on a failed task whose thread already ran sets fresh_session_pending
     Queue::fake();
     [$thread, $task] = failedTaskOnThread();
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RunYakJob::class);
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
@@ -162,7 +187,7 @@ test('retry on a failed task with a live runner stops the runner first', functio
     $sandbox->shouldReceive('stop')->once();
     app()->instance(ThreadSandbox::class, $sandbox);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
@@ -171,7 +196,7 @@ test('retry on a failed task whose thread never ran leaves the thread untouched'
     Queue::fake();
     [$thread, $task] = failedTaskOnThread(ran: false);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeFalse();
 });
@@ -181,7 +206,7 @@ test('retry with a pushed branch still resumes on the branch and does not set th
     [$thread, $task] = failedTaskOnThread(taskAttributes: ['branch_name' => 'yak/x']);
     TaskLog::create(['yak_task_id' => $task->id, 'level' => 'info', 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RetryYakJob::class);
     expect($thread->fresh()->fresh_session_pending)->toBeFalse();
@@ -195,7 +220,7 @@ test('retry resumes on a branch GitHub has even when no CI result was ever logge
     Http::fake(['api.github.com/repos/org/pushed/branches/*' => Http::response(['commit' => ['sha' => 'abc123']])]);
     [$thread, $task] = failedTaskOnThread(taskAttributes: ['repo' => 'org/pushed', 'branch_name' => 'yak/pushed', 'pr_url' => null]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RetryYakJob::class);
     Queue::assertNotPushed(RunYakJob::class);
@@ -209,7 +234,7 @@ test('retry starts over when GitHub does not have the branch', function () {
     Http::fake(['api.github.com/repos/org/unpushed/branches/*' => Http::response([], 404)]);
     [$thread, $task] = failedTaskOnThread(taskAttributes: ['repo' => 'org/unpushed', 'branch_name' => 'yak/unpushed']);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RunYakJob::class);
 });
@@ -218,7 +243,7 @@ test('retry for Setup, Research and Review modes does not touch the thread', fun
     Queue::fake();
     [$thread, $task] = failedTaskOnThread(taskAttributes: ['mode' => $mode]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeFalse();
 })->with([TaskMode::Setup, TaskMode::Research, TaskMode::Review]);
@@ -231,7 +256,7 @@ test('retry clears a stale pr body update and review replies', function () {
         'review_replies' => ['abc' => 'stale reply'],
     ]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect($task->fresh()->pr_body_update)->toBeNull();
     expect($task->fresh()->review_replies)->toBeNull();
@@ -241,9 +266,9 @@ test('retry does nothing for a task that cannot be retried', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Running]);
 
-    $this->post(route('threads.retry', $task->thread))->assertRedirect(TaskPageUrl::forOrLog($task));
+    retryThread($task)->assertRedirect(TaskPageUrl::forOrLog($task));
 
-    Queue::assertNothingPushed();
+    assertNoAgentJobPushed();
     expect($task->fresh()->status)->toBe(TaskStatus::Running);
 });
 
@@ -251,7 +276,7 @@ test('retry dispatches ResearchYakJob for research tasks', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'mode' => TaskMode::Research]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(ResearchYakJob::class);
 });
@@ -264,7 +289,7 @@ test('retry restamps dispatched_at through AgentJobDispatcher', function () {
         'queue_job_uuid' => 'stale-uuid',
     ]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     $task->refresh();
     expect($task->dispatched_at)->not->toBeNull()
@@ -466,7 +491,7 @@ test('retry after a CI timeout uses a green result without running the agent aga
         ['id' => 1, 'head_sha' => 'old111', 'status' => 'completed', 'conclusion' => 'failure'],
     ]);
 
-    $this->post(route('threads.retry', $task->thread))->assertRedirect(TaskPageUrl::forOrLog($task));
+    retryThread($task)->assertRedirect(TaskPageUrl::forOrLog($task));
 
     Queue::assertNotPushed(RunYakJob::class);
     Queue::assertNotPushed(RetryYakJob::class);
@@ -480,9 +505,9 @@ test('retry after a CI timeout keeps waiting while the run is still going', func
     $task = ciTimedOutTask();
     fakeBranchRuns([['id' => 2, 'head_sha' => 'new222', 'status' => 'queued', 'conclusion' => null]]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
-    Queue::assertNothingPushed();
+    assertNoAgentJobPushed();
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
     Http::assertNotSent(fn ($request) => str_contains($request->url(), 'rerun-failed-jobs'));
 });
@@ -492,9 +517,9 @@ test('retry after a CI timeout re-runs the failed jobs of a red run', function (
     $task = ciTimedOutTask();
     fakeBranchRuns([['id' => 2, 'head_sha' => 'new222', 'status' => 'completed', 'conclusion' => 'failure']]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
-    Queue::assertNothingPushed();
+    assertNoAgentJobPushed();
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/actions/runs/2/rerun-failed-jobs'));
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi);
 });
@@ -504,7 +529,7 @@ test('retry after a CI timeout falls back to the agent when GitHub cannot say', 
     $task = ciTimedOutTask();
     Http::fake(['api.github.com/*' => Http::response(['message' => 'boom'], 500)]);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     Queue::assertPushed(RunYakJob::class);
     expect($task->fresh()->status)->toBe(TaskStatus::Pending);
@@ -536,6 +561,7 @@ test('cancel moves a Linear issue to the cancelled state once', function () {
         'external_id' => 'LIN-9',
         'linear_agent_session_id' => 'session-cancel',
     ]);
+    linkLinearIssue($task);
 
     $this->post(route('threads.cancel', $task->thread));
 
@@ -547,8 +573,8 @@ test('two retries push one job', function () {
     Queue::fake();
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed]);
 
-    $this->post(route('threads.retry', $task->thread));
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
+    retryThread($task);
 
     Queue::assertPushed(RunYakJob::class, 1);
 });
@@ -564,7 +590,8 @@ test('two retry renders push one render', function () {
     Queue::assertPushed(RenderVideoJob::class, 1);
 });
 
-test('retry shows an error flash instead of an error page when the queue refuses the job', function () {
+test('retry ends its run as failed instead of an error page when the queue refuses the job', function () {
+    Queue::fake();
     $task = YakTask::factory()->create([
         'status' => TaskStatus::Failed,
         'mode' => TaskMode::Fix,
@@ -577,14 +604,15 @@ test('retry shows an error flash instead of an error page when the queue refuses
         'completed_at' => now(),
     ]);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
+    $this->post(route('threads.retry', $task->thread))->assertRedirect(TaskPageUrl::forOrLog($task));
+    $job = Queue::pushed(RunThreadTaskActionJob::class)->sole();
     Queue::shouldReceive('push')->andThrow(new RuntimeException('redis down'));
     Queue::shouldReceive('connection')->andReturnSelf();
 
-    $this->post(route('threads.retry', $task->thread))
-        ->assertRedirect(TaskPageUrl::forOrLog($task))
-        ->assertSessionHas('error', 'Yak could not restart this task. Try again in a moment.');
+    $job->handle();
 
-    expect($task->fresh()->status)->toBe(TaskStatus::Failed)
+    expect(ActionRun::query()->where('kind', 'task.retry')->sole())->status->toBe('failed')->message->not->toContain('redis')
+        ->and($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($task->fresh()->stop_kind)->toBe(StopKind::YakStopped)
         ->and($task->fresh()->stop_summary)->toBe('The automated checks failed.');
 });
@@ -690,8 +718,21 @@ test('a retry writes the folded notes into the description without wrapper lines
     $task = YakTask::factory()->create(['status' => TaskStatus::Failed, 'description' => 'Update the title']);
     PendingSteeringMessage::create(['root_task_id' => $task->id, 'text' => 'Also the footer', 'source' => 'system']);
 
-    $this->post(route('threads.retry', $task->thread));
+    retryThread($task);
 
     expect(preg_match('/^\[Yak:/m', $task->fresh()->description))->toBe(0)
         ->and($task->fresh()->description)->toContain('- Also the footer');
+});
+
+test('cancel queues the Linear sync and makes no Linear call in the request', function () {
+    Process::fake(['*' => Process::result(exitCode: 0)]);
+    Queue::fake();
+    Http::preventStrayRequests();
+    LinearOauthConnection::factory()->create();
+    $task = YakTask::factory()->create(['status' => TaskStatus::Running, 'source' => 'linear', 'external_id' => 'LIN-9', 'linear_agent_session_id' => 'session-cancel']);
+    linkLinearIssue($task);
+
+    $this->post(route('threads.cancel', $task->thread));
+
+    Queue::assertPushed(SyncLinearIssuesJob::class, fn (SyncLinearIssuesJob $job): bool => $job->event === 'cancelled' && $job->subjectId === $task->id);
 });

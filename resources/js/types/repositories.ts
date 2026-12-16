@@ -1,3 +1,4 @@
+import type { SentryPolicyValues } from '@/types/automations';
 import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 
 export type RepositorySummary = {
@@ -32,7 +33,9 @@ export type RepositoryDetail = {
     isDefault: boolean;
     defaultResponsibleUserId: number | null;
     ciSystem: string;
-    sentryProject: string | null;
+    sentryProjects: string[];
+    /** The repository's own Sentry policy: a field is null when it follows the default. */
+    sentryPolicy: { [K in keyof SentryPolicyValues]: SentryPolicyValues[K] | null };
     prReviewEnabled: boolean;
     deploymentsEnabled: boolean;
     previewRepairEnabled: boolean;
@@ -42,9 +45,10 @@ export type RepositoryDetail = {
     githubNameDiverged: boolean;
 };
 
+export type SentryProjectOption = { value: string; label: string; linkedTo: string | null };
+
 export type RepositoryOptions = {
     ciSystems: { value: string; label: string }[];
-    sentryProjects: { value: string; label: string }[];
     users: { value: string; label: string }[];
     defaultPathExcludes: string[];
 };
@@ -157,4 +161,27 @@ export type RepositoryClaudeAccounts = {
     canChangeUnattended: boolean;
     models: ModelFamily[];
     docsUrl: string;
+};
+
+/** A repository the GitHub App can see that is not on Yak yet. Mirrors InstallationRepositories::addable(). */
+export type AddableRepository = GitHubSearchRepo & { archived: boolean };
+
+/** The `catalog` prop of the add page: a background read, `loading` until the first answer lands. */
+export type AddableCatalog = {
+    state: 'loading' | 'ready' | 'refreshing' | 'unreachable';
+    repositories: AddableRepository[];
+    error: string | null;
+    onYakCount: number;
+};
+
+/** One row of the setup progress page. Mirrors RepositorySetupProgressData::rows(). */
+export type SetupProgressRow = {
+    slug: string;
+    name: string;
+    state: 'ready' | 'running' | 'waiting' | 'failed';
+    position: number | null;
+    detail: string;
+    prReviewEnabled: boolean;
+    repositoryUrl: string;
+    setupUrl: string | null;
 };

@@ -15,7 +15,10 @@ import Stack from './Stack'
 import ThreadChecklistController from './ThreadChecklistController'
 import ThreadRepositoryAnswerController from './ThreadRepositoryAnswerController'
 import ThreadTaskActionController from './ThreadTaskActionController'
+import RetryExistingWorkController from './RetryExistingWorkController'
+import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import ThreadCoOwnerController from './ThreadCoOwnerController'
 import ThreadQueuedMessageController from './ThreadQueuedMessageController'
@@ -26,7 +29,9 @@ import RestoreRetryController from './RestoreRetryController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
 import StoreThreadController from './StoreThreadController'
+import SandboxWarmupController from './SandboxWarmupController'
 import ThreadListController from './ThreadListController'
+import ThreadListViewController from './ThreadListViewController'
 import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
 import ThreadDraftController from './ThreadDraftController'
@@ -40,6 +45,7 @@ import ThreadRunLogController from './ThreadRunLogController'
 import LocalTurnsController from './LocalTurnsController'
 import ThreadEnvironmentController from './ThreadEnvironmentController'
 import ThreadPullRequestController from './ThreadPullRequestController'
+import ThreadLinearIssueController from './ThreadLinearIssueController'
 import ThreadEventController from './ThreadEventController'
 import ThreadShareController from './ThreadShareController'
 import ThreadAccessRequestController from './ThreadAccessRequestController'
@@ -50,6 +56,7 @@ import TerminalSessionController from './TerminalSessionController'
 import RepositoryAccessController from './RepositoryAccessController'
 import ExistingWorkController from './ExistingWorkController'
 import RepositorySetupStatusController from './RepositorySetupStatusController'
+import ThreadRepositoryAccessController from './ThreadRepositoryAccessController'
 import ThreadRepositoryProgressController from './ThreadRepositoryProgressController'
 import ThreadRepositoryController from './ThreadRepositoryController'
 import PullRequests from './PullRequests'
@@ -72,7 +79,10 @@ const Threads = {
     ThreadChecklistController: Object.assign(ThreadChecklistController, ThreadChecklistController),
     ThreadRepositoryAnswerController: Object.assign(ThreadRepositoryAnswerController, ThreadRepositoryAnswerController),
     ThreadTaskActionController: Object.assign(ThreadTaskActionController, ThreadTaskActionController),
+    RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
+    SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     ThreadCoOwnerController: Object.assign(ThreadCoOwnerController, ThreadCoOwnerController),
     ThreadQueuedMessageController: Object.assign(ThreadQueuedMessageController, ThreadQueuedMessageController),
@@ -83,7 +93,9 @@ const Threads = {
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
     StoreThreadController: Object.assign(StoreThreadController, StoreThreadController),
+    SandboxWarmupController: Object.assign(SandboxWarmupController, SandboxWarmupController),
     ThreadListController: Object.assign(ThreadListController, ThreadListController),
+    ThreadListViewController: Object.assign(ThreadListViewController, ThreadListViewController),
     ThreadSeenController: Object.assign(ThreadSeenController, ThreadSeenController),
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
@@ -97,6 +109,7 @@ const Threads = {
     LocalTurnsController: Object.assign(LocalTurnsController, LocalTurnsController),
     ThreadEnvironmentController: Object.assign(ThreadEnvironmentController, ThreadEnvironmentController),
     ThreadPullRequestController: Object.assign(ThreadPullRequestController, ThreadPullRequestController),
+    ThreadLinearIssueController: Object.assign(ThreadLinearIssueController, ThreadLinearIssueController),
     ThreadEventController: Object.assign(ThreadEventController, ThreadEventController),
     ThreadShareController: Object.assign(ThreadShareController, ThreadShareController),
     ThreadAccessRequestController: Object.assign(ThreadAccessRequestController, ThreadAccessRequestController),
@@ -107,6 +120,7 @@ const Threads = {
     RepositoryAccessController: Object.assign(RepositoryAccessController, RepositoryAccessController),
     ExistingWorkController: Object.assign(ExistingWorkController, ExistingWorkController),
     RepositorySetupStatusController: Object.assign(RepositorySetupStatusController, RepositorySetupStatusController),
+    ThreadRepositoryAccessController: Object.assign(ThreadRepositoryAccessController, ThreadRepositoryAccessController),
     ThreadRepositoryProgressController: Object.assign(ThreadRepositoryProgressController, ThreadRepositoryProgressController),
     ThreadRepositoryController: Object.assign(ThreadRepositoryController, ThreadRepositoryController),
     PullRequests: Object.assign(PullRequests, PullRequests),

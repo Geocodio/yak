@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readingTimeSeconds, estimatedCutSeconds } from '../../src/v3/readingTime.ts';
+import { lintScriptStatic } from '../../src/v3/lint.ts';
 import type { Script } from '../../src/v3/types.ts';
 
 test('reading time has a 2.4 s floor', () => {
@@ -16,6 +17,8 @@ test('reading time is words / 165 wpm plus 0.9 s', () => {
 test('reading time treats empty text as the floor', () => {
   assert.strictEqual(readingTimeSeconds('   '), 2.4);
 });
+
+const oneShot = (): Script => ({ ...script(1), summary: ['One'], title: 'Orders list', screenshots: [{ id: 'one', caption: 'The new section', after_shot: 's0' }] });
 
 const script = (shots: number): Script => ({
   version: 3,
@@ -38,7 +41,13 @@ test('estimated cut length grows with the number of shots', () => {
   assert.ok(eight > four, `${eight} should exceed ${four}`);
 });
 
-test('a four-shot two-chapter script lands inside the 30-150 s window', () => {
+test('a four-shot two-chapter script lands inside the 10-150 s window', () => {
   const seconds = estimatedCutSeconds(script(4));
-  assert.ok(seconds >= 30 && seconds <= 150, `expected 30-150 s, got ${seconds}`);
+  assert.ok(seconds >= 10 && seconds <= 150, `expected 10-150 s, got ${seconds}`);
+});
+
+test('a one-shot script estimates at least 10 s and passes', () => {
+  const seconds = estimatedCutSeconds(script(1));
+  assert.ok(seconds >= 10 && seconds <= 150, `expected 10-150 s, got ${seconds}`);
+  assert.deepStrictEqual(lintScriptStatic(oneShot()), []);
 });

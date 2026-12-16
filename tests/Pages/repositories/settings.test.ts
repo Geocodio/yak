@@ -24,8 +24,8 @@ test.describe('the .yak files', () => {
 
     test('shows a running setup instead of offering a second one', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await expect(page.getByText('Setup is running')).toBeVisible();
@@ -36,8 +36,8 @@ test.describe('the .yak files', () => {
     test('opens the running setup from the strip', async ({ yak, page }) => {
         yak.serve('repositories/runs/running');
         await yak.open(general, (props) => {
-            props.yakConfig.setupStatus = 'running';
-            props.yakConfig.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
+            props.yakConfig.data.setupStatus = 'running';
+            props.yakConfig.data.setupRunUrl = '/repos/acme/site/runs/r3nn1ng1';
         });
 
         await page.getByTestId('yak-config-view-setup').click();
@@ -48,7 +48,7 @@ test.describe('the .yak files', () => {
 
     test('shows the open config pull request waiting for review', async ({ yak, page }) => {
         await yak.open(general, (props) => {
-            props.yakConfig.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
+            props.yakConfig.data.configPullRequest = { number: 1490, title: 'Add Yak config in .yak/', url: 'https://github.com/acme/site/pull/1490' };
         });
 
         await expect(page.getByText('Config PR waiting for review')).toBeVisible();
@@ -91,6 +91,44 @@ test.describe('the section navigation', () => {
 
         await expect(page).toHaveURL(/\/repos\/acme\/site\/edit$/);
     });
+
+    test('links each header pill to the settings that change it', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await expect(page.getByTestId('header-status')).toHaveAttribute('href', /\/repos\/acme\/site\/edit#status$/);
+        await expect(page.getByTestId('header-review')).toHaveAttribute('href', /\/repos\/acme\/site\/settings\/review$/);
+        await expect(page.getByTestId('header-defcon')).toHaveAttribute('href', /\/repos\/acme\/site\/approvals$/);
+        await expect(page.getByTestId('header-previews')).toHaveAttribute('href', /\/repos\/acme\/site\/settings\/previews$/);
+    });
+});
+
+test.describe('the status card', () => {
+    test('activates an inactive repository at once', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.header.isActive = false;
+        });
+        yak.answer('POST', '/repos/acme/site/toggle-active', () => {
+            yak.props.header.isActive = true;
+        });
+        await expect(page.getByTestId('header-status')).toContainText('Inactive');
+        await expect(page.getByTestId('repository-status')).toContainText('This repository is inactive');
+
+        await page.getByTestId('toggle-active').click();
+
+        await expect(page.getByTestId('repository-status')).toContainText('This repository is active');
+        await expect(page.getByTestId('header-status')).toContainText('Active');
+    });
+
+    test('asks before it deactivates a repository', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await page.getByTestId('toggle-active').click();
+        await expect(page.getByTestId('deactivate-confirm')).toBeVisible();
+        expect(yak.sentTo('POST', '/repos/acme/site/toggle-active')).toHaveLength(0);
+
+        await page.getByTestId('deactivate-confirm').click();
+        await yak.waitForSent('POST', '/repos/acme/site/toggle-active');
+    });
 });
 
 test.describe('saving General', () => {
@@ -106,7 +144,7 @@ test.describe('saving General', () => {
         await page.getByTestId('section-save').click();
 
         const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
-        expect(sent.body).toEqual({ name: 'New name', default_branch: 'main', git_url: expect.any(String), public_site_url: '', sentry_project: '', description: '', agent_instructions: '' });
+        expect(sent.body).toEqual({ name: 'New name', default_branch: 'main', git_url: expect.any(String), public_site_url: '', sentry_projects: [], description: '', agent_instructions: '' });
         await expect(page.getByTestId('section-save-bar')).toHaveCount(0);
     });
 
@@ -257,4 +295,191 @@ test.describe('PR review', () => {
 
         await expect(page.getByRole('link', { name: 'Edit concerns prompt' })).toHaveAttribute('href', '/prompts/tasks-risk-profile');
     });
+});
+
+const review = 'repositories/settings/review';
+
+function actionRun(kind: string, status: 'pending' | 'done' | 'failed', message: string | null, result: Record<string, unknown> | null = null) {
+    return { id: 1, kind, status, message, result, startedAt: new Date().toISOString(), finishedAt: status === 'pending' ? null : new Date().toISOString() };
+}
+
+test.describe('the actions of a repository that run in the background', () => {
+    const enableReview = (run: ReturnType<typeof actionRun>) => (props: Record<string, any>) => {
+        props.repository.prReviewEnabled = true;
+        props.actionRuns = { 'review-open-prs': run };
+    };
+
+    test('shows review open PRs while it is pending', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'pending', null)));
+
+        await expect(page.getByTestId('review-open-prs')).toBeDisabled();
+        await expect(page.getByTestId('pending-action')).toContainText('Listing open pull requests on GitHub');
+    });
+
+    test('shows what review open PRs queued, with a link', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'done', null, { message: 'Queued reviews for 3 open PRs.', link: { label: 'See reviews in progress', href: '/pr-reviews' } })));
+
+        await expect(page.getByTestId('review-open-prs-done')).toContainText('Queued reviews for 3 open PRs.');
+        await expect(page.getByRole('link', { name: 'See reviews in progress' })).toBeVisible();
+    });
+
+    test('says why review open PRs failed and retries', async ({ yak, page }) => {
+        await yak.open(review, enableReview(actionRun('review-open-prs', 'failed', 'Could not list open pull requests on GitHub. Try again.')));
+
+        await expect(page.getByTestId('job-failure')).toContainText('Could not list open pull requests on GitHub. Try again.');
+        yak.answer('POST', '/repos/acme/site/review-open-prs', () => {});
+        await page.getByTestId('job-failure').getByRole('button', { name: 'Retry' }).click();
+        await yak.waitForSent('POST', '/repos/acme/site/review-open-prs');
+    });
+
+    test('shows the config pull request while it is opening, when it is open and when it failed', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'pending', null) };
+        });
+        await expect(page.getByTestId('pending-action')).toContainText('Writing .yak/config.yml');
+
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'done', null, { number: 12, url: 'https://github.com/acme/site/pull/12', created: true }) };
+        });
+        await expect(page.getByTestId('yak-config-migrate-pr')).toContainText('Review PR #12');
+        await expect(page.getByText('Yak keeps using its stored settings until it is merged.')).toBeVisible();
+
+        await yak.open(general, (props) => {
+            props.actionRuns = { 'migrate-config': actionRun('migrate-config', 'failed', 'GitHub refused the branch.') };
+        });
+        await expect(page.getByTestId('job-failure')).toContainText('GitHub refused the branch.');
+    });
+});
+
+test.describe('the linked Sentry projects', () => {
+    const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak']) =>
+        yak.open(general, (props) => {
+            props.sentryProjects = { state: 'ready', updatedAt: new Date().toISOString(), error: null, data: [
+                { value: 'yak', label: 'Yak', linkedTo: null },
+                { value: 'yak-ios', label: 'Yak iOS', linkedTo: null },
+                { value: 'yak-web', label: 'Yak Web', linkedTo: null },
+                { value: 'other', label: 'Other project', linkedTo: 'Other repo' },
+            ] };
+            props.repository.sentryProjects = ['yak', 'yak-ios'];
+        });
+
+    test('removes a project and saves the rest at once', async ({ yak, page }) => {
+        await open(yak);
+        const row = page.getByTestId('sentry-projects');
+
+        await expect(row.getByRole('listitem')).toHaveCount(2);
+        await page.getByRole('button', { name: 'Remove Yak iOS' }).click();
+
+        const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
+        expect(sent.body).toEqual({ sentry_projects: ['yak'] });
+        await expect(row.getByRole('listitem')).toHaveCount(1);
+    });
+
+    test('adds a free project and disables one that another repository links', async ({ yak, page }) => {
+        await open(yak);
+        const picker = page.getByRole('combobox', { name: 'Add a Sentry project' });
+
+        await picker.click();
+        const linked = page.getByRole('option', { name: /Other project/ });
+        await expect(linked).toContainText('in Other repo');
+        await expect(linked).toHaveAttribute('aria-disabled', 'true');
+
+        await page.getByRole('option', { name: 'Yak Web' }).click();
+
+        const sent = await yak.waitForSent('PATCH', '/repos/acme/site');
+        expect(sent.body).toEqual({ sentry_projects: ['yak', 'yak-ios', 'yak-web'] });
+    });
+});
+
+test.describe('the Sentry alerts and policy of a repository', () => {
+    const open = (yak: Parameters<Parameters<typeof test>[2]>[0]['yak'], change: (props: any) => void = () => {}) =>
+        yak.open(general, (props) => {
+            props.sentryProjects = { state: 'ready', updatedAt: new Date().toISOString(), error: null, data: [
+                { value: 'backend', label: 'Backend', linkedTo: null },
+                { value: 'frontend', label: 'Frontend', linkedTo: null },
+                { value: 'ios', label: 'iOS app', linkedTo: null },
+            ] };
+            props.repository.sentryProjects = ['backend', 'frontend', 'ios'];
+            props.sentryAlerts = [
+                { projectSlug: 'backend', status: 'active', error: null },
+                { projectSlug: 'frontend', status: 'pending', error: null },
+                { projectSlug: 'ios', status: 'failed', error: 'The token lacks Alerts write access.' },
+            ];
+            props.sentryToday = { started: 2, waiting: null };
+            change(props);
+        });
+
+    test('marks each project with the state of its alert and offers to retry the failed one', async ({ yak, page }) => {
+        await open(yak);
+
+        await expect(page.getByTestId('sentry-chip-backend').getByRole('img', { name: 'Alert set up' })).toBeVisible();
+        await expect(page.getByTestId('sentry-chip-frontend').getByRole('img', { name: 'Setting up' })).toBeVisible();
+        await expect(page.getByTestId('sentry-chip-ios').getByRole('img', { name: 'Alert could not be set up' })).toBeVisible();
+        const notice = page.getByTestId('sentry-alert-failed');
+        await expect(notice).toHaveText(/iOS app: Yak could not set up the alert. Sentry said: The token lacks Alerts write access./);
+
+        await notice.getByRole('button', { name: 'Try again' }).click();
+        await yak.waitForSent('POST', '/repos/acme/site/sentry-alerts/retry');
+    });
+
+    test('shows no policy rows until a project is linked', async ({ yak, page }) => {
+        await yak.open(general);
+
+        await expect(page.getByText('When to start a thread')).toHaveCount(0);
+    });
+
+    test('shows the defaults and what started today, and sends only the touched fields', async ({ yak, page }) => {
+        await open(yak);
+
+        await expect(page.getByText('Default: error and above, 5 events in 1 day.')).toBeVisible();
+        await expect(page.getByTestId('sentry-started-today')).toHaveText('2 started today.');
+
+        await page.getByTestId('sentry-threshold').getByRole('radio', { name: 'Custom' }).click();
+        const events = page.getByLabel('Events before a thread starts');
+        await events.fill('20');
+        await events.press('Enter');
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site')).body).toEqual({ sentry_policy: { eventCount: 20 } });
+
+        await page.getByRole('combobox', { name: 'Window' }).click();
+        await page.getByRole('option', { name: '1 hour' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { window: '1h' } });
+
+        await page.getByTestId('sentry-threshold').getByRole('radio', { name: 'Use defaults' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { minimumLevel: null, eventCount: null, window: null } });
+    });
+
+    test('saves the daily limit and the backlog choice, and goes back to the default', async ({ yak, page }) => {
+        await open(yak);
+
+        const limit = page.getByTestId('sentry-daily-limit');
+        await limit.getByRole('radio', { name: 'Custom' }).click();
+        await limit.getByLabel('Threads per day').fill('10');
+        await limit.getByLabel('Threads per day').press('Enter');
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site')).body).toEqual({ sentry_policy: { dailyLimit: 10 } });
+
+        await expect(page.getByRole('combobox', { name: 'Existing issues' })).toContainText('Default (work through)');
+        await page.getByRole('combobox', { name: 'Existing issues' }).click();
+        await page.getByRole('option', { name: 'Skip' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 2)).body).toEqual({ sentry_policy: { includeBacklog: false } });
+
+        await limit.getByRole('radio', { name: 'Use default (5)' }).click();
+        expect((await yak.waitForSent('PATCH', '/repos/acme/site', 3)).body).toEqual({ sentry_policy: { dailyLimit: null } });
+    });
+
+    test('shows the policy rows for projects typed as slugs too', async ({ yak, page }) => {
+        await yak.open(general, (props) => {
+            props.repository.sentryProjects = ['backend'];
+        });
+
+        await expect(page.getByText('When to start a thread')).toBeVisible();
+    });
+});
+
+test('shows a member the settings read-only', async ({ yak, page }) => {
+    await yak.open(general, (props) => {
+        (props.header as { canEdit: boolean }).canEdit = false;
+    });
+
+    await expect(page.getByTestId('settings-read-only')).toBeVisible();
+    await expect(page.getByTestId('repository-name')).toBeDisabled();
 });

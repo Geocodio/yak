@@ -1,0 +1,25 @@
+[
+  {
+    "name": "List orders, over the rate limit",
+    "method": "GET",
+    "path": "/v1/orders",
+    "parameters": [{ "name": "status", "value": "open", "isOn": true }, { "name": "debug", "value": "1", "isOn": false }],
+    "keyLabel": "Free plan, 100 of 100 used",
+    "newest": {
+      "status": 403, "state": "done",
+      "headers": [{ "name": "content-type", "value": "application/json" }, { "name": "X-RateLimit-Remaining", "value": "0" }],
+      "body": "{\"error\":\"You have used today's 100 free requests.\",\"code\":\"quota_exhausted\",\"reference\":\"https://example.test/errors/403\",\"resets_at\":\"2026-12-16T00:00:00Z\",\"results\":[{\"id\":1},{\"id\":2}],\"count\":42,\"retry\":true,\"next\":null}",
+      "bodyBytes": 190, "isBodyCut": false, "contentType": "application/json", "durationMs": 41,
+      "codeFingerprint": "63d5b20", "codeLabel": "63d5b20", "sentAt": "2026-12-15T10:00:00Z",
+      "shownPaths": ["code", "results"]
+    },
+    "previous": {
+      "status": 403, "state": "done",
+      "headers": [{ "name": "content-type", "value": "application/json" }],
+      "body": "{\"error\":\"You have exceeded the quota.\",\"reference\":\"https://example.test/errors/403\"}",
+      "bodyBytes": 80, "isBodyCut": false, "contentType": "application/json", "durationMs": 38,
+      "codeFingerprint": "abacc68", "codeLabel": "default branch abacc68", "sentAt": "2026-12-15T09:00:00Z",
+      "shownPaths": []
+    }
+  }
+]

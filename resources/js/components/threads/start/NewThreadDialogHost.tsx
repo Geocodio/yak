@@ -1,11 +1,20 @@
 import { router, usePage } from '@inertiajs/react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { SharedProps } from '@/types/shared';
 
-/** Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload. */
+/**
+ * Mounted once in the app shell; opens the new-thread dialog on `yak:open-new-thread`, loading its data with a partial reload.
+ * `newThread` is an optional prop, so any full reload of the page drops it; the host keeps the last copy so an open dialog,
+ * and the prompt typed into it, survives that reload.
+ */
 export function NewThreadDialogHost() {
-    const { newThread } = usePage<SharedProps>().props;
+    const loaded = usePage<SharedProps>().props.newThread;
+    const lastLoaded = useRef(loaded);
+    if (loaded) {
+        lastLoaded.current = loaded;
+    }
+    const newThread = loaded ?? lastLoaded.current;
     const [open, setOpen] = useState(false);
     const [initial, setInitial] = useState<{ prompt?: string; repository?: string }>({});
 

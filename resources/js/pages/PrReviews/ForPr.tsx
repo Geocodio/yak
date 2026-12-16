@@ -16,6 +16,11 @@ import { rerun } from '@/routes/pr-reviews/for-pr';
 import { rerun as rerunRun } from '@/routes/pr-reviews/for-pr/runs';
 import { show as showThread } from '@/routes/threads';
 import type { PageProps } from '@/types/shared';
+import { isWaitingOn } from '@/components/async/asyncState';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
+import { useLiveProps } from '@/components/async/useLiveProps';
+import type { ActionRun } from '@/types/async';
 import type { PrReviewForPrSummary, PrReviewPullRequest, PrReviewRun, PrReviewRunStatus } from '@/types/prReviews';
 
 type Props = PageProps<{
@@ -24,6 +29,8 @@ type Props = PageProps<{
     pullRequest: PrReviewPullRequest;
     description: string | null;
     modelLabels: Record<string, string>;
+    /** The latest re-run of the review, while pending or just finished. */
+    actionRun: ActionRun | null;
 }>;
 
 const STATUS: Record<PrReviewRunStatus, { label: string; tone: 'ok' | 'fail' | 'info' | 'neutral' }> = {
@@ -201,8 +208,11 @@ function SidePanel({ panel }: { panel: PrReviewPullRequest }) {
     );
 }
 
-export default function ForPr({ pr, runs, pullRequest, description, modelLabels }: Props) {
+export default function ForPr({ pr, runs, pullRequest, description, modelLabels, actionRun }: Props) {
     const form = useForm({});
+    const isRerunPending = form.processing || actionRun?.status === 'pending';
+
+    useLiveProps({ channel: pr.repositoryId === null ? null : `repository.${pr.repositoryId}`, props: ['actionRun', 'runs', 'pullRequest'], isWaiting: isWaitingOn([], [actionRun]) });
     // The phone's web view only reads: re-running a review calls GitHub and starts a paid run.
     const isEmbed = useEmbed() !== null;
     const [shownIds, setShownIds] = useState<Set<string>>(() => new Set(window.location.hash.startsWith('#run-') ? [window.location.hash.slice(5)] : []));
@@ -274,7 +284,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels 
                     crumbs={['PR reviews', `${pr.repoSlug} #${pr.number}`]}
                     actions={
                         <div className="flex items-center gap-2">
-                            <Button variant="primary" pending={form.processing} onClick={rerunReview} data-testid="rerun-review">
+                            <Button variant="primary" pending={isRerunPending} onClick={rerunReview} data-testid="rerun-review">
                                 {hasRuns ? 'Re-run review' : 'Review this pull request'}
                             </Button>
                             {pullRequest.preview !== null && (
@@ -289,6 +299,17 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels 
                         </div>
                     }
                 />
+            )}
+
+            {actionRun?.status === 'pending' && (
+                <div className="border-b border-hair px-4 py-3 sm:px-5">
+                    <PendingAction run={actionRun} status="Fetching the pull request from GitHub and queueing the review" />
+                </div>
+            )}
+            {actionRun?.status === 'failed' && (
+                <div className="border-b border-hair px-4 py-3 sm:px-5">
+                    <JobFailure title="Could not re-run the review" message={actionRun.message} onRetry={isEmbed ? undefined : rerunReview} isRetrying={form.processing} />
+                </div>
             )}
 
             <div className="border-b border-hair px-4 py-3 sm:px-5">
@@ -343,7 +364,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels 
                             <div className="rounded-card border border-hair bg-panel px-5 py-12 text-center text-[13px] text-muted shadow-card" data-testid="review-empty">
                                 <p>Yak has not reviewed this pull request.</p>
                                 {!isEmbed && (
-                                    <Button variant="primary" className="mt-4" pending={form.processing} onClick={rerunReview} data-testid="review-empty-button">
+                                    <Button variant="primary" className="mt-4" pending={isRerunPending} onClick={rerunReview} data-testid="review-empty-button">
                                         Review this pull request
                                     </Button>
                                 )}

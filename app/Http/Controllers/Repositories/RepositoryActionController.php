@@ -2,14 +2,16 @@
 
 namespace App\Http\Controllers\Repositories;
 
-use App\Actions\ApplyPrReviewToOpenPulls;
 use App\Actions\DispatchRepositorySetupTask;
-use App\Actions\OpenConfigMigrationPullRequest;
 use App\Http\Controllers\Controller;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
+use App\Jobs\Repositories\OpenConfigMigrationPullRequestJob;
+use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Services\ConcernsDraft;
-use App\Services\RepositoryConfig;
+use App\Services\Remote\ActionRuns;
+use App\Services\Repositories\RepositoryRemoteReads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -41,53 +43,36 @@ class RepositoryActionController extends Controller
     {
         $alreadyRunning = $repository->inFlightSetupTask() !== null;
         $task = $dispatchSetup($repository, $request->user());
+        $message = $alreadyRunning ? 'Setup is already running.' : 'Setup task dispatched.';
+
+        // The setup progress page re-runs from its own list and stays on it.
+        if ($request->boolean('stay')) {
+            return back()->with('success', $message);
+        }
 
         return redirect()->route('repos.runs.show', [$repository, $task])
-            ->with('success', $alreadyRunning ? 'Setup is already running.' : 'Setup task dispatched.');
+            ->with('success', $message);
     }
 
-    public function refreshConfig(Repository $repository, RepositoryConfig $config): RedirectResponse
+    public function refreshConfig(Repository $repository): RedirectResponse
     {
-        $config->forget($repository);
+        RepositoryRemoteReads::invalidate($repository);
 
         return back()->with('success', 'Yak will read .yak/ again.');
     }
 
-    public function migrateConfig(Repository $repository, OpenConfigMigrationPullRequest $migrate): RedirectResponse
+    public function migrateConfig(Request $request, Repository $repository): RedirectResponse
     {
-        try {
-            $pullRequest = $migrate->handle($repository);
-        } catch (\Throwable $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
+        $run = ActionRuns::startAndDispatch($repository, OpenConfigMigrationPullRequestJob::KIND, $request->user(), fn (ActionRun $run) => OpenConfigMigrationPullRequestJob::dispatch($run->id));
 
-        return back()->with('success', "Opened #{$pullRequest['number']} {$pullRequest['url']}");
+        return back();
     }
 
-    public function reviewOpenPrs(Repository $repository, ApplyPrReviewToOpenPulls $applyPrReview): RedirectResponse
+    public function reviewOpenPrs(Request $request, Repository $repository): RedirectResponse
     {
-        ['queued' => $queued, 'alreadyReviewing' => $already, 'skipped' => $skipped, 'totalOpen' => $totalOpen] = $applyPrReview($repository);
+        $run = ActionRuns::startAndDispatch($repository, ReviewOpenPullRequestsJob::KIND, $request->user(), fn (ActionRun $run) => ReviewOpenPullRequestsJob::dispatch($run->id));
 
-        $queuedSentence = $queued === 1 ? 'Queued a review for 1 open PR.' : "Queued reviews for {$queued} open PRs.";
-
-        $redirect = back()->with('success', match (true) {
-            $totalOpen === 0 => "{$repository->github_full_name} has no open pull requests.",
-            $queued > 0 && $already > 0 => "{$queuedSentence} {$already} more " . ($already === 1 ? 'is' : 'are') . ' already being reviewed.',
-            $queued > 0 => $queuedSentence,
-            $already > 0 => self::openPrs($already) . ($already === 1 ? ' is' : ' are') . ' already being reviewed. Nothing new to queue.',
-            default => 'No PRs to review. ' . self::openPrs($skipped) . ($skipped === 1 ? ' is a draft, a fork or opened by Yak.' : ' are drafts, forks or opened by Yak.'),
-        });
-
-        if ($queued + $already > 0) {
-            $redirect->with('flashLink', ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => $repository->slug])]);
-        }
-
-        return $redirect;
-    }
-
-    private static function openPrs(int $count): string
-    {
-        return $count === 1 ? '1 open PR' : "{$count} open PRs";
+        return back();
     }
 
     public function rebuildDeployments(Repository $repository): RedirectResponse

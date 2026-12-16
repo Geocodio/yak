@@ -77,5 +77,5 @@ test('the displayed port is the default app port', function () {
         'preview_manifest' => ['port' => 3000, 'apps' => [['name' => 'web', 'default' => true, 'port' => 8081]]],
     ]);
 
-    $this->get(route('deployments.show', $deployment))->assertInertia(fn (Assert $page) => $page->where('manifest.port', 8081));
+    $this->actingAs(User::factory()->create(['is_admin' => true]))->get(route('deployments.show', $deployment))->assertInertia(fn (Assert $page) => $page->where('manifest.port', 8081));
 });

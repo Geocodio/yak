@@ -9,10 +9,10 @@ import { SectionIntro, SettingRow, SettingsCard } from '@/components/repositorie
 import { AppLayout } from '@/layouts/AppLayout';
 import { RepositorySettingsLayout } from '@/layouts/RepositorySettingsLayout';
 import { useLeaveGuard } from '@/lib/useLeaveGuard';
-import { useRetained } from '@/lib/useRetained';
 import { useRouterAction } from '@/lib/useRouterAction';
 import repos from '@/routes/repos';
 import type { PageProps } from '@/types/shared';
+import type { ActionRun, Fetched } from '@/types/async';
 import type { ManifestData, RepositoryDocsLinks, YakConfig } from '@/types/repositories';
 import type { PreviewsRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
 
@@ -22,11 +22,12 @@ type Props = PageProps<{
     manifest: ManifestData;
     runningPreviews: number;
     docsLinks: RepositoryDocsLinks;
-    yakConfig?: YakConfig;
+    yakConfig: Fetched<YakConfig>;
+    actionRuns?: Record<string, ActionRun>;
 }>;
 
-export default function Previews({ header, repository, manifest, runningPreviews, docsLinks, yakConfig: loadedYakConfig }: Props) {
-    const yakConfig = useRetained(`yak-config:${header.slug}`, loadedYakConfig);
+export default function Previews({ header, repository, manifest, runningPreviews, docsLinks, yakConfig: fetchedYakConfig, actionRuns }: Props) {
+    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
     const isReadingConfig = yakConfig === undefined;
     const isManifestLocked = yakConfig?.values.previewManifest != null;
@@ -54,7 +55,7 @@ export default function Previews({ header, repository, manifest, runningPreviews
     };
 
     return (
-        <RepositorySettingsLayout header={header} yakConfig={yakConfig} active="previews" dirtySections={form.isDirty ? ['previews'] : []}>
+        <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="previews" dirtySections={form.isDirty ? ['previews'] : []}>
             <SectionIntro
                 title="Previews"
                 description={isManifestLocked ? 'How a preview starts comes from .yak/preview.yml. Those values change through a pull request.' : 'Yak serves a preview deployment for each open PR branch. Each preview hibernates when idle and wakes on the next request.'}

@@ -70,3 +70,19 @@ it('throws when the run lookup fails', function () {
 
     app(AppService::class)->getWorkflowRun(1, 'acme/app', 99);
 })->throws(RequestException::class);
+
+it('throws when GitHub answers the pull request commits with an error', function () {
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/pulls/7/commits*' => Http::response(['message' => 'Not Found', 'documentation_url' => 'https://docs.github.com'], 404),
+    ]);
+
+    app(AppService::class)->listPullRequestCommits(1, 'acme/app', 7);
+})->throws(RequestException::class);
+
+it('lists no review comments when GitHub answers with an error', function () {
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/pulls/7/reviews/3/comments*' => Http::response(['message' => 'Not Found', 'documentation_url' => 'https://docs.github.com'], 404),
+    ]);
+
+    expect(app(AppService::class)->listReviewComments(1, 'acme/app', 7, 3))->toBe([]);
+});

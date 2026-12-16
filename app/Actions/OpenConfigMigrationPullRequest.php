@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Exceptions\RepositoryActionRefused;
 use App\Models\Repository;
 use App\Services\ConfigPullRequests;
 use App\Services\RepositoryConfig;
@@ -32,7 +33,7 @@ class OpenConfigMigrationPullRequest
     /**
      * @return array{number: int, url: string, created: bool}
      *
-     * @throws \RuntimeException when `.yak/` cannot be read or the repository already has `.yak/` files
+     * @throws RepositoryActionRefused when `.yak/` cannot be read or the repository already has `.yak/` files
      */
     public function handle(Repository $repository): array
     {
@@ -40,11 +41,11 @@ class OpenConfigMigrationPullRequest
         $snapshot = $this->config->snapshot($repository);
 
         if ($snapshot->state !== 'read') {
-            throw new \RuntimeException("Could not read .yak/ for {$repository->slug} from GitHub; try again once the settings page shows the current config.");
+            throw new RepositoryActionRefused("Could not read .yak/ for {$repository->slug} from GitHub; try again once the settings page shows the current config.");
         }
 
         if ($snapshot->files !== []) {
-            throw new \RuntimeException("{$repository->slug} already has .yak/ files");
+            throw new RepositoryActionRefused("{$repository->slug} already has .yak/ files");
         }
 
         $migration = $this->configFiles->forMigration($repository);

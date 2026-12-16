@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\DataTransferObjects\ExistingWork;
+use App\DataTransferObjects\PendingExistingWork;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
@@ -20,6 +21,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
@@ -36,13 +38,6 @@ use Throwable;
  */
 class ThreadStarter
 {
-    /**
-     * Time after which no further extra repository check starts. One time-bounded check
-     * takes at most 6 s (3 s token request plus 3 s repository request), so the worst case
-     * is 3 + 6 = 9 s before the resolver and the transaction, inside the 10 s answer limit.
-     */
-    private const ACCESS_CHECK_BUDGET_SECONDS = 3;
-
     public function __construct(
         private readonly ClaudeAccountResolver $resolver,
         private readonly AgentJobDispatcher $dispatcher,
@@ -53,6 +48,7 @@ class ThreadStarter
      * @param  Collection<int, TaskAttachment>  $attachments  already stored, not yet tied to a task
      * @param  list<array{repo: string, role: string}>  $extraRepositories  research mode treats every extra as context
      * @param  ExistingWork|null  $existingWork  a branch, checked by ExistingWorkResolver, that the thread continues as its own
+     * @param  PendingExistingWork|null  $pendingExistingWork  a branch or pull request that a queued job still checks with GitHub; the thread starts on it when that job is done ({@see self::launch()})
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
      *
      * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
@@ -74,16 +70,17 @@ class ThreadStarter
         ?int $automationRunId = null,
         ?Thread $follows = null,
         ?ExistingWork $existingWork = null,
+        ?PendingExistingWork $pendingExistingWork = null,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
 
         // The branch or pull request belongs to the repository it was picked for. Another repository does not have it.
-        if ($existingWork !== null && $repo !== $requestedPrimary) {
-            throw ValidationException::withMessages([$existingWork->pullRequest !== null ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
+        if (($existingWork !== null || $pendingExistingWork !== null) && $repo !== $requestedPrimary) {
+            throw ValidationException::withMessages([($existingWork?->pullRequest !== null || $pendingExistingWork?->pullRequest !== null) ? 'pull_request' : 'branch' => RepositoryMix::separateThread($requestedPrimary)]);
         }
 
-        $this->assertExtrasAllowed($repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
+        $this->assertExtrasAllowed($starter, $repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
 
         $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);
 
@@ -172,12 +169,32 @@ class ThreadStarter
             $this->recordPullRequest($thread, $existingWork);
         }
 
+        // The sandbox the starter warmed while typing becomes this thread's, also when the first turn waits for existing work.
+        app(WarmSandboxes::class)->claimFor($thread, $starter);
+
+        if ($pendingExistingWork !== null) {
+            return $thread;
+        }
+
+        $this->launch($thread, $task, $isRepositorySettingUp);
+
+        return $thread;
+    }
+
+    /**
+     * Starts the first turn of a thread: it waits for a repository that is still set up, otherwise the before-turn
+     * job prepares the branch in the thread's sandbox and writes the first turn.
+     */
+    public function launch(Thread $thread, YakTask $task, ?bool $isRepositorySettingUp = null): void
+    {
+        $isRepositorySettingUp ??= in_array(Repository::query()->where('slug', $thread->repo)->value('setup_status'), ['pending', 'running'], true);
+
         // A repository still being set up has no sandbox template to start from, so the
         // first turn waits; ThreadsAwaitingRepository dispatches it when setup finishes.
         if ($isRepositorySettingUp) {
             $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForRepository, 'blocked_at' => now()])->save();
 
-            return $thread;
+            return;
         }
 
         // The before-turn job prepares the branch in the thread's sandbox and writes the first turn.
@@ -189,8 +206,25 @@ class ThreadStarter
             report($exception);
             $task->update(['dispatched_at' => now()]);
         }
+    }
 
-        return $thread;
+    /**
+     * Makes the thread of a pending start continue the branch or pull request GitHub has now confirmed, and starts its
+     * first turn.
+     */
+    public function continueOn(Thread $thread, YakTask $task, ExistingWork $existingWork): void
+    {
+        DB::transaction(function () use ($thread, $task, $existingWork): void {
+            $thread->forceFill(['branch' => $existingWork->branch, 'builds_on_existing_branch' => true, 'started_from_pull_request' => $existingWork->pullRequestNumber()])->save();
+            $thread->primaryRepository()->update(['branch' => $existingWork->branch]);
+            $task->forceFill(['branch_name' => $existingWork->branch, 'pr_number' => $existingWork->pullRequestNumber(), 'pr_url' => $existingWork->pullRequest['html_url'] ?? null])->save();
+        });
+
+        if ($existingWork->pullRequest !== null) {
+            $this->recordPullRequest($thread, $existingWork);
+        }
+
+        $this->launch($thread, $task);
     }
 
     /** The pull request is the thread's own from the start, so its page shows it and its CI results and reviews arrive here. */
@@ -205,30 +239,23 @@ class ThreadStarter
     }
 
     /**
+     * What GitHub last said about each repository decides. The start never waits on GitHub: a registered repository
+     * nobody has checked yet is let through, because automations start threads with no person to try again, and the
+     * sandbox clone reports a repository GitHub cannot reach. A repository GitHub said it cannot reach is refused.
+     *
      * @param  list<array{repo: string, role: string}>  $extraRepositories
      * @param  string|null  $promoted  the extra that arranging made the primary, checked like any repo a person picks
      */
-    private function assertExtrasAllowed(string $primary, array $extraRepositories, ?string $promoted = null): void
+    private function assertExtrasAllowed(User $starter, string $primary, array $extraRepositories, ?string $promoted = null): void
     {
         $seen = [$primary];
-        $deadline = hrtime(true) + self::ACCESS_CHECK_BUDGET_SECONDS * 1_000_000_000;
 
-        if ($promoted !== null) {
-            $reason = $this->access->check($promoted)->reason;
-
-            if ($reason !== null) {
-                throw ValidationException::withMessages(['repos' => $reason]);
-            }
+        if ($promoted !== null && ($reason = $this->deniedReason($starter, $promoted)) !== null) {
+            throw ValidationException::withMessages(['repos' => $reason]);
         }
 
         foreach ($extraRepositories as $index => $extra) {
-            if (in_array($extra['repo'], $seen, true)) {
-                $reason = "{$extra['repo']} is already part of this thread.";
-            } elseif (hrtime(true) > $deadline) {
-                $reason = "GitHub took too long to answer for {$extra['repo']}. Try again in a moment.";
-            } else {
-                $reason = $this->access->check($extra['repo'])->reason;
-            }
+            $reason = in_array($extra['repo'], $seen, true) ? "{$extra['repo']} is already part of this thread." : $this->deniedReason($starter, $extra['repo']);
 
             if ($reason !== null) {
                 throw ValidationException::withMessages(["repositories.{$index}.repo" => $reason]);
@@ -236,5 +263,12 @@ class ThreadStarter
 
             $seen[] = $extra['repo'];
         }
+    }
+
+    private function deniedReason(User $starter, string $slug): ?string
+    {
+        $access = $this->access->lookup($slug, RemoteAudience::forUser($starter));
+
+        return $access['state'] === 'loading' ? null : $access['result']->reason;
     }
 }

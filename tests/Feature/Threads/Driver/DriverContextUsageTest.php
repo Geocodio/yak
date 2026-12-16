@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\UsageWindow;
+use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadTurns;
@@ -51,4 +54,15 @@ it('leaves a new session unmeasured until it answers', function () {
 
     expect($thread->activeSession()->is($fresh))->toBeTrue()
         ->and($thread->activeSession()->context_usage)->toBeNull();
+});
+
+it('keeps the usage readings of a turn on its account', function () {
+    $account = ClaudeAccount::factory()->system()->create();
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => 'f429399e-374d-5e1e-a7cc-65fce3bd2a28', 'prompt' => 'scrubbed text 1']);
+    $run->forceFill(['claude_account_id' => $account->id])->save();
+
+    replayFixtureThroughConsumer($thread, 'streamed-subagent');
+
+    expect(ClaudeAccountUsageSample::query()->where('claude_account_id', $account->id)->pluck('window')->all())
+        ->toContain(UsageWindow::FiveHour, UsageWindow::SevenDay);
 });

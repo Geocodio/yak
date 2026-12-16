@@ -93,3 +93,13 @@ test('scrolls to the agent card that the agents message named when the app sends
 
     await expect(page.locator('#agent-aone')).toHaveAttribute('data-fragment-target', /.*/);
 });
+
+test('shows a message that was not sent with Retry and no Edit', async ({ yak, page }) => {
+    await openEmbedThread(yak, 'conversation', (props) => {
+        props.sendRun = { id: 7, kind: 'send_message', status: 'failed', message: 'Yak could not start the turn.', result: null, startedAt: '2026-12-15T10:00:00.000Z', finishedAt: null };
+    });
+
+    await expect(page.getByTestId('send-failure')).toContainText('Not sent to Yak');
+    await expect(page.getByTestId('send-failure').getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(page.getByTestId('send-failure').getByRole('button', { name: 'Edit' })).toHaveCount(0);
+});

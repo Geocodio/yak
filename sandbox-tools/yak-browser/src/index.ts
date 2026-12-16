@@ -15,12 +15,13 @@ Video v3 commands:
         with --base the selectors are dry-run in a headless page and the
         frontend assets are preflighted. --review prints the script with the
         editor checklist. Exit 2 on any lint error, 4 on an asset problem.
-  shoot <file> --base <url> [--width 1440] [--height 900] [--only <id> | --from <id>]
+  shoot <file> [--base <url>] [--width 1440] [--height 900] [--only <id> | --from <id>] [--rerun]
         Record one clip per shot with a synthetic cursor and eased scrolling.
         Writes shots/<id>.webm, stills/<id>.png, screenshots/<id>.png and
         manifest.json under YAK_ARTIFACTS_DIR. --only re-shoots one shot;
         --from re-shoots a shot and every shot after it. Both merge into the
-        existing manifest. Exit 3 when a shot fails twice (the manifest keeps
+        existing manifest. --rerun runs terminal commands again instead of replaying
+        saved output. Exit 3 when a shot fails twice (the manifest keeps
         the shots recorded so far; resume with the flag the error names), 4
         when the asset preflight fails.
   assets check --base <url> [--project-root <dir>]
@@ -55,6 +56,7 @@ async function main(argv: string[]): Promise<number> {
       base: getFlag(rest, '--base'),
       review: rest.includes('--review'),
       projectRoot: getFlag(rest, '--project-root'),
+      artifactsDir: ARTIFACTS_DIR,
     });
   }
 
@@ -84,6 +86,7 @@ async function main(argv: string[]): Promise<number> {
       from: getFlag(rest, '--from'),
       artifactsDir: ARTIFACTS_DIR,
       projectRoot: getFlag(rest, '--project-root'),
+      rerun: rest.includes('--rerun'),
     });
   }
 

@@ -2,13 +2,14 @@
     "component": "Repositories/Settings/General",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
                 "name": "Jane Cooper",
                 "email": "jane@example.com",
                 "initials": "JC",
-                "isAdmin": false
+                "isAdmin": true
             }
         },
         "flash": {
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,19 +48,7 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/cli",
-                    "initials": "CL",
-                    "status": "Quiet"
-                },
-                {
-                    "slug": "acme/site",
-                    "initials": "SI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -149,12 +140,14 @@
             "maxFileBytes": 10485760
         },
         "header": {
+            "id": 3,
             "slug": "acme/cli",
             "name": "Cli",
             "githubUrl": "https://github.com/acme/at-quia",
             "isPublic": true,
             "isVisibilityUnknown": false,
             "isActive": true,
+            "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
             "approval": {
@@ -218,11 +211,30 @@
             "isDefault": false,
             "defaultResponsibleUserId": null,
             "ciSystem": "github_actions",
-            "sentryProject": null,
+            "sentryProjects": [],
+            "sentryPolicy": {
+                "minimumLevel": null,
+                "eventCount": null,
+                "window": null,
+                "dailyLimit": null,
+                "includeBacklog": null
+            },
             "prReviewEnabled": false,
             "githubFullName": "acme/cli",
             "githubUrl": "https://github.com/acme/at-quia",
             "githubNameDiverged": false
+        },
+        "sentryDefaults": {
+            "minimumLevel": "error",
+            "eventCount": 5,
+            "window": "1d",
+            "dailyLimit": 5,
+            "includeBacklog": true
+        },
+        "sentryAlerts": [],
+        "sentryToday": {
+            "started": 0,
+            "waiting": null
         },
         "options": {
             "ciSystems": [
@@ -239,7 +251,6 @@
                     "label": "Drone"
                 }
             ],
-            "sentryProjects": [],
             "users": [
                 {
                     "value": "1",
@@ -284,37 +295,55 @@
             "previews": "https://geocodio.github.io/yak/previews/"
         },
         "shadowDays": 0,
-        "concernsPullRequest": null,
+        "concernsPullRequest": {
+            "state": "unreachable",
+            "data": null,
+            "updatedAt": null,
+            "error": "The read failed."
+        },
+        "sentryProjects": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
         "yakConfig": {
-            "state": "read",
-            "setupStatus": "ready",
-            "setupRunUrl": null,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "commitUrl": "https://github.com/acme/at-quia/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "readAt": "2026-03-02T09:30:00+00:00",
-            "readError": null,
-            "directoryUrl": "https://github.com/acme/at-quia/tree/main/.yak",
-            "configPullRequest": null,
-            "files": [],
-            "values": {
-                "description": null,
-                "agentInstructions": null,
-                "publicSiteUrl": null,
-                "ciSystem": null,
-                "prReviewEnabled": null,
-                "pathExcludes": null,
-                "reviewPolicy": null,
-                "reviewApproval": null,
-                "previewManifest": null,
-                "previewScript": false,
-                "hasConcernsFile": false
-            }
-        }
+            "state": "ready",
+            "data": {
+                "state": "read",
+                "setupStatus": "ready",
+                "setupRunUrl": null,
+                "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "commitUrl": "https://github.com/acme/at-quia/commit/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "readAt": "2026-03-02T09:30:00+00:00",
+                "readError": null,
+                "directoryUrl": "https://github.com/acme/at-quia/tree/main/.yak",
+                "configPullRequest": null,
+                "files": [],
+                "values": {
+                    "description": null,
+                    "agentInstructions": null,
+                    "publicSiteUrl": null,
+                    "ciSystem": null,
+                    "prReviewEnabled": null,
+                    "pathExcludes": null,
+                    "reviewPolicy": null,
+                    "reviewApproval": null,
+                    "previewManifest": null,
+                    "previewScript": false,
+                    "hasConcernsFile": false
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "actionRuns": []
     },
     "url": "/repos/acme/cli/edit",
-    "version": "1b44958fda5b5101e0d20745fd224249",
+    "version": "7b5dfc63b0a1a7d3d9d21d494a13ec4f",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

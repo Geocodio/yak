@@ -36,7 +36,7 @@ To work on something that is already open on GitHub, select **New branch** next 
 - For a teammate's private thread the form names the owner and nothing else. You can request access or start your own.
 - Pull requests from forks are listed, but Yak cannot push to a fork.
 
-A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author.
+A `/yak` comment on a pull request is different: it asks for one thing, and the pull request stays with its author. Yak answers by default. It changes the pull request only for its author, for the thread's owner, or when the text clearly asks for a change. A comment from someone who cannot see a private thread goes to a separate guest thread for the pull request.
 
 ## Threads without a repository
 
@@ -191,7 +191,7 @@ Lists the sub-threads of this thread, lets you **Add a sub-thread** and **Stop s
 
 ### Preview
 
-Runs the branch's app in an iframe, with phone, tablet and desktop widths. See [Previews](previews.md).
+Runs the branch's app in an iframe, with phone, tablet and desktop widths. The **Requests** switch opens a client for the app's API. See [Previews](previews.md) and [Requests](previews.md#requests).
 
 ### Files
 
@@ -234,7 +234,7 @@ A private thread (**Only me** or **People I pick**) is hidden from everyone else
 
 A signed-in teammate who opens the link of a private thread sees that it exists and who owns it, but not its title, repository or content. They can select **Request access**. The owner gets an email, the thread moves to **Needs you** in the owner's list, and a card at the top of the thread offers **Give access** and **Decline**. Access covers the thread and its sub-threads and is the same as **People I pick**. After a decline, the person can ask again the next day. Someone who is not signed in only sees the sign-in page.
 
-The dialog warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
+The dialog says so when the thread has API responses: sharing shares their bodies and headers. It also warns when Claude opened files whose names look like secrets. Yak does not remove secrets from transcripts, so everyone you share with can read what Claude saw.
 
 When you open a pull request from a private thread, Yak asks **Open a pull request from a private thread?** The branch and a description written from the private conversation are published to GitHub. Select **Open PR anyway** to continue.
 
@@ -334,6 +334,10 @@ Files holds source and diffs. A shared HTML file shown there links to its render
 - **Before and After.** The viewer can show the version before the current one. Versions saved before this release have no kept copy, so Before is unavailable for them and says so.
 - **The frame.** The file runs in a sandboxed frame with an opaque origin. It cannot reach Yak, its cookies or its API; it only talks to the page through messages that the page checks.
 - **Alone and with others.** Alone, pins are numbered and neutral. Once a second person takes part, pins and the bar show who wrote each note and who asked for the version.
+
+## API requests in the conversation
+
+In a repository with an API app, Claude proves an API change by sending requests to the running app and the conversation shows them as one card per turn. A line is a request with its status against the expected one; a click opens it in Preview on Requests, where you can change it, send it, compare responses and leave a note for Claude. See [Requests](previews.md#requests).
 
 ## Notes on the running app
 

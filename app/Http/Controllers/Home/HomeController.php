@@ -35,7 +35,7 @@ class HomeController extends Controller
         return Inertia::render('Home/Welcome', [
             'welcome' => WelcomeData::forUser($user),
             ...NewThreadData::for($user),
-            'myPullRequests' => fn (): ?array => $work->rememberedMine($user),
+            'myPullRequests' => fn (): array => $work->readMine($user),
         ]);
     }
 }

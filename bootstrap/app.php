@@ -17,6 +17,7 @@ use App\Http\Middleware\RestrictToIngress;
 use App\Http\Middleware\StampClientProtocol;
 use App\Http\Middleware\VerifySessionStoreToken;
 use App\Http\Middleware\VerifySshInternalToken;
+use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Responses\CliError;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Files\InvalidFilePath;
@@ -115,6 +116,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
             return null;
         });
+
+        // A tab still open on a thread that was just deleted lands on the home page with the delete's outcome, not on a 404 it would reload into.
+        $exceptions->render(fn (NotFoundHttpException $e, Request $request) => ThreadActionRunsData::redirectAfterDelete($request));
 
         // The CLI and app APIs answer every error as {"error", "message", "details"?}.
         $exceptions->render(function (ValidationException $e, Request $request) {

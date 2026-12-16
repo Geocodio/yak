@@ -7,6 +7,7 @@ return [
         'threads.api-requests.index',
         'threads.api-requests.store',
         'threads.api-requests.endpoints',
+        'threads.api-requests.missing',
         'threads.api-requests.keys.reset',
         'threads.api-requests.show',
         'threads.api-requests.update',

@@ -43,7 +43,7 @@ class RepoDetector
         // 2. Sentry project mapping
         $sentryProject = $description->metadata['sentry_project'] ?? null;
         if ($sentryProject !== null && $sentryProject !== '') {
-            $repo = Repository::where('sentry_project', (string) $sentryProject)
+            $repo = Repository::forSentryProject((string) $sentryProject)
                 ->where('is_active', true)
                 ->first();
 

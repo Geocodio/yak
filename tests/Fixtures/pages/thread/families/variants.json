@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": true,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 1,
@@ -185,12 +188,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -198,7 +195,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -240,7 +243,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Consequatur earum aut consectetur cupiditate quae ut sit.",
+                "text": "Aut nisi ipsa omnis doloribus.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -269,7 +272,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Consequatur earum aut consectetur cupiditate quae ut sit.</p>\n",
+                "bodyHtml": "<p>Aut nisi ipsa omnis doloribus.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -280,11 +283,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                "id": "01M9X8VX2CVJPH8PXYKB8KVWPS",
                 "name": "one-page.html",
                 "kind": "report",
-                "sizeBytes": 2803982,
-                "url": "/files/01M9R21QYHX9WX1GG3MJRAFEY9",
+                "sizeBytes": 1840100,
+                "url": "/files/01M9X8VX2CVJPH8PXYKB8KVWPS",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -295,11 +298,11 @@
                 "versions": []
             },
             {
-                "id": "01M9R21QYJE3HMVN13D63CAZXA",
+                "id": "01M9X8VX2D21K66YD1CRVNCGZR",
                 "name": "steps.html",
                 "kind": "report",
-                "sizeBytes": 4650338,
-                "url": "/files/01M9R21QYJE3HMVN13D63CAZXA",
+                "sizeBytes": 696979,
+                "url": "/files/01M9X8VX2D21K66YD1CRVNCGZR",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -507,8 +510,10 @@
             "canRetryRender": false
         },
         "card": null,
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -542,19 +547,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",
@@ -612,7 +625,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9R21QYHX9WX1GG3MJRAFEY9",
+                            "artifactId": "01M9X8VX2CVJPH8PXYKB8KVWPS",
                             "fileName": "one-page.html"
                         },
                         "variants": {

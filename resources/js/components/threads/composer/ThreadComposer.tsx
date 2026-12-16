@@ -19,7 +19,7 @@ import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
 import { useMentionPeople } from '@/threads/comments/useMentionPeople';
-import { composerModeState } from '@/threads/comments/composerMode';
+import { composerModeState, isSeenByOthers } from '@/threads/comments/composerMode';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
@@ -30,6 +30,7 @@ import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, Th
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
+import { WorkingBar } from './WorkingBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
@@ -48,7 +49,7 @@ const COMMENT_PLACEHOLDER = 'Comment for the team. Yak reads it but does not act
 const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Yak.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, publicRepo = null }: { publicRepo?: string | null; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, publicRepo = null, isWaitingForReview = false }: { isWaitingForReview?: boolean; publicRepo?: string | null; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -73,9 +74,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const pendingCaret = useRef<number | null>(null);
     const editorRef = useRef<AttachmentTextareaHandle>(null);
     const inputRef = useRef<HTMLTextAreaElement>(null);
-    const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
+    const disabled = isWaitingForReview || composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
-    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, mode, disabled });
+    const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
 
     // A thread starts on Ask Yak; a sent comment switches back too.
     useEffect(() => {
@@ -83,11 +84,11 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     }, [thread.id]);
     const isOwnerless = request !== null && request.starter.key === 'yak' && request.responsibleName === null && !thread.isOwner;
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless);
-    const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
+    const hint = isWaitingForReview ? '' : DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
-    const placeholder = isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? 'Message Yak to take over this thread' : copy.placeholder;
+    const placeholder = isWaitingForReview ? 'Send the brief first' : isComment ? COMMENT_PLACEHOLDER : waitsForRepository ? (isPhone ? 'Add details for Yak' : waitingPlaceholder) : isOwnerless && copy.placeholder === 'Message Yak' ? 'Message Yak to take over this thread' : copy.placeholder;
     const draftStatus = useServerDraft(thread.id, composer.draft, form.data.message, (message) => form.setData('message', message), !disabled);
     const draft = useAttachmentDraft({
         enabled: !disabled,
@@ -167,6 +168,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     useEffect(() => {
         if (restoredDraft !== null) {
             form.setData('message', [restoredDraft.text, form.data.message].filter((part) => part.trim() !== '').join('\n\n'));
+            inputRef.current?.focus();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [restoredDraft]);
@@ -345,6 +347,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
+                    {composer.turn?.isRunning === true && <WorkingBar since={composer.turn.startedAt} />}
                     <AgentsBar />
                     <QueuedMessages
                         messages={queued}

@@ -18,8 +18,10 @@ use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\ThreadSetupSignals;
 use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\WarmSandboxes;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Log;
@@ -69,6 +71,7 @@ trait StartsThreadTurns
                 return false;
             }
 
+            app(ThreadSetupSignals::class)->begin($thread, 'sandbox');
             $sandboxStartedAt = hrtime(true);
 
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
@@ -82,6 +85,7 @@ trait StartsThreadTurns
 
             // ensureAwake has already refreshed the sandbox GitHub token, so the tree fetches below authenticate.
             $shell = ThreadShell::for($thread);
+            app(ThreadSetupSignals::class)->checkout($thread, $repository);
             $prepareStartedAt = hrtime(true);
             $prepareTree($shell, $thread);
             $prepareMilliseconds = self::millisecondsSince($prepareStartedAt);
@@ -105,6 +109,7 @@ trait StartsThreadTurns
             $speaker = $answeredRound === null ? TurnSpeaker::forTask($this->task) : TurnSpeaker::forAnsweredRound($answeredRound);
             $driverId = $this->task->source === YakTask::SOURCE_STACK ? $speaker->user?->id : $this->task->author_user_id ?? $this->task->started_by_user_id;
             $driver = $driverId === null ? null : User::query()->find($driverId);
+            app(ThreadSetupSignals::class)->begin($thread, 'agent', $thread->branch);
             $run = app(ThreadTurns::class)->start($this->task, $prompt, $driver, null, shownText: $shownText, answeredQuestions: $answeredRound === null ? null : ThreadBuilder::answeredQuestions($answeredRound), speaker: $speaker);
 
             $run->forceFill([
@@ -117,6 +122,8 @@ trait StartsThreadTurns
             if ($run->kind !== $kind) {
                 $run->forceFill(['kind' => $kind])->save();
             }
+
+            app(WarmSandboxes::class)->recordAdoption($thread, $run);
 
             return true;
         } catch (ThreadBusy) {

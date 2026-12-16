@@ -2,6 +2,7 @@
     "component": "Threads/New",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -256,13 +259,19 @@
             ]
         },
         "defaultRepo": "acme/app",
-        "myPullRequests": [],
+        "myPullRequests": {
+            "state": "loading",
+            "data": null,
+            "updatedAt": null,
+            "error": null
+        },
         "follows": null
     },
     "url": "/threads/new",
-    "version": "4f4feb9839ffd81ba90e1b8c1c8ed1de",
+    "version": "bce66dfabd9a928343a81af322cb5433",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

@@ -2,6 +2,7 @@
     "component": "Threads/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -79,8 +80,16 @@
                         "avatarUrl": null,
                         "count": 1
                     }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
                 ]
-            }
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -229,12 +238,6 @@
                 "personAwakeCap": 4,
                 "port": null,
                 "coldStartCommand": null,
-                "setup": {
-                    "intent": null,
-                    "isRunning": false,
-                    "endedWithoutManifest": false
-                },
-                "teleportCommand": null,
                 "apps": [
                     {
                         "name": "default",
@@ -242,7 +245,13 @@
                         "path": "/",
                         "isDefault": true
                     }
-                ]
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
             },
             "pullRequestOpening": null,
             "hasRepository": true
@@ -512,63 +521,70 @@
             "canRetryRender": false
         },
         "card": "ci_checks",
+        "actionRuns": [],
         "accessRequests": null,
         "ciChecks": {
-            "state": "failed",
-            "pullRequestUrl": "https://github.com/acme/app/pull/1234",
-            "defaultBranch": "main",
-            "counts": {
-                "failing": 1,
-                "passed": 2,
-                "skipped": 1,
-                "running": 0
+            "state": "ready",
+            "data": {
+                "state": "failed",
+                "pullRequestUrl": "https://github.com/acme/app/pull/1234",
+                "defaultBranch": "main",
+                "counts": {
+                    "failing": 1,
+                    "passed": 2,
+                    "skipped": 1,
+                    "running": 0
+                },
+                "checks": [
+                    {
+                        "name": "CI / Security Audit",
+                        "status": "failed",
+                        "url": "https://github.com/acme/app/runs/CI-/-Security-Audit",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": "composer audit found 2 advisories",
+                        "alsoFailsOnDefaultBranch": true
+                    },
+                    {
+                        "name": "tests / tests",
+                        "status": "passed",
+                        "url": "https://github.com/acme/app/runs/tests-/-tests",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "linter / linter",
+                        "status": "passed",
+                        "url": "https://github.com/acme/app/runs/linter-/-linter",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    },
+                    {
+                        "name": "Deploy staging",
+                        "status": "skipped",
+                        "url": "https://github.com/acme/app/runs/Deploy-staging",
+                        "startedAt": "2026-03-02T09:28:46+00:00",
+                        "durationSeconds": 15,
+                        "title": null,
+                        "alsoFailsOnDefaultBranch": null
+                    }
+                ],
+                "sharedWithDefaultBranch": true,
+                "defaultBranchWait": null,
+                "diagnosis": {
+                    "why": "acme/http-client 4.9 has two advisories, and the fix is a major version.",
+                    "next": "Upgrade it in its own pull request, or merge this one as is."
+                },
+                "canRerun": true
             },
-            "checks": [
-                {
-                    "name": "CI / Security Audit",
-                    "status": "failed",
-                    "url": "https://github.com/acme/app/runs/CI-/-Security-Audit",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": "composer audit found 2 advisories",
-                    "alsoFailsOnDefaultBranch": true
-                },
-                {
-                    "name": "tests / tests",
-                    "status": "passed",
-                    "url": "https://github.com/acme/app/runs/tests-/-tests",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "linter / linter",
-                    "status": "passed",
-                    "url": "https://github.com/acme/app/runs/linter-/-linter",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                },
-                {
-                    "name": "Deploy staging",
-                    "status": "skipped",
-                    "url": "https://github.com/acme/app/runs/Deploy-staging",
-                    "startedAt": "2026-03-02T09:28:46+00:00",
-                    "durationSeconds": 15,
-                    "title": null,
-                    "alsoFailsOnDefaultBranch": null
-                }
-            ],
-            "sharedWithDefaultBranch": true,
-            "defaultBranchWait": null,
-            "diagnosis": {
-                "why": "acme/http-client 4.9 has two advisories, and the fix is a major version.",
-                "next": "Upgrade it in its own pull request, or merge this one as is."
-            },
-            "canRerun": true
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
         },
+        "publicReview": null,
         "turnAnchors": [],
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -602,19 +618,27 @@
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
+        "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

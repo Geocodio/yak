@@ -37,7 +37,7 @@ When a thread has Implement or Mockup sub-threads with a sandbox, the panel show
 
 ### Waking a preview
 
-A preview wakes when you open it. Yak holds the request for up to 10 seconds (`YAK_THREADS_PREVIEW_HOLD_SECONDS`). If the preview is still not ready, the panel shows the steps and opens the app on its own once it answers, so you can leave the tab.
+A preview wakes when you open it. Yak answers at once and wakes it in the background. While it is not ready, the panel shows the steps and opens the app on its own once it answers, so you can leave the tab.
 
 1. Wake the sandbox. Shown when the sandbox was paused to save capacity.
 2. Start the dev server. Yak runs the `cold_start` command.
@@ -146,6 +146,52 @@ Notes you leave on the running app belong to the app you made them on.
 Sign-in is per address. It happens on its own the first time you open an app, so the first visit to each app takes one extra redirect. Share links on the deployment page are per app.
 
 If you add an app after a deployment was created, and the deployment's address has no room for it, the app shows "Rebuild this preview to reach this app". Rebuilding the deployment gives it a fresh address that fits every app, so the old address stops working. Yak sizes that address from the branch's own `.yak/preview.yml` when the pull request changes it, and from the default branch's otherwise.
+
+## Requests
+
+The **Requests** switch in the Preview panel opens a request client for the thread's app. Yak lists the requests it sent while it worked, and you can change one, send it, and compare the answer with an earlier one.
+
+![The Requests view with a list of requests, the request and its response](screenshot-thread-api-requests.png)
+
+- **Reading is free.** Opening Requests does not wake the sandbox. Sending does.
+- **Send.** Press Enter in a field, or Cmd or Ctrl+Enter anywhere in the client. A changed copy of a request made by Yak or another person becomes your own request, marked "Changed from". An unchanged send adds a response to the same request.
+- **Keys.** A repository names up to 5 test keys under `api` in `.yak/preview.yml`. Yak makes each key in the thread's sandbox the first time a request needs it. Choose a key or **No key** under **Headers and key**. See [Repository config](repo-config.md#api).
+- **Endpoints.** With an OpenAPI file, a new request suggests endpoints, changed ones first, and fills in parameters and example bodies.
+- **Compare** puts a response next to the one before it, or next to the original of a changed copy.
+- **Add note** leaves a note on a response for Yak to read.
+- **Copy as curl** uses `http://localhost:<port>` and `$API_KEY`. Run it in the thread's Terminal.
+
+### Requests that Claude sends
+
+When the repository's `.yak/preview.yml` has an `api` block, Claude can send requests to the app itself. Before its first edit of an API change it sends the requests that cover it, for example "Lists orders" for `GET /v1/orders`. After its last edit of a turn it restarts the app if the app does not reload, then sends the same names again, together with the requests that prove the change: the new behavior, the unchanged case and one refusal, such as "Rejects a bad order id". Each request is named by the behavior it shows.
+
+- **The card.** The conversation shows one card per turn with a line for each kept request: its status against the status Claude expected, and what changed since the earlier response. A click opens the request in Requests.
+- **Exploring.** Claude can send a request with `keep: false`. It gets the answer and nothing is added to the list.
+- **Limits.** Claude waits up to 100 seconds for an answer and keeps at most 5 requests per turn. Claude reads the status, the headers and the first 32 KB of the body. Yak adds the test key when it sends, and the answer Claude reads has the key's exact value replaced. The key is made in the thread's sandbox, where Claude works, so the app or Claude can still reach it there.
+- **Pull requests.** Claude does not put response bodies or headers in a pull request, because they can hold keys and personal data.
+- **Your note.** **Add note** on a response sends Claude the request and that response with your words, in the next turn.
+
+Limits: 5 minutes for a request from a person, 1 MB for a request body and for the part of a response that is shown, 200 requests in a thread and 10 responses on each request. At most 3 requests go out at a time.
+
+### Waiting and failures
+
+| What happens | What you see | What you can do |
+|---|---|---|
+| The sandbox is asleep | "Waking your preview. Your request is sent when the app answers." with the wake steps | **Cancel request** |
+| The request is queued behind others | "Waiting for the requests sent before it." | **Cancel request** |
+| The request is going out | "Sending" and the seconds so far | **Cancel** |
+| The app answers 500 or higher | The response, as for any status | **Ask Yak why** |
+| No answer in 5 minutes | "No answer after 5 minutes." For a request that changes data it adds "The app may still have done the work." | **Send again** and **Ask Yak why**, with **Ask Yak why** first for a request that changes data |
+| The API answers 403 | The response, and the name of the key that was used | none, because the key often works and lacks permission |
+| A key could not be made | "The test key could not be made." and the last line of the command's output | **Ask Yak to fix it** |
+| The sandbox was removed | "Restoring starts with fresh data, so old ids may not work." | **Restore preview** |
+| The thread is closed | "This thread is closed. You can read the responses, but not send." | **Start a new thread** |
+
+**Ask Yak why** puts a message in the composer with the request, the status and the time. It sends nothing until you do. Earlier responses can be read in every state.
+
+A request is sent at most once. Yak never retries, and **Send again** is always your choice.
+
+On a phone, the list of requests is a menu at the top, then the request, then the response.
 
 ## Preview repair
 

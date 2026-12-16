@@ -1,17 +1,45 @@
 import { router, usePage } from '@inertiajs/react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
-import { Badge, Button, ConfirmDialog, Textarea } from '@geocodio/console-ui';
+import { Badge, Button, ConfirmDialog, Textarea, toast } from '@geocodio/console-ui';
 import { AlertTriangle, Check, ExternalLink, GitPullRequest, Link as LinkIcon, RefreshCw, UserX } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
+import { useRunOutcome } from '@/components/threads/actions/threadActionRuns';
 import { clockTime } from '@/lib/format';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { newMethod as newThread } from '@/routes/threads';
 import { leavePage } from '@/threads/dock/panelFrame';
+import type { ActionRun } from '@/types/async';
 import type { CoOwnerAttempt, CoOwnerData, CoOwnerDecisionError, CoOwnerLinkError } from '@/types/coOwner';
 
 /** The decision endpoints of the page the panel sits on: the task routes or the thread routes. */
 export type CoOwnerRoutes = { approve: string; requestChanges: string; reject: string; withdraw: string; checkAccess: string };
+
+/** The decisions a thread page runs in the background, by the key the panel uses for its buttons. */
+export type CoOwnerRuns = Partial<Record<'approve' | 'request-changes' | 'reject' | 'withdraw', ActionRun | null>>;
+
+const RUN_STATUS: Record<keyof CoOwnerRuns, string> = {
+    approve: 'Checking your access, then opening the pull request',
+    'request-changes': 'Sending your feedback to Yak',
+    reject: 'Rejecting the change and deleting the branch',
+    withdraw: 'Withdrawing the change and deleting the branch',
+};
+
+const RUN_FAILURE_TITLE: Record<keyof CoOwnerRuns, string> = {
+    approve: 'The pull request was not opened',
+    'request-changes': 'Could not send your feedback',
+    reject: 'Could not reject the change',
+    withdraw: 'Could not withdraw the change',
+};
+
+/** The newest run of the four decisions that has the given status, or null. */
+function newestRun(runs: CoOwnerRuns | undefined, status: ActionRun['status']): [keyof CoOwnerRuns, ActionRun] | null {
+    const matching = (Object.entries(runs ?? {}) as [keyof CoOwnerRuns, ActionRun | null][]).filter((entry): entry is [keyof CoOwnerRuns, ActionRun] => entry[1] != null && entry[1].status === status);
+
+    return matching.sort((first, second) => second[1].id - first[1].id)[0] ?? null;
+}
 
 const MINUS = '−';
 
@@ -109,6 +137,8 @@ type PanelProps = {
     variant?: 'panel' | 'card';
     /** Opens the changed files; the card links to it when the change has more files than it lists. */
     onOpenChanges?: () => void;
+    /** Set on the thread page, where decisions run in the background: the latest run of each decision. */
+    runs?: CoOwnerRuns;
 };
 
 /** The held-change panel, in the clarification slot of the thread page and as the card above the thread composer. */
@@ -160,7 +190,7 @@ function FinalState({ coOwner }: { coOwner: CoOwnerData }) {
     );
 }
 
-function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', onOpenChanges, draftThreadId }: PanelProps) {
+function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', onOpenChanges, draftThreadId, runs }: PanelProps) {
     const draftKey = (field: string) => (draftThreadId === undefined ? undefined : cardDraftKey(draftThreadId, 'co_owner', field));
     const action = useRouterAction();
     const [decisionError, setDecisionError] = useCardDraft<CoOwnerDecisionError | null>(draftKey('error'), null);
@@ -172,8 +202,18 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
 
     const { viewer, repoName } = coOwner;
     const canApprove = viewer.access === 'write';
+    const isChecking = viewer.access === 'checking';
     const isRequesterView = viewer.isRequester && !canApprove;
-    const isApproving = action.isPending('approve');
+    const pendingRun = newestRun(runs, 'pending');
+    const failedRun = newestRun(runs, 'failed');
+    const isApproving = action.isPending('approve') || pendingRun?.[0] === 'approve';
+    const isBusy = action.busy || pendingRun !== null;
+    const routeFor: Record<keyof CoOwnerRuns, string> = { approve: routes.approve, 'request-changes': routes.requestChanges, reject: routes.reject, withdraw: routes.withdraw };
+
+    useRunOutcome(runs?.approve ?? null, (finished) => toast.success(String(finished.result?.sentence ?? 'Approved.')));
+    useRunOutcome(runs?.['request-changes'] ?? null, (finished) => toast.success(String(finished.result?.sentence ?? 'Feedback sent.')));
+    useRunOutcome(runs?.reject ?? null, (finished) => toast.success(String(finished.result?.sentence ?? 'Rejected.')));
+    useRunOutcome(runs?.withdraw ?? null, (finished) => toast.success(String(finished.result?.sentence ?? 'Withdrawn.')));
 
     const run = (key: string, url: string, data: Record<string, string> = {}, onSuccess?: () => void) => {
         setLastAction(key);
@@ -198,14 +238,14 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
 
     const isCard = variant === 'card';
     const phoneButton = isCard ? 'max-sm:h-11 max-sm:w-full max-sm:justify-center' : undefined;
-    const approveButton = canApprove ? (
+    const approveButton = canApprove || isChecking ? (
         <Button
             variant="primary"
             className={phoneButton}
             icon={<GitPullRequest className="size-3.5" />}
             pending={isApproving}
             pendingLabel="Approving…"
-            disabled={action.busy}
+            disabled={isBusy || isChecking}
             onClick={() => run('approve', routes.approve)}
             aria-describedby={decisionError !== null ? 'co-owner-error' : undefined}
             data-testid="co-owner-approve"
@@ -263,11 +303,11 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                     <Textarea id="co-owner-feedback-text" autoFocus aria-describedby="co-owner-feedback-hint" rows={3} maxLength={2000} value={feedback} onChange={(event) => setFeedback(event.target.value)} data-testid="co-owner-feedback-text" />
                     <p id="co-owner-feedback-hint" className="text-[12px] text-muted">No PR exists yet, so nothing is merged or visible to customers while Yak revises.</p>
                     <div className="flex justify-end gap-2">
-                        <Button onClick={() => setFeedbackOpen(false)} disabled={action.busy}>Cancel</Button>
+                        <Button onClick={() => setFeedbackOpen(false)} disabled={isBusy}>Cancel</Button>
                         <Button
                             variant="primary"
-                            pending={action.isPending('request-changes')}
-                            disabled={feedback.trim() === '' || action.busy}
+                            pending={action.isPending('request-changes') || pendingRun?.[0] === 'request-changes'}
+                            disabled={feedback.trim() === '' || isBusy}
                             onClick={() => run('request-changes', routes.requestChanges, { feedback })}
                             data-testid="co-owner-send-feedback"
                         >
@@ -277,18 +317,35 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                 </div>
             )}
 
-            {isApproving && (
-                <Strip icon={<RefreshCw className="size-4 animate-spin" />} tone="neutral" title="Checking your write access and opening the PR.">
+            {pendingRun !== null ? (
+                <div className="px-6 py-3.5" data-testid="co-owner-pending">
+                    <div className="rounded-control bg-app px-3.5 py-3">
+                        <PendingAction run={pendingRun[1]} status={RUN_STATUS[pendingRun[0]]} />
+                    </div>
+                </div>
+            ) : isApproving ? (
+                <Strip icon={<RefreshCw className="size-4 animate-spin motion-reduce:animate-none" />} tone="neutral" title="Checking your write access and opening the PR.">
                     This usually takes a few seconds.
                 </Strip>
+            ) : null}
+
+            {canDecide && failedRun !== null && pendingRun === null && (
+                <div className="px-6 py-3.5" data-testid="co-owner-run-failure">
+                    <JobFailure
+                        title={failedRun[0] === 'approve' && failedRun[1].result?.keepsApproval === true ? 'GitHub did not answer. Your approval is kept' : RUN_FAILURE_TITLE[failedRun[0]]}
+                        message={failedRun[1].message}
+                        onRetry={() => run(failedRun[0], routeFor[failedRun[0]], failedRun[0] === 'request-changes' ? { feedback } : {})}
+                        isRetrying={action.isPending(failedRun[0])}
+                    />
+                </div>
             )}
 
-            {canDecide && decisionError !== null && !isApproving && (
-                <DecisionError error={decisionError} lastAction={lastAction} onRetry={() => run('approve', routes.approve)} busy={action.busy} />
+            {canDecide && decisionError !== null && !isApproving && runs === undefined && (
+                <DecisionError error={decisionError} lastAction={lastAction} onRetry={() => run('approve', routes.approve)} busy={isBusy} />
             )}
 
             {canDecide && !isRequesterView && !canApprove && (
-                <AccessPrompt coOwner={coOwner} busy={action.busy} onCheckAgain={() => run('check-access', routes.checkAccess)} checking={action.isPending('check-access')} />
+                <AccessPrompt coOwner={coOwner} busy={isBusy} onCheckAgain={() => run('check-access', routes.checkAccess)} checking={action.isPending('check-access')} />
             )}
 
             {canDecide && (
@@ -303,7 +360,7 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                 <div className="ml-auto flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
                     {isRequesterView ? (
                         <>
-                            <Button onClick={() => run('withdraw', routes.withdraw)} pending={action.isPending('withdraw')} disabled={action.busy}>Withdraw</Button>
+                            <Button onClick={() => run('withdraw', routes.withdraw)} pending={action.isPending('withdraw') || pendingRun?.[0] === 'withdraw'} disabled={isBusy}>Withdraw</Button>
                             <Button icon={<LinkIcon className="size-3.5" />} onClick={copyLink}>{copied ? 'Link copied' : 'Copy link to share'}</Button>
                             {coOwner.asked.length === 0 && repoUrl !== null && (
                                 <Button onClick={() => router.visit(repoUrl)}>Open repository page</Button>
@@ -312,9 +369,9 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                     ) : viewer.access !== 'read' || canApprove ? (
                         <>
                             {isCard && approveButton}
-                            {!isCard && <Button className={isCard ? phoneButton : undefined} onClick={() => setRejectOpen(true)} disabled={action.busy} data-testid="co-owner-reject">Reject</Button>}
-                            <Button className={phoneButton} onClick={() => setFeedbackOpen((open) => !open)} disabled={action.busy} data-testid="co-owner-request-changes" aria-describedby={decisionError !== null ? 'co-owner-error' : undefined}>Request changes</Button>
-                            {isCard && <Button className={isCard ? phoneButton : undefined} onClick={() => setRejectOpen(true)} disabled={action.busy} data-testid="co-owner-reject">Reject</Button>}
+                            {!isCard && <Button className={isCard ? phoneButton : undefined} onClick={() => setRejectOpen(true)} disabled={isBusy} data-testid="co-owner-reject">Reject</Button>}
+                            <Button className={phoneButton} onClick={() => setFeedbackOpen((open) => !open)} disabled={isBusy} data-testid="co-owner-request-changes" aria-describedby={decisionError !== null ? 'co-owner-error' : undefined}>Request changes</Button>
+                            {isCard && <Button className={isCard ? phoneButton : undefined} onClick={() => setRejectOpen(true)} disabled={isBusy} data-testid="co-owner-reject">Reject</Button>}
                             {!isCard && approveButton}
                         </>
                     ) : null}
@@ -328,7 +385,7 @@ function PendingPanel({ coOwner, routes, shareUrl, repoUrl, variant = 'panel', o
                 title="Reject this change?"
                 body={`Yak deletes the branch ${coOwner.branch ?? ''} and no PR opens.`}
                 confirmLabel="Reject"
-                busy={action.isPending('reject')}
+                busy={action.isPending('reject') || pendingRun?.[0] === 'reject'}
                 onConfirm={() => run('reject', routes.reject, {}, () => setRejectOpen(false))}
                 confirmTestId="co-owner-reject-confirm"
             />
@@ -496,6 +553,17 @@ function LinkFailure({ error }: { error: CoOwnerLinkError }) {
 function AccessPrompt({ coOwner, busy, onCheckAgain, checking }: { coOwner: CoOwnerData; busy: boolean; onCheckAgain: () => void; checking: boolean }) {
     const { viewer, repoName } = coOwner;
     const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
+
+    if (viewer.access === 'checking') {
+        return (
+            <div className="px-6 py-3.5" data-testid="co-owner-checking-access">
+                <div className="flex items-center gap-2.5 rounded-control bg-app px-3.5 py-3 text-[12.5px] text-muted" role="status">
+                    <RefreshCw className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                    Checking your access on GitHub
+                </div>
+            </div>
+        );
+    }
 
     if (viewer.access === 'unlinked') {
         return (

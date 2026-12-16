@@ -2,6 +2,7 @@
     "component": "Deployments/Show",
     "props": {
         "errors": [],
+        "userActionRuns": null,
         "auth": {
             "user": {
                 "id": 1,
@@ -29,8 +30,10 @@
             "hasAnyThreads": false,
             "facets": {
                 "sources": [],
-                "starters": []
-            }
+                "starters": [],
+                "repos": []
+            },
+            "views": []
         },
         "nav": {
             "activeTaskCount": 0,
@@ -45,14 +48,7 @@
             },
             "deploymentsRunning": 1,
             "prReviewsOpen": 0,
-            "observationsNew": 0,
-            "repositories": [
-                {
-                    "slug": "acme/site",
-                    "initials": "QI",
-                    "status": "Quiet"
-                }
-            ]
+            "observationsNew": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -144,7 +140,7 @@
             "maxFileBytes": 10485760
         },
         "deployment": {
-            "id": "n1t44bnm",
+            "id": "59c3ykzb",
             "hostname": "commodi-fugiat-at-quia.yak.example.com",
             "url": "https://commodi-fugiat-at-quia.yak.example.com",
             "repoSlug": "acme/site",
@@ -159,23 +155,6 @@
             "lastAccessedAgo": "less than a minute ago",
             "failure": null
         },
-        "hibernation": {
-            "longLived": false,
-            "autoLongLived": false,
-            "timeout": "15m",
-            "destroyDays": 7
-        },
-        "manifest": {
-            "port": 80,
-            "healthProbePath": "/",
-            "coldStart": "",
-            "checkoutRefresh": "",
-            "wakeTimeoutSeconds": 120
-        },
-        "shareLink": null,
-        "mintedUrl": null,
-        "logs": [],
-        "pollInterval": 15000,
         "apps": [
             {
                 "name": "default",
@@ -184,12 +163,24 @@
                 "isDefault": true,
                 "needsRebuild": false
             }
-        ]
+        ],
+        "hibernation": {
+            "longLived": false,
+            "autoLongLived": false,
+            "timeout": "15m",
+            "destroyDays": 7
+        },
+        "manifest": null,
+        "shareLink": null,
+        "mintedUrl": null,
+        "logs": [],
+        "pollInterval": 15000
     },
-    "url": "/deployments/n1t44bnm",
-    "version": "59d57d92dbfc5dd06c6a0e685625ce4c",
+    "url": "/deployments/59c3ykzb",
+    "version": "c194c8ad462afc414f30f945b8e8fbc8",
     "sharedProps": [
         "errors",
+        "userActionRuns",
         "auth",
         "flash",
         "embed",

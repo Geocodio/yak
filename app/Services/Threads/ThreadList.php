@@ -4,6 +4,8 @@ namespace App\Services\Threads;
 
 use App\Enums\CoOwnerRequestStatus;
 use App\Enums\NeedsYouReason;
+use App\Enums\PublicTextCheckKind;
+use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
 use App\Enums\ThreadAccessRequestStatus;
@@ -17,6 +19,8 @@ use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
 use App\Models\CoOwnerRequest;
+use App\Models\PublicTextCheck;
+use App\Models\Repository;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -42,7 +46,7 @@ use Illuminate\Support\Str;
  * that need the viewer, each with its sub-threads nested underneath.
  *
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
- * `takenOver: bool` and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
+ * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPrivate: bool, isShared: bool,
@@ -71,10 +75,11 @@ class ThreadList
     /**
      * @param  list<string>  $sources
      * @param  list<string>  $starters
+     * @param  list<string>  $repos
      * @param  bool  $withReviewCount  false for callers that discard `reviewCount`, which skips its queries
-     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}}
+     * @return array{starred: list<array<string, mixed>>, needsYou: list<array<string, mixed>>, threads: list<array<string, mixed>>, needsYouCount: int, reviewCount: int, review?: array{needsGitHubLink: bool, backToYou: list<array<string, mixed>>, notReviewed: list<array<string, mixed>>, withYak: list<array<string, mixed>>, approved: list<array<string, mixed>>}, hasAnyThreads: bool, facets: array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}}
      */
-    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true): array
+    public static function for(User $user, ThreadListFilter $filter = ThreadListFilter::Mine, ?string $search = null, array $sources = [], array $starters = [], bool $withReviewCount = true, array $repos = []): array
     {
         // The Review tab lists every open pull request, whatever the state of its thread.
         $status = match ($filter) {
@@ -97,11 +102,13 @@ class ThreadList
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
         $needsYouCount = count(array_filter($rows, fn (array $row): bool => $row['needsYouReason'] !== null));
-        $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters);
+        $facets = self::withPickedKeys(self::facets($rows, $user), $sources, $starters, $repos);
 
-        // ponytail: filters the whole tab in memory; move to whereSources / whereStarters in SQL once the list paginates.
+        // ponytail: filters the whole tab in memory; move to whereSources / whereStarters / whereRepos in SQL once the list paginates.
         $rows = array_filter($rows, fn (array $row): bool => ($sources === [] || in_array($row['source']['key'], $sources, true))
-            && ($starters === [] || in_array($row['starter']['key'], $starters, true)));
+            && ($starters === [] || in_array($row['starter']['key'], $starters, true))
+            && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []));
+        $rows = array_map(self::withoutRepoWork(...), $rows);
 
         $reviewCountFromSummaries = count(array_filter($summaries, fn (array $summary): bool => in_array($summary['state'], [ReviewState::BackToYou->value, ReviewState::NotReviewed->value], true)));
         $starred = [];
@@ -373,6 +380,7 @@ class ThreadList
         ThreadRepository::loadChecksSettings($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $accessRequests = self::accessRequestLabels($roots, $user);
         $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits);
+        $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $rows = [];
@@ -385,12 +393,13 @@ class ThreadList
                 ...self::row($child, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, [], false, false, $waits[$child->id]),
                 'isPublic' => $child->isResearchChild() ? (bool) $root->has_public_repo_limits : (bool) $child->has_public_repo_limits,
                 ...self::subThreadKeys($child, $subThreads[$child->id]),
+                ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
-                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
+                $row = [...$row, ...self::subThreadKeys($root, $subThreads[$root->id]), ...(isset($reviewKinds[$root->id]) ? ['reviewKind' => $reviewKinds[$root->id]] : []), 'isPublic' => $root->isResearchChild() ? (bool) $researchParentFlags->get($root->parent_thread_id) : (bool) $root->has_public_repo_limits];
             }
 
             if ($row['needsYouReason'] === null && $root->isOpen() && isset($accessRequests[$root->id])) {
@@ -402,8 +411,19 @@ class ThreadList
 
             if ($row['needsYouReason'] === null && $needyChildren !== []) {
                 $count = count($needyChildren);
+                $reviewKindsOfNeedy = [];
+
+                foreach ($needyChildren as $child) {
+                    $kind = $child['needsYouReason'] === NeedsYouReason::PublicText->value ? ($child['reviewKind'] ?? null) : null;
+
+                    if ($kind === 'brief' || $kind === 'message') {
+                        $reviewKindsOfNeedy[] = $kind;
+                    }
+                }
+
                 $row['needsYouReason'] = $needyChildren[0]['needsYouReason'];
                 $row['needsYouLabel'] = match (true) {
+                    count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),
@@ -452,7 +472,46 @@ class ThreadList
             $row['canClose'] = $thread->isOpen() && app(ThreadAccess::class)->canDrive($user, $thread);
         }
 
-        return $row;
+        return $row === null ? null : self::withoutRepoWork($row);
+    }
+
+    /**
+     * What a person has to read for each sub-thread before its text is sent: its brief first, else a message.
+     *
+     * @param  Collection<int, int>  $childIds
+     * @return array<int, 'brief'|'message'>
+     */
+    private static function reviewKinds(Collection $childIds): array
+    {
+        if ($childIds->isEmpty()) {
+            return [];
+        }
+
+        $kinds = [];
+
+        foreach (PublicTextCheck::query()->whereIn('to_thread_id', $childIds)->where('state', PublicTextCheckState::Waiting)->get(['to_thread_id', 'kind']) as $check) {
+            $kinds[$check->to_thread_id] = ($kinds[$check->to_thread_id] ?? null) === 'brief' || $check->kind === PublicTextCheckKind::Brief ? 'brief' : 'message';
+        }
+
+        return $kinds;
+    }
+
+    /**
+     * What the main row says when its sub-threads wait for a person to read their text: "1 brief to review".
+     *
+     * @param  list<'brief'|'message'>  $kinds
+     */
+    private static function reviewSentence(array $kinds): string
+    {
+        $count = count($kinds);
+        $briefs = count(array_filter($kinds, fn (string $kind): bool => $kind === 'brief'));
+        $noun = match (true) {
+            $briefs === $count => 'brief',
+            $briefs === 0 => 'message',
+            default => 'text',
+        };
+
+        return "{$count} {$noun}" . ($count === 1 ? '' : 's') . ' to review';
     }
 
     /**
@@ -475,15 +534,17 @@ class ThreadList
     }
 
     /**
-     * Counts the tab's root rows by source and by starter for the filter menu.
+     * Counts the tab's root rows by source, by starter and by repository for the filter menu. A repository also
+     * counts the rows that are working now, so the menu can mark it.
      *
      * @param  list<array<string, mixed>>  $rows
-     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}
+     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}
      */
     private static function facets(array $rows, User $viewer): array
     {
         $sources = [];
         $starters = [];
+        $repos = [];
 
         foreach ($rows as $row) {
             $source = $row['source'];
@@ -492,28 +553,97 @@ class ThreadList
             $sources[$source['key']]['count']++;
             $starters[$starter['key']] ??= ['key' => $starter['key'], 'name' => $starter['name'], 'avatarUrl' => $starter['avatarUrl'], 'count' => 0];
             $starters[$starter['key']]['count']++;
+
+            foreach ($row['repoWork'] as $repo => $isWorking) {
+                $repos[$repo] ??= ['key' => $repo, 'count' => 0, 'workingCount' => 0];
+                $repos[$repo]['count']++;
+                $repos[$repo]['workingCount'] += $isWorking ? 1 : 0;
+            }
         }
 
         $viewerKey = 'user:' . $viewer->id;
         $sourceList = array_values($sources);
         $starterList = array_values($starters);
+        $repoList = array_values($repos);
+        usort($repoList, fn (array $a, array $b): int => [$b['count'], $a['key']] <=> [$a['count'], $b['key']]);
         usort($sourceList, fn (array $a, array $b): int => [$b['count'], $a['label']] <=> [$a['count'], $b['label']]);
         usort($starterList, fn (array $a, array $b): int => [$a['key'] === 'yak', $a['key'] !== $viewerKey, $b['count'], $a['name']]
             <=> [$b['key'] === 'yak', $b['key'] !== $viewerKey, $a['count'], $b['name']]);
 
-        return ['sources' => $sourceList, 'starters' => $starterList];
+        return ['sources' => $sourceList, 'starters' => $starterList, 'repos' => $repoList];
     }
 
     /**
-     * Appends each picked source and starter the tab has no rows for, with count 0, so the menu and chips can name it.
+     * The repositories a thread works in (its own, those it changes, and those of its sub-threads; never a context
+     * repository or the workspace and unknown placeholders), each with whether a thread working in it is running.
+     * Only the list's facets and repository filter read it: it leaves the row before the list is sent.
      *
-     * @param  array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}  $facets
+     * @param  list<array<string, mixed>>  $children
+     * @return array<string, bool>
+     */
+    private static function repoWork(Thread $thread, string $status, array $children): array
+    {
+        $isRunning = $status === ThreadListStatus::Running->value;
+        $repos = [$thread->repo, ...$thread->repositories->filter(fn (ThreadRepository $row): bool => $row->role !== RepositoryRole::Context)->pluck('repo')->all()];
+        $work = [];
+
+        foreach ($repos as $repo) {
+            if (is_string($repo) && ! in_array($repo, ['', Repository::WORKSPACE_SLUG, Thread::UNKNOWN_REPOSITORY], true)) {
+                $work[$repo] = $isRunning;
+            }
+        }
+
+        foreach ($children as $child) {
+            $work = self::mergedRepoWork($work, $child['repoWork'] ?? []);
+        }
+
+        return $work;
+    }
+
+    /**
+     * @param  array<string, bool>  $work
+     * @param  array<string, bool>  $other
+     * @return array<string, bool>
+     */
+    private static function mergedRepoWork(array $work, array $other): array
+    {
+        foreach ($other as $repo => $isWorking) {
+            $work[$repo] = ($work[$repo] ?? false) || $isWorking;
+        }
+
+        return $work;
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private static function withoutRepoWork(array $row): array
+    {
+        unset($row['repoWork']);
+
+        if (isset($row['children']) && is_array($row['children'])) {
+            $row['children'] = array_map(self::withoutRepoWork(...), $row['children']);
+        }
+
+        return $row;
+    }
+
+    /**
+     * Appends each picked source, starter and repository the tab has no rows for, with count 0, so the menu and chips can name it.
+     *
+     * @param  array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}  $facets
      * @param  list<string>  $sources
      * @param  list<string>  $starters
-     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>}
+     * @param  list<string>  $repos
+     * @return array{sources: list<array{key: string, label: string, count: int}>, starters: list<array{key: string, name: string, avatarUrl: ?string, count: int}>, repos: list<array{key: string, count: int, workingCount: int}>}
      */
-    private static function withPickedKeys(array $facets, array $sources, array $starters): array
+    private static function withPickedKeys(array $facets, array $sources, array $starters, array $repos): array
     {
+        foreach (array_unique(array_diff($repos, array_column($facets['repos'], 'key'))) as $key) {
+            $facets['repos'][] = ['key' => $key, 'count' => 0, 'workingCount' => 0];
+        }
+
         foreach (array_diff($sources, array_column($facets['sources'], 'key')) as $key) {
             $source = ThreadSource::tryFrom($key);
 
@@ -701,13 +831,15 @@ class ThreadList
         $run = $runs->get($thread->getAttribute('latest_run_id'));
         [$reason, $label] = $thread->isOpen() ? self::needsYou($thread, $wait, $run, $viewer) : [null, null];
         $isUnread = $thread->isOpen() && self::isUnread($run, $seen->get($thread->id), $thread->created_by_user_id === $viewer->id);
+        $status = self::status($thread, $run)->value;
 
         return [
             'id' => $thread->public_id,
             'title' => Str::limit($thread->title, 120),
             'repo' => self::repoLabel($thread),
             'step' => $thread->current_step,
-            'status' => self::status($thread, $run)->value,
+            'status' => $status,
+            'repoWork' => self::repoWork($thread, $status, $children),
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
@@ -864,7 +996,8 @@ class ThreadList
             }
 
             $needy = array_values(array_filter($indexes, fn (int $index): bool => $rows[$index]['needsYouReason'] !== null));
-            $rows[$indexes[0]] = [...$rows[$needy[0] ?? $indexes[0]], 'failureCount' => count($indexes)];
+            $repoWork = array_reduce($indexes, fn (array $work, int $index): array => self::mergedRepoWork($work, $rows[$index]['repoWork']), []);
+            $rows[$indexes[0]] = [...$rows[$needy[0] ?? $indexes[0]], 'failureCount' => count($indexes), 'repoWork' => $repoWork];
 
             foreach (array_slice($indexes, 1) as $index) {
                 unset($rows[$index]);

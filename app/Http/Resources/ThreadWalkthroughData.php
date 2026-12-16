@@ -12,6 +12,7 @@ use App\Models\VideoMetric;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\ThreadWalkthroughs;
 use App\Services\WalkthroughPrSection;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\Tasks\VideoRenderStatus;
 
 /**
@@ -21,7 +22,7 @@ use App\Support\Tasks\VideoRenderStatus;
  */
 final class ThreadWalkthroughData
 {
-    public const array INTENTS = ['record_walkthrough', 'record_walkthrough_and_open_pr'];
+    public const array INTENTS = WalkthroughTurn::INTENTS;
 
     /** Claude's tools that write to a file. */
     private const array EDIT_TOOLS = ['Edit', 'MultiEdit', 'Write', 'NotebookEdit'];

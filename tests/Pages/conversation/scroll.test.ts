@@ -65,3 +65,18 @@ test.describe('an old link to a task or its questions', () => {
         }, anchor)).toBe(true);
     });
 });
+
+test('offers the newest entry when a note arrives above the live line while the reader is scrolled up', async ({ yak, page }) => {
+    await yak.open('thread/phone/running');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    // The open steps make the conversation taller than the window.
+    await page.getByTestId('thread-steps-toggle').click();
+    await expect.poll(() => page.getByTestId('step-row').count()).toBeGreaterThan(100);
+    await page.locator(scrollerSelector).hover();
+    await page.mouse.wheel(0, -2000);
+    await expect.poll(() => gapToBottom(page)).toBeGreaterThan(400);
+
+    yak.append('entry', { role: 'assistant', messageId: 'note1', blocks: [{ type: 'text', text: 'Next I run the tests.', html: '<p>Next I run the tests.</p>' }] });
+
+    await expect(page.getByTestId('thread-jump-to-newest')).toBeVisible();
+});

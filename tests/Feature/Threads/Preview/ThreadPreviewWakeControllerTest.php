@@ -34,7 +34,7 @@ it('redirects to the bounce when there is no cookie', function () {
 });
 
 it('answers ready with upstream headers that replace client sent ones', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $cookie = previewCookie($this->host, $this->world->owner->id);
 
     wakeRequest($this, $this->host, $cookie, ['X-Upstream-Host' => 'evil.test', 'X-Upstream-Port' => '22'])
@@ -45,7 +45,7 @@ it('answers ready with upstream headers that replace client sent ones', function
 });
 
 it('reads the raw preview cookie the browser sends, which the cookie middleware must not decrypt', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $cookie = previewCookie($this->host, $this->world->owner->id);
 
     $this->withHeaders(['X-Forwarded-Host' => $this->host, 'X-Forwarded-Uri' => '/'])
@@ -55,7 +55,7 @@ it('reads the raw preview cookie the browser sends, which the cookie middleware 
 });
 
 it('records activity on every request', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
 
     wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))->assertOk();
 
@@ -63,7 +63,7 @@ it('records activity on every request', function () {
 });
 
 it('answers 425 with the polling page while waking', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::waking(['Waking the sandbox']));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::waking(['Waking the sandbox']));
 
     wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))
         ->assertStatus(425)
@@ -71,7 +71,7 @@ it('answers 425 with the polling page while waking', function () {
 });
 
 it('answers 502 with the failed page when the dev server fails', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::failing('port 3000 is closed'));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::failing('port 3000 is closed'));
 
     wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))
         ->assertStatus(502)
@@ -90,7 +90,7 @@ it('answers a hidden thread like an unknown host', function (string $stranger) {
 })->with(['other', 'admin']);
 
 it('sends today\'s headers when the setting is off', function () {
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     config(['yak.threads.app_notes' => false]);
     Repository::query()->update(['preview_notes_policy_rewrite_enabled' => true]);
     DB::enableQueryLog();
@@ -105,7 +105,7 @@ it('sends today\'s headers when the setting is off', function () {
 
 it('answers the policy header only when both settings are on', function () {
     config(['yak.threads.app_notes' => true]);
-    $this->mock(ThreadPreviewWaker::class)->shouldReceive('wake')->andReturn(
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(
         PreviewWakeOutcome::ready('10.0.0.7', 3000),
         PreviewWakeOutcome::ready('10.0.0.7', 3000),
         PreviewWakeOutcome::waking(['Waking']),
@@ -126,7 +126,7 @@ it('answers the policy header only when both settings are on', function () {
 
 it('routes an app host to the port the waker finds for that app', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
-    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $waker->shouldReceive('isAppDeclared')->andReturn(null);
     $waker->shouldReceive('portForApp')->with(Mockery::any(), 'api')->andReturn(5173);
     $appHost = PreviewHost::appHostname($this->host, 'api');
@@ -139,7 +139,7 @@ it('routes an app host to the port the waker finds for that app', function () {
 
 it('answers an undeclared app like an unknown host', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
-    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $waker->shouldReceive('isAppDeclared')->andReturn(null);
     $waker->shouldReceive('portForApp')->with(Mockery::any(), 'nope')->andReturn(null);
     $appHost = PreviewHost::appHostname($this->host, 'nope');
@@ -151,7 +151,7 @@ it('answers an undeclared app like an unknown host', function () {
 
 it('keeps the manifest port for the base host without asking for an app port', function () {
     $waker = $this->mock(ThreadPreviewWaker::class);
-    $waker->shouldReceive('wake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $waker->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
     $waker->shouldNotReceive('portForApp');
 
     wakeRequest($this, $this->host, previewCookie($this->host, $this->world->owner->id))

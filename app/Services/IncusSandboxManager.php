@@ -918,12 +918,11 @@ class IncusSandboxManager implements SandboxShell
     }
 
     /**
-     * Push the host's current yak-browser bundle into the freshly-created
-     * sandbox, overwriting the baked fallback. On failure, log a warning
-     * and continue — the baked version installed at image-build time keeps
-     * walkthroughs working even if the hot-update can't land.
+     * Push the host's current yak-browser bundle into a sandbox, overwriting the
+     * baked fallback, unless the sandbox already has the same file. On failure, log
+     * a warning and continue: the baked version keeps walkthroughs working.
      */
-    private function pushYakBrowser(string $containerName): void
+    public function pushYakBrowser(string $containerName): void
     {
         $bundlePath = base_path('sandbox-tools/yak-browser/dist/yak-browser.js');
 
@@ -937,6 +936,12 @@ class IncusSandboxManager implements SandboxShell
         }
 
         try {
+            $installed = $this->run($containerName, 'sha256sum /usr/local/bin/yak-browser 2>/dev/null', timeout: 10);
+
+            if ($installed->successful() && str_starts_with(trim($installed->output()), (string) hash_file('sha256', $bundlePath))) {
+                return;
+            }
+
             $this->pushFile($containerName, $bundlePath, '/usr/local/bin/yak-browser');
             $this->run(
                 $containerName,

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadCiRerunController::__invoke
-* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:20
+* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:21
 * @route '/threads/{thread}/ci/rerun'
 */
 const ThreadCiRerunController = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ ThreadCiRerunController.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadCiRerunController::__invoke
-* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:20
+* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:21
 * @route '/threads/{thread}/ci/rerun'
 */
 ThreadCiRerunController.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ ThreadCiRerunController.url = (args: { thread: string | { public_id: string } } 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadCiRerunController::__invoke
-* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:20
+* @see app/Http/Controllers/Threads/ThreadCiRerunController.php:21
 * @route '/threads/{thread}/ci/rerun'
 */
 ThreadCiRerunController.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

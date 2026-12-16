@@ -82,6 +82,16 @@ it('rejects a top level api block together with apps', function () {
     expect(implode(';', parsePreviewApi("apps:\n  - name: web\napi: {}\n")))->toContain('api: put the api block under one of the apps');
 });
 
+it('reads a fixed value as the key', function () {
+    $result = (new RepositoryConfigParser)->parse('preview.yml', "port: 80\nhealth_probe_path: /\napi:\n  test_keys:\n    - {label: Seeded key, value: seeded-key-123, in: query, name: api_key}\n");
+    $key = PreviewManifest::fromArray($result['data'])->app(null)->api->testKey('Seeded key');
+
+    expect($result['errors'])->toBe([])
+        ->and($key->value)->toBe('seeded-key-123')
+        ->and($key->command)->toBeNull()
+        ->and($key->toArray())->toBe(['label' => 'Seeded key', 'in' => 'query', 'name' => 'api_key', 'value' => 'seeded-key-123']);
+});
+
 it('rejects invalid api blocks at the top level and under an app', function (string $block, string $expected) {
     expect(apiErrors($block))->toContain("api.{$expected}");
 
@@ -105,7 +115,13 @@ it('rejects invalid api blocks at the top level and under an app', function (str
     'name with a space' => ["  test_keys:\n    - {label: A, command: c, in: query, name: 'a b'}", 'test_keys.0.name'],
     'name too long' => ["  test_keys:\n    - {label: A, command: c, in: query, name: " . str_repeat('a', 65) . '}', 'test_keys.0.name'],
     'no label' => ["  test_keys:\n    - {command: c, in: bearer}", 'test_keys.0.label'],
-    'no command' => ["  test_keys:\n    - {label: A, in: bearer}", 'test_keys.0.command'],
+    'no command or value' => ["  test_keys:\n    - {label: A, in: bearer}", 'test_keys.0.command: or value is required'],
+    'command and value' => ["  test_keys:\n    - {label: A, command: c, value: abcd, in: bearer}", 'test_keys.0.command: and value cannot both be set'],
+    'short value' => ["  test_keys:\n    - {label: A, value: abc, in: bearer}", 'test_keys.0.value'],
+    'value with a line break' => ["  test_keys:\n    - {label: A, value: \"abcd\\nefgh\", in: bearer}", 'test_keys.0.value: must be plain ASCII without spaces'],
+    'value with a trailing line break' => ["  test_keys:\n    - {label: A, value: \"abcd\\n\", in: bearer}", 'test_keys.0.value: must be plain ASCII without spaces'],
+    'value with a space' => ["  test_keys:\n    - {label: A, value: 'ab cd', in: bearer}", 'test_keys.0.value: must be plain ASCII without spaces'],
+    'value outside ascii' => ["  test_keys:\n    - {label: A, value: héllo, in: bearer}", 'test_keys.0.value: must be plain ASCII without spaces'],
     'duplicate label' => ["  test_keys:\n    - {label: A, command: c, in: bearer}\n    - {label: A, command: c, in: bearer}", 'test_keys.0.label'],
     'long label' => ["  test_keys:\n    - {label: " . str_repeat('a', 41) . ', command: c, in: bearer}', 'test_keys.0.label'],
     'label none' => ["  test_keys:\n    - {label: none, command: c, in: bearer}", 'test_keys.0.label: must not be none'],

@@ -63,3 +63,9 @@ export async function pickCard(page: Page, selector = boardCard): Promise<void> 
     await frameOf(page).locator(selector).click();
     await expect(page.getByTestId('note-editor')).toBeVisible();
 }
+
+/** Opens the notes tray's list and shows one note from it, as a person does. */
+export async function showFromList(page: Page, number: number): Promise<void> {
+    await page.getByTestId('notes-tray-toggle').click();
+    await page.getByTestId('notes-list').locator(`[data-testid="notes-list-row"][data-note-number="${number}"]`).getByTestId('notes-list-show').click();
+}

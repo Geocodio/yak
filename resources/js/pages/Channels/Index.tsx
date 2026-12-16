@@ -1,7 +1,8 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { Badge, StackedTable, StackedTbody, StackedTd, StackedThead, StackedTr, StatusPill, Th, Tr } from '@geocodio/console-ui';
 import { ExternalLink } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useLiveProps } from '@/components/async/useLiveProps';
 import { CopyableAddress } from '@/components/CopyableAddress';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { edit as profileEdit } from '@/routes/profile';
@@ -13,6 +14,9 @@ type Props = PageProps<{
 }>;
 
 export default function Index({ channels }: Props) {
+    const userId = usePage<PageProps>().props.auth.user?.id;
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['channels'], isWaiting: channels.some((channel) => channel.isChecking) });
+
     return (
         <>
             <Head title="Channels" />
@@ -46,6 +50,7 @@ export default function Index({ channels }: Props) {
                                         <div className="flex flex-col items-start gap-1">
                                             <StatusPill tone={channel.status} label={channel.statusLabel} />
                                             {channel.message && <span className="text-[12px] leading-relaxed text-muted">{channel.message}</span>}
+                                            {channel.isStale && <span className="text-[11px] text-faint">Could not run this check just now. Showing the last result.</span>}
                                         </div>
                                     </StackedTd>
                                     <StackedTd label="Description" className="align-top text-[12.5px] leading-relaxed text-muted">

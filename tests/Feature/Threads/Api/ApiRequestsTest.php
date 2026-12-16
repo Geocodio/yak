@@ -14,6 +14,7 @@ use App\Services\Threads\Api\SandboxCurl;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../../Support/ThreadPreviewHelpers.php';
@@ -133,6 +134,8 @@ it('sends a waiting POST that is 59 seconds old and fails one that is 61 seconds
     $this->travel(2)->seconds();
     $old = $this->requests->send($thread, apiInput(['method' => 'POST']), $this->person, '00000000-0000-4000-8000-000000000202');
     $this->travelBack();
+    // A slow runner must not let the 59 seconds pass the minute before the check.
+    $this->freezeTime();
     ThreadApiResponse::query()->whereKey($old->id)->update(['created_at' => now()->subSeconds(61)]);
     ThreadApiResponse::query()->whereKey($recent->id)->update(['created_at' => now()->subSeconds(59)]);
 
@@ -285,4 +288,50 @@ it('cancels what is going and deletes a request, and renames one', function () {
     app(ApiRequests::class)->delete($sending->request);
 
     expect(ThreadApiRequest::count())->toBe(0)->and(ThreadApiResponse::count())->toBe(0);
+});
+
+it('sends again an earlier response of a request without making a copy', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $thread = apiThread();
+    $own = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001')->request;
+    $this->requests->send($thread, apiInput(['path' => '/v2/other']), $this->person, '00000000-0000-4000-8000-000000000002', $own);
+    $other = User::factory()->create();
+
+    $again = $this->requests->send($thread, apiInput(), $other, '00000000-0000-4000-8000-000000000003', $own->fresh());
+
+    expect($again->thread_api_request_id)->toBe($own->id)->and(ThreadApiRequest::count())->toBe(1);
+});
+
+it('compares an unchanged send without reading any response body', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $thread = apiThread();
+    $original = $this->requests->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001')->request;
+    $original->responses()->update(['response_body' => str_repeat('x', 1000)]);
+    $other = User::factory()->create();
+
+    DB::enableQueryLog();
+    $same = $this->requests->send($thread, apiInput(), $other, '00000000-0000-4000-8000-000000000002', $original->fresh());
+    $selects = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_starts_with($query, 'select') && preg_match('/[`"]thread_api_request_id[`"] = /', $query) === 1);
+    DB::disableQueryLog();
+
+    expect($same->thread_api_request_id)->toBe($original->id)
+        ->and($selects)->not->toBeEmpty()
+        ->and($selects->contains(fn (string $query): bool => str_contains($query, 'response_body') || str_contains($query, '*')))->toBeFalse();
+});
+
+it('tells the parent thread too when a sub-thread request changes', function () {
+    wakerAnswers(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $parent = apiThread();
+    $thread = apiThread();
+    $thread->forceFill(['parent_thread_id' => $parent->id])->save();
+    $published = [];
+    $this->mock(ThreadEventPublisher::class)->shouldReceive('append')->andReturnUsing(function (int $threadId, string $type) use (&$published): array {
+        $published[] = [$threadId, $type];
+
+        return ['sequence' => 0, 'type' => $type, 'data' => [], 'createdAt' => ''];
+    });
+
+    app(ApiRequests::class)->send($thread, apiInput(), $this->person, '00000000-0000-4000-8000-000000000001');
+
+    expect($published)->toContain([$thread->id, 'api_requests.changed'], [$parent->id, 'api_requests.changed']);
 });

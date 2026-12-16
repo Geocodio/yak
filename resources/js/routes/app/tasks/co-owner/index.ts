@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:29
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 export const candidates = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ candidates.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:29
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ candidates.url = (args: { task: string | { public_id: string } } | [task: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:29
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.get = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ candidates.get = (args: { task: string | { public_id: string } } | [task: string
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::candidates
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:27
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:29
 * @route '/api/app/v1/tasks/{task}/co-owner/candidates'
 */
 candidates.head = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ candidates.head = (args: { task: string | { public_id: string } } | [task: strin
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::approve
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:28
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:25
 * @route '/api/app/v1/tasks/{task}/co-owner/approve'
 */
 export const approve = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ approve.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::approve
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:28
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:25
 * @route '/api/app/v1/tasks/{task}/co-owner/approve'
 */
 approve.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -117,7 +117,7 @@ approve.url = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::approve
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:28
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:25
 * @route '/api/app/v1/tasks/{task}/co-owner/approve'
 */
 approve.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -127,7 +127,7 @@ approve.post = (args: { task: string | { public_id: string } } | [task: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::requestChanges
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:30
 * @route '/api/app/v1/tasks/{task}/co-owner/request-changes'
 */
 export const requestChanges = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -142,7 +142,7 @@ requestChanges.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::requestChanges
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:30
 * @route '/api/app/v1/tasks/{task}/co-owner/request-changes'
 */
 requestChanges.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -175,7 +175,7 @@ requestChanges.url = (args: { task: string | { public_id: string } } | [task: st
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::requestChanges
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:30
 * @route '/api/app/v1/tasks/{task}/co-owner/request-changes'
 */
 requestChanges.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -185,7 +185,7 @@ requestChanges.post = (args: { task: string | { public_id: string } } | [task: s
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::reject
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:42
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
 * @route '/api/app/v1/tasks/{task}/co-owner/reject'
 */
 export const reject = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -200,7 +200,7 @@ reject.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::reject
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:42
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
 * @route '/api/app/v1/tasks/{task}/co-owner/reject'
 */
 reject.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -233,7 +233,7 @@ reject.url = (args: { task: string | { public_id: string } } | [task: string | {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::reject
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:42
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:35
 * @route '/api/app/v1/tasks/{task}/co-owner/reject'
 */
 reject.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -243,7 +243,7 @@ reject.post = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::withdraw
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:49
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/withdraw'
 */
 export const withdraw = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -258,7 +258,7 @@ withdraw.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::withdraw
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:49
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/withdraw'
 */
 withdraw.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -291,7 +291,7 @@ withdraw.url = (args: { task: string | { public_id: string } } | [task: string |
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\CoOwnerDecisionController::withdraw
-* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:49
+* @see app/Http/Controllers/Api/App/Tasks/CoOwnerDecisionController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/withdraw'
 */
 withdraw.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -301,7 +301,7 @@ withdraw.post = (args: { task: string | { public_id: string } } | [task: string 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 export const tag = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -316,7 +316,7 @@ tag.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 tag.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -349,7 +349,7 @@ tag.url = (args: { task: string | { public_id: string } } | [task: string | { pu
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::tag
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:32
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:40
 * @route '/api/app/v1/tasks/{task}/co-owner/tag'
 */
 tag.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -359,7 +359,7 @@ tag.post = (args: { task: string | { public_id: string } } | [task: string | { p
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:45
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 export const decline = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -374,7 +374,7 @@ decline.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:45
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 decline.url = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -407,7 +407,7 @@ decline.url = (args: { task: string | { public_id: string } } | [task: string | 
 
 /**
 * @see \App\Http\Controllers\Api\App\Tasks\EarlyWarningController::decline
-* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:47
+* @see app/Http/Controllers/Api/App/Tasks/EarlyWarningController.php:45
 * @route '/api/app/v1/tasks/{task}/co-owner/decline'
 */
 decline.post = (args: { task: string | { public_id: string } } | [task: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

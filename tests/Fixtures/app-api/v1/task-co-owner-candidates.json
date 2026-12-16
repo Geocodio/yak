@@ -9,5 +9,21 @@
             "name": "Third person"
         }
     ],
-    "isComplete": true
+    "data": {
+        "candidates": [
+            {
+                "id": "<volatile:int>",
+                "name": "Second person"
+            },
+            {
+                "id": "<volatile:int>",
+                "name": "Third person"
+            }
+        ],
+        "isComplete": true
+    },
+    "error": null,
+    "isComplete": true,
+    "state": "ready",
+    "updatedAt": "<volatile:string>"
 }
