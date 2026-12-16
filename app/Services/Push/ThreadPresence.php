@@ -10,8 +10,9 @@ use Pusher\Pusher;
 use Throwable;
 
 /**
- * Asks Reverb whether a person has the thread open right now. Any failure
- * counts as not viewing: a push is better than silence.
+ * Asks Reverb whether a person has the thread on screen right now, through the
+ * viewing channel a page joins while it is shown. Any failure counts as not
+ * viewing: a push is better than silence.
  */
 class ThreadPresence
 {
@@ -24,7 +25,7 @@ class ThreadPresence
                 return false;
             }
 
-            $response = $pusher->get("/channels/presence-thread-presence.{$thread->public_id}/users");
+            $response = $pusher->get("/channels/presence-thread-viewing.{$thread->public_id}/users");
             $users = is_array($response) ? ($response['users'] ?? []) : ($response->users ?? []);
 
             foreach ($users as $member) {

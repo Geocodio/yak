@@ -45,3 +45,32 @@ test('without the bridge there is no restart line', async ({ yak, page }) => {
     await expect(page.getByTestId('sidebar')).toBeVisible();
     await expect(page.getByTestId('restart-to-update')).toHaveCount(0);
 });
+
+test.describe('in the Mac app window', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) YakDesktop/0.1.0' });
+
+    test('an open thread joins its presence channel, so no notification arrives while it is open', async ({ yak, page }) => {
+        await page.addInitScript(fakeBridge);
+        await yak.open('thread/live/team');
+
+        await expect(page.getByTestId('thread-header')).toBeVisible();
+        await expect.poll(() => yak.live.hasSubscriber('presence-thread-presence.thread01')).toBe(true);
+    });
+});
+
+test('a changed fragment on an open thread scrolls to the card, also when it is set again', async ({ yak, page }) => {
+    await yak.open('thread/embed/conversation');
+    await expect(page.locator('#card-question')).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 0));
+
+    await page.evaluate(() => (window.location.hash = 'card-question'));
+    await expect(page.locator('#card-question')).toHaveAttribute('data-fragment-target', /.*/);
+    await expect(page.locator('#card-question')).toBeInViewport();
+
+    await page.evaluate(() => {
+        document.getElementById('card-question')?.scrollIntoView({ block: 'start' });
+        window.scrollBy(0, 600);
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    await expect(page.locator('#card-question')).toBeInViewport();
+});

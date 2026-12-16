@@ -31,7 +31,7 @@ The main window app (`../shell`) never holds a token. It asks Yak Quick over a U
 - A line that is not understood answers `unknownRequest` or `badRequest`; a line over the limit answers `lineTooLong` and ends the connection. Yak Quick sends `{"type":"installationsChanged"}` (no id) when the list or a state changes (a sign-in, the network, a failing or recovering request, the default, a rename).
 - Answers on one connection are sent in order, so a slow code request delays the next answer on that connection. A code request waits at most 10 seconds for Yak. A peer that closes its writing side still gets the answers it asked for.
 
-A release build reads a peer only when its audit token passes the code-signing requirement `PeerRequirement.string`: the same team and the identifier `YAK_SHELL_BUNDLE_ID`, both read from `Info.plist` (`YakTeamIdentifier`, `YakShellBundleIdentifier`, filled from the build settings). A debug build, signed by whoever builds it, accepts a peer of the same user instead; the choice is made with `#if DEBUG`. A build without the two values starts no socket. Codes and tokens are never logged. `MainWindowThreadOpening` opens pages in the main window with `yak-desktop://open?installation=<uuid>&path=<path>` and uses the browser when no app handles that address.
+A release build reads a peer only when its audit token passes the code-signing requirement `PeerRequirement.string`: the same team and the identifier `YAK_SHELL_BUNDLE_ID`, both read from `Info.plist` (`YakTeamIdentifier`, `YakShellBundleIdentifier`, filled from the build settings). A debug build, signed by whoever builds it, accepts a peer of the same user instead; the choice is made with `#if DEBUG`. A build without the two values starts no socket. Codes and tokens are never logged. `MainWindowThreadOpening` opens pages in the main window with `yak-desktop://open?installation=<uuid>&path=<path>` and uses the browser when no app handles that address. A notification click uses the same address with the thread path and a fragment such as `#card-question`; the main window focuses the open tab of that thread, moves it to the fragment, or opens a tab, also when the link arrived before the window was built. A thread page in the main window joins `presence-thread-viewing.<id>` while it is shown, so the server holds back a notification while the thread is open there. The by-hand list for notifications is in `../shell/README.md`.
 
 ## Signing and the Keychain
 
@@ -155,6 +155,20 @@ For each row, check both columns of the spec's table, with the set-up named:
 - The message panel's shadow margin passes clicks through to the app below.
 - VoiceOver: the icon's label, the rows of the menu, the messages (announced when they appear), the hotkey window's controls and the Settings window (the hotkey field reads its value and the hint).
 - Larger text: the hotkey window, Connect and Settings still show everything, nothing is cut off.
+
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab and stays on it, so others see you. It also joins `presence-thread-viewing.{id}` while it is shown, and the server holds back a notification while the person is on that channel. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the viewing channel, so a hidden page no longer stops notifications; it joins again the moment it shows.
+
+By hand: the notification items in `../shell/README.md` under "To check by hand" (Yak Quick's own part: the Settings line when the notification permission is denied, the installation prefix with two installations, and a notification after Wi-Fi off and on).
 
 ## Notes
 

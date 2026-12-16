@@ -3,6 +3,7 @@
         "maxFileBytes": 10485760,
         "maxFiles": 8
     },
+    "desktopChannel": null,
     "device": {
         "id": "<volatile:int>",
         "kind": "phone",

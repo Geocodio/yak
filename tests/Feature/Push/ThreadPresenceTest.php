@@ -49,3 +49,12 @@ it('counts a non-pusher broadcaster as not viewing', function () {
 
     expect(app(ThreadPresence::class)->isViewing(User::factory()->create(), Thread::factory()->create()))->toBeFalse();
 });
+
+it('asks for the viewing channel of the thread', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $pusher = Mockery::mock(Pusher::class);
+    $pusher->shouldReceive('get')->once()->with("/channels/presence-thread-viewing.{$thread->public_id}/users")->andReturn(['users' => []]);
+
+    expect(presenceWith($pusher)->isViewing($user, $thread))->toBeFalse();
+});

@@ -51,7 +51,11 @@ enum MeAnswer: Sendable {
 }
 
 /// What a host answers to every other request.
-enum OtherAnswer: Sendable { case ok, fail, hang }
+enum OtherAnswer: Sendable {
+    case ok, fail, hang
+    /// Answers 204 once the gate opens.
+    case gated(Gate)
+}
 
 /// Answers by host, so each installation can be up, down, too old or silent on its own.
 final class HostTransport: HTTPTransport, @unchecked Sendable {
@@ -100,6 +104,9 @@ final class HostTransport: HTTPTransport, @unchecked Sendable {
         case .ok: return try reply(url, 204, "", [:])
         case .fail: throw URLError(.notConnectedToInternet)
         case .hang: try await Task.sleep(for: .seconds(3600))
+        case .gated(let gate):
+            await gate.wait()
+            return try reply(url, 204, "", [:])
         }
         throw URLError(.timedOut)
     }

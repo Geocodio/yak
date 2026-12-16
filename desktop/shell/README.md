@@ -68,6 +68,20 @@ On Apple Silicon, signed with a Developer ID identity, no update feed, zip targe
 
 Not run with a real sign-in: an `installations` answer to the shell with an actual account.
 
+## Notifications
+
+How a notification gets to the Mac:
+
+1. The server queues a job when a thread needs a person (a question, a plan to approve, a finished task).
+2. The job sends it on `private-desktop.{deviceId}` on Reverb, one channel per Mac installation. Only a device of kind Mac may subscribe; the broadcast auth route refuses the rest.
+3. YakKit, inside Yak Quick, holds the subscription (one per installation) and resubscribes after the network or the Mac comes back.
+4. Yak Quick shows a macOS notification, named with its installation when more than one is signed in.
+5. A click opens `yak-desktop://open?installation=...&path=...#card-...`; the main window focuses the thread's tab, or opens one, and scrolls to the card.
+
+Presence rule: a thread page in the main window joins `presence-thread-presence.{id}` like any browser tab and stays on it, so others see you. It also joins `presence-thread-viewing.{id}` while it is shown, and the server holds back a notification while the person is on that channel. A page that has been hidden for a minute (background tab, hidden or minimized window, covered window) leaves the viewing channel, so a hidden page no longer stops notifications; it joins again the moment it shows.
+
+By hand: the notification items under "To check by hand" below, run on a Mac with a signed build and a real account.
+
 ## To check by hand
 
 Not yet run. These need your own account and Mac settings.
@@ -75,7 +89,15 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A tab signs in.
 - [ ] First start with no installation shows only the connect window; after sign-in the main window opens in front.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
-- [ ] A deep link from a Yak Quick message opens a tab.
+- [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
+- [ ] A notification arrives with the main window closed.
+- [ ] No notification arrives while the thread is open in a visible tab of the main window; a tab in the background, a hidden or minimized window, or a window fully covered by other apps counts as hidden and gets them after a minute, as in a browser. Others still see you on the thread meanwhile.
+- [ ] A notification click opens the thread's tab, or focuses it if it is open; a second click on the same card scrolls to it again.
+- [ ] A reply typed in an open thread survives a click that moves its tab to a card.
+- [ ] A click on a thread whose tab was restored but not yet loaded opens it at the card.
+- [ ] Wi-Fi off and on again resubscribes, and notifications arrive after it.
+- [ ] With the notification permission denied, Yak Quick's Settings shows the line that says so.
+- [ ] With two installations, a notification names its installation in a prefix.
 - [ ] Two installations switch.
 - [ ] A removed device lands on "Signed out of {name}".
 - [ ] With the network off a tab shows "does not answer" with the countdown, and recovers when the network returns.

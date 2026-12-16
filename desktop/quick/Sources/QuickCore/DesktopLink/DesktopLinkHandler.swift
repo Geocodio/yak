@@ -75,8 +75,7 @@ public final class DesktopLinkHandler {
     /// An absolute path of the installation: one slash first, not two (that is another host), no backslash, no control
     /// character, a bounded length. Anything else never reaches the server.
     static func isAcceptable(path: String) -> Bool {
-        path.hasPrefix("/") && !path.hasPrefix("//") && path.count <= DesktopLinkLimits.maxPathLength
-            && !path.unicodeScalars.contains { $0 == "\\" || $0.properties.generalCategory == .control }
+        PlainPath.isAcceptable(path, maximumLength: DesktopLinkLimits.maxPathLength)
     }
 
     static func code(for failure: APIFailure) -> DesktopLinkErrorCode {
