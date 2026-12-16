@@ -57,6 +57,7 @@ test('says a binary file that is not an image is binary, and an image over the c
 
     await expect(page.getByTestId('changes-file-card').nth(0)).toContainText('Binary file, 48.0 KB');
     await expect(page.getByTestId('changes-file-card').nth(0).getByTestId('image-diff')).toHaveCount(0);
+    await expect(page.getByTestId('changes-file-card').nth(0)).not.toContainText('+0');
     const large = page.getByTestId('changes-file-card').nth(1);
     await expect(large.getByTestId('image-too_large')).toContainText('Image too large to preview (12 MB)');
     await expect(large.getByTestId('image-open-raw')).toHaveAttribute('href', /\/threads\/thread01\/files\/image\?scope=repo&path=big%2Fphoto\.png&side=after&repo=acme%2Fapp/);

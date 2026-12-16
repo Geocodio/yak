@@ -49,7 +49,7 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
                     {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
                 </button>
                 {/* A long path is cut at its start, so the file name stays. */}
-                <code className="min-w-0 flex-1 truncate text-left font-mono text-[12px] text-body [direction:rtl]" title={file.path}><bdi>{isNarrow ? label.split('/').pop() : label}</bdi></code>
+                <code className="min-w-0 flex-[1_1_auto] truncate text-left font-mono text-[12px] text-body [direction:rtl]" title={file.path}><bdi>{isNarrow ? label.split('/').pop() : label}</bdi></code>
                 {mark !== undefined && (
                     <span className={cn('shrink-0 rounded-chip px-1.5 py-px text-[11px] font-medium', mark === 'new' ? 'bg-ok-soft text-ok' : 'bg-accent-soft text-accent-text')} data-testid="changes-file-mark">
                         {mark === 'new' ? 'New' : 'Updated'}
@@ -63,12 +63,12 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
                             </span>
                         )}
                         {imageMeta !== null && (
-                            <span className="shrink-0 whitespace-nowrap font-mono text-[11.5px] text-muted" data-testid="changes-image-meta">
+                            <span className="min-w-0 shrink-[100] truncate whitespace-nowrap font-mono text-[11.5px] text-muted" title={imageMeta} data-testid="changes-image-meta">
                                 {imageMeta}
                             </span>
                         )}
                     </>
-                ) : (
+                ) : file.isBinary ? null : (
                     <span className="inline-flex shrink-0 gap-1.5 font-mono text-[12px] font-medium tabular-nums">
                         <span className="text-ok">+{additions}</span>
                         <span className="text-fail">-{deletions}</span>
