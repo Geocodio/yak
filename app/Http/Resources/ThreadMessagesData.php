@@ -122,8 +122,8 @@ final class ThreadMessagesData
                     ? ($run->task?->attachments->where('context', TaskAttachment::CONTEXT_REQUEST)->whereNull('thread_turn_message_id') ?? [])
                     : [])->unique('id')->values();
             $attachments = array_values($files->map(fn (TaskAttachment $attachment): array => AttachmentData::from($attachment))->all());
-            // A task whose first attempt failed before its turn started has a retry as its first run, so that run shows the request.
-            $isRetry = $run->kind === TaskRunKind::Retry && ! $firstRunIds->contains($run->id);
+            // Only the prompt that starts a retry is the retry row; anything a person sends during it is their own message. A task whose first attempt failed before its turn started has a retry as its first run, so that run shows the request.
+            $isRetry = $row->kind === TurnMessageKind::Prompt && $run->kind === TaskRunKind::Retry && ! $firstRunIds->contains($run->id);
 
             if ($isRetry) {
                 $files = collect();

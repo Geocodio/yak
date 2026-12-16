@@ -7,6 +7,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadPageData;
 use App\Jobs\RunFollowUpJob;
@@ -167,6 +168,23 @@ it('shows a retry as a slim row without the request text', function () {
     expect($messages[0]['isRetry'])->toBeFalse()
         ->and($messages[1])->toMatchArray(['isRetry' => true, 'retryNumber' => 1, 'text' => '', 'bodyHtml' => ''])
         ->and($messages[2])->toMatchArray(['isRetry' => true, 'retryNumber' => 2, 'text' => '']);
+});
+
+it('shows what a person sends during a retry instead of folding it into the retry row', function () {
+    $task = YakTask::factory()->create(['description' => 'Fix the CI audit failure']);
+    messageFor($task);
+    $retry = messageFor($task, ['kind' => TaskRunKind::Retry]);
+    $answered = ['questions' => [['header' => 'npm crash', 'question' => 'How should I handle it?', 'options' => [], 'other' => 'Why does it crash?', 'skipped' => false]], 'note' => null, 'leftToClaude' => false, 'cancelled' => false];
+    ThreadTurnMessage::factory()->create([
+        'task_run_id' => $retry->task_run_id, 'kind' => TurnMessageKind::Steer, 'text' => "How should I handle it?\nWhy does it crash?",
+        'author_name' => 'Ada Lovelace', 'answered_questions' => $answered,
+    ]);
+
+    $messages = ThreadMessagesData::for(Thread::query()->findOrFail($task->thread_id));
+
+    expect($messages[1])->toMatchArray(['isRetry' => true, 'retryNumber' => 1])
+        ->and($messages[2])->toMatchArray(['isRetry' => false, 'retryNumber' => null, 'text' => "How should I handle it?\nWhy does it crash?", 'authorName' => 'Ada Lovelace'])
+        ->and($messages[2]['answeredQuestions']['questions'][0]['other'])->toBe('Why does it crash?');
 });
 
 it('lets the driver of an ownerless team thread share it and become its owner', function () {
