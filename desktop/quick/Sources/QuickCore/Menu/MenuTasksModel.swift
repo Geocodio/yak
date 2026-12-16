@@ -8,6 +8,8 @@ import YakKit
 @MainActor @Observable
 public final class MenuTasksModel {
     public private(set) var tasks = ActiveTasks.make(sources: [], now: Date())
+    /// The ids of the rows whose merge was accepted and that have not left the list yet.
+    public private(set) var mergingRows: Set<String> = []
 
     private struct Known {
         var list: ThreadList?
@@ -26,6 +28,11 @@ public final class MenuTasksModel {
         var outboxTask: Task<Void, Never>?
     }
 
+    /// Opens the thread of a row whose accepted merge ended without merging (the job stopped, needed a token or failed).
+    @ObservationIgnored public var onMergeStopped: (@MainActor (ActiveTaskRow) -> Void)?
+    @ObservationIgnored private var mergeWatchers: [String: Task<Void, Never>] = [:]
+    /// When each merge was accepted. A merge whose row is still "Ready to merge" after two minutes has failed.
+    @ObservationIgnored private var mergeStarted: [String: Date] = [:]
     @ObservationIgnored private let sessions: QuickSessions
     @ObservationIgnored private let clock: any YakClock
     @ObservationIgnored private var known: [UUID: Known] = [:]
@@ -61,6 +68,8 @@ public final class MenuTasksModel {
         watcher = nil
         ticker?.cancel()
         ticker = nil
+        for watcher in mergeWatchers.values { watcher.cancel() }
+        mergeWatchers = [:]
         for id in Array(known.keys) { forget(id) }
     }
 
@@ -111,6 +120,53 @@ public final class MenuTasksModel {
         guard liveChannels.contains(id) != isLive else { return }
         if isLive { liveChannels.insert(id) } else { liveChannels.remove(id) }
         if !isLive { refreshNow(id) }
+    }
+
+    /// Merges the pull requests of a "Ready to merge" row. `.merging` keeps the row in its spinner state until a list
+    /// answer no longer has it there; `.openThread` means the caller opens the thread instead.
+    public func merge(_ row: ActiveTaskRow) async -> PullRequestMergeOutcome {
+        guard let threadID = row.mergeThreadID, !mergingRows.contains(row.id),
+            let client = await known[row.installation]?.session?.apiClient()
+        else { return .openThread }
+        mergingRows.insert(row.id)
+        mergeStarted[row.id] = clock.now()
+        let outcome = await PullRequestActions(threadID: threadID, client: client).merge()
+        if outcome == .merging {
+            refreshNow(row.installation, ignoringPause: true)
+            watchMerge(row, threadID: threadID, client: client)
+        } else {
+            endMerge(row)
+        }
+        return outcome
+    }
+
+    private func endMerge(_ row: ActiveTaskRow) {
+        mergingRows.remove(row.id)
+        mergeStarted[row.id] = nil
+        mergeWatchers[row.id]?.cancel()
+        mergeWatchers[row.id] = nil
+    }
+
+    /// Follows the run of an accepted merge. A run that ends without merging never takes the row off the list, so its
+    /// spinner would run for two minutes: it ends at once and the thread opens, where the reason is shown.
+    private func watchMerge(_ row: ActiveTaskRow, threadID: String, client: APIClient) {
+        mergeWatchers[row.id]?.cancel()
+        let clock = clock
+        mergeWatchers[row.id] = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await clock.sleep(for: .seconds(2)) } catch { return }
+                guard let self, self.mergingRows.contains(row.id) else { return }
+                guard let run = (try? await client.send(.pullRequests(threadID)))?.mergeAllRun, run.status != "pending"
+                else { continue }
+                if run.status == "done", run.outcome == "merged" {
+                    self.refreshNow(row.installation, ignoringPause: true)
+                } else {
+                    self.endMerge(row)
+                    self.onMergeStopped?(row)
+                }
+                return
+            }
+        }
     }
 
     // MARK: Following the installations
@@ -278,6 +334,15 @@ public final class MenuTasksModel {
                 sentBodies: state?.sentBodies ?? [], needsYouCount: state?.pushedNeedsYouCount)
         }
         let next = ActiveTasks.make(sources: sources, now: now)
+        // A merging row that left the Ready to merge section is done (or changed state); its spinner ends.
+        let ready = Set(next.readyToMerge.rows.map(\.id))
+        let stillMerging = mergingRows.filter { id in
+            ready.contains(id) && mergeStarted[id].map { now.timeIntervalSince($0) < 120 } == true
+        }
+        if stillMerging != mergingRows {
+            mergingRows = stillMerging
+            mergeStarted = mergeStarted.filter { stillMerging.contains($0.key) }
+        }
         if next != tasks { tasks = next }
     }
 }

@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -453,10 +453,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 25,
+            "stepCount": 113,
             "attempts": null,
-            "durationSeconds": 860,
-            "costUsd": 0.2549,
+            "durationSeconds": 275,
+            "costUsd": 1.8926,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:21:00+00:00",
@@ -475,7 +475,7 @@
             "canMove": true,
             "moveTargets": [
                 "acme/customer-notifications",
-                "aut-dolore-rem"
+                "repudiandae-velit"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -546,7 +546,7 @@
         "openLog": null
     },
     "url": "/threads/dcs00001",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",

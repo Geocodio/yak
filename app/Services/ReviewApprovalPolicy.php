@@ -45,7 +45,7 @@ class ReviewApprovalPolicy
         }
 
         $github = app(AppService::class);
-        $isYakAuthored = YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), (string) ($metadata['author'] ?? ''));
+        $isYakAuthored = YakPullRequests::isUnattended($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), (string) ($metadata['author'] ?? ''));
         $excludes = $settings->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         $mustFix = false;
         foreach ($review->findings as $finding) {
@@ -76,7 +76,7 @@ class ReviewApprovalPolicy
     private function holdReasons(Repository $repository, ParsedReview $review, array $metadata, array $files, int $level, bool $isYakAuthored, AppService $github, array &$decision): array
     {
         if ($isYakAuthored) {
-            return ['Yak opened this pull request.'];
+            return ['Yak opened this pull request on its own.'];
         }
         try {
             $live = $github->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), $repository->github_full_name, (int) ($metadata['pr_number'] ?? 0));
@@ -90,7 +90,7 @@ class ReviewApprovalPolicy
         $liveAuthor = (string) ($live['user']['login'] ?? '');
         $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
-            ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null);
+            ?? (YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor) ? null : $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null));
         if ($hold !== null) {
             return [$hold];
         }
@@ -251,8 +251,9 @@ class ReviewApprovalPolicy
     }
 
     /**
-     * Yak never approves its own code: a commit Yak wrote or co-authored
-     * needs a person's approval, the same as a pull request Yak opened.
+     * Yak never approves code it wrote on its own: a commit Yak wrote or
+     * co-authored on someone else's pull request needs a person's approval.
+     * A pull request a person asked Yak for is skipped before this check.
      * Fails closed unless every commit was read: the listing throws on a
      * GitHub error, and its count must match the live pull request's
      * commit count.
@@ -288,8 +289,8 @@ class ReviewApprovalPolicy
 
     private function authorHold(string $repoFullName, int $number, string $author, string $reviewedAuthor): ?string
     {
-        if (YakPullRequests::isYaks($repoFullName, $number, $author)) {
-            return 'Yak opened this pull request.';
+        if (YakPullRequests::isUnattended($repoFullName, $number, $author)) {
+            return 'Yak opened this pull request on its own.';
         }
 
         return trim($author) === '' || trim($reviewedAuthor) === '' ? 'Pull request author is unknown.' : null;

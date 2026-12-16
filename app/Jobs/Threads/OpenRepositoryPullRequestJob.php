@@ -59,7 +59,7 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
         $fullName = Repository::githubNameFor($row->repo);
         $installationId = (int) config('yak.channels.github.installation_id');
         $task = YakTask::query()->where('thread_id', $thread->id)->whereNotNull('result_summary')->latest('id')->first();
-        $summary = $task?->result_summary;
+        $base = $repository?->default_branch ?: 'main';
         $pull = $github->findOpenPullRequestForBranch($installationId, $fullName, $branch);
         $person = PullRequestAuthor::forThread($thread);
         $isOpenedNow = false;
@@ -67,10 +67,13 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         if ($pull === null) {
             try {
+                // The task's summary speaks for the task's own repository only; another repository's pull request is described by the subjects of its own commits.
+                $subjects = $task !== null && $task->repo === $row->repo ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
+                $summary = $subjects === null ? $task->result_summary : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
                 $prData = [
-                    'title' => $this->title($thread, $task, $row->repo),
+                    'title' => $this->title($thread, $task, $row->repo, $subjects),
                     'head' => $branch,
-                    'base' => $repository?->default_branch ?: 'main',
+                    'base' => $base,
                     'body' => mb_convert_encoding(app(PullRequestBodyBuilder::class)->buildForThreadRepository(AgentSummaryParts::fromMarkdown($summary), $thread, $row), 'UTF-8', 'UTF-8'),
                 ];
                 ['pull' => $pull, 'asPerson' => $asPerson] = app(PullRequestAuthor::class)->open(
@@ -110,13 +113,21 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
     }
 
     /**
-     * The generated title when the writer gives one, else the first line of the summary that is not a heading
-     * (a summary starts with "## Summary"), else a neutral fallback.
+     * The title of a pull request. For the task's own repository: the generated title, else the first line of the
+     * summary that is not a heading (a summary starts with "## Summary"). For another repository, whose `$subjects`
+     * are its commit subjects: a title generated from them, else the first of them. Else a neutral fallback.
+     *
+     * @param  list<string>|null  $subjects
      */
-    private function title(Thread $thread, ?YakTask $task, string $repoSlug): string
+    private function title(Thread $thread, ?YakTask $task, string $repoSlug, ?array $subjects): string
     {
-        // The writer judges what may be public by the task's repository, so it titles only a pull request in that repository.
-        $generated = $task === null || $task->repo !== $repoSlug ? null : app(PullRequestTitle::class)->generate($task);
+        $fallback = Repository::isPublicByName($repoSlug) ? 'Changes by Yak' : $thread->title;
+
+        if ($subjects !== null) {
+            return (app(PullRequestTitle::class)->fromCommits($subjects) ?? Str::limit($subjects[0] ?? '', 100)) ?: $fallback;
+        }
+
+        $generated = $task === null ? null : app(PullRequestTitle::class)->generate($task);
 
         if ($generated !== null) {
             return $generated;
@@ -127,10 +138,20 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
             ->first(fn (string $line): bool => $line !== '' && ! str_starts_with($line, '#'));
         $firstLine = Str::of($firstLine)->replaceMatches('/^[>*\-\s]+/', '')->trim()->limit(100)->toString();
 
-        if ($firstLine !== '') {
-            return $firstLine;
-        }
+        return $firstLine !== '' ? $firstLine : $fallback;
+    }
 
-        return Repository::isPublicByName($repoSlug) ? 'Changes by Yak' : $thread->title;
+    /**
+     * The first line of each commit message, without the task tag Yak puts in front ("[1234-followup-56] ").
+     *
+     * @param  list<string>  $messages
+     * @return list<string>
+     */
+    private static function commitSubjects(array $messages): array
+    {
+        return array_values(array_filter(array_map(
+            fn (string $message): string => trim((string) preg_replace('/^\[[^\]\s]+\]\s*/', '', strtok($message, "\n") ?: '')),
+            $messages,
+        )));
     }
 }

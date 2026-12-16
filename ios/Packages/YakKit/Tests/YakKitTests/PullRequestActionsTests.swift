@@ -148,3 +148,25 @@ private func sentBody(_ request: URLRequest) -> String {
     }
     #expect(await transport.requests(on: route).isEmpty)
 }
+
+private let mergeRoute = "POST threads/\(threadID)/pull-requests/merge"
+
+@Test func onlyAStartedMergeIsClean() async throws {
+    let transport = ScriptedTransport()
+    let actions = makeActions(transport)
+    let accepted = String(decoding: try Fixtures.data("pull-request-merge"), as: UTF8.self)
+    await transport.on(mergeRoute, .json(202, accepted))
+    #expect(await actions.merge() == .merging)
+    #expect(await transport.requests(on: mergeRoute).first?.httpBody == nil)
+
+    let notClean = String(decoding: try Fixtures.data("error-merge-not-clean"), as: UTF8.self)
+    await transport.on(mergeRoute, .json(409, notClean))
+    #expect(await actions.merge() == .openThread)
+    await transport.on(
+        mergeRoute, .json(409, #"{"error":"github_token_needed","message":"Connect GitHub.","details":{}}"#))
+    #expect(await actions.merge() == .openThread)
+    await transport.on(mergeRoute, .json(404, #"{"error":"not_found","message":"Gone."}"#))
+    #expect(await actions.merge() == .openThread)
+    await transport.on(mergeRoute, .failure(.notConnectedToInternet))
+    #expect(await actions.merge() == .openThread)
+}

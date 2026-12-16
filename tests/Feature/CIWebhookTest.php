@@ -1,6 +1,9 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\SettleCiFailureJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
@@ -586,6 +589,43 @@ test('a failed check_suite on a sibling changes repo stores its checks on that r
     expect($checks['tests']['state'])->toBe('failing')
         ->and($checks['tests']['excerpt'])->toContain('3 tests failed')
         ->and($checks['lint']['state'])->toBe('passing');
+});
+
+test('a failed check_suite on a changes repo asks GitHub for the required checks in a job, not in the request', function () {
+    Queue::fake()->except(ProcessWebhookJob::class);
+    Http::preventStrayRequests();
+    config()->set('yak.channels.github.installation_id', 99);
+    setUpFailingGitHubActionsTask();
+    $repository = Repository::factory()->create(['slug' => 'org/other-repo', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
+    $row = ThreadRepository::factory()->changes()->withPullRequest(7)->create(['repo' => 'org/other-repo', 'branch' => 'yak/fix-flake', 'sandbox_path' => '/workspace/other']);
+
+    Http::fake([
+        'https://api.github.com/repos/org/other-repo/actions/runs*' => Http::response(workflowRunsResponse(runAttempt: 2)),
+        'https://api.github.com/repos/org/other-repo/commits/abc123/check-runs*' => Http::response(['check_runs' => [
+            ['id' => 1, 'name' => 'tests', 'conclusion' => 'success', 'html_url' => 'https://github.com/org/other-repo/runs/1'],
+            ['id' => 2, 'name' => 'lint', 'conclusion' => 'failure', 'html_url' => 'https://github.com/org/other-repo/runs/2', 'output' => ['title' => 'lint failed', 'summary' => 'style', 'text' => null]],
+        ]]),
+    ]);
+
+    $payload = [
+        'action' => 'completed',
+        'check_suite' => ['head_branch' => 'yak/fix-flake', 'conclusion' => 'failure', 'head_sha' => 'abc123', 'pull_requests' => [['number' => 7]]],
+        'repository' => ['full_name' => 'org/other-repo'],
+    ];
+
+    $this->postJson('/webhooks/ci/github', $payload, ['X-Hub-Signature-256' => signGitHubPayload($payload, 'github-webhook-secret'), 'X-GitHub-Event' => 'check_suite'])->assertOk();
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/branches/') || str_contains($request->url(), '/pulls/') || str_contains($request->url(), '/rules/'));
+    Queue::assertPushed(SettleCiFailureJob::class);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+
+    $github = $this->mock(AppService::class);
+    $github->shouldReceive('getPullRequest')->andReturn(['base' => ['ref' => 'main']]);
+    $github->shouldReceive('requiredStatusChecks')->andReturn(['present' => true, 'names' => ['tests']]);
+    Queue::pushed(SettleCiFailureJob::class)->each(fn ($job) => app()->call([$job, 'handle']));
+
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
+    expect($row->refresh()->ci_status)->toBe('passing');
 });
 
 test('GitHub check_suite.completed of Yak\'s own app is not a CI result', function () {

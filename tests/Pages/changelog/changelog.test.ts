@@ -38,6 +38,40 @@ test.describe('the changelog', () => {
         await expect(alpha.getByTestId('changelog-link')).toHaveCount(0);
     });
 
+    test('shows a narrow screenshot at its own size instead of scaling it up, and cuts a tall one off at 480px', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            for (const day of props.days) {
+                for (const entry of day.features) {
+                    entry.link = null;
+                    entry.imageUrl = entry.imageUrl === null ? null : '/images/changelog/thread-states.webp';
+                }
+            }
+        });
+
+        const image = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' }).getByTestId('changelog-image');
+        await expect(image.locator('img')).toHaveJSProperty('complete', true);
+        await expect.poll(async () => (await image.locator('img').boundingBox())?.width).toBe(353);
+        await expect.poll(async () => Math.round((await image.boundingBox())?.height ?? 0)).toBe(480);
+    });
+
+    test('fits a wide screenshot to the card', async ({ yak, page }) => {
+        await yak.open('changelog', (props) => {
+            for (const day of props.days) {
+                for (const entry of day.features) {
+                    entry.link = null;
+                    entry.imageUrl = entry.imageUrl === null ? null : '/images/changelog/observations-timeline.webp';
+                }
+            }
+        });
+
+        const feature = page.getByTestId('changelog-feature').filter({ hasText: 'Example feature alpha' });
+        await expect(feature.locator('img')).toHaveJSProperty('complete', true);
+        const width = async () => Math.round((await feature.getByTestId('changelog-image').boundingBox())?.width ?? 0);
+        const list = async () => Math.round((await feature.locator('ul').boundingBox())?.width ?? 0);
+        await expect.poll(width).toBeGreaterThan(300);
+        expect(await width()).toBe(await list());
+    });
+
     test('shows a tile with the label and the path when there is a link but no screenshot', async ({ yak, page }) => {
         await yak.open('changelog');
 

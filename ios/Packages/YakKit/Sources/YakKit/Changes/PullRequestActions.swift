@@ -12,12 +12,20 @@ public enum PullRequestSendOutcome: Equatable, Sendable {
     case failed(ThreadProblem)
 }
 
+/// How a merge request ended. Only a started merge is a clean one: every other answer (not clean, no GitHub token,
+/// an older server without the endpoint, a failure) sends the person to the thread.
+public enum PullRequestMergeOutcome: Equatable, Sendable {
+    case merging
+    case openThread
+}
+
 /// The pull request requests of one thread. A request that is in flight is joined, never repeated, and
 /// nothing is retried here: after a failure the model refreshes the show and the person decides.
 public actor PullRequestActions {
     private let threadID: String
     private let client: APIClient
     private var openTask: Task<PullRequestSendOutcome, Never>?
+    private var mergeTask: Task<PullRequestMergeOutcome, Never>?
     private var actionTasks: [String: Task<ThreadActionOutcome, Never>] = [:]
     /// Calls that joined a request already in flight; tests wait on it instead of yielding.
     private(set) var joinedCallCount = 0
@@ -55,6 +63,26 @@ public actor PullRequestActions {
         openTask = task
         let outcome = await task.value
         openTask = nil
+        return outcome
+    }
+
+    /// Asks the server to merge; one request at a time, a second call joins the first.
+    public func merge() async -> PullRequestMergeOutcome {
+        if let running = mergeTask {
+            joinedCallCount += 1
+            return await running.value
+        }
+        let task = Task { [threadID, client] () -> PullRequestMergeOutcome in
+            do throws(APIFailure) {
+                let response = try await client.send(.mergePullRequests(threadID))
+                return response.status == "merging" ? .merging : .openThread
+            } catch {
+                return .openThread
+            }
+        }
+        mergeTask = task
+        let outcome = await task.value
+        mergeTask = nil
         return outcome
     }
 

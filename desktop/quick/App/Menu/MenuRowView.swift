@@ -23,6 +23,8 @@ final class MenuRowView: NSView {
         var trailingText: String?
         var letter: String?
         var buttonTitle: String?
+        /// "Ready to merge" rows: the age gives way to a Merge pill under the pointer.
+        var mergeState: RowMergeState = .none
     }
 
     static let width: CGFloat = 400
@@ -35,6 +37,7 @@ final class MenuRowView: NSView {
     var isActionable: Bool
     var onClick: (() -> Void)?
     var onHover: ((Bool) -> Void)?
+    var onMerge: (() -> Void)?
     private var isHovered = false
     private let spinner = CAShapeLayer()
     private let spinnerTrack = CAShapeLayer()
@@ -94,8 +97,27 @@ final class MenuRowView: NSView {
         onHover?(hovered)
     }
 
+    private static let mergeFont = NSFont.systemFont(ofSize: 11.5, weight: .semibold)
+
+    /// The Merge pill at the end of the row, after the installation letter.
+    private var mergePillRect: NSRect {
+        var right = bounds.maxX - Self.inset - Self.padding
+        if content.letter != nil { right -= 18 + 6 }
+        let width =
+            ceil((String(localized: "Merge") as NSString).size(withAttributes: [.font: Self.mergeFont]).width) + 18
+        return NSRect(x: right - width, y: bounds.midY - 11, width: width, height: 22)
+    }
+
+    private var showsMergePill: Bool { content.mergeState == .available && isHovered }
+
     override func mouseUp(with event: NSEvent) {
-        guard isActionable, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        guard isActionable, bounds.contains(point) else { return }
+        // The menu stays open so the row can show its spinner while the merge runs.
+        if showsMergePill, mergePillRect.contains(point) {
+            onMerge?()
+            return
+        }
         // The menu closes first, so what the click opens is not behind the closing menu.
         enclosingMenuItem?.menu?.cancelTracking()
         let action = onClick
@@ -197,6 +219,13 @@ final class MenuRowView: NSView {
             path.stroke()
             drawCentered(title, in: button, font: font, color: Theme.quickText)
             right = button.minX - 8
+        } else if showsMergePill {
+            let pill = mergePillRect
+            NSColor(Theme.ok).setFill()
+            NSBezierPath(roundedRect: pill, xRadius: 11, yRadius: 11).fill()
+            drawCentered(
+                String(localized: "Merge"), in: pill, font: Self.mergeFont, color: NSColor(Theme.accentInk))
+            right = pill.minX - 8
         } else if let text = content.trailingText {
             let font = NSFont.systemFont(ofSize: 12)
             let width = ceil((text as NSString).size(withAttributes: [.font: font]).width)
@@ -348,12 +377,13 @@ final class MenuQuietView: NSView {
 }
 
 extension MenuRowView.Content {
-    init(row: ActiveTaskRow) {
+    init(row: ActiveTaskRow, merging: Set<String> = []) {
+        let mergeState = row.mergeState(merging: merging)
         let leading: MenuRowView.Leading =
             switch row.marker {
             case .needsYou: .dot(.accent)
             case .failed: .dot(.failure)
-            case .unseen: .dot(.info)
+            case .unseen: mergeState == .merging ? .spinner : .dot(.info)
             case .working: .spinner
             case .waitingOffline: .symbol("wifi.slash", .warning)
             case .refused: .symbol("exclamationmark.triangle", .failure)
@@ -361,9 +391,9 @@ extension MenuRowView.Content {
             }
         self.init(
             leading: leading, title: row.title, subtitle: row.subtitle,
-            trailingText: row.actionTitle == nil ? row.age : nil,
+            trailingText: row.actionTitle == nil && mergeState != .merging ? row.age : nil,
             letter: row.actionTitle == nil ? row.installationLetter : nil,
-            buttonTitle: row.actionTitle)
+            buttonTitle: row.actionTitle, mergeState: mergeState)
     }
 
     init(problem: InstallationProblem) {
