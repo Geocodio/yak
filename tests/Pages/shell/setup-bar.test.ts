@@ -72,12 +72,11 @@ test('a person with no linked GitHub is asked to connect it, ahead of the Claude
     await expect(page.getByTestId('setup-bar-dismiss')).toBeVisible();
 });
 
-test('the Mac app is not offered the GitHub bar', async ({ yak, page }) => {
+test('the Mac app is not offered the GitHub bar, only the other setup rows', async ({ yak, page }) => {
     await yak.open('shell/devices', (props) => {
         props.isDesktopSession = true;
         props.setup.hasLinkedGitHub = false;
     });
 
-    await expect(page.getByTestId('rail-settings')).toBeVisible();
-    await expect(page.getByTestId('setup-bar')).toHaveCount(0);
+    await expect(page.getByTestId('setup-bar')).toHaveAttribute('data-state', 'both');
 });

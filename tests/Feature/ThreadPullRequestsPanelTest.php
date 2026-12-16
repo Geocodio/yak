@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ThreadSource;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffRepository;
@@ -75,4 +76,13 @@ it('offers no connect link once the starter has a token', function () {
     ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['pull_request_author_login' => 'yak-app[bot]']);
 
     expect(panelFor($thread, $starter)['pullRequests'][0]['canConnectGitHub'])->toBeFalse();
+});
+
+it('offers no connect link on an automation thread, even when the bot opened the pull request', function () {
+    config(['yak.channels.github.app_bot_login' => 'yak-app[bot]']);
+    $starter = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $starter->id, 'source' => ThreadSource::Automation]);
+    ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['pull_request_author_login' => 'yak-app[bot]']);
+
+    expect(panelFor($thread, $starter)['pullRequests'][0])->toMatchArray(['authorIsYak' => true, 'canConnectGitHub' => false]);
 });

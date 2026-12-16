@@ -66,7 +66,7 @@ class ThreadPullRequestSync
             'pull_request_number' => $number,
             'pull_request_url' => $url,
             'pull_request_opened_by_yak' => $openedByYak,
-            'pull_request_author_login' => $pullRequest['user']['login'] ?? null,
+            'pull_request_author_login' => $pullRequest['user']['login'] ?? $row->pull_request_author_login,
             'pull_request_title' => $title,
             'pull_request_state' => 'open',
             'pull_request_closed_at' => null,

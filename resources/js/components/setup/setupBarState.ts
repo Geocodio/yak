@@ -8,7 +8,7 @@ export function isDismissible(state: SetupBarState): boolean {
 }
 
 /** The one bar to show, first match wins. A dismissed neutral state resolves to null, not to the next row. */
-export function resolveSetupBar(setup: SetupProps | null, dismissed: string[]): SetupBarState | null {
+export function resolveSetupBar(setup: SetupProps | null, dismissed: string[], isDesktopSession = false): SetupBarState | null {
     if (setup === null) {
         return null;
     }
@@ -19,9 +19,9 @@ export function resolveSetupBar(setup: SetupProps | null, dismissed: string[]): 
         state = 'yak-account';
     } else if (setup.brokenAccount !== null) {
         state = 'broken-account';
-    } else if (setup.hasLinkedGitHub && !setup.opensPullRequestsAsYou) {
+    } else if (!isDesktopSession && setup.hasLinkedGitHub && !setup.opensPullRequestsAsYou) {
         state = 'github-reconnect';
-    } else if (!setup.hasLinkedGitHub) {
+    } else if (!isDesktopSession && !setup.hasLinkedGitHub) {
         state = 'github-connect';
     } else if (!setup.hasOwnAccount && !setup.hasDevice) {
         state = 'both';

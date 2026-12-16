@@ -45,10 +45,8 @@ export function SetupBar() {
     const userId = auth.user?.id ?? 0;
     const [dismissed, setDismissed] = useState<string[]>(() => readDismissed(userId));
     const [dialog, setDialog] = useState<OpenDialog>(null);
-    const resolved = resolveSetupBar(setup, dismissed);
-    const isGitHubState = resolved === 'github-reconnect' || resolved === 'github-connect';
-    // The Mac app cannot follow the OAuth redirect, so it never offers GitHub here.
-    const state = resolved !== null && ((PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved)) || (isGitHubState && isDesktopSession)) ? null : resolved;
+    const resolved = resolveSetupBar(setup, dismissed, isDesktopSession ?? false);
+    const state = resolved !== null && PAGES_WITH_OWN_SETUP.includes(component) && isDismissible(resolved) ? null : resolved;
 
     const dismiss = (current: SetupBarState) => {
         const next = [...dismissed, current];

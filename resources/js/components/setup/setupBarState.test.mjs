@@ -54,3 +54,10 @@ test('the GitHub prompts can be dismissed, and a dismissal hides only its own pr
     assert.equal(resolveSetupBar(connect, ['github-connect']), null);
     assert.equal(resolveSetupBar(connect, ['github-reconnect']), 'github-connect');
 });
+
+test('a desktop session skips the GitHub prompts and falls through to the other rows', () => {
+    const connect = setup({ hasLinkedGitHub: false, opensPullRequestsAsYou: false, hasDevice: false });
+    assert.equal(resolveSetupBar(connect, [], true), 'teleport');
+    assert.equal(resolveSetupBar(setup({ opensPullRequestsAsYou: false }), [], true), null);
+    assert.equal(resolveSetupBar({ ...connect, needsYakAccount: true }, [], true), 'yak-account');
+});
