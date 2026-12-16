@@ -97,7 +97,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, publicRepoLimits, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, viewerState, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, publicRepoLimits, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -242,14 +242,13 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     // viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
     const isPhone = useMediaQuery('(max-width: 639px)') || isEmbed;
     const progress = withStoppedStep(storedProgress, request.status.key);
-    const statusKey = request.status.key;
-    // The Mac app's tab shows the same dot the thread list does; it clears when the page goes away.
+    // The Mac app's tab shows the state the thread list shows; it clears when the page goes away.
     useEffect(() => {
         const bridge = desktopBridge();
-        bridge?.setTabStatus(tabStatusForThread({ status: { key: statusKey }, hasFailed }));
+        bridge?.setTabStatus(tabStatusForThread(viewerState));
 
         return () => bridge?.setTabStatus('none');
-    }, [statusKey, hasFailed]);
+    }, [viewerState]);
     // A sub-thread whose brief a person read has a Review step after Received, and waits for an agent on the later of the two.
     const isQueued = request.status.key === 'working' && progress?.steps[progress.steps[1]?.key === 'review' ? 1 : 0]?.state === 'current';
     const isBriefWaiting = publicReview?.checks.some((check) => check.kind === 'brief') ?? false;

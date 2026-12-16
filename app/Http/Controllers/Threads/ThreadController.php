@@ -39,6 +39,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Http\Request;
@@ -96,6 +97,7 @@ class ThreadController extends Controller
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
             'automationCard' => ThreadAutomationData::for($thread, $viewer),
             'listTab' => ThreadListTab::for($thread, $viewer),
+            'viewerState' => ThreadList::rowFor($viewer, $thread)['viewerState'] ?? null,
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows),

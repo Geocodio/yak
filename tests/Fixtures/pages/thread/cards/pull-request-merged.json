@@ -309,6 +309,7 @@
         "messages": [],
         "localTurnStints": [],
         "localTurns": null,
+        "viewerState": "merged",
         "walkthrough": null,
         "earlierWalkthroughs": [],
         "sharedFiles": [],

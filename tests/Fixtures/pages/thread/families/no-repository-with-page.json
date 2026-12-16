@@ -341,6 +341,7 @@
         ],
         "localTurnStints": [],
         "localTurns": null,
+        "viewerState": "your_turn",
         "walkthrough": null,
         "earlierWalkthroughs": [],
         "sharedFiles": [

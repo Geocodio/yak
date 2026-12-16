@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
 use Illuminate\Support\Facades\Http;
+use Inertia\Testing\AssertableInertia as Assert;
 
 function openPullRequest(Thread $thread, array $overrides = []): ThreadRepository
 {
@@ -128,4 +129,16 @@ it('builds the merged list and unthreaded pull requests only for the sidebar', f
 
     expect(ThreadList::for($owner))->not->toHaveKeys(['merged', 'unthreadedPullRequests'])
         ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
+});
+
+it('sends the thread page the state the thread list shows for the viewer', function () {
+    $owner = User::factory()->create(['github_login' => 'alex']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    $repository = openPullRequest($thread);
+
+    $this->actingAs($owner)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('viewerState', 'review_for_you'));
+
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'pr_url' => $repository->pull_request_url, 'context' => json_encode(['head_sha' => 'abc123'])]);
+
+    $this->actingAs($owner)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('viewerState', 'checks_running'));
 });
