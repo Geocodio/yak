@@ -33,3 +33,40 @@ test('keeps the frame layout after an action that answers with the address of th
     await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
     await expect(frame.getByTestId('app-shell')).toHaveCount(0);
 });
+
+test('keeps the output closed in the address when a reload that started while it was open ends after Back', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    yak.answer('GET', /\/files\/.+/, { body: '<h1>A shared page</h1>', contentType: 'text/html' });
+    yak.serve('thread/families/sub-thread', (props) => {
+        props.sharedFiles = savedPage('thread/families/variants').props.sharedFiles.slice(0, 1);
+    });
+    await yak.open('thread/families/pull-requests', undefined, '/threads/thread01#panel=thread:cd000001');
+    const frame = page.frameLocator('[data-testid="sub-thread-frame"]');
+    await frame.getByTestId('shared-file-open').click();
+    await expect(frame.getByTestId('thread-dock')).toBeVisible();
+
+    // The poll of the shared files starts with the output open in the address, and its answer waits until after Back.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    yak.answer('GET', '/threads/cd000001', async (sent) => {
+        if (sent.query.panel !== undefined) {
+            await held;
+        }
+    });
+    const reloads = yak.sentTo('GET', '/threads/cd000001').length;
+    await page.clock.fastForward(10_000);
+    await expect.poll(() => yak.sentTo('GET', '/threads/cd000001').length).toBeGreaterThan(reloads);
+    await frame.getByTestId('panel-frame-back').click();
+    await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
+    release();
+    await expect.poll(() => frame.locator('body').evaluate(() => window.location.hash)).toBe('');
+
+    // A link to the output on this page opens it again.
+    await frame.locator('body').evaluate(() => {
+        const link = document.createElement('a');
+        link.href = '#panel=preview';
+        document.body.append(link);
+        link.click();
+    });
+    await expect(frame.getByTestId('thread-dock')).toBeVisible();
+});
