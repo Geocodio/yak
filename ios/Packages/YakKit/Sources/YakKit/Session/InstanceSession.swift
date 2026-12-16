@@ -96,6 +96,9 @@ public actor InstanceSession {
     private var isStarted = false
     /// A running stop; a start that arrives meanwhile waits for it instead of being undone by it.
     private var stopping: Task<Void, Never>?
+    /// A running revoke. A start that arrives meanwhile waits for it, or the revoke would release the parts of the new
+    /// run under it and leave its realtime socket open with nothing to close it.
+    private var revoking: Task<Void, Never>?
     /// Counts starts and stops, so an answer that arrives after a stop is dropped.
     private var runID = 0
     private(set) var hasEnded = false
@@ -196,6 +199,7 @@ public actor InstanceSession {
     /// Reads the token and asks `me`. Repeating it while started changes nothing.
     public func start() async {
         await stopping?.value
+        await revoking?.value
         guard !isStarted else { return }
         isStarted = true
         hasEnded = false
@@ -429,24 +433,10 @@ public actor InstanceSession {
         hasEnded = true
         switch signal {
         case .unauthorized(let code):
-            do {
-                if let token {
-                    guard try await instances.markRevoked(instance.id, ifTokenIs: token) else {
-                        hasEnded = false
-                        return
-                    }
-                } else {
-                    try await instances.markRevoked(instance.id)
-                }
-            } catch {
-                logFailure("instance not marked revoked: \(type(of: error))")
-            }
-            await pauseOutboxForRevoke(code: code)
-            await tearDown(closingThreads: true)
-            await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
-            await releaseParts(keepingOutbox: true)
-            isStarted = false
-            statusBroadcast.send(.needsPairing)
+            let work = Task { await self.revoke(code: code, token: token) }
+            revoking = work
+            await work.value
+            revoking = nil
         case .appTooOld(let minimum):
             await stopCalling(.appTooOld(minimum: minimum))
             statusBroadcast.send(.appTooOld(minimum: minimum))
@@ -454,6 +444,27 @@ public actor InstanceSession {
             await stopCalling(.serverTooOld)
             statusBroadcast.send(.serverTooOld)
         }
+    }
+
+    private func revoke(code: String, token: String?) async {
+        do {
+            if let token {
+                guard try await instances.markRevoked(instance.id, ifTokenIs: token) else {
+                    hasEnded = false
+                    return
+                }
+            } else {
+                try await instances.markRevoked(instance.id)
+            }
+        } catch {
+            logFailure("instance not marked revoked: \(type(of: error))")
+        }
+        await pauseOutboxForRevoke(code: code)
+        await tearDown(closingThreads: true)
+        await eraseCache(keepingDrafts: environment.keepsLocalDataWhenSignedOut)
+        await releaseParts(keepingOutbox: true)
+        isStarted = false
+        statusBroadcast.send(.needsPairing)
     }
 
     /// A revoke at start finds no outbox yet; one is built and paused so its held items stay readable.
