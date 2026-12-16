@@ -4,11 +4,11 @@ import { useEffect } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { refreshThreadList } from '@/lib/threadStar';
-import { closeThread, deleteThread, releaseThreadRow } from '@/lib/threadLifecycle';
+import { closeThread, deleteThread, giveBackClosingThread, releaseThreadRow } from '@/lib/threadLifecycle';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from '@/components/async/asyncState';
-import { swallowThread } from './threadBlackHole';
+import { blackHoleOf, openBlackHole } from './threadBlackHole';
 import { RUN_KIND, deleteRunKind, useRunFailure, useRunOutcome, useThreadRun } from './threadActionRuns';
 
 /** Where a finished close or delete sends the person: the run's own target, or nowhere when they were reading something else. */
@@ -27,15 +27,16 @@ function goTo(result: Record<string, unknown> | null): void {
 }
 
 /**
- * A close the person started from the thread's own page ends with the page falling into a black hole of contour
- * rings before it leaves for the parent or home. A close that stays on the page (the thread was closed from
- * elsewhere) just says so. When the person goes somewhere else while the black hole plays, it stops, the page shows
- * again, and the close does not pull them back.
+ * A close the person confirmed on the thread's own page already has its black hole: the page fell in at once and the
+ * core stayed open while the close ran. Now the core collapses and the person goes on to the parent or home. A close
+ * that finished while the page was loaded again plays the black hole whole. A close that stays on the page (the thread
+ * was closed from elsewhere) just says so. A person who went to another page meanwhile is not pulled back.
  */
 async function leaveClosedThread(threadId: string, result: Record<string, unknown> | null): Promise<void> {
     const redirectTo = redirectOf(result);
 
     if (redirectTo === null) {
+        blackHoleOf(threadId)?.restore();
         toast.success('Thread closed.');
         releaseThreadRow(threadId);
         refreshThreadList();
@@ -43,25 +44,11 @@ async function leaveClosedThread(threadId: string, result: Record<string, unknow
         return;
     }
 
-    const blackHole = swallowThread(threadId);
-    let hasLeft = false;
-    const startedOn = window.location.pathname + window.location.search;
-    // Leaving is a visit to another page. A reload of this page's props (a poll, a live event), a prefetch of a link,
-    // a request in the background or a form sent from here is not.
-    const stopWatching = router.on('start', (event) => {
-        const { url, method, prefetch, async } = event.detail.visit;
-
-        if (method === 'get' && !prefetch && !async && url.pathname + url.search !== startedOn) {
-            hasLeft = true;
-            blackHole.release();
-        }
-    });
-
-    await blackHole.done;
-    stopWatching();
+    const blackHole = blackHoleOf(threadId) ?? openBlackHole(threadId);
+    await blackHole.finish();
     toast.success('Thread closed.');
 
-    if (hasLeft) {
+    if (blackHole.hasLeft()) {
         releaseThreadRow(threadId);
 
         return;
@@ -115,9 +102,12 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
     useRunOutcome(closeRun, (run) => void leaveClosedThread(threadId, run.result));
-    useRunFailure(closeRun, () => releaseThreadRow(threadId));
-    // A row held for a close of this thread never outlives its page.
-    useEffect(() => () => releaseThreadRow(threadId), [threadId]);
+    useRunFailure(closeRun, () => giveBackClosingThread(threadId));
+    // A black hole or a held row of this thread never outlives its page.
+    useEffect(() => () => {
+        blackHoleOf(threadId)?.release();
+        releaseThreadRow(threadId);
+    }, [threadId]);
     useRunOutcome(deleteRun, (run) => goTo(run.result));
     useDeleteWatcher(deleteRun?.status === 'pending');
 

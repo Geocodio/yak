@@ -2,15 +2,18 @@ import { ringPath, stretchFactors } from './contour.ts';
 
 /**
  * The black hole a closed thread falls into: the start screen's contour rings,
- * spiralling into a dark core. Everything here is pure (path data, keyframes
- * and timing), so it can be tested without a DOM; `threadBlackHole.ts` plays it.
+ * spiralling into a dark core. It plays in three phases: the page falls in the
+ * moment the person confirms, the core then stays open while the close runs,
+ * and it collapses once the close is done (or gives the page back when the
+ * close fails). Everything here is pure (path data, keyframes and timing), so
+ * it can be tested without a DOM; `threadBlackHole.ts` plays it.
  */
 export const BLACK_HOLE = {
     rings: 11,
     /** The innermost ring's radius, as a share of the field's radius. */
     innerShare: 0.12,
-    /** When the page starts to fall in, after the rings begin to turn. */
-    swallowDelay: 180,
+    /** When the page starts to fall in, just after the rings begin to turn. */
+    swallowDelay: 80,
     swallowTime: 1150,
     ringTime: 900,
     /** The gap between one ring starting to fall in and the next, outermost first. */
@@ -18,7 +21,12 @@ export const BLACK_HOLE = {
     /** How far a ring turns while it falls in, in degrees. */
     ringTurn: 140,
     coreSize: 54,
+    coreOpenTime: 320,
+    /** One breath of the open core while the close runs. */
+    corePulseTime: 1400,
     collapseTime: 380,
+    /** The page coming back out of the hole when the close fails. */
+    restoreTime: 450,
     /** The closed thread's row in the sidebar fades, then folds away, and is gone as the core closes. */
     rowFadeTime: 320,
     rowFoldTime: 260,
@@ -75,28 +83,38 @@ export function ringKeyframes(opacity: number): Keyframe[] {
     ];
 }
 
-/** The core: it opens, holds while the page falls in, swells once as it swallows the last of it, and closes. */
-export function coreKeyframes(): Keyframe[] {
+/** The core opening as the rings start to turn. */
+export function coreOpenKeyframes(): Keyframe[] {
+    return [{ transform: 'scale(0)' }, { transform: 'scale(1)' }];
+}
+
+/** The open core breathing while the close runs, so the wait still reads as alive. */
+export function corePulseKeyframes(): Keyframe[] {
+    return [{ transform: 'scale(1)' }, { transform: 'scale(0.9)' }, { transform: 'scale(1)' }];
+}
+
+/** The core swallowing the last of the page: it swells once and closes. */
+export function coreCollapseKeyframes(): Keyframe[] {
     return [
-        { transform: 'scale(0)', offset: 0 },
-        { transform: 'scale(1)', offset: 0.22 },
-        { transform: 'scale(0.92)', offset: 0.7 },
-        { transform: 'scale(1.25)', offset: 0.84 },
+        { transform: 'scale(1)', offset: 0 },
+        { transform: 'scale(1.25)', offset: 0.4 },
         { transform: 'scale(0)', offset: 1 },
     ];
 }
 
-/** How long the whole black hole plays, in milliseconds. */
-export function blackHoleDuration(): number {
-    const rings = (BLACK_HOLE.rings - 1) * BLACK_HOLE.ringStagger + BLACK_HOLE.ringTime;
-    const swallow = BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime;
-
-    return Math.max(rings, swallow) + BLACK_HOLE.collapseTime;
+/** How long the page takes to fall in, from the confirm, in milliseconds. */
+export function swallowDuration(): number {
+    return BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime;
 }
 
-/** When the sidebar row starts to leave, so that its fold ends with the core. */
+/** How long the whole black hole plays when the close is already done by the time the page has fallen in. */
+export function blackHoleDuration(): number {
+    return swallowDuration() + BLACK_HOLE.collapseTime;
+}
+
+/** When the sidebar row starts to leave, so that it has folded away as the page has fallen in. */
 export function rowLeaveDelay(): number {
-    return Math.max(0, blackHoleDuration() - BLACK_HOLE.rowFadeTime - BLACK_HOLE.rowFoldTime);
+    return Math.max(0, swallowDuration() - BLACK_HOLE.rowFadeTime - BLACK_HOLE.rowFoldTime);
 }
 
 /** The sidebar row leaving: it fades and slides towards the page first, then folds its height to nothing. */

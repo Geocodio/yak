@@ -1,9 +1,38 @@
-import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreKeyframes, ringKeyframes, rowKeyframes, rowLeaveDelay, swallowKeyframes } from '@/lib/blackHole';
+import { router } from '@inertiajs/react';
+import {
+    BLACK_HOLE,
+    blackHoleRadius,
+    blackHoleRings,
+    coreCollapseKeyframes,
+    coreOpenKeyframes,
+    corePulseKeyframes,
+    ringKeyframes,
+    rowKeyframes,
+    rowLeaveDelay,
+    swallowKeyframes,
+} from '@/lib/blackHole';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Puts things back: the page shows again and the black hole leaves. Safe to call more than once. */
-export type BlackHoleRelease = () => void;
+/**
+ * A thread's page falling into a black hole as the thread closes. It opens the moment the person confirms the close;
+ * the close's outcome then either finishes it or gives the page back.
+ */
+export type BlackHole = {
+    /** Waits until the page has fallen in, then collapses the core. Settles at once when the black hole was released. */
+    finish: () => Promise<void>;
+    /** The close failed: the page comes back out of the hole and the black hole leaves. */
+    restore: () => void;
+    /** Ends it at once: the page shows again and the black hole leaves. Safe to call more than once. */
+    release: () => void;
+    /** Whether the person went to another page while it played. */
+    hasLeft: () => boolean;
+};
+
+const NONE: BlackHole = { finish: () => Promise.resolve(), restore: () => {}, release: () => {}, hasLeft: () => false };
+
+/** The black hole of each thread that is closing from its own page. */
+const active = new Map<string, BlackHole>();
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -16,8 +45,8 @@ function swallowedElement(): HTMLElement | null {
 
 /**
  * The thread's rows in the thread lists (the sidebar, and the phone's sheet when it is open) leave with the page: they
- * fade and fold away as the core closes, so the list closes the gap before it drops the thread. The rows stay hidden a
- * moment after the next page is on screen, which is time enough for the list to fetch again without the thread.
+ * fade and fold away as it falls in. The rows stay hidden a moment after the next page is on screen, which is time
+ * enough for the list to fetch again without the thread.
  */
 function foldRows(threadId: string): { animations: Animation[]; release: () => void } {
     const rows = [...document.querySelectorAll<HTMLElement>(`[data-testid="thread-row-${CSS.escape(threadId)}"]`)].filter((row) => row.offsetHeight > 0);
@@ -41,22 +70,44 @@ function foldRows(threadId: string): { animations: Animation[]; release: () => v
     };
 }
 
-/** A black hole on screen: `done` settles when it has played out, or at once when `release` cuts it short. */
-export type BlackHole = { done: Promise<void>; release: BlackHoleRelease };
+/**
+ * Calls `onLeave` when the person goes to another page: a link or a visit (Inertia's `start`), or Back and Forward
+ * (the browser's `popstate`, which Inertia handles without a `start`). A reload of this page's props (a poll, a live
+ * event), a prefetch, a request in the background or a form sent from here is not leaving.
+ */
+function watchLeaving(onLeave: () => void): () => void {
+    const startedOn = window.location.pathname + window.location.search;
+    const stopStart = router.on('start', (event) => {
+        const { url, method, prefetch, async } = event.detail.visit;
+
+        if (method === 'get' && !prefetch && !async && url.pathname + url.search !== startedOn) {
+            onLeave();
+        }
+    });
+    window.addEventListener('popstate', onLeave);
+
+    return () => {
+        stopStart();
+        window.removeEventListener('popstate', onLeave);
+    };
+}
+
+/** The black hole of a thread closing from its own page, while it plays. */
+export function blackHoleOf(threadId: string): BlackHole | null {
+    return active.get(threadId) ?? null;
+}
 
 /**
- * Plays the close of a thread: the page spirals into a black hole of contour
- * rings while the thread's row leaves the sidebar. `release` shows the page
- * again; call it once the next page is on screen, because the thread page can
- * stay mounted when the close leads to its parent thread, or earlier to stop the
- * black hole halfway. Under reduced motion, in a hidden tab, or with nothing to
- * swallow, it is done at once.
+ * Opens the black hole: the rings turn, the core opens and the page spirals into it at once, while the thread's row
+ * folds out of the sidebar. The core then breathes until the close is done. Under reduced motion, in a hidden tab, or
+ * with nothing to swallow, nothing plays and every step is done at once.
  */
-export function swallowThread(threadId: string): BlackHole {
+export function openBlackHole(threadId: string): BlackHole {
+    active.get(threadId)?.release();
     const target = swallowedElement();
 
     if (target === null || document.hidden || prefersReducedMotion() || typeof target.animate !== 'function') {
-        return { done: Promise.resolve(), release: () => {} };
+        return NONE;
     }
 
     const box = target.getBoundingClientRect();
@@ -91,7 +142,6 @@ export function swallowThread(threadId: string): BlackHole {
     overlay.append(svg, core);
     document.body.append(overlay);
 
-    const total = blackHoleDuration();
     const originalOrigin = target.style.transformOrigin;
     target.style.transformOrigin = `${centerX - box.left}px ${centerY - box.top}px`;
 
@@ -101,27 +151,91 @@ export function swallowThread(threadId: string): BlackHole {
         easing: 'cubic-bezier(0.5, 0, 0.75, 0)',
         fill: 'both',
     });
-    const animations = [
+    // The rings keep falling in for as long as the close runs.
+    const animations: Animation[] = [
         swallow,
-        ...rings.map(({ path, ring }) => path.animate(ringKeyframes(ring.opacity), { duration: BLACK_HOLE.ringTime, delay: ring.delay, easing: 'cubic-bezier(0.55, 0.05, 0.7, 0.2)', fill: 'forwards' })),
-        core.animate(coreKeyframes(), { duration: total, easing: 'ease-in-out', fill: 'forwards' }),
+        ...rings.map(({ path, ring }) => path.animate(ringKeyframes(ring.opacity), { duration: BLACK_HOLE.ringTime, delay: ring.delay, iterations: Infinity, easing: 'cubic-bezier(0.55, 0.05, 0.7, 0.2)' })),
     ];
+    const coreOpen = core.animate(coreOpenKeyframes(), { duration: BLACK_HOLE.coreOpenTime, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'forwards' });
+    animations.push(coreOpen);
     const rows = foldRows(threadId);
 
     let isReleased = false;
-    const release: BlackHoleRelease = () => {
+    let isEnding = false;
+    let left = false;
+    let finishing: Promise<void> | null = null;
+    let pulse: Animation | null = null;
+
+    void coreOpen.finished.then(() => {
+        if (!isReleased && !isEnding) {
+            pulse = core.animate(corePulseKeyframes(), { duration: BLACK_HOLE.corePulseTime, iterations: Infinity, easing: 'ease-in-out' });
+            animations.push(pulse);
+        }
+    }, () => {});
+
+    let stopWatching = () => {};
+    const release = () => {
         if (isReleased) {
             return;
         }
         isReleased = true;
+        stopWatching();
         animations.forEach((animation) => animation.cancel());
         target.style.transformOrigin = originalOrigin;
         overlay.remove();
         rows.release();
+
+        if (active.get(threadId) === blackHole) {
+            active.delete(threadId);
+        }
+    };
+    stopWatching = watchLeaving(() => {
+        left = true;
+        release();
+    });
+
+    /** The core swells once and closes, and the rings fade with it. */
+    const collapseCore = (): Promise<unknown> => {
+        pulse?.cancel();
+        const collapse = core.animate(coreCollapseKeyframes(), { duration: BLACK_HOLE.collapseTime, easing: 'ease-in', fill: 'forwards' });
+        const fade = svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BLACK_HOLE.collapseTime, fill: 'forwards' });
+        animations.push(collapse, fade);
+
+        return Promise.allSettled([collapse.finished, fade.finished]);
     };
 
-    // A cancelled animation rejects `finished`, so a release settles `done` at once.
-    const done = Promise.allSettled([...animations, ...rows.animations].map((animation) => animation.finished)).then(() => undefined);
+    const blackHole: BlackHole = {
+        finish: () => {
+            finishing ??= (async () => {
+                // A cancelled animation rejects `finished`, so a release settles this at once.
+                await Promise.allSettled([swallow.finished, ...rows.animations.map((animation) => animation.finished)]);
 
-    return { done, release };
+                if (isReleased) {
+                    return;
+                }
+                isEnding = true;
+                // From here the page is on its way out: the visit that follows is not the person leaving.
+                stopWatching();
+                await collapseCore();
+            })();
+
+            return finishing;
+        },
+        restore: () => {
+            if (isReleased || isEnding) {
+                return;
+            }
+            isEnding = true;
+            stopWatching();
+            // The page plays its fall backwards, quicker, from wherever it is.
+            swallow.updatePlaybackRate(-BLACK_HOLE.swallowTime / BLACK_HOLE.restoreTime);
+            rows.animations.forEach((animation) => animation.reverse());
+            void Promise.allSettled([swallow.finished, collapseCore()]).then(release);
+        },
+        release,
+        hasLeft: () => left,
+    };
+    active.set(threadId, blackHole);
+
+    return blackHole;
 }
