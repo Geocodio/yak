@@ -11,7 +11,7 @@ use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-function taskWaitingOnCi(string $ciSystem = 'github_actions'): YakTask
+function ciStartTask(string $ciSystem = 'github_actions'): YakTask
 {
     config()->set('yak.channels.github.installation_id', 99999);
     GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);
@@ -20,7 +20,7 @@ function taskWaitingOnCi(string $ciSystem = 'github_actions'): YakTask
     return YakTask::factory()->create(['status' => TaskStatus::Running, 'repo' => 'org/nociy', 'branch_name' => 'yak/NOCI', 'attempts' => 1]);
 }
 
-function fakeCommit(int $workflowRuns = 0, array $checkRuns = [], int $statuses = 0): void
+function fakeCiStartCommit(int $workflowRuns = 0, array $checkRuns = [], int $statuses = 0): void
 {
     Http::fake([
         'api.github.com/repos/org/nociy/branches/*' => Http::response(['commit' => ['sha' => 'abc']]),
@@ -30,7 +30,7 @@ function fakeCommit(int $workflowRuns = 0, array $checkRuns = [], int $statuses 
     ]);
 }
 
-function runCheck(YakTask $task): void
+function runCiStartedCheck(YakTask $task): void
 {
     Queue::fake([ProcessCIResultJob::class]);
     (new CheckCiStartedJob($task))->handle(app(AppService::class));
@@ -38,7 +38,7 @@ function runCheck(YakTask $task): void
 
 it('schedules the check when a GitHub Actions task starts waiting on CI', function () {
     Queue::fake();
-    $task = taskWaitingOnCi();
+    $task = ciStartTask();
 
     $task->update(['status' => TaskStatus::AwaitingCi]);
 
@@ -47,7 +47,7 @@ it('schedules the check when a GitHub Actions task starts waiting on CI', functi
 
 it('does not schedule the check for other CI systems', function (string $ciSystem) {
     Queue::fake();
-    $task = taskWaitingOnCi($ciSystem);
+    $task = ciStartTask($ciSystem);
 
     $task->update(['status' => TaskStatus::AwaitingCi]);
 
@@ -55,11 +55,11 @@ it('does not schedule the check for other CI systems', function (string $ciSyste
 })->with(['none', 'drone']);
 
 it('opens the pull request when no CI exists for the commit', function () {
-    $task = taskWaitingOnCi();
+    $task = ciStartTask();
     $task->update(['status' => TaskStatus::AwaitingCi]);
-    fakeCommit();
+    fakeCiStartCommit();
 
-    runCheck($task);
+    runCiStartedCheck($task);
 
     Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->task->id === $task->id && $job->passed && $job->commitSha === 'abc');
     expect(TaskLog::where('yak_task_id', $task->id)->where('message', CheckCiStartedJob::NO_CI_LOG_MESSAGE)->exists())->toBeTrue();
@@ -67,24 +67,24 @@ it('opens the pull request when no CI exists for the commit', function () {
 
 it('treats Yak\'s own check runs as no CI', function () {
     config()->set('yak.channels.github.app_id', '4242');
-    $task = taskWaitingOnCi();
+    $task = ciStartTask();
     $task->update(['status' => TaskStatus::AwaitingCi]);
-    fakeCommit(checkRuns: [
+    fakeCiStartCommit(checkRuns: [
         ['name' => 'Yak review', 'status' => 'in_progress', 'app' => ['id' => 4242, 'slug' => 'yak']],
         ['name' => 'yak / config', 'status' => 'completed', 'app' => ['id' => 4242, 'slug' => 'yak']],
     ]);
 
-    runCheck($task);
+    runCiStartedCheck($task);
 
     Queue::assertPushed(ProcessCIResultJob::class);
 });
 
 it('does nothing when CI activity exists', function (array $commit) {
-    $task = taskWaitingOnCi();
+    $task = ciStartTask();
     $task->update(['status' => TaskStatus::AwaitingCi]);
-    fakeCommit(...$commit);
+    fakeCiStartCommit(...$commit);
 
-    runCheck($task);
+    runCiStartedCheck($task);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 })->with([
@@ -94,25 +94,25 @@ it('does nothing when CI activity exists', function (array $commit) {
 ]);
 
 it('does nothing when the task moved on or a CI result was logged', function () {
-    $task = taskWaitingOnCi();
-    fakeCommit();
+    $task = ciStartTask();
+    fakeCiStartCommit();
 
-    runCheck($task);
+    runCiStartedCheck($task);
     Queue::assertNotPushed(ProcessCIResultJob::class);
 
     $task->update(['status' => TaskStatus::AwaitingCi]);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
 
-    runCheck($task);
+    runCiStartedCheck($task);
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
 it('does nothing when GitHub cannot be asked', function () {
-    $task = taskWaitingOnCi();
+    $task = ciStartTask();
     $task->update(['status' => TaskStatus::AwaitingCi]);
     Http::fake(['api.github.com/*' => Http::response([], 500)]);
 
-    runCheck($task);
+    runCiStartedCheck($task);
 
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
