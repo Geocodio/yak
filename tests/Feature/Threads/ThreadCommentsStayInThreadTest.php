@@ -7,6 +7,7 @@ use App\Jobs\SendNotificationJob;
 use App\Models\LinearOauthConnection;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
@@ -93,6 +94,7 @@ it('keeps comments out of the Linear reply', function () {
     LinearOauthConnection::factory()->create();
     [, $task] = threadWithDeliveredComment('linear');
     $task->forceFill(['external_id' => 'issue-uuid', 'linear_agent_session_id' => 'session-1'])->save();
+    ThreadLinearIssue::factory()->create(['thread_id' => $task->thread_id, 'linear_issue_id' => 'issue-uuid', 'agent_session_id' => 'session-1', 'origin' => 'started_thread']);
 
     (new SendNotificationJob($task, NotificationType::Result, 'PR created: https://github.com/acme/widgets/pull/9', personalize: false))
         ->handle(app(ChannelRegistry::class));

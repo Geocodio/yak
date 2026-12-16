@@ -44,6 +44,21 @@ it('runs the command from the workspace and stores the last line through stdin',
         ->and($calls[3]['arguments']['command'][2])->toContain('umask 077')->toContain('mv -f')->not->toContain('test-key-123');
 });
 
+it('stores a fixed value without running anything', function (): void {
+    foreach ([$this->absent, $this->absent, Process::result()] as $result) {
+        $this->sandboxes->queueExecResult($result);
+    }
+
+    $key = new ApiTestKeyConfig('Seeded key', null, 'query', 'api_key', 'seeded-key-123');
+
+    expect(app(ApiTestKey::class)->value($this->thread, $key))->toBe('seeded-key-123');
+
+    $calls = ($this->exec)();
+    expect($calls)->toHaveCount(3)
+        ->and($calls[2]['arguments']['stdin'])->toBe('seeded-key-123')
+        ->and($calls[2]['arguments']['command'][2])->toContain('mv -f');
+});
+
 it('keeps two keys apart', function (): void {
     $other = new ApiTestKeyConfig('Read key', 'php artisan make:key --read', 'bearer', null);
     foreach ([$this->absent, $this->absent, Process::result('key-one'), Process::result(), $this->absent, $this->absent, Process::result('key-two'), Process::result()] as $result) {

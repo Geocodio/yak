@@ -104,6 +104,35 @@ final readonly class TaskStop
         );
     }
 
+    /**
+     * Yak's Claude account could not run the work: it hit its usage limit, or Claude rejected it.
+     *
+     * @param  ?CarbonImmutable  $resetsAt  when the usage limit lifts, when Claude said so
+     */
+    public static function claudeAccountUnavailable(bool $rejected, string $detail, ?CarbonImmutable $resetsAt = null): self
+    {
+        $resets = $resetsAt === null ? '' : ' The limit resets at ' . $resetsAt->utc()->format('H:i') . ' UTC.';
+
+        return new self(
+            StopKind::YakStopped,
+            $rejected
+                ? "Claude rejected Yak's account, so Yak stopped before finishing."
+                : self::USAGE_LIMIT . ", so Yak stopped before finishing.{$resets}",
+            $detail,
+        );
+    }
+
+    private const string USAGE_LIMIT = "Yak's Claude account hit its usage limit";
+
+    /**
+     * Whether a stop came from the Claude account's usage limit. Yak never starts such work again by itself, so a
+     * reset does not set off every stopped task at once and use the limit up again.
+     */
+    public static function isUsageLimitStop(TaskStop $stop): bool
+    {
+        return str_starts_with($stop->summary, self::USAGE_LIMIT);
+    }
+
     private const string SANDBOX_OUT_OF_MEMORY = 'The sandbox ran out of memory';
 
     /**

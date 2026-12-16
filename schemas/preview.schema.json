@@ -136,8 +136,15 @@
               "command": {
                 "type": "string",
                 "maxLength": 2000,
-                "description": "Runs in the sandbox and prints the key, nothing else.",
+                "description": "Runs in the sandbox and prints the key, nothing else. Use this or value.",
                 "pattern": "\\S"
+              },
+              "value": {
+                "type": "string",
+                "minLength": 4,
+                "maxLength": 4096,
+                "description": "The key itself, such as one the app's seeders make. Use this or command.",
+                "pattern": "^[!-~]+$"
               },
               "in": {
                 "enum": [
@@ -155,8 +162,19 @@
             },
             "required": [
               "label",
-              "command",
               "in"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "command"
+                ]
+              },
+              {
+                "required": [
+                  "value"
+                ]
+              }
             ],
             "if": {
               "properties": {

@@ -504,6 +504,7 @@
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
+        "publicReview": null,
         "turnAnchors": {
             "z1mrfmx5": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
@@ -616,11 +617,17 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
         "isWithoutRepository": false,
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
     "sharedProps": [
         "errors",
         "userActionRuns",

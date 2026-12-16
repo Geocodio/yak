@@ -70,5 +70,5 @@ it('hides the same tools as before', function (Closure $makeThread, array $hidde
         Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
 
         return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request']],
+    }, ['finish_run', 'add_repository', 'find_threads', 'propose_automation', 'read_thread', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request', 'link_linear_issue']],
 ]);

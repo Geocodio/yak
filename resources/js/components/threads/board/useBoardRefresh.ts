@@ -4,7 +4,7 @@ import type { ThreadBoard } from '@/types/redesign';
 import type { ThreadEventState } from '@/types/thread-events';
 
 /** What the main page shows of its sub-threads, read together so no part of the page is older than another. */
-export const BOARD_PROPS = ['board', 'familyPullRequests', 'openQuestions', 'checklist'];
+export const BOARD_PROPS = ['board', 'familyPullRequests', 'familyLinearIssues', 'openQuestions', 'checklist'];
 
 /**
  * Reads the board again at once when a sub-thread starts or reports another state, so a row does not wait for the next

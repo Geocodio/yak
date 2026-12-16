@@ -92,6 +92,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `request_refresh` | `RefreshToolRouter` | Runs the refresh commands from `.yak/` |
 | `send_api_request` | `ApiRequestToolRouter` | Sends a request to the thread's running app and answers with the stored, redacted response |
 | `report_note_outcome` | `NotesToolRouter` | Records the outcome of one note of the running note set |
+| `link_linear_issue` | `LinearToolRouter` | Links a Linear ticket to the thread family and brings it up to date |
 
 **One catalog, two ways in.** The tools are classes in `app/Mcp/Tools`, listed in `YakToolCatalog`. A thread gets them through the runner (the list arrives in `start.yakTools`, and `YakToolRouter` runs the call). Claude Code on a computer gets the same tools from `yak mcp`, which relays JSON-RPC to `/api/cli/v1/mcp` (`YakServer`) with the device token. Threads of a public repository do not get the cross-thread tools.
 

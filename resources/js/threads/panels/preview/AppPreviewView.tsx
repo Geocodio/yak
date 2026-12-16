@@ -1,6 +1,8 @@
 import { cn } from '@geocodio/console-ui';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NotesHint } from '@/threads/notes/NotesTray';
+import { appPlaceKey } from '@/threads/notes/notePlaces';
+import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { trayState } from '@/threads/notes/trayState';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { OutputStage } from '@/threads/output/OutputStage';
@@ -44,6 +46,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
     const [loadCount, setLoadCount] = useState(0);
     const [hasTimedOut, setHasTimedOut] = useState(false);
     const [location, setLocation] = useState<string | null>(null);
+    const [frameLoad, setFrameLoad] = useState(0);
     const origin = useMemo(() => new URL(address).origin, [address]);
     const spot = useMemo(() => ({ target: 'app', path, app }), [path, app]);
     const live = useLiveSpot(thread, spot);
@@ -55,6 +58,16 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         setHasTimedOut(false);
         setLocation(null);
     }, [address, reloadKey]);
+
+    // Show pin for a note on another page than the frame is on. When the address already names the note's page, as it
+    // does after a person clicks through the app, only a fresh load takes the frame back there.
+    useEffect(() => {
+        const note = focusNoteNumber === null ? undefined : notes.notes.find((candidate) => candidate.number === focusNoteNumber);
+
+        if (note !== undefined && isAppNote(note) && location !== null && location !== note.anchor.path && path.split('#')[0] === note.anchor.path) {
+            setFrameLoad((count) => count + 1);
+        }
+    }, [focusNoteNumber, focusToken]);
 
     // The script has a few seconds after each page load to say it is ready.
     useEffect(() => {
@@ -71,6 +84,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
 
     const reason = appNotesUnavailableReason({ isSafari: false, isReady, hasTimedOut });
     const pagePath = location ?? path.split('#')[0];
+    useReportNotesHere(appPlaceKey(app, pagePath));
     const shownNotes = useMemo(() => notes.notes.filter((note): note is AppNote => isAppNote(note) && note.anchor.app === app && note.anchor.path === pagePath), [notes.notes, app, pagePath]);
 
     const handleKey = useCallback(
@@ -105,6 +119,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
                 <div style={{ width: widthFor(device) }} className={cn('flex h-full max-w-full flex-col overflow-hidden', device !== 'desktop' && 'rounded-card border border-hair')}>
                     <OutputStage
                         key={reloadKey}
+                        loadCount={frameLoad}
                         src={address}
                         title={title}
                         target={{ kind: 'app', path, app }}

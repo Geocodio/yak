@@ -23,6 +23,8 @@ import { RepositoryChangeCard } from './RepositoryChangeCard';
 import { RepositoryTabs } from './RepositoryTabs';
 import { ViewedProgress } from './ViewedProgress';
 import { useReportSpot } from '@/threads/presence/useLiveLayer';
+import { codePlaceKey } from '@/threads/notes/notePlaces';
+import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
 
@@ -51,7 +53,7 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean }) {
+export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest, publicRepoLimits } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isPublicRepo = publicRepoLimits !== undefined;
@@ -126,8 +128,11 @@ export function ChangesPanel({ isNarrow, thread, canDrive, stack = null, focusRe
     const visibleFiles = useMemo(() => files.filter((file) => file.path.toLowerCase().includes(filter.trim().toLowerCase())), [files, filter]);
     const tree = useMemo(() => buildFileTree(visibleFiles, primaryRepo, hasSeveralRepositories && selectedRepository === null), [visibleFiles, primaryRepo, hasSeveralRepositories, selectedRepository]);
     const keyOf = useCallback((file: ThreadDiffFile) => fileKey(file, primaryRepo), [primaryRepo]);
-    const activePath = childId === null && activeKey !== null ? (files.find((file) => keyOf(file) === activeKey)?.path ?? null) : null;
+    const activeFile = childId === null && activeKey !== null ? (files.find((file) => keyOf(file) === activeKey) ?? null) : null;
+    const activePath = activeFile?.path ?? null;
     useReportSpot(activePath === null ? null : { target: `code:${activePath}`, path: null });
+    // Changed and Everything both stay mounted, so only the one on screen says which file is here.
+    useReportNotesHere(activeFile === null || !isShown ? null : codePlaceKey(activeFile.repo, activeFile.path));
     const isAllReposView = hasSeveralRepositories && selectedRepo === null && childId === null;
     const pullRequestRepositories = repositories.filter((repository) => !repository.isThrowaway && repository.filesCount > 0);
     const scratchRepositories = repositories.filter((repository) => repository.isThrowaway && repository.filesCount > 0);

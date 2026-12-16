@@ -12,6 +12,7 @@ use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
 use App\Mcp\Tools\FixCi;
 use App\Mcp\Tools\InterruptThread;
+use App\Mcp\Tools\LinkLinearIssue;
 use App\Mcp\Tools\ListAutomations;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
@@ -61,7 +62,7 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class,
+        SendApiRequest::class, LinkLinearIssue::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

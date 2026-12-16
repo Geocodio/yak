@@ -5,6 +5,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Providers\DecisionsServiceProvider;
 use App\Providers\E2eServiceProvider;
 use App\Providers\FortifyServiceProvider;
+use App\Providers\LinearToolServiceProvider;
 use App\Providers\McpToolsServiceProvider;
 use App\Providers\MultiRepoServiceProvider;
 use App\Providers\NotesServiceProvider;
@@ -20,6 +21,7 @@ return [
     DecisionsServiceProvider::class,
     E2eServiceProvider::class,
     FortifyServiceProvider::class,
+    LinearToolServiceProvider::class,
     MultiRepoServiceProvider::class,
     NotesServiceProvider::class,
     PushServiceProvider::class,

@@ -213,21 +213,40 @@ export function openForNewChecks(rows: Pick<BoardRow, 'key' | 'publicTextChecks'
 /** The most characters one text for a public repo may have; the server refuses more. */
 export const PUBLIC_TEXT_LIMIT = 20000;
 
-/** The words around one check: what it is called, what the buttons say, and what leaving it out does. */
-export function checkWords(check: Pick<PublicTextCheck, 'kind' | 'repo'>): { title: string; intro: string; send: string; consequence: string } {
-    const intro = 'This sub-thread sees only the text below. Remove anything private, because it can end up in the pull request.';
+/** The words around one check: what it is called, what the buttons say, and what leaving it out does. A viewer who cannot send gets the name of the person who decides in the words of a brief. */
+export function checkWords(
+    check: Pick<PublicTextCheck, 'kind' | 'repo'>,
+    viewer: { canDrive: boolean; decider: string | null } = { canDrive: true, decider: null },
+): { title: string; intro: string; send: string; leaveOut: string; consequence: string } {
+    const leaveOut = "Don't send";
+    const origin = `from a private thread, and ${check.repo} is public.`;
+    const warning = 'What you send can show up in a public pull request, so take out anything private first.';
 
     if (check.kind === 'brief') {
-        return { title: `Check what goes to ${check.repo}`, intro, send: 'Send and start', consequence: 'Leaving it out stops this part of the plan.' };
-    }
-    if (check.kind === 'rerun') {
-        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
-    }
-    if (check.kind === 'answer') {
-        return { title: `Check the answer for ${check.repo}`, intro, send: 'Send answer', consequence: 'Leaving it out drops this answer. The questions stay open.' };
+        if (!viewer.canDrive) {
+            return {
+                title: `This brief waits for ${viewer.decider ?? 'a person'}`,
+                intro: `Yak wrote this brief ${origin} ${viewer.decider ?? 'A person'} checks it for private details before Yak starts.`,
+                send: 'Send and start',
+                leaveOut,
+                consequence: 'Yak skips this sub-thread.',
+            };
+        }
+
+        return { title: 'Check this brief before Yak starts', intro: `Yak wrote this brief ${origin} ${warning}`, send: 'Send and start', leaveOut, consequence: 'Yak skips this sub-thread.' };
     }
 
-    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', consequence: 'Leaving it out only drops this message.' };
+    const intro = `Yak wrote this ${origin} ${warning}`;
+
+    if (check.kind === 'rerun') {
+        return { title: `Check the new try for ${check.repo}`, intro, send: 'Send and run again', leaveOut, consequence: 'Leaving it out drops this text. The sub-thread stays as it is.' };
+    }
+
+    if (check.kind === 'answer') {
+        return { title: `Check the answer for ${check.repo}`, intro, send: 'Send answer', leaveOut, consequence: 'Leaving it out drops this answer. The questions stay open.' };
+    }
+
+    return { title: `Check the message for ${check.repo}`, intro, send: 'Send', leaveOut, consequence: 'Leaving it out only drops this message.' };
 }
 
 /** The name of one check among those of its row, so that two checks never share a label. */

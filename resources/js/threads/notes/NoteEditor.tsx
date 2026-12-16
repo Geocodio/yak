@@ -1,4 +1,4 @@
-import { Button } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 
 /** The most characters a note body may hold; the notes route refuses more. */
@@ -16,10 +16,11 @@ type Props = {
     canSendNow?: boolean;
     /** Called with the whole text on every change. */
     onBodyChange?: (body: string) => void;
+    className?: string;
 };
 
 /** The box a person writes a note in. Nothing is stored until it is saved. */
-export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add to list', canSendNow = false, onBodyChange }: Props) {
+export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabel = 'Add to list', canSendNow = false, onBodyChange, className }: Props) {
     const [body, setBody] = useState(initialBody);
     const [saving, setSaving] = useState<'list' | 'now' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -44,7 +45,7 @@ export function NoteEditor({ label, onSave, onCancel, initialBody = '', saveLabe
     };
 
     return (
-        <div className="flex w-[300px] max-w-full flex-col gap-2 font-sans text-[12.5px]" data-testid="note-editor" onKeyDown={(event) => event.stopPropagation()}>
+        <div className={cn('flex w-[300px] max-w-full flex-col gap-2 font-sans text-[12.5px]', className)} data-testid="note-editor" onKeyDown={(event) => event.stopPropagation()}>
             <div className="flex items-baseline gap-2">
                 <span className="font-medium text-body">{label}</span>
                 {initialBody === '' && <span className="ml-auto text-[11px] text-faint">draft</span>}

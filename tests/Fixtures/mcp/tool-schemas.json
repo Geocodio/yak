@@ -1070,5 +1070,26 @@
       ]
     },
     "alwaysLoad": false
+  },
+  "link_linear_issue": {
+    "description": "Link a Linear ticket to this thread. Call it right after you create a ticket for this work, or when the person names one.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "issue": {
+          "description": "Identifier such as ENG-123, or the ticket link.",
+          "type": "string"
+        },
+        "created": {
+          "description": "True when you created the ticket in this turn.",
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "issue",
+        "created"
+      ]
+    }
   }
 }

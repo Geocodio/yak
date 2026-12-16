@@ -113,3 +113,7 @@ test('a failed request says Failed, like the sidebar, and work that was cancelle
 test('a stop outranks an open pull request', () => {
     assert.equal(headerPill({ ...base, isStopped: true, pullRequest: { number: 41, state: 'open' } })?.label, 'Stopped');
 });
+
+test('a public sub-thread whose brief waits for a person says so before anything else about its work', () => {
+    assert.deepEqual(headerPill({ ...base, isWaitingForReview: true, isWorking: true }), { label: 'Needs review', tone: 'accent' });
+});

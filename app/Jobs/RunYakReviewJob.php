@@ -13,6 +13,7 @@ use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -301,7 +302,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             if ($result->isError) {
                 TaskMetricsAccumulator::record($this->task, $result);
-                $this->handleError($result->resultSummary ?: 'Agent returned an error');
+                $this->handleError($result->resultSummary ?: 'Agent returned an error', $result->stop());
 
                 return;
             }
@@ -1371,7 +1372,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
     }
 
-    private function handleError(string $message): void
+    private function handleError(string $message, ?TaskStop $stop = null): void
     {
         // Don't overwrite a task that's already terminal — see
         // RunYakJob::handleError() for the full reasoning.
@@ -1388,6 +1389,6 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         TaskLogger::error($this->task, 'Review failed', ['error' => $message]);
         app(ReviewCheck::class)->failed($this->task);
 
-        $this->notifySourceOfFailure($message);
+        $this->notifySourceOfFailure($message, $stop);
     }
 }
