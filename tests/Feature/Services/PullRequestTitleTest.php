@@ -48,7 +48,7 @@ it('returns null when the model responds with multiple lines', function () {
 });
 
 it('returns null when the model answers that the text says nothing about a change', function () {
-    PullRequestTitleWriter::fake(['NONE']);
+    PullRequestTitleWriter::fake(['None']);
 
     $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
