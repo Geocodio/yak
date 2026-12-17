@@ -5,6 +5,7 @@ namespace App\Channels\GitHub;
 use App\Enums\TaskMode;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -46,17 +47,30 @@ class YakPullRequests
     }
 
     /**
-     * Whether a person asked for every piece of Yak work that changed the pull request, through a `/yak` request or a
-     * turn in a thread that links it, so Yak's commits there count as that person's. Each task needs its own linked requester (`author_user_id`); a follow-up
-     * does not inherit the root's. Fails closed: no recorded work means no.
+     * Whether a person asked for the Yak commits made at these times on the pull request, through a `/yak` request or a
+     * turn in a thread that links it, so they count as that person's. Every Yak task that could change the pull request
+     * needs its own linked requester (`author_user_id`; a follow-up does not inherit the root's), and each commit time
+     * must fall inside the run of one of them, which keeps out Yak commits from a branch the pull request is stacked on.
+     * Fails closed: no recorded work, or a commit with no time, means no.
+     *
+     * @param  list<?CarbonInterface>  $commitTimes
      */
-    public static function isPersonDriven(string $repoFullName, int $number): bool
+    public static function isPersonDriven(string $repoFullName, int $number, array $commitTimes): bool
     {
         $url = strtolower("https://github.com/{$repoFullName}/pull/{$number}");
-        $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->whereRaw('LOWER(pr_url) = ?', [$url])->get();
+        $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->where('answer_only', false)->whereRaw('LOWER(pr_url) = ?', [$url])->get();
 
-        return $tasks->isNotEmpty()
-            && $tasks->every(fn (YakTask $task): bool => $task->author !== null);
+        if ($tasks->isEmpty() || $tasks->contains(fn (YakTask $task): bool => $task->author === null)) {
+            return false;
+        }
+
+        foreach ($commitTimes as $time) {
+            if ($time === null || ! $tasks->contains(fn (YakTask $task): bool => $task->created_at !== null && $time->between($task->created_at, $task->completed_at ?? now()))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @return Builder<YakTask> */

@@ -132,30 +132,42 @@ it('holds a pull request with a commit Yak wrote or co-authored', function (arra
     'co-author trailer' => [['commit' => ['message' => "Fix it\n\nCo-authored-by: Yak <yak@noreply.github.com>"]]],
 ]);
 
+function personAskedYakCommit(string $committedAt): array
+{
+    return ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com', 'date' => $committedAt], 'message' => 'Fix it']];
+}
+
 it('treats Yak commits a person asked for on their own pull request as theirs', function () {
     config(['yak.git_user_email' => 'yak@noreply.github.com']);
-    YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id]);
+    YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10), 'completed_at' => now()->subMinutes(2)]);
     YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'mode' => TaskMode::Review]);
+    YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'answer_only' => true]);
     $this->livePullRequest['commits'] = 2;
-    $this->pullRequestCommits[] = ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']];
+    $this->pullRequestCommits[] = personAskedYakCommit(now()->subMinutes(5)->toIso8601String());
     $this->repo->setApproval(5, 'enforce', null);
     fakePolicyClassifier();
 
     expect(policyEvaluate(policyFiles(), policyReview()))->toMatchArray(['event' => 'APPROVE', 'reasons' => []]);
 });
 
-it('holds Yak commits on a pull request a person opened when any Yak change there had no person behind it', function (bool $withPersonTask) {
+it('holds Yak commits on a pull request a person opened unless a person asked for each one', function (callable $setUp, string $committedAt) {
     config(['yak.git_user_email' => 'yak@noreply.github.com']);
-    if ($withPersonTask) {
-        $root = YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id]);
-        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'parent_task_id' => $root->id]);
-    }
+    $setUp();
     $this->livePullRequest['commits'] = 2;
-    $this->pullRequestCommits[] = ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']];
+    $this->pullRequestCommits[] = personAskedYakCommit($committedAt);
     fakePolicyClassifier();
 
     expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toBe(['Yak wrote commits on this pull request.']);
-})->with(['a follow-up with no requester of its own' => true, 'no recorded task' => false]);
+})->with([
+    'a follow-up with no requester of its own' => [function () {
+        $root = YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]);
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'parent_task_id' => $root->id, 'created_at' => now()->subHour()]);
+    }, now()->subMinutes(5)->toIso8601String()],
+    'no recorded task' => [fn () => null, now()->subMinutes(5)->toIso8601String()],
+    'only an answer-only task' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'answer_only' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]), now()->subMinutes(5)->toIso8601String()],
+    'a commit from before the task, as on a stacked branch' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), now()->subDay()->toIso8601String()],
+    'a commit with no date' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), ''],
+]);
 
 it('holds when not every pull request commit could be read', function (callable $change) {
     $change($this);
