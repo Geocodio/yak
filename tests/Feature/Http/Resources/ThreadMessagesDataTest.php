@@ -6,6 +6,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -126,4 +127,19 @@ it('has no send key on messages from other clients', function () {
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id]);
 
     expect(ThreadMessagesData::for($thread)[0])->toMatchArray(['sendKey' => null, 'mode' => null]);
+});
+
+it('keeps a cancelled steer in the conversation where its person sent it', function () {
+    [$thread, $task, $run] = threadWithRun();
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 5, 'created_at' => now()->subMinutes(2)]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 9, 'created_at' => now()->addMinute()]);
+    ThreadEvent::factory()->create(['thread_id' => $thread->id, 'sequence' => 3, 'type' => 'turn', 'payload' => ['state' => 'running', 'turnId' => $run->id], 'created_at' => now()->subMinutes(3)]);
+    ThreadTurnMessage::factory()->steer()->create([
+        'task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000031', 'text' => 'Update the changelog date too',
+        'author_name' => 'Grace Hopper', 'source' => 'thread', 'state' => TurnMessageState::Cancelled, 'created_at' => now(),
+    ]);
+
+    $message = collect(ThreadMessagesData::for($thread))->firstWhere('uuid', '00000000-0000-4000-8000-000000000031');
+
+    expect($message)->toMatchArray(['text' => 'Update the changelog date too', 'state' => 'cancelled', 'readAfterSequence' => 5]);
 });
