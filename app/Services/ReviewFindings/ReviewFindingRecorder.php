@@ -50,11 +50,11 @@ class ReviewFindingRecorder
                 'finding_number' => $index < $postedCount ? $index + 1 : null,
                 'file_path' => $finding->file,
                 'start_line' => $suggestion?->startLine,
-                'line_number' => $suggestion?->line ?? $finding->line,
+                'line_number' => $suggestion !== null ? $suggestion->line : $finding->line,
                 'severity' => $finding->severity,
                 'category' => $finding->category,
                 'body' => $finding->body,
-                'is_suggestion' => $suggestion?->isSuggestion ?? str_contains($finding->body, '```suggestion'),
+                'is_suggestion' => $suggestion !== null ? $suggestion->isSuggestion : str_contains($finding->body, '```suggestion'),
                 'placement' => $placement,
             ]);
         }
