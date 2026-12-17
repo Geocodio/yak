@@ -8,9 +8,11 @@ use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\TeammateReviewSync;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
 const REVIEW_THREAD_SYNC_PR_URL = 'https://github.com/acme/web/pull/9';
@@ -103,8 +105,16 @@ it('does not queue the fetch for other events or other actions of the same pull 
 });
 
 it('collapses a burst of events for one pull request into one waiting job', function () {
-    expect((new SyncPullRequestReviewThreadsJob('acme/web', 9))->uniqueId())->toBe((new SyncPullRequestReviewThreadsJob('acme/web', 9))->uniqueId())
-        ->not->toBe((new SyncPullRequestReviewThreadsJob('acme/web', 10))->uniqueId());
+    Queue::fake();
+    holdPullRequestInThread();
+
+    expect(new SyncPullRequestReviewThreadsJob('acme/web', 9))->toBeInstanceOf(ShouldBeUniqueUntilProcessing::class);
+
+    postReviewEvent('pull_request_review', 'submitted')->assertOk();
+    postReviewEvent('pull_request_review_comment', 'created')->assertOk();
+    postReviewEvent('pull_request_review_thread', 'resolved')->assertOk();
+
+    Queue::assertPushed(SyncPullRequestReviewThreadsJob::class, 1);
 });
 
 /**
