@@ -429,6 +429,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
     // The floating Add note button and the editor hang from the right end of the last selected row.
     useEffect(() => {
         setSelectionSlot(range === null || selection === null ? null : (root.current?.querySelector<HTMLElement>(`[data-note-slot~="${lineKey(selection.side, range.endLine)}"]`) ?? null));
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the end line and side, the parts of range and selection it reads
     }, [range?.endLine, selection?.side, mode, blocks, expandedGaps, content]);
 
     const clearSelection = (): void => {
@@ -436,8 +437,10 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
         setIsWriting(false);
     };
 
+    const hasSelection = selection !== null;
+
     useEffect(() => {
-        if (selection === null) {
+        if (!hasSelection) {
             return;
         }
 
@@ -450,7 +453,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
         document.addEventListener('keydown', clearOnEscape);
 
         return () => document.removeEventListener('keydown', clearOnEscape);
-    }, [selection === null]);
+    }, [hasSelection]);
 
     const ui: DiffNoteUi | undefined =
         notes === undefined

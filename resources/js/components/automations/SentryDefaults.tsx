@@ -14,7 +14,10 @@ export function SentryDefaults({ row, policy, summary }: { row: BuiltInAutomatio
     const title = row.canEdit ? undefined : 'Only an admin can change this';
     const disabled = !row.canEdit || isSaving;
 
-    useEffect(() => setValues(policy), [JSON.stringify(policy)]);
+    const policyKey = JSON.stringify(policy);
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- resets only when the policy's values change, not its identity
+    useEffect(() => setValues(policy), [policyKey]);
 
     const change = (patch: Partial<SentryPolicyValues>) => {
         const next = { ...values, ...patch };

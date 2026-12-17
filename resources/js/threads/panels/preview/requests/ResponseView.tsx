@@ -64,6 +64,7 @@ function useBody(loadBody: Props['loadBody'], responseId: string | null): { body
             isCurrent = false;
         };
         // A body is read again only for another response or a retry.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- loadBody is a prop that may be new every render
     }, [responseId, attempt]);
 
     return { body: loaded !== null && loaded.id === responseId ? loaded : null, hasFailed: failedId !== null && failedId === responseId, retry: () => setAttempt((current) => current + 1) };
@@ -121,7 +122,7 @@ export function ResponseView({ request, requests, response, context, isChanged, 
     );
     useCommandPaletteActions(THREAD_GROUP, noteActions);
 
-    const words = stateWords(response, request, { ...context, isSameAsBefore });
+    const words = stateWords(response, { ...context, isSameAsBefore });
     const isText = isTextType(response.contentType);
     const isFaded = isChanged || words.isStale;
     const extension = responseExtension(response.contentType);

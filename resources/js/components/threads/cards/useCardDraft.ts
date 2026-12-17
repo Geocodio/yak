@@ -32,7 +32,7 @@ export function cardDraftKey(threadId: string, cardKind: string, field: string):
 
 /** Forgets the drafts of a thread's cards other than the one now shown, so a card that comes back starts empty. */
 export function clearCardDrafts(threadId: string, keepCardKind: string | null): void {
-    for (const key of [...drafts.keys()]) {
+    for (const key of drafts.keys()) {
         if (key.startsWith(`${threadId}:`) && !key.startsWith(`${threadId}:${keepCardKind}:`)) {
             drafts.delete(key);
         }

@@ -42,7 +42,7 @@ export function ImageDiff({ file, threadId, onMeta }: Props) {
     const isComplete = (before === null || beforeFacts !== null) && (after === null || afterFacts !== null);
     const meta = isComplete ? imageMeta(type, beforeFacts, afterFacts) : null;
 
-    useEffect(() => onMeta(meta), [meta]);
+    useEffect(() => onMeta(meta), [meta, onMeta]);
 
     const blocked = [
         { source: before, url: beforeUrl },

@@ -63,16 +63,21 @@ class MergeOrder
     {
         $rootId = $thread->rootThread()->id;
         $threads = Thread::query()->withoutGlobalScopes()->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId));
-        $family = (clone $threads)->get(['id', 'parent_thread_id', 'repo', 'opens_pull_request'])->keyBy('id');
-
-        return ThreadRepository::query()
-            ->whereIn('thread_id', ($viewer === null ? $threads : app(ThreadAccess::class)->scopeVisibleTo($threads, $viewer))->select('threads.id'))
+        $rows = ThreadRepository::query()
+            ->whereIn('thread_id', ($viewer === null ? clone $threads : app(ThreadAccess::class)->scopeVisibleTo(clone $threads, $viewer))->select('threads.id'))
             ->where('role', '!=', 'context')
             ->orderByRaw('merge_position is null, merge_position')
             ->orderBy('id')
-            ->get()
-            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $this->opensOwnPullRequest($family->get($row->thread_id), $family))
-            ->values();
+            ->get();
+
+        // The root thread's rows always stay, so the family is read only when a sub-thread has a row without a pull request.
+        if ($rows->doesntContain(fn (ThreadRepository $row): bool => $row->pull_request_url === null && $row->thread_id !== $rootId)) {
+            return $rows;
+        }
+
+        $family = $threads->get(['id', 'parent_thread_id', 'repo', 'opens_pull_request'])->keyBy('id');
+
+        return $rows->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $this->opensOwnPullRequest($family->get($row->thread_id), $family))->values();
     }
 
     /**
