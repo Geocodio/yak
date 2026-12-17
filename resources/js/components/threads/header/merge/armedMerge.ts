@@ -41,7 +41,7 @@ export function armedTitle(armed: ArmedMerge): { tone: ArmedTone; title: string 
         case 'paused':
             return { tone: 'warn', title: `Merge of ${number} paused` };
         case 'held': {
-            const why: Record<string, string> = { check_failed: 'a check failed', changes_requested: 'changes requested', conflicts: 'merge conflicts', behind: 'branch is behind', draft: 'it is a draft' };
+            const why: Record<string, string> = { check_failed: 'a check failed', changes_requested: 'changes requested', conflicts: 'merge conflicts', behind: 'branch is behind', draft: 'it is a draft', approval_needed: 'approval needed', blocked: 'GitHub blocks it' };
 
             return { tone: 'fail', title: `Holding the merge of ${number}: ${why[armed.reason ?? ''] ?? 'blocked'}` };
         }
@@ -78,6 +78,10 @@ export function armedBody(armed: ArmedMerge): string {
                     return 'The branch conflicts with its base. Fix it before Yak merges?';
                 case 'behind':
                     return 'The branch is behind its base. Bring it up to date before Yak merges?';
+                case 'approval_needed':
+                    return 'Checks passed, but the repository needs an approval first. Request a review, then merge or arm it again.';
+                case 'blocked':
+                    return `GitHub will not merge it yet: ${(detail.blockers ?? []).join(', ') || 'a repository rule'}. Cancel, or merge from the menu once it clears.`;
                 default:
                     return 'Mark it ready for review, then arm the merge again.';
             }
@@ -111,7 +115,7 @@ export function armedActions(armed: Pick<ArmedMerge, 'state' | 'reason'>): Armed
                 { key: 'merge_anyway', label: 'Merge anyway' },
             ];
         case 'held':
-            if (armed.reason === 'draft') {
+            if (armed.reason === 'draft' || armed.reason === 'approval_needed' || armed.reason === 'blocked') {
                 return [{ key: 'cancel', label: 'Cancel merge' }];
             }
 

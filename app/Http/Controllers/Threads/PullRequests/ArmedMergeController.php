@@ -84,7 +84,7 @@ class ArmedMergeController extends Controller
             default => "Make {$pullRequest} ready to merge.",
         };
 
-        return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing.";
+        return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }
 
     private function openOf(ThreadRepository $row): ArmedMerge

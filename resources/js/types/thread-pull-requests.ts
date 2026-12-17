@@ -59,7 +59,7 @@ export type PullRequestMergeFacts = {
 };
 
 /** Why an armed merge stopped or ended. `comment`, `review` and `commit` pause it; the rest of the stops hold it. */
-export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'needs_token' | 'refused';
+export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'approval_needed' | 'blocked' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'needs_token' | 'refused';
 
 /** A merge Yak makes as a person once the checks pass (`ArmedMergeData`). `detail` depends on `reason`. */
 export type ArmedMerge = {
@@ -83,6 +83,9 @@ export type ArmedMerge = {
         sha?: string;
         branchDeleted?: boolean;
         message?: string;
+        approvals?: string[];
+        required?: number | null;
+        blockers?: string[];
     } | null;
     method: MergeMethod | null;
     methodLabel: string;

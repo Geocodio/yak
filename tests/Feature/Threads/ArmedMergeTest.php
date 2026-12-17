@@ -5,6 +5,7 @@ use App\Console\Commands\CheckArmedMergesCommand;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ToolSource;
+use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\ProcessWebhookJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
@@ -14,6 +15,7 @@ use App\Mcp\ToolCaller;
 use App\Mcp\Tools\MergePullRequest;
 use App\Models\ArmedMerge;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
@@ -362,4 +364,48 @@ it('the tool refuses when no person asked, or the person has no GitHub account t
         ->and($unlinked->isError())->toBeTrue()
         ->and((string) $unlinked->content())->toContain('Call request_github_link')
         ->and(ArmedMerge::query()->count())->toBe(0);
+});
+
+it('holds instead of waiting a day when the checks passed but an approval is still required', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED', 'baseRef' => ['branchProtectionRule' => ['requiredApprovingReviewCount' => 1]]], [armedMergeCheck('tests')]))]);
+
+    $armed = runArmedCheck($armed);
+
+    expect($armed->only('state', 'reason'))->toBe(['state' => 'held', 'reason' => 'approval_needed'])
+        ->and($armed->detail)->toBe(['approvals' => [], 'required' => 1]);
+    Http::assertNotSent(isMergeCall(...));
+});
+
+it('keeps waiting for an approval while the checks still run', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED'], [armedMergeCheck('tests', 'IN_PROGRESS', null)]))]);
+
+    expect(runArmedCheck($armed)->state)->toBe('armed');
+});
+
+it('holds and names the block when GitHub keeps refusing for a reason waiting does not fix', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest(['mergeStateStatus' => 'BLOCKED'], [armedMergeCheck('tests')]))]);
+
+    $armed = runArmedCheck($armed);
+
+    expect($armed->only('state', 'reason'))->toBe(['state' => 'held', 'reason' => 'blocked'])
+        ->and($armed->detail)->toBe(['blockers' => ['Blocked by the repository rules']]);
+});
+
+it('arms on the current head when the turn that was to push ended without a push', function () {
+    $world = armedMergeWorld();
+    $armed = armIt($world, null);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+    $run = TaskRun::factory()->create(['thread_id' => $world['thread']->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()->addMinute()]);
+
+    $this->travel(3)->minutes();
+    expect(runArmedCheck($armed)->head_sha)->toBeNull();
+
+    $this->travel(CheckArmedMergeJob::PUSH_GRACE_SECONDS)->seconds();
+    expect(runArmedCheck($armed)->head_sha)->toBe('abc123def');
 });

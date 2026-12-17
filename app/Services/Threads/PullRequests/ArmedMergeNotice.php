@@ -80,6 +80,8 @@ class ArmedMergeNotice
                 'conflicts' => "Holding the merge of {$pullRequest}: the branch conflicts with its base.",
                 'behind' => "Holding the merge of {$pullRequest}: the branch is behind its base.",
                 'draft' => "Holding the merge of {$pullRequest}: it is a draft.",
+                'approval_needed' => "Holding the merge of {$pullRequest}: checks passed, but it needs an approval first.",
+                'blocked' => "Holding the merge of {$pullRequest}: GitHub will not merge it yet (" . implode(', ', (array) ($detail['blockers'] ?? [])) . ').',
                 default => "Holding the merge of {$pullRequest}.",
             },
             'failed' => "Could not merge {$pullRequest}: " . ($detail['message'] ?? 'GitHub refused the merge.'),

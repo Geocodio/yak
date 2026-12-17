@@ -7,8 +7,10 @@ use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Models\ArmedMerge;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -19,11 +21,12 @@ use Illuminate\Support\Facades\Cache;
  * the merge, so the merge happens under their rights, and in this order:
  *
  * 1. closed or merged elsewhere, or armed more than a day ago: cancelled
- * 2. waiting for a push: pins to the new head once it moved, else waits
+ * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push
  * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused
  * 4. a failing check, changes requested, conflicts, a branch behind its base, a draft: held
  * 5. checks still running (every check when the base requires none), or no check yet in the first minutes: waits
- * 6. otherwise merges the pinned commit through {@see PullRequestMerger}, the code of the Merge button
+ * 6. checks done and an approval still required, or another block GitHub keeps: held
+ * 7. otherwise merges the pinned commit through {@see PullRequestMerger}, the code of the Merge button
  *
  * Webhooks queue it when something changes on the pull request; `yak:armed-merges:check` queues it every minute.
  */
@@ -36,6 +39,12 @@ class CheckArmedMergeJob implements ShouldQueue
 
     /** How long a pull request without any check waits for CI to report one before it merges. */
     public const int FIRST_CHECK_GRACE_SECONDS = 180;
+
+    /** How long after a turn ends a merge that waits for its push still waits, before it arms on the current head. */
+    public const int PUSH_GRACE_SECONDS = 300;
+
+    /** Blockers of {@see PullRequestMerger} that pass by themselves. */
+    private const array PASSING_BLOCKERS = [PullRequestMerger::STILL_WORKING_OUT, PullRequestMerger::CHECKS_RUNNING];
 
     public int $tries = 1;
 
@@ -81,12 +90,11 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         if ($armed->head_sha === null) {
-            if ($state['headSha'] === $armed->waits_for_push_from) {
-                return;
+            // Comments before the push belong to the work that the push answers. A turn that ended without a push
+            // leaves the head where it was: after a grace period the merge arms on that head.
+            if ($state['headSha'] !== $armed->waits_for_push_from || $this->endedWithoutPush($armed)) {
+                $armedMerges->pin($armed, $state['headSha']);
             }
-
-            // Comments before the push belong to the work that the push answers.
-            $armedMerges->pin($armed, $state['headSha']);
 
             return;
         }
@@ -119,6 +127,13 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
+        // Checks are done; an approval that GitHub still requires does not come by waiting.
+        if ($state['reviewDecision'] === 'REVIEW_REQUIRED') {
+            $armedMerges->move($armed, 'held', 'approval_needed', ['approvals' => $state['approvals'], 'required' => $state['requiredApprovals']]);
+
+            return;
+        }
+
         $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false);
 
         match ($result['outcome']) {
@@ -126,9 +141,40 @@ class CheckArmedMergeJob implements ShouldQueue
             'head_moved' => $armedMerges->move($armed, 'paused', 'commit', ['fromSha' => $armed->head_sha, 'toSha' => $result['headSha']]),
             'needs_token' => $armedMerges->move($armed, 'failed', 'needs_token', ['message' => "{$user->name} needs to connect GitHub again."]),
             'refused' => $armedMerges->move($armed, 'failed', 'refused', ['message' => $result['reason'] ?? 'GitHub refused the merge.']),
-            // GitHub changed its mind between the two reads; the next check looks again.
-            'blocked' => null,
+            'blocked' => $this->holdOrWait($armedMerges, $armed, $result['blockers']),
         };
+    }
+
+    /**
+     * Holds a merge that GitHub blocks for a reason waiting does not fix. Only "still working out the merge state" and
+     * checks that started running between the two reads are left for the next check.
+     *
+     * @param  list<array{kind: string, label: string, detail: string, fix: string|null}>  $blockers
+     */
+    private function holdOrWait(ArmedMerges $armedMerges, ArmedMerge $armed, array $blockers): void
+    {
+        $lasting = array_values(array_filter($blockers, fn (array $blocker): bool => ! in_array($blocker['label'], self::PASSING_BLOCKERS, true)));
+
+        if ($lasting !== []) {
+            $armedMerges->move($armed, 'held', 'blocked', ['blockers' => array_map(fn (array $blocker): string => $blocker['label'], $lasting)]);
+        }
+    }
+
+    /**
+     * Whether the turn that was to push has ended without a push: no turn runs, one finished after the merge was armed,
+     * and the grace period for the push after it has passed.
+     */
+    private function endedWithoutPush(ArmedMerge $armed): bool
+    {
+        $thread = $armed->thread;
+
+        if ($thread === null || ThreadTurns::activeTurn($thread) !== null) {
+            return false;
+        }
+
+        $finishedAt = TaskRun::query()->where('thread_id', $thread->id)->where('finished_at', '>=', $armed->armed_at)->max('finished_at');
+
+        return $finishedAt !== null && CarbonImmutable::parse($finishedAt)->lt(now()->subSeconds(self::PUSH_GRACE_SECONDS));
     }
 
     /**

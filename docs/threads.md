@@ -263,7 +263,7 @@ The card quotes the comment or review, or names the commits, and offers:
 | Button | What it does |
 |---|---|
 | **Cancel** | Ends the merge. |
-| **Ask Yak to address it** | Sends Yak a request, in your name, to address what came in, and arms the merge again for the commit Yak pushes next. |
+| **Ask Yak to address it** | Sends Yak a request, in your name, to address what came in, and arms the merge again for the commit Yak pushes next, or for the current commit when Yak's turn ends without a push. |
 | **Merge anyway** | Arms the merge again from now: for the same commit after a comment or review, for the new head after new commits. It still waits for that commit's checks. |
 
 #### Held: address it first?
@@ -273,9 +273,13 @@ Yak holds the merge and asks whether you want to address it first when:
 - a required check fails (any check, on a base branch that requires none),
 - a reviewer requests changes,
 - the branch conflicts with its base, or is behind it,
-- the pull request is a draft.
+- the pull request is a draft,
+- the checks passed but the repository still requires an approval,
+- GitHub keeps blocking the merge for another reason, such as a repository rule; the card names it.
 
-The card offers **Cancel merge** and **Fix, then merge** (**Address, then merge** for requested changes). That sends Yak a request in your name and arms the merge again for the commit Yak pushes next. A draft only offers **Cancel merge**: mark it ready for review and arm the merge again.
+The card offers **Cancel merge** and **Fix, then merge** (**Address, then merge** for requested changes). That sends Yak a request in your name and arms the merge again for the commit Yak pushes next. If Yak decides nothing needs to change and pushes nothing, the merge arms on the current commit 5 minutes after Yak's turn ends. A draft, a missing approval and another GitHub block only offer **Cancel merge**: mark it ready, get the approval or clear the rule, then merge from the menu or arm the merge again.
+
+A merge that waits for an approval is held only once the checks are done. The approval itself is a review, so an approval that arrives while the merge is still armed pauses it like any other review, and **Merge anyway** goes ahead.
 
 #### When it ends
 

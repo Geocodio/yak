@@ -48,6 +48,15 @@ test('a failing check or requested changes hold the merge and ask to address it 
     assert.deepEqual(armedActions(armed({ state: 'held', reason: 'changes_requested' })).map(({ label }) => label), ['Cancel merge', 'Address, then merge']);
 });
 
+test('a missing approval or another GitHub block only offers cancel', () => {
+    const approval = armed({ state: 'held', reason: 'approval_needed', detail: { approvals: [], required: 1 } });
+    assert.equal(armedTitle(approval).title, 'Holding the merge of #598: approval needed');
+    assert.deepEqual(armedActions(approval).map(({ key }) => key), ['cancel']);
+    const blocked = armed({ state: 'held', reason: 'blocked', detail: { blockers: ['Blocked by the repository rules'] } });
+    assert.equal(armedBody(blocked), 'GitHub will not merge it yet: Blocked by the repository rules. Cancel, or merge from the menu once it clears.');
+    assert.deepEqual(armedActions(blocked).map(({ key }) => key), ['cancel']);
+});
+
 test('final states have no buttons and say what happened', () => {
     const merged = armed({ state: 'merged', reason: 'merged', detail: { sha: 'a1f93c2aa', branchDeleted: true } });
     assert.equal(armedTitle(merged).title, 'Merged #598 as Mathias');

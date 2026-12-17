@@ -14,7 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * It is pinned to `head_sha`; while `head_sha` is null it waits for the next push after `waits_for_push_from`.
  *
  * `armed` waits for the checks. `paused` (a new comment, review or commit came in after it was armed) and `held`
- * (a check failed, changes were requested, the branch conflicts) wait for the person. `merged`, `cancelled` and
+ * (a check failed, changes were requested, the branch conflicts, an approval is still missing once the checks
+ * passed) wait for the person. `merged`, `cancelled` and
  * `failed` are final.
  *
  * @property int $id
