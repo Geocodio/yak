@@ -28,6 +28,8 @@ export type SharedProps = {
     embed: { bridge: number } | null;
     /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
     isDesktopSession?: boolean;
+    /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
+    hasMacApp?: true;
     nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number } | null;
     threadList: ThreadListData | null;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;

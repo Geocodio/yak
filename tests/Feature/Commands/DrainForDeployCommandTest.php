@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ResumeAfterDeployCommand;
 use App\Enums\NotificationType;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
@@ -12,6 +13,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -28,7 +30,7 @@ test('sets the drain cache flag', function () {
     $this->artisan('yak:drain', ['--wait' => 0, '--poll' => 1])
         ->assertSuccessful();
 
-    expect(Cache::has(PausesDuringDrain::CACHE_KEY))->toBeTrue();
+    expect(Cache::get(PausesDuringDrain::CACHE_KEY))->toBe(PausesDuringDrain::ALL);
 });
 
 test('exits immediately when no Running tasks exist', function () {
@@ -47,6 +49,7 @@ test('forces stragglers to Failed after the wait budget is exhausted', function 
     Queue::fake();
 
     $task = YakTask::factory()->running()->create([
+        'thread_id' => null,
         'source' => 'slack',
         'slack_channel' => 'C1',
         'slack_thread_ts' => '1.1',
@@ -70,7 +73,7 @@ test('forces stragglers to Failed after the wait budget is exhausted', function 
 test('marks a straggler with interrupted_by_deploy_at', function () {
     Queue::fake();
 
-    $task = YakTask::factory()->running()->create();
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
 
     $this->artisan('yak:drain', ['--wait' => 0, '--poll' => 1])
         ->assertSuccessful();
@@ -82,6 +85,7 @@ test('promises automatic resume for a task claimed by one of the four resumable 
     Queue::fake();
 
     $task = YakTask::factory()->running()->create([
+        'thread_id' => null,
         'claimed_job_class' => RunYakJob::class,
     ]);
 
@@ -102,6 +106,7 @@ test('tells the operator to retry manually when the straggler is not resumable',
     Queue::fake();
 
     $task = YakTask::factory()->running()->create([
+        'thread_id' => null,
         'claimed_job_class' => RunFollowUpJob::class,
     ]);
 
@@ -121,6 +126,7 @@ test('a Retrying straggler always gets a manual-retry message, even with a resum
     Queue::fake();
 
     $task = YakTask::factory()->retrying()->create([
+        'thread_id' => null,
         // claimed_job_class reflects the original RunYakJob claim from
         // before the task reached AwaitingCi — RetryYakJob never touches
         // it — so status, not claimed_job_class, must be what excludes a
@@ -137,7 +143,7 @@ test('a Retrying straggler always gets a manual-retry message, even with a resum
 test('does not notify system-source stragglers', function () {
     Queue::fake();
 
-    $task = YakTask::factory()->running()->create(['source' => 'system']);
+    $task = YakTask::factory()->running()->create(['thread_id' => null, 'source' => 'system']);
 
     $this->artisan('yak:drain', ['--wait' => 0, '--poll' => 1])
         ->assertSuccessful();
@@ -163,6 +169,7 @@ test('covers a Retrying task, not just Running', function () {
     Queue::fake();
 
     $task = YakTask::factory()->retrying()->create([
+        'thread_id' => null,
         'source' => 'slack',
         'slack_channel' => 'C1',
         'slack_thread_ts' => '1.1',
@@ -178,7 +185,7 @@ test('waits while a task keeps logging, then completes once it finishes', functi
     Queue::fake();
     Sleep::fake(syncWithCarbon: true);
 
-    $task = YakTask::factory()->running()->create();
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
 
     TaskLog::factory()->create([
         'yak_task_id' => $task->id,
@@ -213,7 +220,7 @@ test('force-fails a silent task only once --wait has elapsed, not immediately', 
     Queue::fake();
     Sleep::fake();
 
-    $task = YakTask::factory()->running()->create();
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
 
     $this->artisan('yak:drain', ['--wait' => 10, '--max-wait' => 2700, '--poll' => 5])
         ->assertSuccessful();
@@ -231,7 +238,7 @@ test('force-fails everything at --max-wait regardless of liveness', function () 
     Queue::fake();
     Sleep::fake();
 
-    $task = YakTask::factory()->running()->create();
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
 
     TaskLog::factory()->create([
         'yak_task_id' => $task->id,
@@ -246,19 +253,35 @@ test('force-fails everything at --max-wait regardless of liveness', function () 
         ->and($task->error_log)->toContain('drain ceiling');
 });
 
-test('derives the cache flag TTL from --max-wait so it outlasts the drain', function () {
+test('keeps the flag ten minutes past the drain, so a deploy that dies stops holding jobs', function () {
     Queue::fake();
 
     $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 2700, '--poll' => 1])
         ->assertSuccessful();
 
-    // TTL is max-wait + 600 = 3300s. Just before that, the flag holds;
-    // just after, it's gone.
-    $this->travel(3299)->seconds();
+    $this->travel(599)->seconds();
     expect(Cache::has(PausesDuringDrain::CACHE_KEY))->toBeTrue();
 
     $this->travel(2)->seconds();
     expect(Cache::has(PausesDuringDrain::CACHE_KEY))->toBeFalse();
+});
+
+test('holds only one-shot jobs while it waits for a one-shot task', function () {
+    Queue::fake();
+    Sleep::fake();
+    $phases = [];
+    Sleep::whenFakingSleep(function () use (&$phases) {
+        $phases[] = Cache::get(PausesDuringDrain::CACHE_KEY);
+        YakTask::query()->update(['status' => TaskStatus::Success]);
+    });
+
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
+    TaskLog::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+
+    $this->artisan('yak:drain', ['--wait' => 999, '--max-wait' => 999, '--poll' => 1])
+        ->assertSuccessful();
+
+    expect($phases)->toBe([PausesDuringDrain::ONE_SHOTS]);
 });
 
 test('leaves a thread task alone while it waits for someone to continue a guard-stopped turn', function () {
@@ -285,7 +308,7 @@ test('leaves a thread task alone while it waits for someone to continue a guard-
     Queue::assertNothingPushed();
 });
 
-test('still drains a thread task whose turn is running', function () {
+test('leaves a thread task alone while its turn runs on the runner', function () {
     Queue::fake();
 
     $thread = Thread::factory()->create();
@@ -302,6 +325,58 @@ test('still drains a thread task whose turn is running', function () {
     $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 0, '--poll' => 1])
         ->assertSuccessful();
 
-    expect($task->refresh()->status)->toBe(TaskStatus::Failed)
-        ->and($task->interrupted_by_deploy_at)->not->toBeNull();
+    expect($task->refresh()->status)->toBe(TaskStatus::Running)
+        ->and($task->interrupted_by_deploy_at)->toBeNull();
 });
+
+test('refreshes the flag while a one-shot task keeps it waiting past the flag lifetime', function () {
+    Queue::fake();
+    Sleep::fake(syncWithCarbon: true);
+
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
+    TaskLog::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+    $flagHeld = [];
+    Sleep::whenFakingSleep(function () use ($task, &$flagHeld) {
+        $flagHeld[] = Cache::has(PausesDuringDrain::CACHE_KEY);
+        TaskLog::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+
+        if (count($flagHeld) === 140) {
+            $task->update(['status' => TaskStatus::Success]);
+        }
+    });
+
+    $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 2700, '--poll' => 5])
+        ->assertSuccessful();
+
+    expect($flagHeld)->toHaveCount(140)
+        ->and(array_unique($flagHeld))->toBe([true]);
+});
+
+test('ignores reservations left by workers of a container from before the last resume', function (int $takenSecondsBeforeResume, int $expectedPolls) {
+    $retryAfter = (int) config('queue.connections.redis.retry_after');
+    $resumedAt = now()->subMinutes(5)->getTimestamp();
+    Cache::forever(ResumeAfterDeployCommand::RESUMED_AT_KEY, $resumedAt);
+    $expiry = $resumedAt - $takenSecondsBeforeResume + $retryAfter;
+
+    $redis = Mockery::mock();
+    $redis->shouldReceive('zcount')->andReturnUsing(
+        fn (string $key, string $min): int => $key === 'queues:yak-claude:reserved' && $expiry >= (int) $min ? 1 : 0,
+    );
+    $queue = Mockery::mock(RedisQueue::class);
+    $queue->shouldReceive('getConnection')->andReturn($redis);
+    Queue::partialMock()->shouldReceive('connection')->andReturn($queue);
+
+    Sleep::fake();
+    $polls = 0;
+    Sleep::whenFakingSleep(function () use (&$polls) {
+        $polls++;
+    });
+
+    $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 0, '--poll' => 5])
+        ->assertSuccessful();
+
+    expect($polls)->toBe($expectedPolls);
+})->with([
+    'left by the old container' => [60, 0],
+    'held by a worker now' => [-60, 60],
+]);

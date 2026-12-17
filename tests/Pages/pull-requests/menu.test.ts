@@ -178,6 +178,18 @@ test.describe('the dialogs of a merge that did not go through', () => {
         await shot(page, 'dialog-blocked');
     });
 
+    test('blocked: Ask Yak to fix sends the fix and closes the dialog', async ({ yak, page }) => {
+        await mergeAndFinish(yak, page, 'merge-blocked', () => {
+            menuData(yak).pullRequests[0].actionRuns.merge.result.canBypass = false;
+        });
+        yak.answer('POST', '/threads/thread01/pull-requests/*/fix', () => ({ status: 202, json: {} }));
+        await page.getByTestId('blocker-failing_check').getByTestId('fix-ask-yak').click();
+
+        await yak.waitForSent('POST', /\/fix$/);
+        await expect(page.locator('[data-testid^="merge-dialog"]')).toHaveCount(0);
+        await expect(page.getByText('Yak is fixing #418')).toBeVisible();
+    });
+
     test('blocked: a fix that lands clears its card and the meter counts it', async ({ yak, page }) => {
         await mergeAndFinish(yak, page, 'merge-blocked', () => {
             menuData(yak).pullRequests[0].actionRuns.merge.result.canBypass = false;

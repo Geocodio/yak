@@ -6,8 +6,10 @@ import { Card } from '@/components/accounts/AccountsSection';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import { AddPhoneDialog } from '@/components/settings/AddPhoneDialog';
 import { AddComputerCard } from '@/components/settings/devices/AddComputerCard';
+import { OpenLinksCard } from '@/components/settings/devices/OpenLinksCard';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
 import { useDocsUrl } from '@/lib/docsUrl';
+import { isMacBrowser } from '@/lib/openInMacApp';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/devices';
 import { show as showThread } from '@/routes/threads';
@@ -232,6 +234,7 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
                                         <Card><ul className="divide-y divide-hair">{devices.map((device) => <DeviceRow key={device.id} device={device} onRevoke={setRevoking} />)}</ul></Card>
                                         {!isDesktopSession && <AddComputerCard heading="Add a computer" />}
                                         {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}
+                                        {!isDesktopSession && devices.some((device) => device.kind === 'mac') && isMacBrowser(navigator.userAgent) && <OpenLinksCard />}
                                     </div>
                                 )
                                 : <EmptyDevices isDesktopSession={isDesktopSession} macDownloadUrl={macDownloadUrl} />}

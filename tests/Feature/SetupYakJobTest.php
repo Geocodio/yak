@@ -476,11 +476,11 @@ test('a setup that reports failure in its setup_result block fails with the reas
 |--------------------------------------------------------------------------
 */
 
-test('SetupYakJob dispatches to yak-claude queue', function () {
+test('SetupYakJob dispatches to the yak-one-shots queue', function () {
     $task = YakTask::factory()->pending()->make();
     $job = new SetupYakJob($task);
 
-    expect($job->queue)->toBe('yak-claude');
+    expect($job->queue)->toBe('yak-one-shots');
 });
 
 /*

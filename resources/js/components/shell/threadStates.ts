@@ -126,6 +126,20 @@ export function movesRows(before: ThreadListData | null, after: ThreadListData |
     return [...placement(after, grouping)].some(([id, key]) => old.has(id) && old.get(id) !== key);
 }
 
+function rowIds(data: ThreadListData): Set<string> {
+    return new Set([...data.starred, ...data.needsYou, ...data.threads, ...(data.merged ?? [])].map((row) => row.id));
+}
+
+/** The rows a refresh brought onto the list, such as a thread just started, so each can arrive with a short motion. */
+export function arrivedRows(before: ThreadListData | null, after: ThreadListData | null): string[] {
+    if (before === null || after === null) {
+        return [];
+    }
+    const old = rowIds(before);
+
+    return [...rowIds(after)].filter((id) => !old.has(id));
+}
+
 /** The number on the Threads badge: Needs you plus Review for you, or Needs you from an older server. */
 export function badgeCount(nav: { needsYouCount: number; attentionCount?: number } | null | undefined, list?: ThreadListData | null): number | undefined {
     return nav?.attentionCount ?? list?.attentionCount ?? nav?.needsYouCount;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideFragmentMove, deepLinkTarget, findTabForTarget, fragmentScript, parseDeepLink } from '../links/deepLinks';
+import { decideFragmentMove, deepLinkTarget, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from '../links/deepLinks';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const open = (query: string): string => `yak-desktop://open?${query}`;
@@ -31,6 +31,49 @@ describe('parseDeepLink', () => {
         expect(parseDeepLink(`https://open?installation=${id}`)).toBeNull();
         expect(parseDeepLink(`yak-desktop://other?installation=${id}`)).toBeNull();
         expect(parseDeepLink('nonsense')).toBeNull();
+    });
+});
+
+describe('parseDeepLink with the address of a page', () => {
+    const url = (address: string): string => open(`url=${encodeURIComponent(address)}`);
+
+    it('reads the origin and the path, query and fragment', () => {
+        expect(parseDeepLink(url('https://yak.example.test/threads/abc12345?tab=files#card-question'))).toEqual({
+            origin: 'https://yak.example.test',
+            path: '/threads/abc12345?tab=files#card-question',
+        });
+        expect(parseDeepLink(url('http://localhost:8000'))).toEqual({ origin: 'http://localhost:8000', path: '/' });
+    });
+
+    it.each([
+        ['another scheme', 'javascript:alert(1)'],
+        ['a file address', 'file:///etc/passwd'],
+        ['a relative address', '/threads/abc12345'],
+        ['credentials in the address', 'https://jane:secret@yak.example.test/'],
+        ['a very long path', `https://yak.example.test/${'a'.repeat(3000)}`],
+    ])('refuses %s', (_name, address) => {
+        expect(parseDeepLink(url(address))).toBeNull();
+    });
+});
+
+describe('findInstallationForLink', () => {
+    const installations = [
+        { id, url: 'https://yak.example.test' },
+        { id: '22222222-2222-4222-8222-222222222222', url: 'https://acme.example.test/' },
+    ];
+
+    it('finds the installation by its id', () => {
+        expect(findInstallationForLink(installations, { installation: id, path: '/' })?.url).toBe('https://yak.example.test');
+    });
+
+    it('finds the installation whose address has the origin of the link', () => {
+        expect(findInstallationForLink(installations, { origin: 'https://acme.example.test', path: '/threads/a' })?.id).toBe('22222222-2222-4222-8222-222222222222');
+    });
+
+    it('finds nothing for an origin that is not signed in, nor for another scheme or port of a known host', () => {
+        expect(findInstallationForLink(installations, { origin: 'https://evil.example.test', path: '/' })).toBeNull();
+        expect(findInstallationForLink(installations, { origin: 'http://yak.example.test', path: '/' })).toBeNull();
+        expect(findInstallationForLink(installations, { origin: 'https://yak.example.test:8443', path: '/' })).toBeNull();
     });
 });
 

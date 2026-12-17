@@ -1,13 +1,17 @@
 import { cn } from '@geocodio/console-ui';
 import { Check } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNow } from '@/components/activity/Elapsed';
 import { setupSeconds } from '@/components/threads/conversation/threadStart';
+import { TerrainField, useTerrainFieldHost } from './TerrainField';
 import { stepRings, TERRAIN_CENTER, terrainRings } from './terrainRings';
 
 export type TerrainStep = { key: string; label: string; state: 'done' | 'current' | 'upcoming' };
 
 const TERRAIN = terrainRings();
+
+/** Where the band draws its centre: the svg sits 10px left of the band. */
+const MARK_X = TERRAIN_CENTER - 10;
 
 function Clock({ since }: { since: number }) {
     const now = useNow(100);
@@ -20,6 +24,10 @@ function Clock({ since }: { since: number }) {
  * raises one more ring at the centre and sends a ripple out. `ready` folds the band into its one line and shrinks the
  * rings into a small mark. The motion is CSS only, stops while the tab is hidden, and under reduced motion the rings
  * stand still and a new ring simply appears.
+ *
+ * Inside a `TerrainFieldHost` (the conversation) the terrain is not boxed in: the start screen's rings spread over the
+ * whole pane from the band's centre, every finished step ripples across them, and once the wait is over they fold
+ * into the small mark and fade. A band that is ready when it first shows draws no field.
  */
 export function TerrainWait({ steps, current, since = null, ready = null, testId = 'terrain-wait', className }: { steps: TerrainStep[]; current: string | null; since?: number | null; ready?: ReactNode; testId?: string; className?: string }) {
     const bandRef = useRef<HTMLDivElement>(null);
@@ -27,6 +35,13 @@ export function TerrainWait({ steps, current, since = null, ready = null, testId
     const raised = Math.min(steps.length, done.length + (ready === null ? 1 : 0));
     const rings = useMemo(() => stepRings(steps.length), [steps.length]);
     const isReady = ready !== null;
+    const fieldHost = useTerrainFieldHost();
+    const isFilled = fieldHost !== null;
+    const [hasField, setHasField] = useState(!isReady);
+    const [band, setBand] = useState<HTMLDivElement | null>(null);
+    if (!isReady && !hasField) {
+        setHasField(true);
+    }
 
     useEffect(() => {
         const band = bandRef.current;
@@ -38,15 +53,23 @@ export function TerrainWait({ steps, current, since = null, ready = null, testId
     }, []);
 
     return (
-        <div ref={bandRef} className={cn('terrain-band', isReady && 'is-settled', className)} data-testid={testId} data-state={isReady ? 'ready' : 'waiting'}>
-            <svg className="terrain-svg" width="1100" height="140" viewBox="0 0 1100 140" aria-hidden="true">
+        <div
+            ref={(element) => {
+                bandRef.current = element;
+                setBand(element);
+            }}
+            className={cn('terrain-band', isReady && 'is-settled', isFilled && 'is-filled', className)} data-testid={testId} data-state={isReady ? 'ready' : 'waiting'}>
+            {fieldHost !== null && band !== null && hasField && <TerrainField host={fieldHost} anchor={band} anchorX={MARK_X} anchorY={TERRAIN_CENTER} waves={done.length} isLeaving={isReady} onGone={() => setHasField(false)} />}
+            <svg className="terrain-svg" width={isFilled ? 140 : 1100} height="140" viewBox={isFilled ? '0 0 140 140' : '0 0 1100 140'} aria-hidden="true">
                 <g className="terrain-settle">
                     <g className="terrain-breathe">
-                        <g className="terrain-drift">
-                            {TERRAIN.map((ring, index) => (
-                                <path key={index} d={ring.d} strokeWidth={ring.width} strokeOpacity={ring.opacity} />
-                            ))}
-                        </g>
+                        {!isFilled && (
+                            <g className="terrain-drift">
+                                {TERRAIN.map((ring, index) => (
+                                    <path key={index} d={ring.d} strokeWidth={ring.width} strokeOpacity={ring.opacity} />
+                                ))}
+                            </g>
+                        )}
                         {rings.slice(0, raised).map((d, index) => (
                             <g key={index}>
                                 <path className="terrain-step" d={d} strokeWidth={1.8} />
