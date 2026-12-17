@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Enums\TaskStatus;
 use App\Facades\Telemetry;
 use App\Jobs\Deployments\ResolvePreviewRepairJob;
+use App\Jobs\Threads\CloseEndedThreadJob;
 use App\Models\Artifact;
 use App\Models\CiFailureClaim;
 use App\Models\PreviewRepair;
@@ -16,7 +17,6 @@ use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
-use App\Services\Threads\ThreadCloser;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
@@ -151,9 +151,9 @@ class RecordPullRequestOutcome
     }
 
     /**
-     * Records the outcome on the matching repo rows and closes each thread
-     * once none of its pull requests is still open and one was merged. A
-     * thread whose task has no repo row (older data) closes on the merge.
+     * Records the outcome on the matching repo rows and queues the close of each thread, which happens once none of
+     * its pull requests is still open and one was merged. A thread whose task has no repo row (older data) closes on
+     * the merge. The close destroys the sandbox, so it runs in a job and the merge answers without waiting for it.
      *
      * @param  Collection<int, YakTask>  $tasks
      * @param  Collection<int, ThreadRepository>  $rows
@@ -161,7 +161,6 @@ class RecordPullRequestOutcome
     private function closeThreads(Collection $tasks, Collection $rows, bool $merged, CarbonInterface $closedAt): void
     {
         $sync = app(ThreadPullRequestSync::class);
-        $closer = app(ThreadCloser::class);
 
         foreach ($rows as $row) {
             $sync->recordOutcome($row, $merged, $closedAt);
@@ -170,15 +169,11 @@ class RecordPullRequestOutcome
         $rowThreadIds = $rows->pluck('thread_id');
         $threadIds = $tasks->pluck('thread_id')->merge($rowThreadIds)->filter()->unique();
 
-        Thread::withoutGlobalScopes()->whereIn('id', $threadIds)->get()->each(function (Thread $thread) use ($sync, $closer, $rowThreadIds, $merged): void {
-            if ($rowThreadIds->contains($thread->id)) {
-                $sync->closeThreadIfAllEnded($thread);
+        Thread::withoutGlobalScopes()->whereIn('id', $threadIds)->pluck('id')->each(function (int $threadId) use ($rowThreadIds, $merged): void {
+            $hasRepositoryRows = $rowThreadIds->contains($threadId);
 
-                return;
-            }
-
-            if ($merged) {
-                $closer->close($thread, 'pr_merged');
+            if ($hasRepositoryRows || $merged) {
+                CloseEndedThreadJob::dispatch($threadId, $hasRepositoryRows);
             }
         });
     }

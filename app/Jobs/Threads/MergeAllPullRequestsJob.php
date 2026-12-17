@@ -15,7 +15,8 @@ use App\Services\Threads\PullRequests\PullRequestMerger;
  * at the first one that does not merge. The result lists what merged and, when it stopped, the pull request and
  * the merge result that says why.
  *
- * Result: `{outcome: 'merged'|'stopped'|'needs_token', merged: list<{rowId, number, repo, method, branchDeleted}>, stoppedAt: ?{rowId, number, repo, result: MergeResult}}`
+ * Result: `{outcome: 'merged'|'stopped'|'needs_token', merged: list<{rowId, number, repo, method, branchDeleted}>, stoppedAt: ?{rowId, number, repo, result: MergeResult}, closesThread?: bool}`.
+ * `closesThread` (on a full merge) says whether the last merge ends the thread, so the page can leave it at once.
  */
 class MergeAllPullRequestsJob extends ThreadActionJob
 {
@@ -40,6 +41,7 @@ class MergeAllPullRequestsJob extends ThreadActionJob
         $user = User::query()->findOrFail($this->userId);
         $rows = app(MergeOrder::class)->forThread($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && array_key_exists($row->id, $this->seenHeadShas));
         $merged = [];
+        $closesThread = false;
 
         foreach ($rows as $row) {
             $run->heartbeat("Merging #{$row->pull_request_number}");
@@ -55,9 +57,10 @@ class MergeAllPullRequestsJob extends ThreadActionJob
                 return;
             }
 
+            $closesThread = $result['closesThread'];
             $merged[] = ['rowId' => $row->id, 'number' => $row->pull_request_number, 'repo' => Repository::githubNameFor($row->repo), 'method' => $result['method'], 'branchDeleted' => $result['branchDeleted']];
         }
 
-        $run->succeed(['outcome' => 'merged', 'merged' => $merged, 'stoppedAt' => null]);
+        $run->succeed(['outcome' => 'merged', 'merged' => $merged, 'stoppedAt' => null, 'closesThread' => $closesThread]);
     }
 }

@@ -129,7 +129,8 @@ test.describe('closing and deleting a thread', () => {
         await expect(page.getByTestId('thread-row-thread01')).toHaveCount(0);
     });
 
-    test('the black hole opens the moment the close is confirmed, before the server answers', async ({ yak, page }) => {
+    test('the black hole opens the moment the close is confirmed, plays once, and leaves while the close still runs', async ({ yak, page }) => {
+        yak.serve('home/start');
         await yak.open('thread/cards/with-pull-request');
         let answer = () => {};
         const answered = new Promise<void>((resolve) => {
@@ -147,9 +148,30 @@ test.describe('closing and deleting a thread', () => {
         await expect(page.getByTestId('thread-black-hole')).toBeAttached();
         expect(yak.sentTo('POST', '/threads/thread01/close')).toHaveLength(1);
         answer();
-        // While the close runs, the core stays open.
-        await yak.waitForSent('GET', '/threads/list');
-        await expect(page.getByTestId('thread-black-hole')).toBeAttached();
+        // The close is still pending: the page does not wait for it.
+        await expect(page).toHaveURL('/');
+        await expect(page.getByText('Thread closed.')).toBeVisible();
+        await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
+        await expect(page.getByTestId('thread-row-thread01')).toHaveCount(0);
+    });
+
+    test('a close goes on to the next thread of the sidebar', async ({ yak, page }) => {
+        const next = { title: 'Fix the billing export' };
+        yak.serve('thread/live/other');
+        await yak.open('thread/cards/with-pull-request', (props) => {
+            const list = props.threadList!;
+            list.threads = [...list.threads, { ...list.threads[0], id: 'thread02', ...next, isStarred: false }];
+        });
+        yak.answer('POST', '/threads/thread01/close', () => {
+            yak.props.actionRuns = { 'thread.close': run('thread.close', 'pending') };
+        });
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-close').click();
+        await page.getByTestId('thread-close-confirm').click();
+
+        await expect(page).toHaveURL('/threads/thread02');
+        await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
     });
 
     test('a close that fails gives the page back out of the black hole, with the reason', async ({ yak, page }) => {
