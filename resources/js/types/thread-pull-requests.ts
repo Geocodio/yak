@@ -58,6 +58,46 @@ export type PullRequestMergeFacts = {
     actionRuns: { merge?: PullRequestActionRun<MergeResult>; draft?: PullRequestActionRun; ready?: PullRequestActionRun; 'update-branch'?: PullRequestActionRun; 'request-review'?: PullRequestActionRun } | [];
 };
 
+/** Why an armed merge stopped or ended. `comment`, `review` and `commit` pause it; the rest of the stops hold it. */
+export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'approval_needed' | 'blocked' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'needs_token' | 'refused';
+
+/** A merge Yak makes as a person once the checks pass (`ArmedMergeData`). `detail` depends on `reason`. */
+export type ArmedMerge = {
+    id: number;
+    rowId: number;
+    repo: string;
+    number: number | null;
+    url: string | null;
+    state: 'armed' | 'paused' | 'held' | 'merged' | 'cancelled' | 'failed';
+    reason: ArmedMergeReason | null;
+    detail: {
+        author?: string;
+        excerpt?: string;
+        url?: string | null;
+        reviewState?: string | null;
+        count?: number;
+        fromSha?: string;
+        toSha?: string | null;
+        checks?: string[];
+        by?: string[];
+        sha?: string;
+        branchDeleted?: boolean;
+        message?: string;
+        approvals?: string[];
+        required?: number | null;
+        blockers?: string[];
+    } | null;
+    method: MergeMethod | null;
+    methodLabel: string;
+    headSha: string | null;
+    waitsForPush: boolean;
+    source: 'menu' | 'thread';
+    armedBy: { id: number; name: string };
+    armedAt: string;
+    resolvedAt: string | null;
+    resolvedBy: string | null;
+};
+
 export type PullRequestRow = {
     rowId: number;
     repo: string;
@@ -78,6 +118,8 @@ export type PullRequestRow = {
     authorLogin: string | null;
     authorIsYak: boolean;
     canConnectGitHub: boolean;
+    /** The merge that waits for checks or for a person, when one is open. */
+    armedMerge: ArmedMerge | null;
 } & PullRequestMergeFacts;
 
 export type RepositoryWithoutPullRequest = {

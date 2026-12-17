@@ -48,7 +48,7 @@ Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a
 
 ## Where the work ends
 
-Yak opens pull requests for human review. It never merges or deploys on its own. It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
+Yak opens pull requests for human review. It never merges or deploys on its own. It merges a pull request only when a person asks, with that person's own GitHub account, once the checks pass, and it stops to ask them when anything new comes in first (see [Merge a pull request](threads.md#merge-a-pull-request)). It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
 
 ## Term map
 

@@ -7,6 +7,7 @@ use App\Enums\ThreadStatus;
 use App\Jobs\Threads\PublishHeldWorkJob;
 use App\Models\Thread;
 use App\Services\Teleport\EnsurePushedBranch;
+use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,10 @@ class UnpushedCommits
      */
     public function push(Thread $thread): void
     {
+        // A publish after the turn may have flagged a changes repository on another copy of the thread.
+        $thread->refresh();
+        $retriesChangesRepositories = $thread->unpushed_commits_error !== null && $thread->unpushed_commits_error !== ThreadPublishGuard::HELD_MESSAGE;
+
         // Held commits were never tried, so their first push counts as the first attempt.
         if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
             $thread->unpushed_commits_attempts = 0;
@@ -39,10 +44,6 @@ class UnpushedCommits
 
         try {
             $this->pushedBranch->pushPrimaryIfBehind($thread);
-
-            if (ThreadPublishGuard::holdsBack($thread)) {
-                app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
-            }
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not push the thread branch', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
 
@@ -51,8 +52,12 @@ class UnpushedCommits
                 'unpushed_commits_attempts' => min(255, $thread->unpushed_commits_attempts + 1),
                 'unpushed_commits_at' => now(),
             ])->save();
+        }
 
-            return;
+        if (ThreadPublishGuard::holdsBack($thread)) {
+            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+        } elseif ($retriesChangesRepositories) {
+            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread, isRetry: true);
         }
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
@@ -87,11 +92,18 @@ class UnpushedCommits
             ->whereNotNull('sandbox_container')
             ->get()
             ->each(function (Thread $thread): void {
+                // A turn may have started while the sweep pushed the threads before this one.
+                if (ThreadTurns::activeTurn($thread) !== null) {
+                    return;
+                }
+
                 try {
                     $this->sandbox->holdAwake($thread, 300, 'unpushed-commits');
 
                     if ($this->sandbox->ensureAwake($thread)->ready) {
-                        $this->push($thread->refresh());
+                        $this->push($thread);
+
+                        app(OpenPullRequest::class)->openAfterRecoveredPush($thread);
                     }
                 } catch (\Throwable $e) {
                     report($e);

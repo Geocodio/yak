@@ -3,6 +3,7 @@ import MergeOrderController from './MergeOrderController'
 import MarkReviewedController from './MarkReviewedController'
 import AskToFixController from './AskToFixController'
 import PullRequestActionsController from './PullRequestActionsController'
+import ArmedMergeController from './ArmedMergeController'
 
 const PullRequests = {
     PullRequestsShowController: Object.assign(PullRequestsShowController, PullRequestsShowController),
@@ -10,6 +11,7 @@ const PullRequests = {
     MarkReviewedController: Object.assign(MarkReviewedController, MarkReviewedController),
     AskToFixController: Object.assign(AskToFixController, AskToFixController),
     PullRequestActionsController: Object.assign(PullRequestActionsController, PullRequestActionsController),
+    ArmedMergeController: Object.assign(ArmedMergeController, ArmedMergeController),
 }
 
 export default PullRequests

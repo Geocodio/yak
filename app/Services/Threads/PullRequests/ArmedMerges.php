@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Services\Threads\PullRequests;
+
+use App\Http\Resources\ArmedMergeData;
+use App\Jobs\Threads\CheckArmedMergeJob;
+use App\Models\ArmedMerge;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Threads\ThreadEventPublisher;
+use App\Services\Threads\ThreadPageRevision;
+use Illuminate\Support\Collection;
+
+/**
+ * Arms, cancels and moves merges that wait for checks ({@see ArmedMerge}). Every change of state is published to the
+ * thread as an `armed_merge` event, so the card in the conversation and the PR menu show the same thing, and a stop
+ * reaches the person who armed it ({@see ArmedMergeNotice}). The check itself runs in {@see CheckArmedMergeJob}.
+ */
+class ArmedMerges
+{
+    /** Labels for the methods, as GitHub names them, with the word merge in each. */
+    public const array METHOD_LABELS = ['squash' => 'Squash and merge', 'merge' => 'Create a merge commit', 'rebase' => 'Rebase and merge'];
+
+    public function __construct(
+        private readonly ThreadEventPublisher $events,
+        private readonly ArmedMergeNotice $notice,
+    ) {}
+
+    /**
+     * Arms a merge of the pull request on `$row` as `$user`. Without a head commit it waits for the next push after
+     * the one the row knows, which is how Yak merges what it is about to push. An open merge of the same pull request
+     * is replaced. Queues the first check at once.
+     *
+     * @param  'menu'|'thread'  $source
+     */
+    public function arm(Thread $thread, ThreadRepository $row, User $user, ?string $headSha, ?string $method, string $source): ArmedMerge
+    {
+        $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
+
+        foreach (ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->get() as $previous) {
+            $this->move($previous, 'cancelled', 'replaced', null, $user, notify: false);
+        }
+
+        $armed = ArmedMerge::query()->create([
+            'thread_id' => $thread->id,
+            'thread_repository_id' => $row->id,
+            'user_id' => $user->id,
+            'source' => $source,
+            'head_sha' => $headSha,
+            'waits_for_push_from' => $headSha === null ? $row->pull_request_head_sha : null,
+            'method' => $method,
+            'state' => 'armed',
+            'armed_at' => now(),
+        ]);
+
+        $this->publish($armed);
+        CheckArmedMergeJob::dispatch($armed->id);
+
+        return $armed;
+    }
+
+    public function cancel(ArmedMerge $armed, User $by): void
+    {
+        if ($armed->isOpen()) {
+            $this->move($armed, 'cancelled', 'by_person', null, $by, notify: false);
+        }
+    }
+
+    /**
+     * Moves an armed merge to a new state, publishes it, and tells the person who armed it about a stop.
+     *
+     * @param  'armed'|'paused'|'held'|'merged'|'cancelled'|'failed'  $state
+     * @param  array<string, mixed>|null  $detail
+     */
+    public function move(ArmedMerge $armed, string $state, ?string $reason, ?array $detail = null, ?User $by = null, bool $notify = true): void
+    {
+        $armed->forceFill([
+            'state' => $state,
+            'reason' => $reason,
+            'detail' => $detail,
+            'resolved_at' => $state === 'armed' ? null : now(),
+            'resolved_by_user_id' => $by?->id,
+        ])->save();
+
+        $this->publish($armed);
+
+        if ($notify && $state !== 'armed' && ($state !== 'cancelled' || $reason === 'expired')) {
+            $this->notice->send($armed);
+        }
+    }
+
+    /** Pins a merge that waited for a push to the commit that was pushed; comments before now no longer count. */
+    public function pin(ArmedMerge $armed, string $headSha): void
+    {
+        $armed->forceFill(['head_sha' => $headSha, 'waits_for_push_from' => null, 'armed_at' => now()])->save();
+        $this->publish($armed);
+    }
+
+    /**
+     * Queues a check of the merges that wait on these pull requests, after a webhook said something changed.
+     *
+     * @param  Collection<int, ThreadRepository>|iterable<ThreadRepository>  $rows
+     */
+    public function nudge(iterable $rows): void
+    {
+        $ids = collect($rows)->pluck('id')->all();
+
+        if ($ids === []) {
+            return;
+        }
+
+        foreach (ArmedMerge::query()->where('state', 'armed')->whereIn('thread_repository_id', $ids)->pluck('id') as $id) {
+            CheckArmedMergeJob::dispatch((int) $id);
+        }
+    }
+
+    /**
+     * The open armed merge of each row, keyed by row id.
+     *
+     * @param  list<int>  $rowIds
+     * @return Collection<int, ArmedMerge>
+     */
+    public function openFor(array $rowIds): Collection
+    {
+        return ArmedMerge::query()->open()->whereIn('thread_repository_id', $rowIds)->with('user:id,name')->latest('id')->get()->unique('thread_repository_id')->keyBy('thread_repository_id');
+    }
+
+    public function publish(ArmedMerge $armed): void
+    {
+        $this->events->append($armed->thread_id, 'armed_merge', ArmedMergeData::for($armed));
+        ThreadPageRevision::bump($armed->thread_id);
+    }
+}

@@ -98,7 +98,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
         public YakTask $task,
     ) {
         $this->queuedAt = CarbonImmutable::now();
-        $this->onQueue('yak-claude');
+        $this->onQueue('yak-one-shots');
     }
 
     /**
@@ -183,7 +183,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
 
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
-        $recorder = RunRecorder::start($this->task, TaskRunKind::Setup, self::class, $this->task->dispatched_at ?? $this->queuedAt);
+        $recorder = RunRecorder::start($this->task, TaskRunKind::Setup, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
         TaskLogger::info($this->task, 'Picked up by worker — setup');
         $repository->update(['setup_status' => 'running']);

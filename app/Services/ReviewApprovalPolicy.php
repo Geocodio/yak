@@ -13,6 +13,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Support\ApprovalFloor;
 use App\Support\PathMatcher;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
@@ -253,7 +254,8 @@ class ReviewApprovalPolicy
     /**
      * Yak never approves code it wrote on its own: a commit Yak wrote or
      * co-authored on someone else's pull request needs a person's approval.
-     * A pull request a person asked Yak for is skipped before this check.
+     * A pull request a person asked Yak for is skipped before this check, and
+     * Yak commits a person asked for on their own pull request count as theirs.
      * Fails closed unless every commit was read: the listing throws on a
      * GitHub error, and its count must match the live pull request's
      * commit count.
@@ -272,6 +274,7 @@ class ReviewApprovalPolicy
 
         $botLogin = $github->appBotLogin();
         $yakEmail = strtolower((string) config('yak.git_user_email'));
+        $yakCommitTimes = [];
 
         foreach ($commits as $commit) {
             $isYakCommit = strcasecmp((string) ($commit['author']['login'] ?? ''), $botLogin) === 0
@@ -280,8 +283,13 @@ class ReviewApprovalPolicy
                 || str_contains(strtolower((string) ($commit['commit']['message'] ?? '')), "co-authored-by: yak <{$yakEmail}>");
 
             if ($isYakCommit) {
-                return 'Yak wrote commits on this pull request.';
+                $date = $commit['commit']['committer']['date'] ?? null;
+                $yakCommitTimes[] = is_string($date) && $date !== '' ? Carbon::parse($date) : null;
             }
+        }
+
+        if ($yakCommitTimes !== [] && ! YakPullRequests::isPersonDriven($repository->github_full_name, $prNumber, $yakCommitTimes)) {
+            return 'Yak wrote commits on this pull request.';
         }
 
         return null;

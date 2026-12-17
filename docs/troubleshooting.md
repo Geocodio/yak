@@ -53,7 +53,7 @@ A thread shows no progress after you send a message. Work through the chain in o
 5. **Is Redis healthy?** The health page has a Redis row. See [Redis memory is full](#redis-memory-is-full).
 6. **Is the runner crash-looping?** Past `YAK_THREADS_RUNNER_RESTART_CAP` restarts (default 3) a turn fails. The broker also refuses more than 5 starts of one channel in 5 minutes (see [The broker refuses to start a runner](#the-broker-refuses-to-start-a-runner)).
 
-Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
+Supervisor program names in the container are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`. The queue workers are in the group `yak-workers`: `yak-workers:yak-claude-worker`, `yak-workers:yak-thread-worker`, `yak-workers:default-worker`, `yak-workers:yak-render-worker`, `yak-workers:yak-deployments-worker`, `yak-workers:yak-interactive-worker`, `yak-workers:yak-poll-worker` and `yak-workers:yak-api-requests-worker`.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 

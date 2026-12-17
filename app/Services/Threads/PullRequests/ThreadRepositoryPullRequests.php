@@ -21,7 +21,9 @@ use Illuminate\Support\Facades\Log;
 /**
  * Publishes the extra changes repos of a thread after a turn: commits stray
  * work, pushes each repo that is ahead of its default branch and hands it to
- * CI. Context repos and repos without commits are never touched.
+ * CI. Context repos and repos without commits are never touched. A repo whose
+ * setup never finished is still pushed, and every failure flags the thread so
+ * the sweep retries it and the thread shows it.
  */
 class ThreadRepositoryPullRequests
 {
@@ -39,25 +41,30 @@ class ThreadRepositoryPullRequests
         }
     }
 
-    public function publishChangedRepositories(Thread $thread): void
+    /**
+     * @param  bool  $isRetry  Retries the pushes an earlier publish could not make: a repository GitHub has already is skipped,
+     *                         and a failure counts one attempt for the thread's push.
+     */
+    public function publishChangedRepositories(Thread $thread, bool $isRetry = false): void
     {
         $rows = ThreadRepository::query()
             ->where('thread_id', $thread->id)
             ->where('role', RepositoryRole::Changes->value)
-            ->where('setup_status', RepositorySetupStatus::Ready->value)
+            ->whereNotIn('setup_status', [RepositorySetupStatus::Pending->value, RepositorySetupStatus::Cloning->value])
             ->orderBy('id')
             ->get();
 
         foreach ($rows as $row) {
             try {
-                $this->publish($thread, $row);
+                $this->publish($thread, $row, $isRetry);
             } catch (\Throwable $exception) {
                 Log::channel('yak')->warning('Publishing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $exception->getMessage()]);
+                $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}", $isRetry);
             }
         }
     }
 
-    private function publish(Thread $thread, ThreadRepository $row): void
+    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry): void
     {
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
@@ -66,7 +73,8 @@ class ThreadRepositoryPullRequests
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
-        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
+        // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
+        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row))) || ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row))) {
             return;
         }
 
@@ -87,11 +95,7 @@ class ThreadRepositoryPullRequests
         if ($push->failed()) {
             Log::channel('yak')->warning('Pushing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $push->errorOutput()]);
 
-            $thread->forceFill([
-                'unpushed_commits_error' => mb_substr(SecretRedactor::redact("Could not push {$row->repo}: " . trim($push->errorOutput())), 0, 500),
-                'unpushed_commits_attempts' => min(255, $thread->unpushed_commits_attempts + 1),
-                'unpushed_commits_at' => now(),
-            ])->save();
+            $this->flagUnpushed($thread, "Could not push {$row->repo}: " . trim($push->errorOutput()), $isRetry);
 
             return;
         }
@@ -104,6 +108,23 @@ class ThreadRepositoryPullRequests
             // GitHub had this commit already, so no new result comes to open the pull request that waited for the owner.
             OpenRepositoryPullRequestJob::dispatch($row->id);
         }
+    }
+
+    /**
+     * Only the thread's push counts an attempt, once however many repositories fail in it: the publish after a turn is
+     * retried by that push straight away. Work that still waits for the owner stays marked held, so its release finds it.
+     */
+    private function flagUnpushed(Thread $thread, string $error, bool $countsAttempt): void
+    {
+        if (ThreadPublishGuard::hold($thread)) {
+            return;
+        }
+
+        if ($countsAttempt && $thread->unpushed_commits_error === null) {
+            $thread->unpushed_commits_attempts = min(255, (int) $thread->unpushed_commits_attempts + 1);
+        }
+
+        $thread->forceFill(['unpushed_commits_error' => mb_substr(SecretRedactor::redact($error), 0, 500), 'unpushed_commits_at' => now()])->save();
     }
 
     private function head(Thread $thread, ThreadRepository $row): string

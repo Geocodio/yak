@@ -48,8 +48,10 @@ class RerenderVideosCommand extends Command
             $this->line("Task #{$raw->yak_task_id}: {$raw->filename} (artifact {$raw->id})");
         }
 
+        // A legacy storyboard.json has the role `manifest` too; only a walkthrough's manifest.json is rendered here.
         $manifestQuery = Artifact::query()
             ->role('manifest')
+            ->where('filename', 'manifest.json')
             ->whereNotExists(function (Builder $sub): void {
                 $sub->selectRaw('1')
                     ->from('artifacts as cuts')

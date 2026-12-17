@@ -11,7 +11,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Makes a running sandbox ready for people's shells (the `dev` user, see {@see SandboxShellUser}) and heals the
+ * Makes a running sandbox ready for people's shells (a user per person, see {@see SandboxShellUser}) and heals the
  * workspace permissions, so no request waits on either. Runs when a sandbox starts, after a turn and when a shell
  * finds the sandbox not prepared.
  */

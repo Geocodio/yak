@@ -6,6 +6,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Http\Controllers\Api\Cli\Concerns\ResolvesCliThread;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\CliError;
+use App\Jobs\PlaceShellGitHubTokenJob;
 use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\GithubKeySync;
 use App\Services\Ssh\SandboxShellUser;
@@ -58,6 +59,8 @@ class SshLookupController extends Controller
             return CliError::make('ssh_unavailable', 'SSH access is not set up on this Yak.', 503);
         }
 
+        PlaceShellGitHubTokenJob::dispatch($thread->id, $user->id);
+
         return response()->json([
             'jump_host' => [
                 'host' => $jumpHost,
@@ -65,7 +68,7 @@ class SshLookupController extends Controller
                 'user' => (string) config('yak.ssh.jump_user'),
             ],
             'alias' => $thread->name,
-            'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => SandboxShellUser::NAME],
+            'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => SandboxShellUser::nameFor($user)],
             'host_key_fingerprints' => array_values((array) config('yak.ssh.jump_host_key_fingerprints')),
         ]);
     }

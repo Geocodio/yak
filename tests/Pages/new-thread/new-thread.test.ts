@@ -56,6 +56,8 @@ test.describe('ready to start', () => {
         await description(page).fill('Fix the flaky checkout test');
         await page.getByRole('button', { name: 'Primary repository' }).click();
         await page.getByRole('option', { name: 'acme/site' }).click();
+        // The primary picker plays a closing animation; its options must be gone before the add-repo picker lists the same names.
+        await expect(page.getByRole('option')).toHaveCount(0);
         await page.getByTestId('add-repo').click();
         await page.getByRole('option', { name: 'acme/api' }).click();
         await page.getByTestId('start-mode-research').click();

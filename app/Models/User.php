@@ -36,6 +36,7 @@ use Throwable;
  * @property string|null $github_refresh_token
  * @property Carbon|null $github_access_token_expires_at
  * @property Carbon|null $github_refresh_token_expires_at
+ * @property string|null $shell_username the Unix user this person's shells run as in a sandbox, chosen once (see SandboxShellUser::nameFor)
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
@@ -106,6 +107,18 @@ class User extends Authenticatable
     public function hasLinkedGitHub(): bool
     {
         return $this->github_id !== null;
+    }
+
+    /**
+     * The picture from the person's Google sign-in, or else the one of their linked GitHub account.
+     */
+    public function profilePhotoUrl(): ?string
+    {
+        if (filled($this->avatar_url)) {
+            return $this->avatar_url;
+        }
+
+        return filled($this->github_login) ? 'https://github.com/' . rawurlencode($this->github_login) . '.png?size=96' : null;
     }
 
     /**

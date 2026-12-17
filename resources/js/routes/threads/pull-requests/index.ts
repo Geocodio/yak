@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
+import armedMerge from './armed-merge'
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestsShowController::__invoke
 * @see app/Http/Controllers/Threads/PullRequests/PullRequestsShowController.php:17
@@ -565,6 +566,7 @@ const pullRequests = {
     ready: Object.assign(ready, ready),
     updateBranch: Object.assign(updateBranch, updateBranch),
     requestReview: Object.assign(requestReview, requestReview),
+    armedMerge: Object.assign(armedMerge, armedMerge),
 }
 
 export default pullRequests

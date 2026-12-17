@@ -19,6 +19,7 @@ use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -202,13 +203,34 @@ final class OpenPullRequest
     }
 
     /**
+     * Opens the pull request that openAfterTurn left for a failed push, once a later push has worked.
+     */
+    public function openAfterRecoveredPush(Thread $thread): void
+    {
+        if ($thread->unpushed_commits_error === null && Cache::pull(self::waitsForPushKey($thread)) === true) {
+            $this->openAfterTurn($thread);
+        }
+    }
+
+    private static function waitsForPushKey(Thread $thread): string
+    {
+        return "open-pull-request:waits-for-push:{$thread->id}";
+    }
+
+    /**
      * After a turn that left commits ahead of the default branch on a thread that had none (a research thread that grew
      * changes), the pull request opens through the same path as the button. A private thread waits for its owner's click;
      * a click on the main thread counts for its sub-threads as well.
      */
     public function openAfterTurn(Thread $thread): void
     {
-        if (ThreadPublishGuard::waitsForOwner($thread) || $thread->isWorkspaceOnly() || blank($thread->branch) || $thread->unpushed_commits_error !== null) {
+        if (ThreadPublishGuard::waitsForOwner($thread) || $thread->isWorkspaceOnly() || blank($thread->branch)) {
+            return;
+        }
+
+        if ($thread->unpushed_commits_error !== null) {
+            Cache::put(self::waitsForPushKey($thread), true, now()->addDays(2));
+
             return;
         }
 

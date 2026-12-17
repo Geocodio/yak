@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Channels\GitHub\AppService;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Resources\ActionRunData;
+use App\Http\Resources\ArmedMergeData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Jobs\Threads\ChangePullRequestJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
@@ -31,6 +32,9 @@ use Illuminate\Support\Str;
  * `threads.pull-requests.merge-all`. Their `result` shapes are documented on the jobs that write them.
  *
  * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
+ *
+ * @phpstan-import-type ArmedMergeShape from ArmedMergeData
+ *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string, startedBy: ?array{name: string, isYou: bool}}
  */
 class ThreadPullRequestsPanel
@@ -53,7 +57,7 @@ class ThreadPullRequestsPanel
      *     connectGitHubUrl: string,
      *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, armedMerge: ArmedMergeShape|null}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -72,6 +76,7 @@ class ThreadPullRequestsPanel
         $yakReviewing = ThreadList::yakReviewingRows($rows);
         $login = $viewer?->github_login === null ? null : strtolower($viewer->github_login);
         $openPosition = 0;
+        $armedMerges = app(ArmedMerges::class)->openFor(array_values($rows->map(fn (ThreadRepository $row): int => $row->id)->all()));
         $isStarterWithoutToken = $viewer !== null && ! $thread->isOfAutomation() && $thread->rootThread()->created_by_user_id === $viewer->id && $viewer->github_access_token === null;
 
         foreach ($rows as $row) {
@@ -103,6 +108,7 @@ class ThreadPullRequestsPanel
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
                 ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), isset($yakReviewing[$row->id]), $isOpen ? ++$openPosition : null, $runs),
+                'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? ArmedMergeData::for($armed) : null,
             ];
 
             $previousOpen = $isOpen ? $row : $previousOpen;

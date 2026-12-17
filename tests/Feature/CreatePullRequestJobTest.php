@@ -1744,6 +1744,34 @@ test('a follow-up that pushed keeps the pushed-changes heading', function () {
     expect($body)->toBe("Yak pushed changes addressing your feedback:\n\nRaised the timeout.");
 });
 
+test('a follow-up that pushed without a summary posts no comment', function (?string $summary) {
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'ghs_test', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/*/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'head' => ['ref' => 'yak/ASK']]]),
+        'api.github.com/repos/*/issues/7/comments' => Http::response(['id' => 1], 201),
+        'api.github.com/repos/*/pulls/7' => Http::response(['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'Fix', 'body' => '', 'head' => ['ref' => 'yak/ASK']]),
+        'api.github.com/repos/*' => Http::response([]),
+    ]);
+    Process::fake();
+    Repository::factory()->create(['slug' => 'org/my-repo', 'path' => '/home/yak/repos/my-repo']);
+
+    $task = YakTask::factory()->awaitingCi()->create([
+        'pushed_nothing' => false,
+        'result_summary' => $summary,
+        'repo' => 'org/my-repo',
+        'branch_name' => 'yak/ASK',
+        'source' => 'github',
+        'attempts' => 1,
+    ]);
+
+    app()->call([new CreatePullRequestJob($task), 'handle']);
+
+    expect(Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments')))->toHaveCount(0);
+})->with([
+    'no summary' => [null],
+    'blank summary' => ["  \n"],
+]);
+
 /** Runs the job for a task started by `$starter`, with the given answer for the pulls POST. */
 function openTaskPullRequestAs(User $starter, mixed $pullsAnswer): YakTask
 {

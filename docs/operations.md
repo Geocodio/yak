@@ -50,12 +50,16 @@ All queues use Redis. The workers run inside the container under Supervisor.
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn, setup and PR review runs. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
+| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
+| `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |
+
+All worker programs belong to the Supervisor group `yak-workers`, so they are named `yak-workers:<program>` in `supervisorctl`, and they stop together.
 
 The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
 
@@ -75,6 +79,7 @@ Queue depth, throughput and worker state show on the System page.
 | `telemetry:flush` | every minute | Flush buffered telemetry to telemetryd. |
 | `deployments:hibernate-idle` | every minute | Hibernate idle branch deployments. |
 | `yak:reap-orphaned-tasks` | every 5 minutes | Finish tasks stuck in Running or Retrying whose worker crashed. |
+| `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
@@ -246,13 +251,13 @@ Closed threads lose their session files after `YAK_THREADS_SESSION_RETENTION_DAY
 
 ## Deploys and Draining
 
-A deploy recreates the container, which kills running work. The `yak-container` role protects it:
+A deploy recreates the container. The `yak-container` role keeps that from cutting off running work:
 
-1. If a container exists, the role runs `yak:drain --wait=300 --max-wait=2700`. This sets a flag so workers stop picking up new turns, then waits for tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2700) every task still in flight is force-failed. Tasks awaiting CI or clarification are left alone.
-2. The role recreates the container. On start the entrypoint runs `php artisan migrate --force`.
+1. If a container exists, the role runs `yak:drain --wait=300 --max-wait=2100`. This sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container, and carries on through the recreate. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Tasks awaiting CI or clarification are left alone.
+2. The role recreates the container. Docker gives the old one 930 seconds to stop: every worker gets SIGTERM at once, takes no new job and finishes the one it runs, child processes such as a render included. On start the entrypoint runs `php artisan migrate --force`, then `yak:queue:requeue-orphans`, which hands every job a killed worker still held back to its queue before the new workers start.
 3. The role runs `yak:resume` to clear the flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed.
 
-Drain is best-effort: if it fails, the deploy goes ahead. A deploy can block for up to `yak_drain_max_wait_seconds`, since turns routinely run 30 to 40 minutes. To deploy sooner, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault.
+Drain is best-effort: if it fails, the deploy goes ahead. A deploy can block for up to `yak_drain_max_wait_seconds` plus 300 seconds while a review or repository setup finishes, plus up to 930 seconds while workers finish their jobs. The drain refreshes its flag on every poll and the flag expires 10 minutes later, so a deploy that dies mid-drain stops holding jobs on its own. To deploy sooner, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault.
 
 To recreate the container by hand, run `yak:drain` first and `yak:resume` and `yak:resume-interrupted-tasks` afterwards. If workers stay paused after a failed deploy, `yak:resume` clears the flag.
 

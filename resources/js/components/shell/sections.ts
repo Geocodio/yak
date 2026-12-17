@@ -31,8 +31,20 @@ function startsWithPath(path: string, prefix: string): boolean {
     return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-export function isAutomationsUrl(url: string): boolean {
-    return startsWithPath(url.split(/[?#]/)[0], automationsIndex.url());
+/** Pages with their own rail entry and no section panel; the phone's drawer still lists them under Operations. */
+export type RailPage = 'automations' | 'observations';
+
+export function railPageForUrl(url: string): RailPage | null {
+    const path = url.split(/[?#]/)[0];
+
+    if (startsWithPath(path, automationsIndex.url())) {
+        return 'automations';
+    }
+    if (startsWithPath(path, observations.url())) {
+        return 'observations';
+    }
+
+    return null;
 }
 
 /** The rail section a URL belongs to; anything unrecognised is the thread list. */
