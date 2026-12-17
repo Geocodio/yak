@@ -123,7 +123,7 @@ class ThreadReviews
     /**
      * @param  bool  $isPrimary  whether the thread asked about owns the pull request
      * @param  Collection<int, PrReview>  $reviews  every review of the pull request, oldest first
-     * @param  Collection<int, PrReviewFinding>  $findings
+     * @param  Collection<int, PrReviewFinding>  $findings  of every round; the ones that count are the latest round's and the earlier ones it carried forward (they hold a status)
      * @param  Collection<int, PrTeammateReviewThread>  $openThreads
      * @param  Collection<int, PrTeammateReview>  $teammateReviews
      * @return ReviewRow
@@ -136,7 +136,8 @@ class ThreadReviews
         $reviewedSha = $current?->commit_sha_reviewed;
         $isBehindHead = $reviewedSha !== null && $head !== null && $reviewedSha !== $head;
 
-        $liveFindings = $findings->filter(fn (PrReviewFinding $finding): bool => $reviews->contains(fn (PrReview $review): bool => $review->id === $finding->pr_review_id && $review->dismissed_at === null));
+        $liveFindings = $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null
+            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $reviews->contains(fn (PrReview $review): bool => $review->id === $finding->pr_review_id && $review->dismissed_at === null))));
         $open = $liveFindings->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen());
         $teammates = $this->teammates($row, $openThreads, $teammateReviews);
         $hasChangesRequested = collect($teammates)->contains(fn (array $teammate): bool => $teammate['state'] === 'changes_requested');
@@ -233,8 +234,8 @@ class ThreadReviews
         }
 
         return [match (true) {
-            $skipIsCurrent => 'skipped',
             $repository !== null && ! $repository->storedSettings()->reviewEnabled() => 'off',
+            $skipIsCurrent => 'skipped',
             default => 'none',
         }, null];
     }
@@ -250,18 +251,19 @@ class ThreadReviews
             return null;
         }
 
-        $held = $deep['held'] ?? null;
+        $held = in_array($deep['status'], ['pending', 'running'], true) && is_array($deep['held'] ?? null) ? $deep['held'] : null;
 
         return [
-            'state' => is_array($held) ? 'held' : (string) $deep['status'],
-            'heldUntil' => is_array($held) ? ($held['until'] ?? null) : null,
-            'percent' => is_array($held) && isset($held['percent']) ? (int) $held['percent'] : null,
+            'state' => $held !== null ? 'held' : (string) $deep['status'],
+            'heldUntil' => $held['until'] ?? null,
+            'percent' => isset($held['percent']) ? (int) $held['percent'] : null,
         ];
     }
 
     /**
      * Quick when every round so far called for no deep review, raised no must-fix and judged the risk low, and no
-     * teammate asks for changes. The tier only goes up: one careful round keeps the pull request careful.
+     * teammate asks for changes. The tier only goes up: one careful round keeps the pull request careful. A review
+     * stored before the risk was recorded has no risk key and is not read as unknown.
      *
      * @param  Collection<int, PrReview>  $reviews
      * @param  Collection<int, PrReviewFinding>  $findings
@@ -280,6 +282,7 @@ class ThreadReviews
             $needsDeep = $review->deep_review !== null
                 || ($decision['ran'] ?? false) === true
                 || ($decision['skip'] ?? null) === 'planner_failed';
+            $hasRisk = array_key_exists('risk', $review->risk_assessment ?? []);
             $risk = $review->risk_assessment['risk'] ?? null;
             $hasMustFix = $findings->contains(fn (PrReviewFinding $finding): bool => $finding->pr_review_id === $review->id
                 && ! $finding->is_question
@@ -296,7 +299,7 @@ class ThreadReviews
 
             if ($risk === 'high') {
                 $reasons['high_risk'] = 'The change is high risk.';
-            } elseif ($risk !== 'low') {
+            } elseif ($hasRisk && $risk !== 'low') {
                 $reasons['unknown_risk'] = 'Yak could not tell how risky the change is.';
             }
         }

@@ -99,6 +99,13 @@ it('says none when nothing happened yet', function () {
     expect(threadReviewRow())->toMatchArray(['state' => 'none', 'round' => 0, 'verdict' => null, 'reviewedSha' => null, 'isBehindHead' => false, 'deep' => null, 'failure' => null, 'tier' => null, 'teammates' => []]);
 });
 
+it('says off, not skipped, for a repository with reviews off that recorded a skip', function () {
+    $this->repository->update(['pr_review_enabled' => false]);
+    PrReviewSkip::factory()->create(['pr_url' => THREAD_REVIEWS_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'code' => 'review_disabled']);
+
+    expect(threadReviewRow())->toMatchArray(['state' => 'off', 'skip' => null]);
+});
+
 it('says skipped, with the reason, when Yak recorded a skip', function () {
     PrReviewSkip::factory()->create(['pr_url' => THREAD_REVIEWS_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'code' => 'yak_authored_self_review_off', 'reason' => 'Yak-authored, self-review off']);
 
@@ -161,6 +168,12 @@ it('says deep held with when it starts and how full the account is', function ()
     threadPostedReview(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 91, 'until' => $until]]]);
 
     expect(threadReviewRow())->toMatchArray(['state' => 'deep_held', 'deep' => ['state' => 'held', 'heldUntil' => $until, 'percent' => 91]]);
+});
+
+it('says the deep review failed, not held, when a held one failed', function () {
+    threadPostedReview(['deep_review' => ['status' => 'failed', 'failure_kind' => 'timeout', 'held' => ['account' => 'Shared', 'percent' => 91, 'until' => now()->toIso8601String()]]]);
+
+    expect(threadReviewRow())->toMatchArray(['state' => 'deep_failed', 'deep' => ['state' => 'failed', 'heldUntil' => null, 'percent' => null]]);
 });
 
 it('says deep failed with the kind, reset time and message, and the fast review stands', function () {
@@ -239,7 +252,7 @@ it('counts open findings by kind, with the addressed ones apart', function () {
         ->and($row['findings'])->toBe(['open' => 6, 'addressed' => 3, 'total' => 9, 'notPosted' => 1]);
 });
 
-it('counts the open findings of every round that is not dismissed, and leaves out a dismissed review', function () {
+it('counts the findings of the latest round that is not dismissed, and leaves out a dismissed review', function () {
     $first = threadPostedReview(['commit_sha_reviewed' => 'head-1']);
     threadReviewFinding($first, ['severity' => 'must_fix', 'round' => 1]);
     $dismissed = threadPostedReview(['dismissed_at' => now()]);
@@ -247,7 +260,22 @@ it('counts the open findings of every round that is not dismissed, and leaves ou
     $latest = threadPostedReview();
     threadReviewFinding($latest, ['severity' => 'should_fix', 'round' => 3]);
 
-    expect(threadReviewRow()['counts'])->toMatchArray(['mustFix' => 1, 'shouldFix' => 1]);
+    expect(threadReviewRow()['counts'])->toMatchArray(['mustFix' => 0, 'shouldFix' => 1]);
+});
+
+it('keeps an earlier finding open only when the latest round carried it forward', function () {
+    $first = threadPostedReview(['commit_sha_reviewed' => 'head-1']);
+    threadReviewFinding($first, ['severity' => 'must_fix', 'placement' => 'inline', 'resolution_status' => 'still_outstanding']);
+    threadReviewFinding($first, ['severity' => 'should_fix', 'placement' => 'inline', 'resolution_status' => 'fixed']);
+    threadReviewFinding($first, ['severity' => 'must_fix', 'placement' => 'body']);
+    threadReviewFinding($first, ['severity' => 'should_fix', 'placement' => 'capped']);
+    threadReviewFinding($first, ['severity' => 'must_fix', 'placement' => 'inline']);
+    threadPostedReview();
+
+    $row = threadReviewRow();
+
+    expect($row['counts'])->toMatchArray(['mustFix' => 1, 'shouldFix' => 0])
+        ->and($row['findings'])->toBe(['open' => 1, 'addressed' => 1, 'total' => 2, 'notPosted' => 0]);
 });
 
 it('keeps findings of another pull request out', function () {
@@ -285,11 +313,17 @@ it('is careful for a must-fix finding, high risk and unknown risk', function (st
     'unknown' => ['unknown', 'unknown_risk'],
 ]);
 
-it('is careful for a risk Yak did not store', function () {
-    threadPostedReview(['risk_assessment' => ['event' => 'COMMENT']]);
+it('is careful for a risk stored as unknown or empty', function (?string $risk) {
+    threadPostedReview(['risk_assessment' => ['event' => 'COMMENT', 'risk' => $risk]]);
 
     expect(threadReviewRow()['tier'])->toMatchArray(['level' => 'careful'])
         ->and(array_column(threadReviewRow()['tier']['reasons'], 'code'))->toBe(['unknown_risk']);
+})->with(['unknown' => ['unknown'], 'empty' => [null]]);
+
+it('does not call a review stored before risk was recorded unknown', function () {
+    threadPostedReview(['risk_assessment' => ['event' => 'COMMENT']]);
+
+    expect(threadReviewRow()['tier'])->toBe(['level' => 'quick', 'reasons' => []]);
 });
 
 it('does not count a withdrawn or question finding as a must-fix', function () {
