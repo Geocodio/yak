@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -300,10 +300,78 @@
                 "cover": null,
                 "covering": []
             }
+        ],
+        "breakdown": [
+            {
+                "accountId": 1,
+                "days": 7,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 1,
+                "days": 14,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 1,
+                "days": 35,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            }
         ]
     },
     "url": "/usage",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
         "userActionRuns",

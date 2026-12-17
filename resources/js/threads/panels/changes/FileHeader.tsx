@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import type { ThreadDiffFile } from '@/types/thread-changes';
 import type { FileMark } from './compareDiffs';
+import { formatCount } from '@/lib/format';
 
 type Props = {
     file: ThreadDiffFile;
@@ -70,8 +71,8 @@ export function FileHeader({ file, label, isCollapsed, onToggleCollapsed, isView
                     </>
                 ) : file.isBinary ? null : (
                     <span className="inline-flex shrink-0 gap-1.5 font-mono text-[12px] font-medium tabular-nums">
-                        <span className="text-ok">+{additions}</span>
-                        <span className="text-fail">-{deletions}</span>
+                        <span className="text-ok">+{formatCount(additions)}</span>
+                        <span className="text-fail">-{formatCount(deletions)}</span>
                     </span>
                 )}
                 {!isNarrow && <CopyButton text={file.path} label="file path" testId="changes-copy-path" />}

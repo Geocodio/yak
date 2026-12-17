@@ -33,3 +33,16 @@ it('decodes entities when flattening', function () {
 it('limits the flattened text when a limit is given', function () {
     expect(Markdown::toPlainText('**One** two three four', 9))->toBe('One two t...');
 });
+
+it('renders a title with only its code spans formatted, like GitHub does', function (?string $title, string $html) {
+    expect(Markdown::titleToHtml($title))->toBe($html);
+})->with([
+    'code span' => ["Typing an ID (`353564`)\ninto search", 'Typing an ID (<code>353564</code>) into search'],
+    'double backticks' => ['Use ``a ` b`` here', 'Use <code>a ` b</code> here'],
+    'underscores stay' => ['Update __init__.py', 'Update __init__.py'],
+    'angle brackets stay' => ['Use Array<string> for ids', 'Use Array&lt;string&gt; for ids'],
+    'html inside code is escaped' => ['Strip `<script>` tags', 'Strip <code>&lt;script&gt;</code> tags'],
+    'no links' => ['See [docs](https://example.com) and https://example.com', 'See [docs](https://example.com) and https://example.com'],
+    'unclosed backtick' => ['A ` alone', 'A ` alone'],
+    'empty' => [null, ''],
+]);

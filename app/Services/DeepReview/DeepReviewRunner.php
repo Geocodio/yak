@@ -99,6 +99,7 @@ class DeepReviewRunner
             $recorder->agentStarted($request);
             $result = $agent->run($request);
             $recorder->agentFinished($result);
+            $recorder->partUsage($progress->partUsage());
             $costUsd = $result->costUsd;
 
             TaskMetricsAccumulator::record($task, $result, keepSession: true);

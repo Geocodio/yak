@@ -494,6 +494,10 @@
       curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$(uname -m)-unknown-linux-gnu.tar.gz" \
         | tar -xz --no-same-owner -C /usr/local/bin --strip-components=1
 
+      # The Python Agent SDK, pinned: a plugin hook that needs it (the
+      # security-guidance commit review) finds it and builds no virtualenv.
+      pip3 install --break-system-packages claude-agent-sdk==0.2.198
+
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work
       # in every repository. COMPOSER_HOME sits outside /root so the

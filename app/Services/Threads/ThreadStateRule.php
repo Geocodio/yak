@@ -28,6 +28,7 @@ use Carbon\CarbonInterface;
  *     needsYouLabel: string|null,
  *     isWorking: bool,
  *     isQueued: bool,
+ *     isWalkthroughRendering: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
@@ -122,13 +123,13 @@ class ThreadStateRule
 
         $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending') !== [];
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
+        // The walkthrough is part of what the reviewer looks at, so a pull request is not ready for review while it renders.
+        $isRendering = $live !== [] && $facts['isWalkthroughRendering'];
 
-        if ($isCiPending || $isYakReviewing) {
-            return [ThreadState::ChecksRunning, match (true) {
-                $isCiPending && $isYakReviewing => 'Checks running · Yak reviewing',
-                $isCiPending => 'Checks running',
-                default => 'Yak reviewing',
-            }];
+        if ($isCiPending || $isYakReviewing || $isRendering) {
+            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing, 'rendering walkthrough' => $isRendering]));
+
+            return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }
 
         $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);

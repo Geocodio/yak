@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
+use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
@@ -70,6 +71,7 @@ class ThreadCommands
             return;
         }
 
+        $plugins = $this->pluginPaths($thread);
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
 
@@ -90,6 +92,7 @@ class ThreadCommands
                 'connections' => $thread->hasPublicRepoLimits() ? [] : $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
+                ...($plugins === [] ? [] : ['plugins' => $plugins]),
                 'resume' => $resumeSessionId,
                 'partial' => (bool) config('yak.threads.stream_replies'),
                 'claudeConfigDir' => $thread->claude_config_dir,
@@ -115,6 +118,21 @@ class ThreadCommands
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
         ])->save();
+    }
+
+    /**
+     * The plugins the sandbox holds, after bringing it up to date with the app's enabled plugins. Empty when
+     * there are none or the push failed.
+     *
+     * @return list<array{type: 'local', path: string}>
+     */
+    private function pluginPaths(Thread $thread): array
+    {
+        if ($thread->sandbox_container === null || ! app(IncusSandboxManager::class)->pushPlugins($thread->sandbox_container)) {
+            return [];
+        }
+
+        return app(SandboxPluginBundle::class)->pluginPaths();
     }
 
     /**

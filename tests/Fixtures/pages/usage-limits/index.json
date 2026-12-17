@@ -46,7 +46,7 @@
             "views": []
         },
         "nav": {
-            "activeTaskCount": 0,
+            "activeTaskCount": 77,
             "needsYouCount": 0
         },
         "operationsPanel": null,
@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -2320,10 +2320,312 @@
                 "cover": null,
                 "covering": []
             }
-        ]
+        ],
+        "breakdown": [
+            {
+                "accountId": 1,
+                "days": 7,
+                "groups": {
+                    "deep": {
+                        "runs": 10,
+                        "costUsd": 40.5
+                    },
+                    "fast": {
+                        "runs": 30,
+                        "costUsd": 14.4
+                    },
+                    "thread": {
+                        "runs": 25,
+                        "costUsd": 16
+                    },
+                    "setup": {
+                        "runs": 4,
+                        "costUsd": 1.6
+                    }
+                }
+            },
+            {
+                "accountId": 1,
+                "days": 14,
+                "groups": {
+                    "deep": {
+                        "runs": 12,
+                        "costUsd": 51
+                    },
+                    "fast": {
+                        "runs": 30,
+                        "costUsd": 14.4
+                    },
+                    "thread": {
+                        "runs": 25,
+                        "costUsd": 16
+                    },
+                    "setup": {
+                        "runs": 4,
+                        "costUsd": 1.6
+                    }
+                }
+            },
+            {
+                "accountId": 1,
+                "days": 35,
+                "groups": {
+                    "deep": {
+                        "runs": 12,
+                        "costUsd": 51
+                    },
+                    "fast": {
+                        "runs": 30,
+                        "costUsd": 14.4
+                    },
+                    "thread": {
+                        "runs": 25,
+                        "costUsd": 16
+                    },
+                    "setup": {
+                        "runs": 4,
+                        "costUsd": 1.6
+                    }
+                }
+            },
+            {
+                "accountId": 3,
+                "days": 7,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 3,
+                "days": 14,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 3,
+                "days": 35,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 2,
+                "days": 7,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 6,
+                        "costUsd": 9
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 2,
+                "days": 14,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 6,
+                        "costUsd": 9
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            },
+            {
+                "accountId": 2,
+                "days": 35,
+                "groups": {
+                    "deep": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "fast": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "thread": {
+                        "runs": 6,
+                        "costUsd": 9
+                    },
+                    "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    }
+                }
+            }
+        ],
+        "usageDetail": {
+            "accountId": 1,
+            "group": "deep",
+            "days": 14,
+            "byPart": [
+                {
+                    "name": "Logic",
+                    "costUsd": 20.4
+                },
+                {
+                    "name": "Proving findings",
+                    "costUsd": 20.4
+                },
+                {
+                    "name": "Lead: planning",
+                    "costUsd": 10.2
+                }
+            ],
+            "byModel": [
+                {
+                    "name": "Opus 5.5",
+                    "costUsd": 30.6
+                },
+                {
+                    "name": "Fable 5.2",
+                    "costUsd": 20.4
+                }
+            ],
+            "items": [
+                {
+                    "title": "Pull request 12",
+                    "detail": "acme/api #812",
+                    "url": "/pr-reviews/for/acme/api/812#run-vc3szegy",
+                    "costUsd": 7,
+                    "lastAt": "2026-02-28T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 11",
+                    "detail": "acme/api #811",
+                    "url": "/pr-reviews/for/acme/api/811#run-q9hceq4d",
+                    "costUsd": 6.5,
+                    "lastAt": "2026-03-01T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 10",
+                    "detail": "acme/api #810",
+                    "url": "/pr-reviews/for/acme/api/810#run-9dw0mz4m",
+                    "costUsd": 6,
+                    "lastAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 9",
+                    "detail": "acme/api #809",
+                    "url": "/pr-reviews/for/acme/api/809#run-1kx86805",
+                    "costUsd": 5.5,
+                    "lastAt": "2026-02-21T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 8",
+                    "detail": "acme/api #808",
+                    "url": "/pr-reviews/for/acme/api/808#run-dt9s3e7a",
+                    "costUsd": 5,
+                    "lastAt": "2026-02-22T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 7",
+                    "detail": "acme/api #807",
+                    "url": "/pr-reviews/for/acme/api/807#run-5pfbx1ec",
+                    "costUsd": 4.5,
+                    "lastAt": "2026-02-23T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 6",
+                    "detail": "acme/api #806",
+                    "url": "/pr-reviews/for/acme/api/806#run-mddzf40b",
+                    "costUsd": 4,
+                    "lastAt": "2026-02-24T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 5",
+                    "detail": "acme/api #805",
+                    "url": "/pr-reviews/for/acme/api/805#run-3z4jf62f",
+                    "costUsd": 3.5,
+                    "lastAt": "2026-02-25T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 4",
+                    "detail": "acme/api #804",
+                    "url": "/pr-reviews/for/acme/api/804#run-pqga1fvy",
+                    "costUsd": 3,
+                    "lastAt": "2026-02-26T09:30:00+00:00"
+                },
+                {
+                    "title": "Pull request 3",
+                    "detail": "acme/api #803",
+                    "url": "/pr-reviews/for/acme/api/803#run-jwbnvs07",
+                    "costUsd": 2.5,
+                    "lastAt": "2026-02-27T09:30:00+00:00"
+                }
+            ],
+            "itemCount": 12
+        }
     },
     "url": "/usage",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "53cb65aee78c236c751b3858159d2fd2",
     "sharedProps": [
         "errors",
         "userActionRuns",

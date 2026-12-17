@@ -107,6 +107,10 @@ class TaskActions
                 throw ThreadActionRefused::because(ThreadActionRefused::TASK_NOT_RETRYABLE, 'This task cannot be retried right now.');
             }
 
+            if ($locked->mode === TaskMode::Setup && ($setupRunning = $this->otherSetupInFlight($locked)) !== null) {
+                return ['outcome' => new TaskActionOutcome('queued', "Setup #{$setupRunning->id} is already running for this repository."), 'after' => null];
+            }
+
             $original = Arr::only($locked->getRawOriginal(), ['status', 'error_log', 'completed_at', 'started_at', 'attempts', 'attempts_at_manual_retry', 'stop_kind', 'stop_summary']);
 
             if ($ciResume !== null) {
@@ -125,6 +129,14 @@ class TaskActions
         }
 
         return $result['outcome'];
+    }
+
+    /** A repository runs one setup at a time, so a retried setup task waits for none other to be active. */
+    private function otherSetupInFlight(YakTask $task): ?YakTask
+    {
+        $inFlight = Repository::where('slug', $task->repo)->first()?->inFlightSetupTask();
+
+        return $inFlight !== null && $inFlight->id !== $task->id ? $inFlight : null;
     }
 
     /**
@@ -525,6 +537,10 @@ class TaskActions
 
         if ($isAutomatic) {
             TaskLogger::info($task, 'Recovered automatically: starting a fresh retry');
+        }
+
+        if ($mode === TaskMode::Setup) {
+            Repository::where('slug', $task->repo)->update(['setup_task_id' => $task->id, 'setup_status' => 'pending']);
         }
 
         return [

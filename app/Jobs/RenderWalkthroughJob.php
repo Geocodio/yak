@@ -38,7 +38,10 @@ class RenderWalkthroughJob implements ShouldQueue
     use Queueable;
     use RendersWalkthroughs;
 
-    public int $tries = 2;
+    /** Each try that fails saves a failed video metric, so a render has given up once it saved this many. */
+    public const TRIES = 2;
+
+    public int $tries = self::TRIES;
 
     public int $backoff = 30;
 

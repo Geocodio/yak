@@ -110,6 +110,18 @@ class User extends Authenticatable
     }
 
     /**
+     * The picture from the person's Google sign-in, or else the one of their linked GitHub account.
+     */
+    public function profilePhotoUrl(): ?string
+    {
+        if (filled($this->avatar_url)) {
+            return $this->avatar_url;
+        }
+
+        return filled($this->github_login) ? 'https://github.com/' . rawurlencode($this->github_login) . '.png?size=96' : null;
+    }
+
+    /**
      * Get the user's initials
      */
     public function initials(): string

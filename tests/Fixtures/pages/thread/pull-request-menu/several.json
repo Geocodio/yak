@@ -980,6 +980,8 @@
                     "hasUnansweredChecks": false,
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (this pull request)\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (this pull request)</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "titleHtml": "Change number 418",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
@@ -1066,6 +1068,8 @@
                         "reason": null
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418\n2. acme/web#419 Change number 419 (this pull request)\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418</li>\n<li>acme/web#419 Change number 419 (this pull request)<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "titleHtml": "Change number 419",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
@@ -1152,6 +1156,8 @@
                         "reason": "The docs describe the new API."
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420 (this pull request)\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+                    "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420 (this pull request)<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
+                    "titleHtml": "Change number 420",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,

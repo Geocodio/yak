@@ -1,6 +1,7 @@
 import { ChevronRight } from 'lucide-react';
 import { StepTile } from '@/components/activity/stepIcons';
 import type { ConversationItem } from './conversationItem';
+import { formatCount } from '@/lib/format';
 
 /** The files a message edited, folded to one line in the same style as a group of steps. */
 export function EditsBlock({ item, onOpenChanges }: { item: ConversationItem; onOpenChanges?: (path?: string) => void }) {
@@ -14,8 +15,8 @@ export function EditsBlock({ item, onOpenChanges }: { item: ConversationItem; on
                 <span className="min-w-0 flex-1 font-semibold text-body">
                     Edited {files.length} {files.length === 1 ? 'file' : 'files'}
                 </span>
-                <span className="tnum text-[12px] text-ok">+{item.added ?? 0}</span>
-                <span className="tnum text-[12px] text-fail">-{item.removed ?? 0}</span>
+                <span className="tnum text-[12px] text-ok">+{formatCount(item.added ?? 0)}</span>
+                <span className="tnum text-[12px] text-fail">-{formatCount(item.removed ?? 0)}</span>
             </summary>
             <ul className="m-0 list-none border-t border-hair px-3 py-2 text-muted">
                 {files.map((file) => (

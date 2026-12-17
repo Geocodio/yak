@@ -310,14 +310,17 @@ class YakPromptBuilder
      * Build a setup prompt for repository environment setup.
      *
      * A re-run passes the repository's current preview manifest so the agent
-     * revises it instead of replacing hand-tuned commands it cannot see.
+     * revises it instead of replacing hand-tuned commands it cannot see, and
+     * what earlier setups did, so it does not work everything out again.
      *
      * @param  array<string, mixed>|null  $currentManifest
+     * @param  array{report: ?string, steps: list<string>, failures: list<string>}|null  $previousSetup
      */
-    public static function setupPrompt(string $repoName, ?array $currentManifest = null): string
+    public static function setupPrompt(string $repoName, ?array $currentManifest = null, ?array $previousSetup = null): string
     {
         return Prompts::render('tasks-setup', [
             'repoName' => $repoName,
+            'previousSetup' => $previousSetup,
             'currentManifest' => empty($currentManifest)
                 ? null
                 : json_encode($currentManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
