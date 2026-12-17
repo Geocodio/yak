@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useState, type RefObject } from 'react';
 import { usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUp, X } from 'lucide-react';
@@ -68,15 +68,9 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
     useEffect(() => setIsExpanded(false), [pinnedId]);
 
     const pinned = requests.find((request) => elementId(request) === pinnedId) ?? null;
-    // The card keeps its last request while it fades out.
-    const lastPinned = useRef<ThreadMessage | null>(null);
-    useEffect(() => {
-        if (pinned !== null) {
-            lastPinned.current = pinned;
-        }
-    }, [pinned]);
-    const message = pinned ?? lastPinned.current;
     const isShown = pinned !== null && pinnedId !== dismissedId;
+    // A hidden card holds no copy of the request, so its links and file chips exist only once, in the conversation.
+    const message = isShown ? pinned : null;
     const name = message === null ? '' : (message.author?.name ?? message.authorName ?? 'Someone');
     const isViewer = message?.author?.id !== undefined && message.author?.id !== null && message.author.id === viewerId;
 
@@ -94,16 +88,9 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
     return (
         <div className="pointer-events-none sticky -top-5 z-20 h-0" data-testid="thread-pinned-request-anchor">
             <div className="mx-auto max-w-[760px] pt-2">
-                <div
-                    className={cn('flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-[opacity,translate] duration-200 ease-out motion-reduce:transition-none', isShown ? 'pointer-events-auto translate-y-0 opacity-100' : '-translate-y-3 opacity-0')}
-                    inert={!isShown}
-                    aria-hidden={!isShown}
-                    data-testid="thread-pinned-request"
-                    data-shown={isShown ? 'true' : 'false'}
-                    data-message-id={pinnedId ?? undefined}
-                >
+                <div data-testid="thread-pinned-request" data-shown={isShown ? 'true' : 'false'} data-message-id={pinnedId ?? undefined}>
                     {message !== null && (
-                        <>
+                        <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-[opacity,translate] duration-200 ease-out starting:-translate-y-3 starting:opacity-0 motion-reduce:transition-none">
                             <span className="mt-0.5 shrink-0">
                                 <PersonAvatar name={name} avatarUrl={message.author?.avatarUrl ?? null} size={20} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
                             </span>
@@ -124,7 +111,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
                                     <X className="size-3.5" aria-hidden />
                                 </button>
                             </div>
-                        </>
+                        </div>
                     )}
                 </div>
             </div>
