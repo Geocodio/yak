@@ -406,8 +406,8 @@ class RenderWalkthroughJob implements ShouldQueue
     }
 
     /**
-     * Retries are exhausted. The failed metric row is already written by
-     * `handle()`, so this only tells the humans: the task's notification
+     * Retries are exhausted. The failed metric row is written here when no
+     * attempt wrote one (a killed worker or a timeout), then the task's notification
      * channel gets an Error, and the PR's walkthrough section is replaced
      * so it never keeps a stale "rendering" placeholder. Nothing throws.
      */
@@ -423,6 +423,8 @@ class RenderWalkthroughJob implements ShouldQueue
         if ($task === null) {
             return;
         }
+
+        $this->recordFailureUnlessShown($task, $e);
 
         $reason = mb_substr($e->getMessage(), -300);
 

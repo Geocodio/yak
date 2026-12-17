@@ -214,6 +214,8 @@ class RenderVideoJob implements ShouldQueue
             return;
         }
 
+        $this->recordFailureUnlessShown($task, $e);
+
         $reason = mb_substr($e->getMessage(), -300);
 
         try {
