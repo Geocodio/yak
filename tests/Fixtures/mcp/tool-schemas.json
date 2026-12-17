@@ -483,6 +483,21 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 20
+        },
+        "for_you": {
+          "description": "Only threads in this state for you, as your sidebar groups them.",
+          "type": "string",
+          "enum": [
+            "needs_you",
+            "review_for_you",
+            "ready_to_merge",
+            "your_turn",
+            "working",
+            "checks_running",
+            "waiting_on_others",
+            "merged",
+            "closed"
+          ]
         }
       }
     }
@@ -1089,5 +1104,20 @@
         "created"
       ]
     }
+  },
+  "request_github_link": {
+    "description": "Ask the person of this turn to connect their GitHub account when `gh` is read-only for them. `reason` is what you want to do on GitHub, a short lowercase phrase that completes \"Yak needs your GitHub account to ...\" (for example `re-run the failed lint job on #412`), at most 200 characters. The thread shows a Connect GitHub card; end your reply after the call. The thread goes on when they have connected.",
+    "inputSchema": {
+      "properties": {
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "reason"
+      ]
+    },
+    "alwaysLoad": false
   }
 }

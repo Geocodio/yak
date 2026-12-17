@@ -27,7 +27,7 @@ beforeEach(function () {
 /** The sandbox answers one mid-turn pull of a single shared file. */
 function pullSharedFile(FakeSandboxManager $sandboxes, Thread $thread, string $name, string $content): void
 {
-    $sandboxes->queueExecResult(Process::result((string) strlen($content)));
+    $sandboxes->queueExecResult(Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($content)));
     app(ThreadArtifacts::class)->collectShared($thread, [$name]);
 }
@@ -127,7 +127,7 @@ it('keeps the copy of a file collected at the end of a turn', function () {
     File::deleteDirectory($source);
     $this->sandboxes->queueExecResult(Process::result('', '', 0));
     $this->sandboxes->queueExecResult(Process::result());
-    $this->sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $this->sandboxes->queueExecResult(Process::result(strlen($archive) . "\n/tmp/yak-pull.test"));
     $this->sandboxes->queueExecResult(Process::result(base64_encode($archive)));
 
     app(ThreadArtifacts::class)->collect($this->thread);

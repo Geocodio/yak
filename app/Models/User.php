@@ -27,12 +27,16 @@ use Throwable;
 /**
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
+ * @property int $dust_after_days
+ * @property string $thread_list_grouping
+ * @property list<string>|null $thread_list_collapsed
  * @property Carbon|null $changelog_seen_at
  * @property Carbon|null $changelog_popout_dismissed_at
  * @property string|null $github_access_token
  * @property string|null $github_refresh_token
  * @property Carbon|null $github_access_token_expires_at
  * @property Carbon|null $github_refresh_token_expires_at
+ * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
 #[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token'])]
@@ -69,6 +73,7 @@ class User extends Authenticatable
             'github_refresh_token_expires_at' => 'datetime',
             'password' => 'hashed',
             'push_event_preferences' => 'array',
+            'thread_list_collapsed' => 'array',
         ];
     }
 

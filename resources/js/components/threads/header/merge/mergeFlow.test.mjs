@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, mergeAllPlan, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
+
+const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
+const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), ...overrides });
+
+test('each merge outcome opens its own dialog, and a merge that went through opens none', () => {
+    assert.equal(dialogFor({ outcome: 'merged', canBypass: false }), null);
+    assert.equal(dialogFor({ outcome: 'head_moved', canBypass: false }), 'head_moved');
+    assert.equal(dialogFor({ outcome: 'blocked', canBypass: false }), 'blocked');
+    assert.equal(dialogFor({ outcome: 'blocked', canBypass: true }), 'bypass');
+    assert.equal(dialogFor({ outcome: 'refused', canBypass: false }), 'refused');
+    assert.equal(dialogFor({ outcome: 'needs_token', canBypass: false }), 'no_token');
+});
+
+test('a merge all that stopped opens the dialog of the pull request it stopped at', () => {
+    const result = { outcome: 'blocked', canBypass: false };
+    assert.deepEqual(stoppedDialog({ outcome: 'stopped', merged: [], stoppedAt: { rowId: 7, number: 419, repo: 'a/b', result } }), { rowId: 7, result, dialog: 'blocked' });
+    assert.equal(stoppedDialog({ outcome: 'merged', merged: [], stoppedAt: null }), null);
+});
+
+test('the method starts as the usual one, or the first the repository allows', () => {
+    assert.equal(defaultMethod(row(1)), 'squash');
+    assert.equal(defaultMethod(row(1, { merge: merge({ defaultMethod: 'rebase' }) })), 'squash');
+    assert.equal(defaultMethod(row(1, { merge: merge({ defaultMethod: 'merge', methods: [{ method: 'squash', isAllowed: false }, { method: 'merge', isAllowed: true }] }) })), 'merge');
+    assert.equal(defaultMethod(row(1, { merge: merge({ methods: null }) })), null);
+});
+
+test('the meter counts the blockers that cleared since the dialog opened', () => {
+    const blockers = [{ kind: 'failing_check' }, { kind: 'behind' }, { kind: 'missing_approval' }, { kind: 'conflicts' }];
+    const open = row(1, { merge: merge({ isMergeable: false }), requiredChecks: { passed: 1, total: 2 }, mergeableState: 'behind', hasConflicts: true });
+    assert.deepEqual(blockerProgress(blockers, open, open).cleared, [false, false, false, false]);
+
+    const later = { ...open, requiredChecks: { passed: 2, total: 2 }, hasConflicts: false, approval: { approvedBy: ['ana'] } };
+    const progress = blockerProgress(blockers, later, open);
+    assert.deepEqual(progress.cleared, [true, false, true, true]);
+    assert.equal(progress.clearedCount, 3);
+    assert.equal(progress.isAllCleared, false);
+});
+
+test('a fact that looked fine when the dialog opened does not clear a blocker, a mergeable pull request does', () => {
+    const stale = row(1, { merge: merge({ isMergeable: false }), mergeableState: 'blocked' });
+    assert.equal(blockerProgress([{ kind: 'behind' }], stale, stale).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'behind' }, { kind: 'other' }], row(1), stale).isAllCleared, true);
+});
+
+test('a blocker GitHub named is not cleared by a pull request that already read as mergeable', () => {
+    const mergeableAtOpen = row(1, { mergeableState: 'behind' });
+    assert.equal(blockerProgress([{ kind: 'other' }], mergeableAtOpen, mergeableAtOpen).isAllCleared, false);
+    const notMergeableAtOpen = row(1, { merge: merge({ isMergeable: false }) });
+    assert.equal(blockerProgress([{ kind: 'other' }], row(1), notMergeableAtOpen).isAllCleared, true);
+});
+
+test('merge all without a common method says each repo uses its own', () => {
+    const plan = mergeAllPlan([row(418), row(419)], null);
+    assert.equal(plan.button, 'Merge #418 and #419');
+    assert.match(plan.caption, /^In order, each repo's default method\./);
+});
+
+test('merge all names the pull requests that merge and why the others stay', () => {
+    const plan = mergeAllPlan([row(418), row(419), row(420, { isDraft: true, merge: merge({ isMergeable: false }) })], 'Squash and merge');
+    assert.equal(plan.button, 'Merge #418 and #419');
+    assert.equal(plan.caption, 'In order, squash. #420 stays: it is a draft.');
+    assert.equal(mergeAllPlan([row(418), row(419), row(420)], 'Squash and merge').button, 'Merge all 3');
+    assert.equal(mergeAllPlan([row(418, { merge: merge({ isMergeable: false }), mergeableState: 'behind' }), row(419)], 'Squash and merge'), null);
+    assert.equal(mergeAllPlan([row(418), row(419, { mergeableState: 'behind', merge: merge({ isMergeable: false }) }), row(420)], 'Squash and merge') === null, true);
+});
+
+test('a later pull request waits for the one that stays', () => {
+    const plan = mergeAllPlan([row(1), row(2), row(3, { hasConflicts: true, merge: merge({ isMergeable: false }) }), row(4)], 'Create a merge commit');
+    assert.match(plan.caption, /#3 stays: it has conflicts\. #4 waits for it\./);
+    assert.equal(stayReason(row(5, { mergeableState: 'behind' })), 'it is behind its base');
+});
+
+test('out of order means an open pull request earlier in the merge order', () => {
+    const rows = [row(1, { merge: merge({ position: 1 }) }), row(2, { merge: merge({ position: 2 }) }), row(3, { state: 'merged', merge: merge({ position: null }) })];
+    assert.deepEqual(earlierOpen(rows, 2).map(({ rowId }) => rowId), [1]);
+    assert.deepEqual(earlierOpen(rows, 1), []);
+});
+
+test('the button warns about the blockers it can see', () => {
+    assert.equal(blockerCount(row(1, { ci: { status: 'failing' }, requiredChecks: { passed: 1, total: 2 }, hasConflicts: true })), 2);
+    assert.equal(blockerCount(row(1)), 0);
+});
+
+test('a stored merge intent is read back, and rubbish is ignored', () => {
+    assert.deepEqual(parseIntent('{"rowId":3,"headSha":"abc","method":"merge"}'), { rowId: 3, headSha: 'abc', method: 'merge', action: 'merge' });
+    assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"draft"}').action, 'draft');
+    assert.equal(parseIntent('{"rowId":3,"headSha":"abc","action":"nuke"}').action, 'merge');
+    assert.equal(parseIntent('nope'), null);
+    assert.equal(parseIntent(null), null);
+});
+
+test('merging several pull requests offers only the methods every repository allows', () => {
+    const rows = [row(1), row(2, { merge: merge({ methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: false }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: true }] }) })];
+    assert.deepEqual(commonMethods(rows).map(({ method, isAllowed }) => [method, isAllowed]), [['squash', false], ['merge', true], ['rebase', false]]);
+    assert.equal(defaultCommonMethod(rows), 'merge');
+});
+
+test('an other blocker on a row stored as mergeable clears when the head or the merge state changes since the dialog opened', () => {
+    const atOpen = row(1, { headSha: 'a', mergeableState: 'unknown' });
+    assert.equal(blockerProgress([{ kind: 'other' }], atOpen, atOpen).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, mergeableState: 'clean' }, atOpen).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, headSha: 'b' }, atOpen).isAllCleared, true);
+});

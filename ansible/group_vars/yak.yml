@@ -67,10 +67,11 @@ incus_version_pin: "7.6"
 # 8: the welcome splash replaces the Ubuntu message of the day.
 # 11: the runner with background agents, per-agent stop, AskUserQuestion and the slash command list.
 # 12: Node 22, shellcheck, yq, DuckDB, and language servers for the laravel-lsp, php-lsp and typescript-lsp plugins.
+# 13: the `dev` user for people's shells, and ACLs on the workspace.
 # Runner changes do NOT need a bump: every app deploy carries the runner bundle and the app pushes it
 # into a sandbox whose /opt/yak-runner/.version differs, when its runner starts. The runner baked here
 # is only the fallback for a sandbox where that push fails.
-yak_sandbox_base_version: 12
+yak_sandbox_base_version: 13
 
 # Tools one installation adds to yak-base on top of the shared image: a shell script run as root
 # inside the base container at the end of its build, for example

@@ -25,6 +25,7 @@ use App\Mcp\Tools\ReportJointTest;
 use App\Mcp\Tools\ReportNoteOutcome;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\RequestDetails;
+use App\Mcp\Tools\RequestGitHubLink;
 use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
@@ -62,7 +63,7 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class, LinkLinearIssue::class,
+        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

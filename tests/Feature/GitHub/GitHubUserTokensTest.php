@@ -1,13 +1,26 @@
 <?php
 
 use App\Channels\GitHub\GitHubUserTokens;
+use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Jobs\InstallThreadGhTokenJob;
+use App\Jobs\SpreadPersonGhTokenJob;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
     Http::preventStrayRequests();
@@ -17,7 +30,7 @@ beforeEach(function () {
 
 function userWithGitHubToken(array $attributes = []): User
 {
-    return User::factory()->create($attributes + [
+    return User::factory()->withGitHub(random_int(1000, 999999))->create($attributes + [
         'github_access_token' => 'ghu_old',
         'github_refresh_token' => 'ghr_old',
         'github_access_token_expires_at' => now()->addHour(),
@@ -151,4 +164,122 @@ it('uses the token another worker refreshed while waiting for the lock', functio
 
     expect(app(GitHubUserTokens::class)->for($user))->toBe('ghu_other');
     Http::assertNothingSent();
+});
+
+function fakeGitHubRefresh(string $accessToken = 'ghu_new'): void
+{
+    Http::fake(['github.com/login/oauth/access_token' => Http::response([
+        'access_token' => $accessToken,
+        'refresh_token' => 'ghr_new',
+        'expires_in' => 28800,
+        'refresh_token_expires_in' => 15897600,
+    ])]);
+}
+
+it('rotateIfStill rotates the stored token and revokes one that is not stored', function () {
+    Queue::fake();
+    Http::fake(['api.github.com/applications/client-id/token' => Http::response(null, 204), '*' => fn () => Http::response(['access_token' => 'ghu_c', 'refresh_token' => 'ghr_c', 'expires_in' => 28800])]);
+    $user = userWithGitHubToken(['github_access_token' => 'ghu_b']);
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_a'))->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['access_token'] === 'ghu_a');
+    expect($user->fresh()->github_access_token)->toBe('ghu_b');
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_b'))->toBeTrue();
+    expect($user->fresh()->github_access_token)->toBe('ghu_c');
+});
+
+it('the spread job reinstalls the person\'s running sandboxes only', function () {
+    $person = User::factory()->withGitHub(1111)->create();
+    $person->forceFill(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token'])->save();
+    $other = User::factory()->withGitHub(2222)->create();
+    $other->forceFill(['github_access_token' => 'ghu_other', 'github_refresh_token' => 'ghr_other'])->save();
+
+    $make = function (?User $user) {
+        [$thread, $task] = threadWithTask();
+        $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+        ThreadTurnMessage::factory()->create([
+            'task_run_id' => $run->id,
+            'kind' => TurnMessageKind::Prompt,
+            'text' => 'Do it',
+            'source' => $user === null ? 'system' : 'thread',
+            'author_user_id' => $user?->id,
+            'author_name' => $user?->name,
+        ]);
+
+        return $thread;
+    };
+
+    $mine = $make($person);
+    $make($other);
+    $make(null);
+
+    Queue::fake();
+
+    app()->call([new SpreadPersonGhTokenJob($person->id), 'handle']);
+
+    Queue::assertPushed(InstallThreadGhTokenJob::class, 1);
+    Queue::assertPushed(InstallThreadGhTokenJob::class, fn ($job) => $job->threadId === $mine->id);
+});
+
+it('the install job reinstalls a running open thread and skips a closed one', function () {
+    [$running] = threadWithTask();
+    $running->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+    [$closed] = threadWithTask();
+    $closed->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'status' => ThreadStatus::Closed])->save();
+
+    $credentials = Mockery::mock(ThreadGitHubCredentials::class);
+    $credentials->shouldReceive('install')->once()->with(Mockery::on(fn (Thread $thread) => $thread->id === $running->id));
+
+    app()->call([new InstallThreadGhTokenJob($running->id), 'handle'], ['credentials' => $credentials]);
+    app()->call([new InstallThreadGhTokenJob($closed->id), 'handle'], ['credentials' => $credentials]);
+});
+
+it('for() dispatches the spread job when it refreshes an expired token', function () {
+    Queue::fake();
+    fakeGitHubRefresh();
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBe('ghu_new');
+    Queue::assertPushed(SpreadPersonGhTokenJob::class, fn ($job) => $job->userId === $user->id);
+});
+
+it('rotateIfStill revokes the exact token when the app has no refresh token', function () {
+    Http::fake(['api.github.com/applications/client-id/token' => Http::response(null, 204)]);
+    $user = userWithGitHubToken(['github_refresh_token' => null, 'github_access_token_expires_at' => null]);
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeTrue();
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && $request['access_token'] === 'ghu_old');
+});
+
+it('rotateIfStill counts a 404 as ended and a 422 as not', function () {
+    $user = userWithGitHubToken(['github_refresh_token' => null]);
+    Http::fake(['api.github.com/applications/client-id/token' => Http::sequence()->push(null, 404)->push(null, 422)]);
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeTrue();
+    $again = userWithGitHubToken(['github_refresh_token' => null]);
+    expect(app(GitHubUserTokens::class)->rotateIfStill($again, 'ghu_old'))->toBeFalse()
+        ->and($again->fresh()->github_access_token)->toBe('ghu_old');
+});
+
+it('rotateIfStill reports a refresh that did not go through as not ended', function () {
+    Http::fake(['github.com/login/oauth/access_token' => Http::response('', 503)]);
+    $user = userWithGitHubToken();
+
+    expect(app(GitHubUserTokens::class)->rotateIfStill($user, 'ghu_old'))->toBeFalse();
+});
+
+it('a refresh that races a disconnect stores nothing', function () {
+    Queue::fake();
+    $user = userWithGitHubToken(['github_access_token_expires_at' => now()->subMinute()]);
+    Http::fake(['github.com/login/oauth/access_token' => function () use ($user) {
+        User::query()->whereKey($user->id)->update(['github_id' => null, 'github_access_token' => null, 'github_refresh_token' => null]);
+
+        return Http::response(['access_token' => 'ghu_new', 'refresh_token' => 'ghr_new', 'expires_in' => 28800]);
+    }]);
+
+    expect(app(GitHubUserTokens::class)->for($user))->toBeNull();
+    expect($user->fresh()->github_access_token)->toBeNull();
+    Queue::assertNotPushed(SpreadPersonGhTokenJob::class);
 });

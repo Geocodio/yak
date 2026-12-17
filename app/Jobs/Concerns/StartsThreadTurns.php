@@ -32,11 +32,15 @@ use Illuminate\Support\Facades\Log;
  * the turn. The job ends after this; the thread driver reports the turn's end
  * and DispatchAfterTurnWork queues the job's finisher.
  *
- * The consuming job must expose `$task` and `$queuedAt` properties, use Queueable and define
+ * The sandbox is held awake from the wake until the turn holds the thread lock: before that the thread looks idle,
+ * and a pause (after a preview cold start, or the scheduled one) would freeze the checkout half way.
+ *
+ * The consuming job must expose `$task`, `$queuedAt` and `$timeout` properties, use Queueable and define
  * handleError(string).
  *
  * @property YakTask $task
  * @property CarbonImmutable $queuedAt
+ * @property int $timeout
  */
 trait StartsThreadTurns
 {
@@ -63,6 +67,7 @@ trait StartsThreadTurns
     ): bool {
         $pickedUpAt = now();
         $queuedAt = $this->task->dispatched_at ?? $this->queuedAt;
+        $held = null;
 
         try {
             $thread = app(ThreadFactory::class)->forTask($this->task);
@@ -71,6 +76,8 @@ trait StartsThreadTurns
                 return false;
             }
 
+            $held = $thread;
+            app(ThreadSandbox::class)->holdAwake($thread, $this->timeout, $this->setupHolder());
             app(ThreadSetupSignals::class)->begin($thread, 'sandbox');
             $sandboxStartedAt = hrtime(true);
 
@@ -143,7 +150,17 @@ trait StartsThreadTurns
             $this->handleError($e->getMessage());
 
             return false;
+        } finally {
+            if ($held !== null) {
+                app(ThreadSandbox::class)->releaseHold($held, $this->setupHolder());
+            }
         }
+    }
+
+    /** The setup's own hold, so an after-turn finisher or another task's setup never releases it. */
+    private function setupHolder(): string
+    {
+        return "setup:{$this->task->id}";
     }
 
     private static function millisecondsSince(int $startedAtNanoseconds): int

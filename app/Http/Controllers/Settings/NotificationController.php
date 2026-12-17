@@ -25,7 +25,11 @@ class NotificationController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $user->setPushPreferences($request->validated());
+        $user->setPushPreferences($request->safe()->except('dust_after_days'));
+
+        if ($request->has('dust_after_days')) {
+            $user->forceFill(['dust_after_days' => $request->integer('dust_after_days')])->save();
+        }
 
         return back();
     }

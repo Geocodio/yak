@@ -173,7 +173,7 @@ it('holds draft, Yak-authored and findings without calling the classifier', func
     ConcernClassifier::assertNeverPrompted();
 })->with([
     'draft' => [['draft' => true], null, 'Pull request is a draft.'],
-    'yak' => [['user' => ['login' => 'yak[bot]']], null, 'Yak opened this pull request.'],
+    'yak' => [['user' => ['login' => 'yak[bot]']], null, 'Yak opened this pull request on its own.'],
     'findings' => [[], 'should_fix', 'Review contains findings.'],
 ]);
 

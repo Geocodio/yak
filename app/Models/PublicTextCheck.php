@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\PublicTextCheckFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -37,6 +38,8 @@ class PublicTextCheck extends Model
 {
     /** @use HasFactory<PublicTextCheckFactory> */
     use HasFactory, HasPublicId;
+
+    use RecordsThreadStates;
 
     protected $guarded = [];
 
@@ -81,5 +84,10 @@ class PublicTextCheck extends Model
     public function isWaiting(): bool
     {
         return $this->state === PublicTextCheckState::Waiting;
+    }
+
+    protected function threadIdForStates(): ?int
+    {
+        return $this->root_thread_id;
     }
 }

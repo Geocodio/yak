@@ -2,17 +2,25 @@
 
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SandboxSshAddress;
+use App\Services\Ssh\SshAccess;
+use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Http;
 
 const TERMINAL_ORIGIN = 'https://yak.example.test';
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     config()->set('app.url', TERMINAL_ORIGIN);
     config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
     config()->set('yak.ssh.internal_token', 'secret-token');
@@ -250,4 +258,27 @@ it('sends no GitHub request when the person cannot see the thread', function () 
     openTerminal($viewer, $thread->public_id)->assertNotFound();
 
     Http::assertNothingSent();
+});
+
+/** A thread whose running turn works for a person with a linked GitHub account. */
+function personTurnThread(User $person): Thread
+{
+    $thread = liveTeamThread();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Do it', 'source' => 'thread', 'author_user_id' => $person->id, 'author_name' => $person->name]);
+
+    return $thread;
+}
+
+it('opens shells for everyone who can drive the thread while a person\'s turn runs', function () {
+    $person = User::factory()->withGitHub(random_int(1000, 999999))->create(['github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token']);
+    $thread = personTurnThread($person);
+    $other = User::factory()->create();
+
+    openTerminal($other, $thread->public_id)->assertOk();
+    openTerminal($person, $thread->public_id)->assertOk();
+    checkTerminal($thread->id, $other->id)->assertOk();
+    redeemTerminal(app(TerminalTokens::class)->issue($other, $thread, TERMINAL_ORIGIN))->assertOk();
+    expect(app(SshAccess::class)->denial($other, $thread))->toBeNull();
 });

@@ -1,8 +1,13 @@
 import type { ThreadListFilter } from '@/types/shell';
 
-const TABS: ThreadListFilter[] = ['mine', 'yak', 'everyone', 'closed', 'review'];
+const TABS: ThreadListFilter[] = ['mine', 'yak', 'everyone', 'closed'];
 
+/** A known tab, or null. The removed Review tab opens Mine, where Review for you took its place. */
 export function asListTab(value: unknown): ThreadListFilter | null {
+    if (value === 'review') {
+        return 'mine';
+    }
+
     return typeof value === 'string' && (TABS as string[]).includes(value) ? (value as ThreadListFilter) : null;
 }
 
@@ -19,4 +24,4 @@ export function followOpenThread(input: { openThreadId: string | null; followedT
     return { tab, returnTo: input.currentTab };
 }
 
-export const TAB_LABELS: Record<ThreadListFilter, string> = { mine: 'Mine', yak: 'Yak', review: 'Review', everyone: 'Everyone', closed: 'Closed' };
+export const TAB_LABELS: Record<ThreadListFilter, string> = { mine: 'Mine', yak: 'Yak', everyone: 'Everyone', closed: 'Closed' };

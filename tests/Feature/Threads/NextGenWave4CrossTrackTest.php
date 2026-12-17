@@ -14,6 +14,7 @@ use App\Jobs\ProcessCIResultJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
+use App\Jobs\Threads\SettleCiFailureJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
@@ -191,6 +192,7 @@ it('carries a three repo thread from start to close with one retry on the change
     ];
     Repository::query()->where('slug', 'acme/web')->update(['ci_system' => 'github_actions']);
     $this->postJson('/webhooks/github', $payload, ['X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'), 'X-GitHub-Event' => 'check_suite'])->assertOk();
+    Queue::pushed(SettleCiFailureJob::class)->each(fn ($job) => app()->call([$job, 'handle']));
 
     Queue::assertPushed(RetryRepositoryCiJob::class, 1);
     Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job) => $job->threadRepositoryId === $rows['acme/web']->id);

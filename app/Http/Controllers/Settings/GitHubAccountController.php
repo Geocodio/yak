@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
 use App\Models\ActionRun;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
 use App\Services\Ssh\GitHubKeyDirectory;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\AbstractProvider;
 
@@ -68,18 +71,33 @@ class GitHubAccountController extends Controller
     public function disconnect(GitHubKeyDirectory $keyDirectory): RedirectResponse
     {
         $user = $this->authenticatedUser();
+        // The same lock a token refresh holds, so a refresh in flight cannot store a new token after the columns are cleared.
+        try {
+            [$accessToken, $refreshToken] = Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user): array {
+                $user->refresh();
+                $tokens = [$user->github_access_token, $user->github_refresh_token];
 
-        $user->forceFill([
-            'github_id' => null,
-            'github_login' => null,
-            'github_linked_at' => null,
-            'github_access_token' => null,
-            'github_refresh_token' => null,
-            'github_access_token_expires_at' => null,
-            'github_refresh_token_expires_at' => null,
-        ])->save();
+                $user->forceFill([
+                    'github_id' => null,
+                    'github_login' => null,
+                    'github_linked_at' => null,
+                    'github_access_token' => null,
+                    'github_refresh_token' => null,
+                    'github_access_token_expires_at' => null,
+                    'github_refresh_token_expires_at' => null,
+                ])->save();
+
+                return $tokens;
+            });
+        } catch (LockTimeoutException) {
+            return redirect()->route('profile.edit')->with('error', 'GitHub is busy right now. Try again in a moment.');
+        }
 
         $keyDirectory->revoke($user);
+
+        if ($accessToken !== null) {
+            RevokeGitHubGrantJob::dispatch($user->id, $accessToken, $refreshToken);
+        }
 
         return redirect()->route('profile.edit')->with('success', 'GitHub disconnected.');
     }

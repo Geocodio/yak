@@ -61,7 +61,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "s4r1qv60",
+                            "id": "56wg8za4",
                             "title": "Api",
                             "repo": "acme/app",
                             "step": null,
@@ -100,10 +100,14 @@
                             "state": "waiting",
                             "stateText": "Waits for the owner to publish",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         },
                         {
-                            "id": "c55vhwdm",
+                            "id": "d7saafnb",
                             "title": "Docs",
                             "repo": "acme/app",
                             "step": null,
@@ -142,9 +146,17 @@
                             "state": "waiting",
                             "stateText": "Waits for the owner to publish",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "waiting_on_others",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -173,6 +185,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
             },
             "views": []
         },
@@ -561,7 +583,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "s4r1qv60",
+                    "id": "56wg8za4",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -571,7 +593,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "c55vhwdm",
+                    "id": "d7saafnb",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",
@@ -605,7 +627,7 @@
             "rows": [
                 {
                     "key": "qui-itaque-voluptatem-quis",
-                    "threadId": "s4r1qv60",
+                    "threadId": "56wg8za4",
                     "position": null,
                     "name": "Api",
                     "title": "Api",
@@ -656,7 +678,7 @@
                 },
                 {
                     "key": "sint-laboriosam",
-                    "threadId": "c55vhwdm",
+                    "threadId": "d7saafnb",
                     "position": null,
                     "name": "Docs",
                     "title": "Docs",
@@ -730,7 +752,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -810,7 +832,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "s4r1qv60",
+                    "id": "56wg8za4",
                     "name": "qui-itaque-voluptatem-quis",
                     "title": "Api",
                     "kind": "implement",
@@ -830,7 +852,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "c55vhwdm",
+                    "id": "d7saafnb",
                     "name": "sint-laboriosam",
                     "title": "Docs",
                     "kind": "implement",

@@ -19,14 +19,16 @@ test('says that threads show up here when there are none', async ({ yak, page })
 });
 
 test('a finished unseen thread stays in its date group with an unread mark', async ({ yak, page }) => {
-    await yak.open('threads/new');
+    await yak.open('threads/new', (props) => {
+        props.threadList!.grouping = 'date';
+    });
 
     await expect(page.getByTestId('thread-group-today').getByTestId('thread-row-unread01')).toBeVisible();
     await expect(page.getByTestId('thread-unread-unread01')).toBeVisible();
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-row-unread01')).toHaveCount(0);
-    // Only the blocked thread needs the person, so the badge counts one, and the blocked row says why.
+    await expect(page.getByTestId('thread-group-needs-you')).toHaveCount(0);
+    // Only the blocked thread needs the person, so the badge counts one, and the blocked row says why in its date group.
     await expect(page.getByTestId('rail-threads-badge')).toHaveText('1');
-    await expect(page.getByTestId('thread-group-needs-you').getByTestId('thread-row-blocked1')).toContainText('Your token stopped working');
+    await expect(page.getByTestId('thread-row-blocked1')).toContainText('Your token stopped working');
 });
 
 test('the Everyone tab shows teammates and who started a thread', async ({ yak, page }) => {
@@ -153,7 +155,7 @@ test('the open thread never shows the unread mark, even when a turn finishes whi
     row.isUnread = true;
     const before = yak.sentTo('POST', '/threads/thread01/seen').length;
     answerThreadList(yak, { everyone: saved.props.threadList });
-    await page.clock.fastForward(6000);
+    await page.clock.fastForward(61000);
 
     await expect(page.getByTestId('thread-unread-thread01')).toHaveCount(0);
     await yak.waitForSent('POST', '/threads/thread01/seen', before + 1);

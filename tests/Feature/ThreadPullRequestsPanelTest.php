@@ -86,3 +86,17 @@ it('offers no connect link on an automation thread, even when the bot opened the
 
     expect(panelFor($thread, $starter)['pullRequests'][0])->toMatchArray(['authorIsYak' => true, 'canConnectGitHub' => false]);
 });
+
+it('offers the people with a linked GitHub account as reviewers, without the viewer and without a GitHub call', function () {
+    Http::preventStrayRequests();
+    $viewer = User::factory()->create(['github_login' => 'me']);
+    User::factory()->create(['name' => 'Bea', 'github_login' => 'bea', 'avatar_url' => 'https://example.test/bea.png']);
+    User::factory()->create(['name' => 'Ana', 'github_login' => 'ana', 'avatar_url' => null]);
+    User::factory()->create(['name' => 'Unlinked', 'github_login' => null]);
+    $thread = Thread::factory()->create();
+
+    expect(panelFor($thread, $viewer)['reviewerOptions'])->toBe([
+        ['login' => 'ana', 'name' => 'Ana', 'avatarUrl' => null],
+        ['login' => 'bea', 'name' => 'Bea', 'avatarUrl' => 'https://example.test/bea.png'],
+    ]);
+});

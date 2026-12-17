@@ -1,6 +1,15 @@
 import type { BoardRowState, PullRequestLink } from './redesign';
 
-export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed' | 'review';
+export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
+
+/** How the sidebar groups its rows: by the state each thread has for the viewer, or by the day of its last activity. */
+export type ThreadListGrouping = 'state' | 'date';
+
+/** What a thread asks of the person looking at it, highest priority first. Mirrors the server's thread state rule. */
+export type ViewerState = 'needs_you' | 'review_for_you' | 'ready_to_merge' | 'your_turn' | 'working' | 'checks_running' | 'waiting_on_others' | 'merged' | 'closed';
+
+/** One of the viewer's open pull requests that no Yak thread works on. */
+export type UnthreadedPullRequest = { repo: string; number: number; title: string; url: string; isDraft: boolean; updatedAt: string | null };
 
 export type ThreadSource = { key: string; label: string; reference: string | null; url: string | null };
 export type ThreadStarter = { key: string; name: string; avatarUrl: string | null };
@@ -22,15 +31,8 @@ export type ThreadListView = {
     isMine: boolean;
     ownerName: string;
     isHidden: boolean;
-};
-
-export type ThreadReviewSummary = {
-    state: 'back_to_you' | 'not_reviewed' | 'with_yak' | 'approved';
-    pullRequests: { repo: string; number: number; url: string; isDraft: boolean; mergeableState: string | null; ciStatus: string | null; approvedByViewer: boolean }[];
-    blockedLabel: 'Conflicts' | 'CI failing' | 'No answer from CI' | null;
-    isCiPassing: boolean;
-    hasNewCommitsSinceApproval: boolean;
-    otherApprovals: number;
+    /** Null when the view keeps the grouping the person has; absent from an older server. */
+    grouping?: ThreadListGrouping | null;
 };
 
 export type ThreadListRow = {
@@ -75,7 +77,13 @@ export type ThreadListRow = {
     stackState?: 'closed' | 'failed' | 'done' | 'queued' | 'starting' | 'working' | 'waiting';
     takenOver?: boolean;
     canClose?: boolean;
-    review?: ThreadReviewSummary;
+    /** The thread's state for the viewer; absent from an older server, which shows the dot instead. Not the sub-thread `state`. */
+    viewerState?: ViewerState;
+    /** Quiet longer than the viewer's dust setting: the row fades and shows `idleDays`. */
+    isDusty?: boolean;
+    idleDays?: number | null;
+    /** One short line that says who and why, such as "Checks passed · your review". */
+    stateLine?: string | null;
 };
 
 export type NeedsYouTaskItem = {
@@ -93,14 +101,15 @@ export type ThreadListData = {
     needsYou: ThreadListRow[];
     threads: ThreadListRow[];
     needsYouCount: number;
-    reviewCount: number;
-    review?: {
-        needsGitHubLink: boolean;
-        backToYou: ThreadListRow[];
-        notReviewed: ThreadListRow[];
-        withYak: ThreadListRow[];
-        approved: ThreadListRow[];
-    };
+    /** Needs you plus Review for you: what the badge counts. Absent from an older server. */
+    attentionCount?: number;
+    /** The person's grouping; absent from an older server, which groups by date only. */
+    grouping?: ThreadListGrouping;
+    /** Group keys the person folded, such as `state:merged` or `date:older`. */
+    collapsedGroups?: string[];
+    /** Mine only: threads merged within the last 24 hours. */
+    merged?: ThreadListRow[];
+    unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };
     hasAnyThreads: boolean;
     facets: ThreadListFacets;
     views: ThreadListView[];

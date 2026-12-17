@@ -30,6 +30,28 @@ class PullRequestTitle
             $input .= ($isPublic ? '' : "\n\n") . "What was done:\n{$task->result_summary}";
         }
 
+        return $this->write($input, ['task_id' => $task->id]);
+    }
+
+    /**
+     * A title for a branch from the subjects of its commits, which are public wherever the branch is.
+     *
+     * @param  list<string>  $subjects
+     */
+    public function fromCommits(array $subjects): ?string
+    {
+        if ($subjects === [] || ! (bool) config('yak.pr_title_writer.enabled', true)) {
+            return null;
+        }
+
+        return $this->write("What was done:\n- " . implode("\n- ", $subjects), ['commits' => count($subjects)]);
+    }
+
+    /**
+     * @param  array<string, int>  $context
+     */
+    private function write(string $input, array $context): ?string
+    {
         try {
             $response = (new PullRequestTitleWriter)->prompt($input);
             $title = trim((string) $response, " \n\r\t\"'`");
@@ -44,10 +66,7 @@ class PullRequestTitle
 
             return $title;
         } catch (\Throwable $e) {
-            Log::channel('yak')->warning('PR title generation failed', [
-                'task_id' => $task->id,
-                'error' => $e->getMessage(),
-            ]);
+            Log::channel('yak')->warning('PR title generation failed', $context + ['error' => $e->getMessage()]);
 
             return null;
         }

@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\DataTransferObjects\WipResult;
 use App\Enums\RepositoryRole;
 use App\Exceptions\SandboxCommandFailed;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -110,6 +111,8 @@ class WipPreserver
             }
         }
 
+        $this->assertNotOnDefaultBranch($thread);
+
         $isDirty = trim($this->git($thread, ['status', '--porcelain'])->output()) !== '';
         $isAhead = $this->hasLocalCommits($thread);
 
@@ -130,6 +133,22 @@ class WipPreserver
         $thread->forceFill(['wip_commit_sha' => $sha])->save();
 
         return new WipResult($isDirty, true, $sha);
+    }
+
+    /**
+     * A checkout left on the default branch holds the default branch's history, not the thread's work, so pushing its
+     * HEAD would put that history on the thread branch. The work stays in the sandbox instead.
+     *
+     * @throws SandboxCommandFailed
+     */
+    private function assertNotOnDefaultBranch(Thread $thread): void
+    {
+        $current = trim($this->git($thread, ['rev-parse', '--abbrev-ref', 'HEAD'])->output());
+        $defaultBranch = Repository::query()->where('slug', $thread->repo)->value('default_branch') ?: 'main';
+
+        if ($current === $defaultBranch && $current !== $thread->branch) {
+            throw new SandboxCommandFailed("The sandbox is on the default branch '{$current}', not {$thread->branch}. Refusing to push.", 1);
+        }
     }
 
     /** Whether the checkout has commits that no branch on GitHub has. */

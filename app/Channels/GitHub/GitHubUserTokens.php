@@ -2,10 +2,12 @@
 
 namespace App\Channels\GitHub;
 
+use App\Jobs\SpreadPersonGhTokenJob;
 use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -46,6 +48,60 @@ class GitHubUserTokens
         } catch (LockTimeoutException) {
             return null;
         }
+    }
+
+    /**
+     * Ends a token at GitHub and says whether GitHub confirmed it. The stored token is rotated, which ends it; a token that is
+     * not the stored one (the person linked again) and a stored token that cannot be refreshed are revoked exactly. A lock timeout, a connection failure or a GitHub error leaves it unconfirmed.
+     */
+    public function rotateIfStill(User $user, #[\SensitiveParameter] string $token): bool
+    {
+        try {
+            return Cache::lock("github-user-token:{$user->id}", 30)->block(10, function () use ($user, $token): bool {
+                $user->refresh();
+
+                if ($user->github_access_token === $token && $user->github_refresh_token !== null) {
+                    $this->refresh($user);
+
+                    $stored = $user->getAttribute('github_access_token');
+
+                    if ($stored !== null && $stored !== $token) {
+                        return true;
+                    }
+
+                    if ($stored === $token) {
+                        return false;
+                    }
+                }
+
+                return $this->revokeToken($user, $token);
+            });
+        } catch (LockTimeoutException) {
+            return false;
+        }
+    }
+
+    /** Revokes one access token, leaving the person's authorization of the app alone. Only 204 and 404 (GitHub does not know the token) confirm it ended; anything else is unconfirmed. */
+    private function revokeToken(User $user, #[\SensitiveParameter] string $token): bool
+    {
+        $clientId = config('services.github.client_id');
+
+        try {
+            $response = Http::withBasicAuth($clientId, config('services.github.client_secret'))
+                ->acceptJson()
+                ->timeout(self::REFRESH_TIMEOUT_SECONDS)
+                ->send('DELETE', "https://api.github.com/applications/{$clientId}/token", ['json' => ['access_token' => $token]]);
+        } catch (ConnectionException) {
+            return false;
+        }
+
+        if (! in_array($response->status(), [204, 404], true)) {
+            return false;
+        }
+
+        $this->forgetIfStill($user, $token);
+
+        return true;
     }
 
     /** Clears the token GitHub refused, unless another job has stored a newer one since. */
@@ -117,12 +173,20 @@ class GitHubUserTokens
             return null;
         }
 
+        // A disconnect that cleared the person while GitHub answered wins: nothing is stored for an unlinked person.
+        if (User::query()->whereKey($user->id)->value('github_id') === null) {
+            return null;
+        }
+
         $user->forceFill([
             'github_access_token' => $accessToken,
             'github_refresh_token' => $response->json('refresh_token') ?? $user->github_refresh_token,
             'github_access_token_expires_at' => $response->json('expires_in') ? now()->addSeconds((int) $response->json('expires_in')) : null,
             'github_refresh_token_expires_at' => $response->json('refresh_token_expires_in') ? now()->addSeconds((int) $response->json('refresh_token_expires_in')) : null,
         ])->save();
+
+        // The unique lock is taken at dispatch, so the dispatch waits for the commit to keep its lock row out of the transaction.
+        DB::afterCommit(fn () => rescue(fn () => SpreadPersonGhTokenJob::dispatch($user->id)));
 
         return $accessToken;
     }

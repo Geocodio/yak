@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -298,7 +312,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f41d5622-da99-48f7-85e6-2a8f344eb530",
+                "uuid": "33153446-6bb1-4f3d-a70d-a07a85f58328",
                 "text": "Record",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -339,7 +353,7 @@
             "number": 1,
             "nextNumber": 2,
             "anchorSequence": null,
-            "recordedAt": "2026-12-15T16:34:06+00:00",
+            "recordedAt": "2026-12-16T14:15:24+00:00",
             "isOutdated": false,
             "isRecording": false,
             "isRendering": false,
@@ -559,7 +573,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-f41d5622-da99-48f7-85e6-2a8f344eb530"
+            "task0001": "message-33153446-6bb1-4f3d-a70d-a07a85f58328"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -610,7 +624,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

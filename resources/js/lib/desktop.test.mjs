@@ -2,17 +2,34 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { tabStatusForThread } from './desktop.ts';
 
-const status = (key, hasFailed = false) => tabStatusForThread({ status: { key }, hasFailed });
+test('the states that wait for the person show the accent dot', () => {
+    for (const state of ['needs_you', 'review_for_you', 'ready_to_merge', 'your_turn']) {
+        assert.equal(tabStatusForThread(state), 'needsYou', state);
+    }
+});
+test('the states that run show the working dot', () => {
+    for (const state of ['working', 'checks_running']) {
+        assert.equal(tabStatusForThread(state), 'working', state);
+    }
+});
+test('the other states show no dot', () => {
+    for (const state of ['waiting_on_others', 'merged', 'closed', null]) {
+        assert.equal(tabStatusForThread(state), 'none', String(state));
+    }
+});
 
-test('a running thread is working', () => assert.equal(status('working'), 'working'));
-test('a thread that waits for the person needs them', () => {
-    assert.equal(status('needs_you'), 'needsYou');
-    assert.equal(status('waiting_for_co_owner'), 'needsYou');
+import { viewerStateInList } from './desktop.ts';
+
+const row = (id, viewerState, children = []) => ({ id, viewerState, children });
+const list = { starred: [row('a', 'working')], needsYou: [row('b', 'needs_you')], threads: [row('c', 'review_for_you', [row('d', 'checks_running')])], merged: [row('e', 'merged')] };
+
+test('the list gives a thread its own row state', () => {
+    assert.equal(viewerStateInList(list, 'b'), 'needs_you');
+    assert.equal(viewerStateInList(list, 'c'), 'review_for_you');
+    assert.equal(viewerStateInList(list, 'e'), 'merged');
 });
-test('a failed thread is failed', () => assert.equal(status('stopped', true), 'failed'));
-test('a finished or closed thread shows no dot', () => {
-    assert.equal(status('done'), 'none');
-    assert.equal(status('closed'), 'none');
-    assert.equal(status('stopped'), 'none');
+test('a sub-thread is found under its main thread', () => assert.equal(viewerStateInList(list, 'd'), 'checks_running'));
+test('a thread the list does not hold, or no list, gives null', () => {
+    assert.equal(viewerStateInList(list, 'zzz'), null);
+    assert.equal(viewerStateInList(null, 'a'), null);
 });
-test('a failed thread that waits for the person still needs them', () => assert.equal(status('needs_you', true), 'needsYou'));

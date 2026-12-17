@@ -18,7 +18,7 @@ class PublicRepoToolRouter implements YakToolRouter
     /** @var list<string> */
     public const array ALLOWED_TOOLS = [
         'finish_run', 'list_threads', 'offer_choice', 'propose_plan', 'raise_decision', 'report_joint_test', 'report_note_outcome',
-        'request_details', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps',
+        'request_details', 'request_github_link', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps',
     ];
 
     /** The tools the runner of a limited thread does not offer, because the router refuses them. */

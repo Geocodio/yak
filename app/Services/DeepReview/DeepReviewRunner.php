@@ -7,6 +7,7 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskRunKind;
 use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
@@ -104,6 +105,12 @@ class DeepReviewRunner
             DailyCost::accumulate($result->costUsd);
 
             if ($result->isError) {
+                if (TaskStop::isUsageLimitStop($result->stop())) {
+                    TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
+
+                    throw DeepReviewFailed::usageLimit();
+                }
+
                 TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
                 throw new DeepReviewFailed(str_contains($result->resultSummary, 'timed out') ? 'The agent run timed out.' : 'The agent run failed.');
@@ -251,7 +258,8 @@ class DeepReviewRunner
             default => 'The deep review hit an error.',
         };
 
-        TaskLogger::error($task, 'Deep review failed', ['reason' => $reason, 'error' => $exception->getMessage()]);
+        $level = $exception instanceof DeepReviewFailed && $exception->isUsageLimit ? 'info' : 'error';
+        TaskLogger::log($task, 'Deep review failed', $level, ['reason' => $reason, 'error' => $exception->getMessage()]);
 
         // A review that is already posted and recorded as done is never turned into a failure.
         try {

@@ -1,4 +1,4 @@
-import type { ThreadRequestStatus } from '@/types/threads';
+import type { ThreadListData, ThreadListRow, ViewerState } from '@/types/shell';
 
 export type DesktopTabStatus = 'none' | 'working' | 'needsYou' | 'failed';
 
@@ -15,18 +15,34 @@ export function desktopBridge(): YakDesktopBridge | null {
     return (globalThis as { yakDesktop?: YakDesktopBridge }).yakDesktop ?? null;
 }
 
-const STATUS_BY_KEY: Record<ThreadRequestStatus['key'], DesktopTabStatus> = {
-    working: 'working',
-    needs_you: 'needsYou',
-    waiting_for_co_owner: 'needsYou',
-    stopped: 'none',
-    done: 'none',
-    closed: 'none',
-};
+/** The state the sidebar shows for a thread: its own row, or its row under a main thread; null when the list does not hold it. */
+export function viewerStateInList(list: ThreadListData | null, threadId: string): ViewerState | null {
+    const find = (rows: ThreadListRow[]): ThreadListRow | undefined => {
+        for (const row of rows) {
+            const found = row.id === threadId ? row : find(row.children);
 
-/** The tab's dot says what the thread list's dot says: accent needs you, red failed, blue working. */
-export function tabStatusForThread(thread: { status: Pick<ThreadRequestStatus, 'key'>; hasFailed: boolean }): DesktopTabStatus {
-    const status = STATUS_BY_KEY[thread.status.key];
+            if (found) {
+                return found;
+            }
+        }
+    };
+    const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.threads ?? []), ...(list?.merged ?? [])]);
 
-    return status === 'needsYou' ? status : thread.hasFailed ? 'failed' : status;
+    return rows?.viewerState ?? null;
+}
+
+/** The tab's dot says what the thread list's state says: accent when it is your move, blue while it works. */
+export function tabStatusForThread(viewerState: ViewerState | null): DesktopTabStatus {
+    switch (viewerState) {
+        case 'needs_you':
+        case 'review_for_you':
+        case 'ready_to_merge':
+        case 'your_turn':
+            return 'needsYou';
+        case 'working':
+        case 'checks_running':
+            return 'working';
+        default:
+            return 'none';
+    }
 }

@@ -24,6 +24,6 @@ extension ThreadList {
             threads: threads.filter(matches), needsYouCount: needsYouCount, hasAnyThreads: hasAnyThreads,
             reviewCount: reviewCount, needsGitHubLink: needsGitHubLink, gitHubLinkPath: gitHubLinkPath,
             reviewGroups: reviewGroups.map { ReviewGroup(key: $0.key, label: $0.label, rows: $0.rows.filter(matches)) },
-            facets: facets)
+            facets: facets, attentionCount: attentionCount)
     }
 }

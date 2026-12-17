@@ -73,7 +73,7 @@ test('the shortcuts dialog lists the keys for pull requests, questions and the b
 });
 
 test('failures with the same title are one row with a count and say Failed in words', async ({ yak, page }) => {
-    const fail = (list: { needsYou: object[] }) => Object.assign(list.needsYou[0], { isFailed: true, failureCount: 3, needsYouReason: null, needsYouLabel: null, status: 'failed', title: 'Fix the flaky test', children: [] });
+    const fail = (list: { needsYou: object[] }) => Object.assign(list.needsYou[0], { isFailed: true, failureCount: 3, needsYouReason: null, needsYouLabel: null, viewerState: 'needs_you', stateLine: 'Failed', status: 'failed', title: 'Fix the flaky test', children: [] });
     const list = savedPage('thread/families/pull-requests').answers!['/threads/list'];
     fail(list);
     yak.answer('GET', '/threads/list', { json: list });

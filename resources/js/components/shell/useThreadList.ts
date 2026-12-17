@@ -1,15 +1,44 @@
-import { router } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { keepHeldRows } from '@/components/shell/heldRows';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
+import { badgeCount } from '@/components/shell/threadStates';
 import { heldThreadRows } from '@/lib/threadLifecycle';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
 import { list } from '@/routes/threads';
+import { getEcho } from '@/threads/realtime/echo';
+import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
+import type { SharedProps } from '@/types/shared';
 import type { ThreadListData, ThreadListFilter } from '@/types/shell';
 
-const REFRESH_INTERVAL_MS = 5000;
+/** The safety net under the live channel, which tells the list when it changed. */
+const REFRESH_INTERVAL_MS = 60000;
+const LIST_CHANGED_EVENT = '.thread-list.changed';
 const REQUEST_TIMEOUT_MS = 20000;
 const FILTERS_STORAGE_KEY = 'yak.threadList.filters';
+
+/** The attention count of the list on screen, so the badge changes in the same frame as the groups. */
+let liveAttentionCount: number | undefined;
+const attentionListeners = new Set<() => void>();
+
+function publishAttentionCount(count: number | undefined): void {
+    liveAttentionCount = count;
+    attentionListeners.forEach((listener) => listener());
+}
+
+/** The number on the Threads badge: the open list's live count, else the one the page brought. */
+export function useBadgeCount(props: Pick<SharedProps, 'nav' | 'threadList'>): number | undefined {
+    const live = useSyncExternalStore(
+        (listener) => {
+            attentionListeners.add(listener);
+
+            return () => attentionListeners.delete(listener);
+        },
+        () => liveAttentionCount,
+    );
+
+    return live ?? badgeCount(props.nav, props.threadList);
+}
 
 type StoredFilters = { sources: string[]; starters: string[]; repos: string[] };
 
@@ -27,9 +56,10 @@ function readStoredFilters(): StoredFilters {
 
 /**
  * The sidebar thread list: starts from the shared first-paint data, then
- * refetches on filter change and every five seconds. A filter change aborts
- * the request in flight; a timed refresh waits for it, so a link slower than
- * the interval still gets answers.
+ * refetches on filter change, when the server says on the person's channel that
+ * the list changed, and every minute while the tab is visible. A filter change
+ * aborts the request in flight; a background refresh waits for it, so a link
+ * slower than the interval still gets answers.
  */
 export function useThreadList(initial: ThreadListData | null, openThread: { threadId: string | null; listTab: unknown } = { threadId: null, listTab: null }) {
     const [storedFilters] = useState(readStoredFilters);
@@ -46,7 +76,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     const [isLoading, setIsLoading] = useState(false);
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
+    const pendingRefresh = useRef(false);
     const isFirstRun = useRef(true);
+    const userId = usePage<SharedProps>().props.auth.user?.id;
 
     // A different thread opens: show the tab that holds it, and keep the way back to the tab the person had.
     useEffect(() => {
@@ -60,6 +92,11 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             setFilter(follow.tab);
         }
     }, [openThread.threadId, openThread.listTab, filter]);
+
+    useEffect(() => {
+        publishAttentionCount(data?.attentionCount);
+    }, [data]);
+    useEffect(() => () => publishAttentionCount(undefined), []);
 
     const selectTab = (tab: ThreadListFilter) => {
         setReturnTo(null);
@@ -90,7 +127,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
 
     /** Shows a saved view: its tab and exactly its filters. */
     const applyView = (view: { filter: ThreadListFilter } & StoredFilters) => {
-        selectTab(view.filter);
+        selectTab(asListTab(view.filter) ?? 'mine');
         setSources(view.sources);
         setStarters(view.starters);
         setRepos(view.repos);
@@ -121,6 +158,11 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 if (controllerRef.current === controller) {
                     isFetching.current = false;
                     setIsLoading(false);
+                    // A change that arrived mid-flight was not in this answer, so read once more.
+                    if (pendingRefresh.current) {
+                        pendingRefresh.current = false;
+                        void fetchList(false);
+                    }
                 }
             }
         };
@@ -128,7 +170,17 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         const isInitialState = isFirstRun.current && !hasStoredFilters && initialFilter === 'mine';
         isFirstRun.current = false;
         const timeout = isInitialState ? null : window.setTimeout(() => void fetchList(true), 0);
-        const interval = window.setInterval(() => !isFetching.current && void fetchList(false), REFRESH_INTERVAL_MS);
+        const refreshQuietly = () => !isFetching.current && void fetchList(false);
+        const stopPolling = pollWhileVisible(refreshQuietly, { intervalMs: REFRESH_INTERVAL_MS });
+        const echo = userId === undefined ? null : getEcho();
+        const refreshOnChange = () => {
+            if (isFetching.current) {
+                pendingRefresh.current = true;
+            } else {
+                void fetchList(false);
+            }
+        };
+        const channel = echo?.private(`user.${userId}`).listen(LIST_CHANGED_EVENT, refreshOnChange);
 
         const onRefresh = () => void fetchList(false);
         window.addEventListener(THREAD_LIST_REFRESH_EVENT, onRefresh);
@@ -147,10 +199,12 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             if (timeout !== null) {
                 window.clearTimeout(timeout);
             }
-            window.clearInterval(interval);
+            stopPolling();
+            // Other parts of the page listen on the same channel, so only this listener goes.
+            channel?.stopListening(LIST_CHANGED_EVENT, refreshQuietly);
             controllerRef.current?.abort();
         };
-    }, [filter, sources, starters, repos]);
+    }, [filter, sources, starters, repos, userId]);
 
     return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading };
 }

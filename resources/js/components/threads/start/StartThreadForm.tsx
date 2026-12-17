@@ -57,6 +57,7 @@ export function StartThreadForm({
     example,
     startWork,
     initialDescription = '',
+    initialPullRequest,
     isEmbedded = false,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     onStarted?: () => void;
@@ -75,6 +76,8 @@ export function StartThreadForm({
     startWork?: StartWork;
     /** Text the description starts with. */
     initialDescription?: string;
+    /** A pull request the thread continues, looked up and picked once the composer opens. */
+    initialPullRequest?: PullRequestLink;
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
@@ -232,6 +235,15 @@ export function StartThreadForm({
             }
         }
     };
+
+    const initialPullRequestKey = initialPullRequest === undefined ? null : `${initialPullRequest.repo}#${initialPullRequest.number}`;
+    useEffect(() => {
+        if (initialPullRequest !== undefined) {
+            void pickLink(initialPullRequest).then((problem) => problem !== null && setLinkProblem(`${problem} Yak starts a new branch.`));
+        }
+        // Only another pull request is a new pick.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [initialPullRequestKey]);
 
     const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
     const [activeIndex, setActiveIndex] = useState(0);

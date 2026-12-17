@@ -175,7 +175,7 @@ trait FinishesAgentRuns
                 $this->pushOntoExternalBranch($shell, $container, $repository, $this->task->branch_name);
             } else {
                 ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
-                    $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 60);
+                    $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 300);
 
                     if ($pushResult->exitCode() !== 0) {
                         throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");

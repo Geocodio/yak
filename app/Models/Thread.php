@@ -19,6 +19,7 @@ use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
 use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
@@ -87,6 +88,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $lock_acquired_at
  * @property CarbonImmutable|null $blocked_at
  * @property CarbonImmutable|null $last_activity_at
+ * @property CarbonImmutable|null $last_pull_request_event_at
  * @property bool $builds_on_existing_branch the branch existed before the thread, so Yak only adds commits to it
  * @property int|null $started_from_pull_request the pull request a person started the thread from
  * @property CarbonImmutable|null $closed_at
@@ -145,6 +147,8 @@ use Illuminate\Support\Str;
 #[ScopedBy(VisibleThreadScope::class)]
 class Thread extends Model
 {
+    use RecordsThreadStates;
+
     public const UNKNOWN_REPOSITORY = 'unknown';
 
     /** @use HasFactory<ThreadFactory> */
@@ -207,6 +211,7 @@ class Thread extends Model
             'lock_acquired_at' => 'immutable_datetime',
             'blocked_at' => 'immutable_datetime',
             'last_activity_at' => 'immutable_datetime',
+            'last_pull_request_event_at' => 'immutable_datetime',
             'closed_at' => 'immutable_datetime',
             'shared_work_started_at' => 'immutable_datetime',
             'first_comment_at' => 'immutable_datetime',
@@ -891,5 +896,18 @@ class Thread extends Model
     public function isOpen(): bool
     {
         return $this->status === ThreadStatus::Open;
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function threadStateColumns(): array
+    {
+        return ['status', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title'];
+    }
+
+    protected function threadIdForStates(): ?int
+    {
+        return $this->id;
     }
 }

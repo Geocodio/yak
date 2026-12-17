@@ -1,59 +1,40 @@
 import { cn } from '@geocodio/console-ui';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
 import { ThreadRow } from '@/components/shell/ThreadRow';
-import type { ThreadListRow } from '@/types/shell';
+import { UnthreadedPullRequestRow } from '@/components/shell/UnthreadedPullRequestRow';
+import type { ListGroup } from '@/components/shell/threadStates';
 
-export function ThreadGroup({
-    groupKey,
-    title,
-    count,
-    rows,
-    activeThreadId = null,
-    collapsible = false,
-    defaultCollapsed = false,
-    testId,
-    isCountMuted = false,
-}: {
-    groupKey: string;
-    title: string;
-    count?: number;
-    rows: ThreadListRow[];
-    activeThreadId?: string | null;
-    collapsible?: boolean;
-    defaultCollapsed?: boolean;
-    testId?: string;
-    isCountMuted?: boolean;
-}) {
-    const [isCollapsed, setIsCollapsed] = useState(defaultCollapsed);
-
-    if (rows.length === 0) {
-        return null;
-    }
+/** One group of the list under a header that folds it. The count wears the accent only on the groups the badge counts. */
+export function ThreadGroup({ group, isCollapsed, onToggle, activeThreadId = null }: { group: ListGroup; isCollapsed: boolean; onToggle: () => void; activeThreadId?: string | null }) {
+    const count = group.rows.length + group.pullRequests.length;
 
     return (
-        <section className="flex flex-col gap-px" data-testid={testId ?? `thread-group-${groupKey}`} aria-label={title}>
-            <h3 className="flex items-center gap-2 px-2 pb-1 pt-3 text-[11.5px] font-medium text-muted">
-                {collapsible ? (
-                    <button
-                        type="button"
-                        aria-expanded={!isCollapsed}
-                        onClick={() => setIsCollapsed((value) => !value)}
-                        className="flex items-center gap-1 hover:text-body"
-                    >
-                        <ChevronRight size={11} aria-hidden className={isCollapsed ? '' : 'rotate-90'} />
-                        {title}
-                    </button>
-                ) : (
-                    title
-                )}
-                {count !== undefined && count > 0 ? (
-                    <span className={cn('tnum rounded-pill px-1.5 text-[10.5px]', isCountMuted ? 'bg-panel-2 text-muted' : 'bg-accent-soft text-accent-text')} data-testid="thread-group-count">{count}</span>
-                ) : null}
+        <section className="flex flex-col gap-px" data-testid={`thread-group-${group.slug}`} aria-label={group.title}>
+            <h3>
+                <button
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    onClick={onToggle}
+                    data-testid={`thread-group-toggle-${group.slug}`}
+                    className="flex w-full items-center gap-1.5 rounded-control px-2 pb-1 pt-3.5 text-left text-[11.5px] font-medium text-muted hover:text-body focus-visible:text-body"
+                >
+                    <ChevronRight size={10} strokeWidth={3} aria-hidden className={cn('shrink-0 transition-transform duration-200 motion-reduce:transition-none', !isCollapsed && 'rotate-90')} />
+                    {group.title}
+                    <span className={cn('tnum rounded-pill px-1.5 text-[10.5px] leading-4', group.isLoud ? 'bg-accent-soft text-accent-text' : 'bg-panel-2 text-muted')} data-testid="thread-group-count">
+                        {count}
+                    </span>
+                </button>
             </h3>
-            {isCollapsed ? null : rows.map((row) => (
-                <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} />
-            ))}
+            {isCollapsed ? null : (
+                <>
+                    {group.rows.map((row) => (
+                        <ThreadRow key={row.id} row={row} active={row.id === activeThreadId} activeThreadId={activeThreadId} />
+                    ))}
+                    {group.pullRequests.map((pullRequest) => (
+                        <UnthreadedPullRequestRow key={pullRequest.url} pullRequest={pullRequest} />
+                    ))}
+                </>
+            )}
         </section>
     );
 }

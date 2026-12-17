@@ -33,6 +33,16 @@
                 "starters": [],
                 "repos": []
             },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -46,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -247,7 +257,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Aut nisi ipsa omnis doloribus.",
+                "text": "Consequatur earum aut consectetur cupiditate quae ut sit.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -276,7 +286,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Aut nisi ipsa omnis doloribus.</p>\n",
+                "bodyHtml": "<p>Consequatur earum aut consectetur cupiditate quae ut sit.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -287,11 +297,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9X8VX2CVJPH8PXYKB8KVWPS",
+                "id": "01MA02BB9H9BEH369STZF121K1",
                 "name": "one-page.html",
                 "kind": "report",
-                "sizeBytes": 1840100,
-                "url": "/files/01M9X8VX2CVJPH8PXYKB8KVWPS",
+                "sizeBytes": 2803982,
+                "url": "/files/01MA02BB9H9BEH369STZF121K1",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -302,11 +312,11 @@
                 "versions": []
             },
             {
-                "id": "01M9X8VX2D21K66YD1CRVNCGZR",
+                "id": "01MA02BB9J4M7CZH5P7HNJGKRA",
                 "name": "steps.html",
                 "kind": "report",
-                "sizeBytes": 696979,
-                "url": "/files/01M9X8VX2D21K66YD1CRVNCGZR",
+                "sizeBytes": 4650338,
+                "url": "/files/01MA02BB9J4M7CZH5P7HNJGKRA",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -568,7 +578,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -629,7 +639,7 @@
                         "reason": "Which invite page do you like more?",
                         "outputKind": "shared_file",
                         "file": {
-                            "artifactId": "01M9X8VX2CVJPH8PXYKB8KVWPS",
+                            "artifactId": "01MA02BB9H9BEH369STZF121K1",
                             "fileName": "one-page.html"
                         },
                         "variants": {

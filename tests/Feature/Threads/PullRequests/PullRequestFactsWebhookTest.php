@@ -8,6 +8,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\PullRequestFacts;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -145,6 +146,8 @@ it('lists a thread under approved after the viewer approves the head commit by w
 it('keeps the normal review handler running when recording the facts throws', function () {
     $facts = Mockery::mock(PullRequestFacts::class);
     $facts->shouldReceive('recordReview')->andThrow(new RuntimeException('storage down'));
+    $facts->shouldReceive('rowsForEvent')->andReturn(new Collection);
+    $facts->shouldReceive('touchThreads');
     app()->instance(PullRequestFacts::class, $facts);
     Log::spy();
 

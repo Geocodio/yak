@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 1
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -544,7 +558,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "jpnm3mfg": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+            "4hqzf2j3": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -595,7 +609,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

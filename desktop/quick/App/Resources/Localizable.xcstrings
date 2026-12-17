@@ -221,6 +221,36 @@
         }
       }
     },
+    "Merge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merge"
+          }
+        }
+      }
+    },
+    "Ready to merge" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready to merge"
+          }
+        }
+      }
+    },
+    "Review for you" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Review for you"
+          }
+        }
+      }
+    },
     "Setup failed. Open Yak to try again." : {
       "localizations" : {
         "en" : {
@@ -1959,6 +1989,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "This hotkey cannot be used. Pick one with Command, Option or Control."
+          }
+        }
+      }
+    },
+    "Your turn" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your turn"
           }
         }
       }

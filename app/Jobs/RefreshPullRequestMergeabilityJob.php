@@ -4,22 +4,32 @@ namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
 use App\Services\Threads\PullRequests\PullRequestFacts;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Throwable;
 
 /**
  * Copies GitHub's mergeable_state for one pull request onto its thread
- * repository rows. GitHub computes it lazily, so a null answer is retried.
+ * repository rows, with whether the base branch requires status checks. GitHub computes the state lazily, so a null
+ * answer is retried. A burst of check events for one pull request collapses into one run.
  */
-class RefreshPullRequestMergeabilityJob implements ShouldQueue
+class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
     public int $tries = 5;
 
+    public int $uniqueFor = 10;
+
     public function __construct(public string $repoFullName, public int $prNumber)
     {
         $this->onQueue('default');
+    }
+
+    public function uniqueId(): string
+    {
+        return "{$this->repoFullName}#{$this->prNumber}";
     }
 
     /**
@@ -36,6 +46,8 @@ class RefreshPullRequestMergeabilityJob implements ShouldQueue
 
         $facts->recordPullRequest($pullRequest + ['number' => $this->prNumber], $this->repoFullName);
 
+        $this->recordRequiredChecks($github, $facts, (string) data_get($pullRequest, 'base.ref', ''));
+
         if (($pullRequest['mergeable'] ?? null) === null) {
             if ($this->attempts() < $this->tries) {
                 $this->release($this->backoff()[$this->attempts() - 1]);
@@ -46,6 +58,27 @@ class RefreshPullRequestMergeabilityJob implements ShouldQueue
 
         foreach ($facts->rowsFor($this->repoFullName, $this->prNumber) as $row) {
             $row->pull_request_mergeable_state = (string) ($pullRequest['mergeable_state'] ?? 'unknown');
+            $row->save();
+        }
+    }
+
+    /**
+     * Leaves the stored answer unchanged when GitHub cannot say.
+     */
+    private function recordRequiredChecks(AppService $github, PullRequestFacts $facts, string $baseBranch): void
+    {
+        if ($baseBranch === '') {
+            return;
+        }
+
+        try {
+            $hasRequiredChecks = $github->hasRequiredStatusChecks((int) config('yak.channels.github.installation_id'), $this->repoFullName, $baseBranch);
+        } catch (Throwable) {
+            return;
+        }
+
+        foreach ($facts->rowsFor($this->repoFullName, $this->prNumber) as $row) {
+            $row->base_has_required_checks = $hasRequiredChecks;
             $row->save();
         }
     }

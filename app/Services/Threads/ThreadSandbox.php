@@ -41,6 +41,8 @@ class ThreadSandbox
      */
     private const LOCK_SECONDS = 1500;
 
+    public const AFTER_TURN_HOLDER = 'after-turn';
+
     /** Seconds the sweep leaves a sandbox alone after its work could not be pushed. */
     private const PRESERVE_BACKOFF_SECONDS = 3600;
 
@@ -83,16 +85,31 @@ class ThreadSandbox
     }
 
     /**
-     * Keeps every pause off the sandbox while after-turn work runs in it. The TTL frees a hold that a crashed job left.
+     * Keeps every pause off the sandbox while work runs in it. Each holder has its own entry, so one holder's release
+     * leaves another's hold in place; the after-turn work shares the default holder, which the listener sets and the
+     * finisher releases. The TTL frees a hold that a crashed job left.
      */
-    public function holdAwake(Thread $thread, int $seconds): void
+    public function holdAwake(Thread $thread, int $seconds, string $holder = self::AFTER_TURN_HOLDER): void
     {
-        Cache::put($this->holdKey($thread), true, $seconds);
+        $this->updateHolds($thread, function (array $holds) use ($holder, $seconds): array {
+            $holds[$holder] = now()->getTimestamp() + $seconds;
+
+            return $holds;
+        });
     }
 
-    public function releaseHold(Thread $thread): void
+    public function releaseHold(Thread $thread, string $holder = self::AFTER_TURN_HOLDER): void
     {
-        Cache::forget($this->holdKey($thread));
+        $this->updateHolds($thread, function (array $holds) use ($holder): array {
+            unset($holds[$holder]);
+
+            return $holds;
+        });
+    }
+
+    public function isHeld(Thread $thread): bool
+    {
+        return $this->liveHolds($thread) !== [];
     }
 
     public function pauseIfIdle(Thread $thread): void
@@ -110,7 +127,7 @@ class ThreadSandbox
         try {
             $thread->refresh();
 
-            if ($thread->sandbox_state !== ThreadSandboxState::Running || Cache::has($this->holdKey($thread)) || $thread->isSandboxBusy() || app(ThreadPreviewActivity::class)->isActive($thread) || $this->hasOpenSession($thread) || $this->previewServer->isStarting($thread)) {
+            if ($thread->sandbox_state !== ThreadSandboxState::Running || $this->isHeld($thread) || $thread->isSandboxBusy() || app(ThreadPreviewActivity::class)->isActive($thread) || $this->hasOpenSession($thread) || $this->previewServer->isStarting($thread)) {
                 return;
             }
 
@@ -821,6 +838,30 @@ class ThreadSandbox
     private function holdKey(Thread $thread): string
     {
         return "thread-sandbox:hold:{$thread->id}";
+    }
+
+    /** @return array<string, int> each holder and the Unix time its hold ends */
+    private function liveHolds(Thread $thread): array
+    {
+        $holds = Cache::get($this->holdKey($thread));
+
+        return is_array($holds) ? array_filter($holds, fn (int $until): bool => $until > now()->getTimestamp()) : [];
+    }
+
+    /** @param  callable(array<string, int>): array<string, int>  $change */
+    private function updateHolds(Thread $thread, callable $change): void
+    {
+        Cache::lock($this->holdKey($thread) . ':lock', 10)->block(5, function () use ($thread, $change): void {
+            $holds = $change($this->liveHolds($thread));
+
+            if ($holds === []) {
+                Cache::forget($this->holdKey($thread));
+
+                return;
+            }
+
+            Cache::put($this->holdKey($thread), $holds, max($holds) - now()->getTimestamp());
+        });
     }
 
     private function lockName(Thread $thread): string

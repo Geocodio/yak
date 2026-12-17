@@ -199,7 +199,7 @@ test('the review count adds only a few queries and builds no rows', function () 
     expect($withOpenPullRequests - $baseline)->toBeLessThanOrEqual(4);
 });
 
-test('only the review tab and the review count read pull request data, and callers can skip the count', function () {
+test('every tab reads pull request data once for the viewer state, and callers can skip the review count', function () {
     $user = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'pull_request_state' => 'open', 'pull_request_number' => 1]);
@@ -213,8 +213,8 @@ test('only the review tab and the review count read pull request data, and calle
         return $count;
     };
 
-    expect($reviewQueries(fn () => ThreadList::for($user, withReviewCount: false)))->toBe(0)
-        ->and($reviewQueries(fn () => ThreadList::for($user)))->toBeLessThanOrEqual(2)
+    expect($reviewQueries(fn () => ThreadList::for($user, withReviewCount: false)))->toBeLessThanOrEqual(3)
+        ->and($reviewQueries(fn () => ThreadList::for($user)))->toBeLessThanOrEqual(5)
         ->and($reviewQueries(fn () => ThreadList::for($user, ThreadListFilter::Review)))->toBeGreaterThanOrEqual(1);
     expect(ThreadList::for($user, withReviewCount: false)['reviewCount'])->toBe(0);
 });

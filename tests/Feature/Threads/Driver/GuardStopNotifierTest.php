@@ -14,10 +14,10 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Exceptions;
 
 it('pushes to the driver and dispatches no job', function () {
-    Bus::fake();
     $driver = User::factory()->create();
     $thread = Thread::factory()->create();
     $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'driver_user_id' => $driver->id]);
+    Bus::fake();
     $push = Mockery::mock(ThreadPush::class);
     $push->shouldReceive('send')->once()->withArgs(fn ($event, $given, $recipients, $body, $tag) => $event === PushEvent::NeedsYou
         && $given->is($thread)

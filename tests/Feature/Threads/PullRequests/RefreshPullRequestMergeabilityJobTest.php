@@ -9,6 +9,8 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\PullRequestFacts;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -76,7 +78,9 @@ it('dispatches on synchronize and on base change', function () {
     Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 
     postMergeabilityWebhook('pull_request', mergeabilityPullRequestPayload('synchronize'));
+    Cache::lock(UniqueLock::getKey(new RefreshPullRequestMergeabilityJob('acme/app', 42)))->forceRelease();
     postMergeabilityWebhook('pull_request', mergeabilityPullRequestPayload('edited', ['changes' => ['base' => ['ref' => ['from' => 'dev']]]]));
+    Cache::lock(UniqueLock::getKey(new RefreshPullRequestMergeabilityJob('acme/app', 42)))->forceRelease();
     postMergeabilityWebhook('pull_request', mergeabilityPullRequestPayload('edited', ['changes' => ['title' => ['from' => 'x']]]));
 
     Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, 2);

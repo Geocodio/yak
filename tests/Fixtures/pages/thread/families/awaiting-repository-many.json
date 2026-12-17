@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Which repository?"
                 }
             ],
             "threads": [],
@@ -83,6 +87,16 @@
                 ],
                 "repos": []
             },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
             "views": []
         },
         "nav": {
@@ -96,8 +110,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -183,7 +197,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "show-jane-in-cote-divoire-on-the-map-vaoni3",
+            "name": "show-jane-in-cote-divoire-on-the-map-ffcnsb",
             "title": "Show Jane in Cote d'Ivoire on the map",
             "repo": "unknown",
             "kind": "general",
@@ -606,7 +620,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6d99fb7e32fb46ed229fe3cc24fa2da6",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -1399,7 +1399,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'completed_at' => now(),
         ]);
 
-        TaskLogger::error($this->task, 'Review failed', ['error' => $message]);
+        // A usage limit is a condition of the shared Claude account, not a fault to report.
+        $level = $stop !== null && TaskStop::isUsageLimitStop($stop) ? 'info' : 'error';
+        TaskLogger::log($this->task, 'Review failed', $level, ['error' => $message]);
         app(ReviewCheck::class)->failed($this->task);
 
         $this->notifySourceOfFailure($message, $stop);

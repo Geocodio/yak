@@ -11,10 +11,12 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\GitHubKeyDirectory;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SshWake;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -89,6 +91,7 @@ it('lets nobody into a running sandbox until its GitHub tokens match the thread\
     expect(app(TerminalSessions::class)->open(User::factory()->create(), $thread, 'https://yak.example.test')->outcome)->toBe(TerminalSessionResult::WAITING);
 
     $current = true;
+    Cache::put(SandboxShellUser::readyCacheKey($thread), true, 3600);
     $keys = Mockery::mock(SandboxAuthorizedKeys::class);
     $keys->shouldReceive('sync')->once();
     app()->instance(SandboxAuthorizedKeys::class, $keys);

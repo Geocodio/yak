@@ -100,7 +100,9 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
+use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
+use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
@@ -711,9 +713,29 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-requests.show');
     Route::put('threads/{thread}/pull-requests/order', MergeOrderController::class)
         ->name('threads.pull-requests.order');
+    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
+        ->name('threads.pull-requests.mark-reviewed')
+        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);
+    Route::post('threads/{thread}/pull-requests/merge-all', [PullRequestActionsController::class, 'mergeAll'])
+        ->name('threads.pull-requests.merge-all');
+    Route::post('threads/{thread}/pull-requests/{row}/merge', [PullRequestActionsController::class, 'merge'])
+        ->name('threads.pull-requests.merge')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/draft', [PullRequestActionsController::class, 'draft'])
+        ->name('threads.pull-requests.draft')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/ready', [PullRequestActionsController::class, 'ready'])
+        ->name('threads.pull-requests.ready')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/update-branch', [PullRequestActionsController::class, 'updateBranch'])
+        ->name('threads.pull-requests.update-branch')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/request-review', [PullRequestActionsController::class, 'requestReview'])
+        ->name('threads.pull-requests.request-review')
+        ->whereNumber('row');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
     Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');

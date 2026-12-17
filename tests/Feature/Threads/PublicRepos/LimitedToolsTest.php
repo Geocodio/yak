@@ -81,6 +81,14 @@ it('passes every tool to the inner router for a thread without limits', function
         ->and($router->handle($open, new YakToolCall('c2', 'request_details', []))->content)->toBe('inner');
 });
 
+it('passes request_github_link to the inner router for a limited thread', function (): void {
+    $inner = Mockery::mock(YakToolRouter::class);
+    $inner->shouldReceive('handle')->once()->andReturn(new YakToolResult(false, 'inner'));
+    $router = new PublicRepoToolRouter($inner, app(LimitCardPublisher::class));
+
+    expect($router->handle(limitedToolsThread(), new YakToolCall('c1', 'request_github_link', ['reason' => 'comment on #1']))->content)->toBe('inner');
+});
+
 it('knows every Yak tool as allowed or refused', function (): void {
     $names = [...array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all()), 'connection_call'];
     $refused = ['connection_call', ...PublicRepoToolRouter::HIDDEN_TOOLS];

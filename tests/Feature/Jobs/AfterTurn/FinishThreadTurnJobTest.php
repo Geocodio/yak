@@ -141,6 +141,7 @@ it('wakes the sandbox and refreshes the git token again when the first attempt h
             throw new RuntimeException('Could not write a GitHub token into the sandbox');
         }
     });
+    $credentials->shouldReceive('retirePersonTokens')->once();
     app()->instance(ThreadGitHubCredentials::class, $credentials);
     [$task, $run] = endedTurn();
 
@@ -154,6 +155,7 @@ it('does not fail the task when the git token cannot be refreshed even after wak
     fakeAfterTurnCollaborators();
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('refresh')->twice()->andThrow(new RuntimeException('Could not write a GitHub token into the sandbox'));
+    $credentials->shouldReceive('retirePersonTokens')->once();
     app()->instance(ThreadGitHubCredentials::class, $credentials);
     [$task, $run] = endedTurn();
 

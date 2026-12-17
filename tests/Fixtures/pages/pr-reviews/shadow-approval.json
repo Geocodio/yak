@@ -59,7 +59,11 @@
                     },
                     "lastActivityAt": null,
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 0,
@@ -88,6 +92,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -207,16 +221,16 @@
         "actionRun": null,
         "runs": [
             {
-                "id": "hdh90mhn",
+                "id": "6y043m3z",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:30:00+00:00",
-                "commit": "44d43ac",
+                "commit": "addea58",
                 "model": null,
                 "stepCount": 0,
                 "durationSeconds": 0,
                 "costUsd": 0,
-                "verdict": "<p>Velit saepe perferendis sed et veniam.</p>\n",
+                "verdict": "<p>Minima et consequatur earum aut consectetur.</p>\n",
                 "counts": {
                     "mustFix": 0,
                     "shouldFix": 0,
@@ -249,14 +263,14 @@
                         "shouldFix": 0,
                         "consider": 0
                     },
-                    "summaryHtml": "<p>Velit saepe perferendis sed et veniam.</p>\n",
+                    "summaryHtml": "<p>Minima et consequatur earum aut consectetur.</p>\n",
                     "comments": []
                 },
                 "error": null,
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/api/50/runs/hdh90mhn/log",
+                "logUrl": "/pr-reviews/for/acme/api/50/runs/6y043m3z/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": null
@@ -289,7 +303,7 @@
         }
     },
     "url": "/pr-reviews/for/acme/api/50",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",

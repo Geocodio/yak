@@ -3,8 +3,12 @@
 namespace App\Jobs\Settings;
 
 use App\Jobs\Concerns\ReportsToActionRun;
+use App\Jobs\SpreadPersonGhTokenJob;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\User;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Ssh\GitHubKeyDirectory;
+use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -93,10 +97,30 @@ class ConnectGitHubAccountJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
+        // A turn already running in a sandbox whose gh is read-only picks the new token up.
+        rescue(fn () => SpreadPersonGhTokenJob::dispatch($user->id));
+        $this->closeLinkCards($user);
+
         $run->heartbeat('Fetching your SSH keys');
         $keyDirectory->refresh($user, true);
 
         $run->succeed(['login' => $user->github_login]);
+    }
+
+    /**
+     * Linking answers every open Connect GitHub card of the person. Only the link that closes a card goes on with its
+     * thread, so two links at the same moment start one turn.
+     */
+    private function closeLinkCards(User $user): void
+    {
+        foreach (ThreadGitHubLinkRequest::query()->where('user_id', $user->id)->where('state', 'open')->get() as $card) {
+            if (ThreadGitHubLinkRequest::query()->whereKey($card->id)->where('state', 'open')->update(['state' => 'done']) === 0) {
+                continue;
+            }
+
+            ThreadPageRevision::bump($card->thread_id);
+            app(ConnectionReadyTurn::class)->startAfterGitHubLink($card);
+        }
     }
 
     /**

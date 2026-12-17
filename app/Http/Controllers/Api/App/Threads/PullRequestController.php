@@ -7,11 +7,13 @@ use App\Http\Controllers\Threads\ThreadPullRequestController;
 use App\Http\Requests\Api\App\OpenAppPullRequestRequest;
 use App\Http\Requests\Api\App\ReorderAppMergeOrderRequest;
 use App\Http\Resources\ActionRunData;
+use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\OpenThreadPullRequestJob;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\PullRequests\AskToFix;
+use App\Services\Threads\PullRequests\CleanMergeCheck;
 use App\Services\Threads\PullRequests\MergeOrder;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
@@ -73,5 +75,20 @@ class PullRequestController extends Controller
         $askToFix->request($thread, $repository);
 
         return response()->json(['status' => 'sent']);
+    }
+
+    /**
+     * The desktop menu's Merge: merges the thread's open pull requests in merge order with the person's remembered
+     * method, only when every one is clean (judged from stored facts). Anything else answers 409 with a reason and
+     * merges nothing, so the app opens the thread. 202 `merging` with the run; the run's result says what merged.
+     */
+    public function merge(Request $request, Thread $thread, CleanMergeCheck $cleanMergeCheck): JsonResponse
+    {
+        $user = $request->user() ?? abort(401);
+        $heads = $cleanMergeCheck->headShasOrRefuse($thread, $user);
+
+        $run = ActionRuns::startAndDispatch($thread, MergeAllPullRequestsJob::KIND, $user, fn (ActionRun $run) => MergeAllPullRequestsJob::dispatch($run->id, $thread->id, $user->id, $heads, null));
+
+        return response()->json(['status' => 'merging', 'run' => ActionRunData::for($run)], 202);
     }
 }

@@ -52,7 +52,7 @@ class PublishHeldWorkJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $sandbox->holdAwake($thread, $this->timeout);
+        $sandbox->holdAwake($thread, $this->timeout, 'publish-held-work');
 
         try {
             if (! $sandbox->ensureAwake($thread)->ready) {
@@ -79,7 +79,7 @@ class PublishHeldWorkJob implements ShouldBeUnique, ShouldQueue
                 $outcomes->recordPublished($thread);
             }
         } finally {
-            $sandbox->releaseHold($thread);
+            $sandbox->releaseHold($thread, 'publish-held-work');
             $sandbox->pauseIfIdle($thread);
         }
 

@@ -97,7 +97,14 @@ class VisibilityRoutes
         'threads.stack.drop' => ['POST', '/threads/{child}/stack/drop'],
         'threads.pull-requests.show' => ['GET', '/threads/{thread}/pull-requests'],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
+        'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
+        'threads.pull-requests.merge' => ['POST', '/threads/{thread}/pull-requests/{row}/merge', ['head_sha' => 'abc1234'], 202],
+        'threads.pull-requests.merge-all' => ['POST', '/threads/{thread}/pull-requests/merge-all', ['heads' => ['1' => 'abc1234']], 422],
+        'threads.pull-requests.draft' => ['POST', '/threads/{thread}/pull-requests/{row}/draft', [], 202],
+        'threads.pull-requests.ready' => ['POST', '/threads/{thread}/pull-requests/{row}/ready', [], 202],
+        'threads.pull-requests.update-branch' => ['POST', '/threads/{thread}/pull-requests/{row}/update-branch', ['head_sha' => 'abc1234'], 202],
+        'threads.pull-requests.request-review' => ['POST', '/threads/{thread}/pull-requests/{row}/request-review', ['reviewers' => ['jane']], 202],
         'threads.preview.status' => ['GET', '/threads/{thread}/preview/status'],
         'threads.preview.heartbeat' => ['POST', '/threads/{thread}/preview/heartbeat'],
         'threads.preview.restore' => ['POST', '/threads/{thread}/preview/restore', [], 202],
@@ -275,6 +282,8 @@ class VisibilityRoutes
             'settings.ssh-keys', 'settings.ssh-keys.store', 'settings.ssh-keys.refresh', 'settings.ssh-keys.destroy',
             'settings.notifications', 'settings.notifications.preferences', 'settings.notifications.devices.store',
             'settings.notifications.devices.update', 'settings.notifications.devices.destroy', 'settings.notifications.devices.test',
+            // The viewer's own sidebar grouping preference; no thread data.
+            'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.
             'internal.ssh.authorized-keys', 'internal.ssh.listeners', 'internal.ssh.wake', 'internal.ssh.terminal-redeem', 'internal.ssh.terminal-check', 'internal.ssh.activity',
             // Home renders the welcome page or redirects to the viewer's most recent thread; the thread query runs under the visibility scope.

@@ -1,0 +1,239 @@
+<?php
+
+namespace App\Services\Threads;
+
+use App\Enums\ThreadState;
+use Carbon\CarbonInterface;
+
+/**
+ * Decides the state of one thread for one viewer from facts Yak already holds. Pure: no queries, no clock
+ * except the `now` it is given, so every surface (sidebar, app API, MCP, desktop menu, the change record)
+ * gets the same answer.
+ *
+ * @phpstan-type PullRequestFacts array{
+ *     state: 'open'|'draft'|'merged'|'closed',
+ *     ciStatus: 'pending'|'passing'|'failing'|'no_answer'|'none',
+ *     mergeableState: string|null,
+ *     hasRequiredChecks: bool,
+ *     isYakReviewRunning: bool,
+ *     isReviewedByViewer: bool,
+ *     isReviewRequestedFromViewer: bool,
+ *     hasChangesRequested: bool,
+ *     requestedReviewers: list<string>,
+ * }
+ * @phpstan-type Facts array{
+ *     isOpen: bool,
+ *     closedAt: CarbonInterface|null,
+ *     isClosedByPullRequests: bool,
+ *     needsYouLabel: string|null,
+ *     isWorking: bool,
+ *     isQueued: bool,
+ *     isOwner: bool,
+ *     ownerName: string|null,
+ *     waitForOthersText: string|null,
+ *     lastActivityAt: CarbonInterface|null,
+ *     dustAfterDays: int,
+ *     pullRequests: list<PullRequestFacts>,
+ *     childStates: list<ThreadState>,
+ * }
+ * @phpstan-type Decision array{state: ThreadState, isDusty: bool, idleDays: int|null, subline: string|null}
+ */
+class ThreadStateRule
+{
+    /** How long a thread whose pull requests merged stays in the Merged group. */
+    public const MERGED_HOURS = 24;
+
+    /** GitHub's verdicts that let a pull request merge now. `unstable` means only checks that are not required fail. */
+    private const MERGEABLE = ['clean', 'unstable', 'has_hooks'];
+
+    /**
+     * @param  Facts  $facts
+     * @return Decision
+     */
+    public static function decide(array $facts, CarbonInterface $now): array
+    {
+        [$state, $subline] = self::stateOf($facts, $now);
+        $idleDays = $facts['lastActivityAt'] === null ? null : (int) floor($facts['lastActivityAt']->diffInDays($now, true));
+        $isDusty = $facts['isOpen'] && $state->canCollectDust() && $facts['dustAfterDays'] > 0 && $idleDays !== null && $idleDays >= $facts['dustAfterDays'];
+
+        return ['state' => $state, 'isDusty' => $isDusty, 'idleDays' => $idleDays, 'subline' => $subline];
+    }
+
+    /**
+     * @param  Facts  $facts
+     * @return array{0: ThreadState, 1: string|null}
+     */
+    private static function stateOf(array $facts, CarbonInterface $now): array
+    {
+        $pullRequests = $facts['pullRequests'];
+
+        if (! $facts['isOpen']) {
+            $merged = count(array_filter($pullRequests, fn (array $pr): bool => $pr['state'] === 'merged'));
+            $isRecent = $facts['closedAt'] !== null && $facts['closedAt']->greaterThan($now->copy()->subHours(self::MERGED_HOURS));
+
+            if ($facts['isClosedByPullRequests'] && $merged > 0 && $isRecent) {
+                $closed = count(array_filter($pullRequests, fn (array $pr): bool => $pr['state'] === 'closed'));
+
+                return [ThreadState::Merged, $closed === 0 ? 'Merged' : "{$merged} merged, {$closed} closed"];
+            }
+
+            return [ThreadState::Closed, null];
+        }
+
+        $own = self::ownState($facts);
+        // The main row takes the most urgent child state. Ready to merge and Merged need every pull request,
+        // and the family's pull requests already decide those, so a child's say on them does not count.
+        $urgentChild = null;
+
+        foreach ($facts['childStates'] as $childState) {
+            if (in_array($childState, [ThreadState::ReadyToMerge, ThreadState::Merged, ThreadState::Closed], true)) {
+                continue;
+            }
+
+            if ($urgentChild === null || $childState->priority() < $urgentChild->priority()) {
+                $urgentChild = $childState;
+            }
+        }
+
+        if ($urgentChild !== null && $urgentChild->priority() < $own[0]->priority()) {
+            return [$urgentChild, self::childSubline($facts['childStates'], $urgentChild)];
+        }
+
+        return $own;
+    }
+
+    /**
+     * @param  Facts  $facts
+     * @return array{0: ThreadState, 1: string|null}
+     */
+    private static function ownState(array $facts): array
+    {
+        if ($facts['needsYouLabel'] !== null) {
+            return [ThreadState::NeedsYou, $facts['needsYouLabel']];
+        }
+
+        $live = array_values(array_filter($facts['pullRequests'], fn (array $pr): bool => $pr['state'] === 'open' || $pr['state'] === 'draft'));
+        $ready = array_values(array_filter($live, fn (array $pr): bool => $pr['state'] === 'open'));
+
+        // A run on the thread is about to change the head commit, so reviewing or merging now would be early.
+        if ($facts['isWorking'] || $facts['isQueued']) {
+            return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : null];
+        }
+
+        $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending') !== [];
+        $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
+
+        if ($isCiPending || $isYakReviewing) {
+            return [ThreadState::ChecksRunning, match (true) {
+                $isCiPending && $isYakReviewing => 'Checks running · Yak reviewing',
+                $isCiPending => 'Checks running',
+                default => 'Yak reviewing',
+            }];
+        }
+
+        $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
+
+        if ($requested !== []) {
+            return [ThreadState::ReviewForYou, 'Review requested'];
+        }
+
+        if ($facts['isOwner'] && $ready !== []) {
+            $unreviewed = array_filter($ready, fn (array $pr): bool => self::hasPassedRequiredChecks($pr) && ! $pr['isReviewedByViewer'] && ! $pr['hasChangesRequested']);
+
+            if ($unreviewed !== []) {
+                return [ThreadState::ReviewForYou, 'Checks passed · your review'];
+            }
+
+            $isEveryOneReady = $live === $ready && array_filter($ready, fn (array $pr): bool => ! (
+                $pr['isReviewedByViewer']
+                && ! $pr['hasChangesRequested']
+                && self::hasPassedRequiredChecks($pr)
+                && in_array($pr['mergeableState'], self::MERGEABLE, true)
+            )) === [];
+
+            if ($isEveryOneReady) {
+                $optional = count(array_filter($ready, fn (array $pr): bool => $pr['ciStatus'] === 'failing'));
+
+                return [ThreadState::ReadyToMerge, $optional === 0 ? 'You approved' : "You approved · {$optional} optional failed"];
+            }
+        }
+
+        if ($facts['waitForOthersText'] !== null) {
+            return [ThreadState::WaitingOnOthers, $facts['waitForOthersText']];
+        }
+
+        if (! $facts['isOwner']) {
+            return [ThreadState::WaitingOnOthers, $facts['ownerName'] === null ? null : "Waiting on {$facts['ownerName']}"];
+        }
+
+        if ($live === []) {
+            return [ThreadState::YourTurn, null];
+        }
+
+        $hasChangesRequested = array_filter($live, fn (array $pr): bool => $pr['hasChangesRequested']) !== [];
+        $hasFailingChecks = array_filter($live, fn (array $pr): bool => ! self::hasPassedRequiredChecks($pr)) !== [];
+        $hasDraft = count($ready) < count($live);
+        $hasConflicts = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'dirty') !== [];
+        $isBehind = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'behind') !== [];
+        $isUnknownToGitHub = array_filter($ready, fn (array $pr): bool => in_array($pr['mergeableState'], [null, 'unknown'], true)) !== [];
+
+        return match (true) {
+            $hasChangesRequested => [ThreadState::YourTurn, 'Changes requested'],
+            $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
+            $hasConflicts => [ThreadState::YourTurn, 'Conflicts'],
+            $isBehind => [ThreadState::YourTurn, 'Branch behind'],
+            $hasDraft => [ThreadState::YourTurn, 'Draft · checks passed'],
+            $isUnknownToGitHub => [ThreadState::ChecksRunning, 'Checking with GitHub'],
+            default => [ThreadState::WaitingOnOthers, self::reviewersLine($ready)],
+        };
+    }
+
+    /**
+     * Whether GitHub lets this pull request merge now: a mergeable verdict and no required check failing.
+     *
+     * @param  PullRequestFacts  $pr
+     */
+    public static function canMergeNow(array $pr): bool
+    {
+        return in_array($pr['mergeableState'], self::MERGEABLE, true) && self::hasPassedRequiredChecks($pr);
+    }
+
+    /**
+     * Whether the checks that block a merge passed. A failing check counts as passed only when the base branch
+     * requires checks and GitHub still lets the pull request merge, so the failure is one of the optional checks.
+     *
+     * @param  PullRequestFacts  $pr
+     */
+    private static function hasPassedRequiredChecks(array $pr): bool
+    {
+        return match ($pr['ciStatus']) {
+            'passing', 'none' => true,
+            'failing' => $pr['hasRequiredChecks'] && $pr['mergeableState'] === 'unstable',
+            default => false,
+        };
+    }
+
+    /**
+     * @param  list<PullRequestFacts>  $pullRequests
+     */
+    private static function reviewersLine(array $pullRequests): string
+    {
+        $reviewers = array_values(array_unique(array_merge(...array_map(fn (array $pr): array => $pr['requestedReviewers'], $pullRequests ?: [['requestedReviewers' => []]]))));
+
+        return match (count($reviewers)) {
+            0 => 'Needs another approval',
+            1 => "Review by {$reviewers[0]}",
+            default => "Review by {$reviewers[0]} and " . (count($reviewers) - 1) . ' more',
+        };
+    }
+
+    /**
+     * @param  list<ThreadState>  $childStates
+     */
+    private static function childSubline(array $childStates, ThreadState $state): string
+    {
+        $count = count(array_filter($childStates, fn (ThreadState $childState): bool => $childState === $state));
+
+        return $count . ' of ' . count($childStates) . ' sub-threads · ' . strtolower($state->label());
+    }
+}

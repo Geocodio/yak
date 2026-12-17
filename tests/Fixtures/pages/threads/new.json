@@ -58,7 +58,11 @@
                     },
                     "lastActivityAt": "2026-03-02T04:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Your token stopped working"
                 }
             ],
             "threads": [
@@ -96,7 +100,11 @@
                     },
                     "lastActivityAt": "2026-03-02T08:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "alone01",
@@ -132,7 +140,11 @@
                     },
                     "lastActivityAt": "2026-03-02T07:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "shared01",
@@ -168,7 +180,11 @@
                     },
                     "lastActivityAt": "2026-03-02T06:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "parent01",
@@ -245,9 +261,17 @@
                             "state": "starting",
                             "stateText": "Starting",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "your_turn",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "slack001",
@@ -283,7 +307,11 @@
                     },
                     "lastActivityAt": "2026-03-02T03:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "linear01",
@@ -319,7 +347,11 @@
                     },
                     "lastActivityAt": "2026-03-02T02:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 1,
@@ -358,6 +390,16 @@
                         "workingCount": 0
                     }
                 ]
+            },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
             },
             "views": []
         },
@@ -568,7 +610,7 @@
         "follows": null
     },
     "url": "/threads/new",
-    "version": "bce66dfabd9a928343a81af322cb5433",
+    "version": "a752d3a1d971501975a3054b5c202c6f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -623,7 +665,11 @@
                     },
                     "lastActivityAt": "2026-03-02T04:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "needs_you",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Your token stopped working"
                 }
             ],
             "threads": [
@@ -661,7 +707,11 @@
                     },
                     "lastActivityAt": "2026-03-02T08:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "alone01",
@@ -697,7 +747,11 @@
                     },
                     "lastActivityAt": "2026-03-02T07:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "shared01",
@@ -733,7 +787,11 @@
                     },
                     "lastActivityAt": "2026-03-02T06:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "parent01",
@@ -810,9 +868,17 @@
                             "state": "starting",
                             "stateText": "Starting",
                             "takenOver": false,
-                            "canClose": true
+                            "canClose": true,
+                            "viewerState": "your_turn",
+                            "isDusty": false,
+                            "idleDays": 0,
+                            "stateLine": null
                         }
-                    ]
+                    ],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "slack001",
@@ -848,7 +914,11 @@
                     },
                     "lastActivityAt": "2026-03-02T03:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "linear01",
@@ -884,7 +954,11 @@
                     },
                     "lastActivityAt": "2026-03-02T02:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 },
                 {
                     "id": "team0001",
@@ -920,7 +994,11 @@
                     },
                     "lastActivityAt": "2026-03-02T01:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "waiting_on_others",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": "Waiting on Priya Shah"
                 },
                 {
                     "id": "team0002",
@@ -956,7 +1034,11 @@
                     },
                     "lastActivityAt": "2026-03-02T00:30:00+00:00",
                     "group": "today",
-                    "children": []
+                    "children": [],
+                    "viewerState": "waiting_on_others",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
                 }
             ],
             "needsYouCount": 1,
@@ -1008,6 +1090,11 @@
                     }
                 ]
             },
+            "attentionCount": 1,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
             "views": []
         }
     },

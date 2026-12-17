@@ -19,7 +19,9 @@ use App\Services\Push\PullRequestPush;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
+use App\Services\Threads\PullRequests\OptionalCheckFailures;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\YakPersonality;
 use App\Support\TaskContext;
@@ -145,6 +147,14 @@ class ProcessCIResultJob implements ShouldQueue
                 return;
             }
 
+            // Failures of checks the base branch does not require are no reason to fix anything: go on as if CI passed.
+            if (! $this->passed && $this->onlyOptionalChecksFailed()) {
+                TaskLogger::info($this->task, 'Only optional checks failed, continuing as passed');
+                self::dispatch($this->task, true, $this->output, $this->commitSha);
+
+                return;
+            }
+
             // A newer run still working the branch owns it from here, so this
             // run settles without a retry that would race it. A failure is
             // queued as feedback: the newer run may push nothing, and the
@@ -187,6 +197,19 @@ class ProcessCIResultJob implements ShouldQueue
         } finally {
             TaskContext::clear();
         }
+    }
+
+    private function onlyOptionalChecksFailed(): bool
+    {
+        $repository = Repository::where('slug', $this->task->repo)->first();
+
+        if ($repository === null || $this->commitSha === null || self::failedCheckNames((string) $this->output) === []) {
+            return false;
+        }
+
+        $checks = CiCheckDetails::collect(app(GitHubAppService::class), $repository->github_full_name, $this->commitSha, $this->output);
+
+        return app(OptionalCheckFailures::class)->areAllOptional($repository, $checks, $this->task->pullRequestNumber());
     }
 
     /**
@@ -271,15 +294,14 @@ class ProcessCIResultJob implements ShouldQueue
     }
 
     /**
-     * A failure Yak will retry stays quiet; the person hears about the one that ends the run.
+     * A failure Yak will retry stays quiet; the person hears about the one that ends the run. A pass is told by the
+     * Review for you state.
      */
     private function pushCiResult(): void
     {
         $pullRequestPush = app(PullRequestPush::class);
 
-        if ($this->passed) {
-            $pullRequestPush->ciPassed($this->task);
-        } elseif (! $this->task->hasCiRetryLeft()) {
+        if (! $this->passed && ! $this->task->hasCiRetryLeft()) {
             $pullRequestPush->ciFailed($this->task);
         }
     }

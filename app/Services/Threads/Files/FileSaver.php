@@ -25,6 +25,8 @@ class FileSaver
 
     private const EXIT_OUTSIDE_ROOT = 3;
 
+    private const EXIT_PROTECTED = 5;
+
     public function __construct(private readonly SandboxFiles $files) {}
 
     public function save(Thread $thread, User $user, FileScope $scope, string $path, string $content, string $baseSha256, bool $overwrite): SaveOutcome
@@ -34,6 +36,8 @@ class FileSaver
         }
 
         $absolute = SandboxPath::resolve($thread, $scope, $path);
+
+        SandboxPath::assertEditable($absolute);
 
         if (! SandboxPath::isWritable($absolute)) {
             throw new InvalidFilePath('This folder is read-only.');
@@ -81,13 +85,18 @@ class FileSaver
             : ['/home/yak', rtrim((string) config('yak.sandbox.workspace_path'), '/')];
         $patterns = implode('|', array_map(fn (string $root): string => escapeshellarg($root . '/') . '*', $allowed));
 
+        // The folder is resolved once and entered by its real path, so a link swapped in afterwards cannot move the write; the target is checked again from there.
         $script = sprintf(
-            'set -e; target=%1$s; dir=$(dirname -- "$target"); case "$(realpath -m -- "$target")" in %2$s) ;; *) exit %3$d;; esac; '
-            . 'mkdir -p -- "$dir"; tmp=$(mktemp -- "$dir/.yak-save.XXXXXX"); trap \'rm -f -- "$tmp"\' EXIT; '
-            . 'base64 -d > "$tmp"; if [ -e "$target" ]; then chmod --reference="$target" -- "$tmp"; else chmod 644 -- "$tmp"; fi; mv -- "$tmp" "$target"',
+            'set -e; target=%1$s; dir=$(dirname -- "$target"); case "$(realpath -m -- "$target")" in %2$s) ;; *) exit %3$d;; esac; case "$(realpath -m -- "$target")" in %4$s) exit %5$d;; esac; '
+            . 'mkdir -p -- "$dir"; cd -P -- "$dir"; name=$(basename -- "$target"); here="$(pwd -P)/$name"; '
+            . 'case "$here" in %2$s) ;; *) exit %3$d;; esac; case "$here" in %4$s) exit %5$d;; esac; '
+            . 'tmp=$(mktemp -- ./.yak-save.XXXXXX); trap \'rm -f -- "$tmp"\' EXIT; '
+            . 'base64 -d > "$tmp"; if [ -e "$name" ]; then chmod --reference="$name" -- "$tmp"; else chmod 644 -- "$tmp"; fi; mv -- "$tmp" "$name"',
             $target,
             $patterns,
             self::EXIT_OUTSIDE_ROOT,
+            SandboxPath::protectedShellPattern(),
+            self::EXIT_PROTECTED,
         );
 
         try {
@@ -98,6 +107,10 @@ class FileSaver
 
         if ($result->exitCode() === self::EXIT_OUTSIDE_ROOT) {
             throw new InvalidFilePath('The path is outside the allowed folder.');
+        }
+
+        if ($result->exitCode() === self::EXIT_PROTECTED) {
+            throw new LockedFilePath('Yak keeps shell startup files and settings out of the editor.');
         }
 
         if ($result->failed()) {
