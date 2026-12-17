@@ -150,39 +150,59 @@ class SandboxPluginBundle
      */
     private function scopeHookCredentials(string $plugin): void
     {
-        $manifestPath = "{$plugin}/.claude-plugin/plugin.json";
-        $manifest = $this->readJson($manifestPath);
+        $manifest = $this->readJson($plugin, '.claude-plugin/plugin.json');
         $declared = $manifest['hooks'] ?? null;
         $files = ['hooks/hooks.json', ...(is_string($declared) ? [$declared] : (is_array($declared) && array_is_list($declared) ? $declared : []))];
 
         foreach (array_unique(array_filter($files, 'is_string')) as $file) {
-            $path = $plugin . '/' . ltrim($file, './');
-            $hooks = str_contains($file, '..') ? null : $this->readJson($path);
+            $relative = (string) preg_replace('#^\./#', '', $file);
+            $hooks = $this->readJson($plugin, $relative);
 
             if (is_array($hooks)) {
                 $hooks['hooks'] = $this->prefixCommands($hooks['hooks'] ?? []);
-                file_put_contents($path, json_encode($hooks, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+                $this->writeJson($plugin, $relative, $hooks);
             }
         }
 
         if (is_array($manifest) && is_array($declared) && ! array_is_list($declared)) {
             $manifest['hooks'] = isset($declared['hooks']) ? [...$declared, 'hooks' => $this->prefixCommands($declared['hooks'])] : $this->prefixCommands($declared);
-            file_put_contents($manifestPath, json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            $this->writeJson($plugin, '.claude-plugin/plugin.json', $manifest);
         }
+    }
+
+    /**
+     * The file at a path inside the plugin, or null when it is missing, is not JSON, or the path leaves
+     * the plugin or passes through a symlink: writing through one could change files outside the copy.
+     */
+    private function containedPath(string $plugin, string $relative): ?string
+    {
+        $base = realpath($plugin);
+        $real = realpath("{$plugin}/{$relative}");
+
+        return $base !== false && $real !== false && $real === "{$base}/{$relative}" && is_file($real) ? $real : null;
     }
 
     /**
      * @return array<mixed>|null
      */
-    private function readJson(string $path): ?array
+    private function readJson(string $plugin, string $relative): ?array
     {
-        if (! is_file($path) || is_link($path)) {
-            return null;
-        }
-
-        $decoded = json_decode((string) file_get_contents($path), true);
+        $path = $this->containedPath($plugin, $relative);
+        $decoded = $path === null ? null : json_decode((string) file_get_contents($path), true);
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * @param  array<mixed>  $contents
+     */
+    private function writeJson(string $plugin, string $relative, array $contents): void
+    {
+        $path = $this->containedPath($plugin, $relative);
+
+        if ($path !== null) {
+            file_put_contents($path, json_encode($contents, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        }
     }
 
     /**

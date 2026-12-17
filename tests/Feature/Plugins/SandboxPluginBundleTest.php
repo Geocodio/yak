@@ -95,6 +95,13 @@ it('hands every command hook the placeholder in the bundle only, never touching 
     File::ensureDirectoryExists("{$path}/.claude-plugin");
     file_put_contents("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/linked.json', '../outside.json']]));
 
+    ($this->install)('linkdir@acme');
+    $linkdirPath = $this->installs['linkdir@acme'][0]['installPath'];
+    File::ensureDirectoryExists($this->root . '/outside-hooks');
+    file_put_contents($this->root . '/outside-hooks/hooks.json', json_encode(['hooks' => ['Stop' => [['hooks' => [$hook('outside')]]]]]));
+    File::deleteDirectory("{$linkdirPath}/hooks");
+    symlink($this->root . '/outside-hooks', "{$linkdirPath}/hooks");
+
     ($this->install)('inline@acme');
     $inlinePath = $this->installs['inline@acme'][0]['installPath'];
     File::ensureDirectoryExists("{$inlinePath}/.claude-plugin");
@@ -111,6 +118,7 @@ it('hands every command hook the placeholder in the bundle only, never touching 
         ->and($read('guard/hooks/extra.json')['hooks']['Stop'][0]['hooks'][0]['command'])->toBe($prefix . 'python3 stop.py')
         ->and(is_link("{$extracted}/guard/hooks/linked.json"))->toBeTrue()
         ->and(file_get_contents($this->root . '/outside.json'))->not->toContain('YAK_PLUGIN_AUTH_TOKEN')
+        ->and(file_get_contents($this->root . '/outside-hooks/hooks.json'))->not->toContain('YAK_PLUGIN_AUTH_TOKEN')
         ->and($read('inline/.claude-plugin/plugin.json')['hooks']['SessionStart'][0]['hooks'][0]['command'])->toBe($prefix . 'start.sh')
         ->and(file_get_contents("{$path}/hooks/hooks.json"))->toBe($original);
 });
