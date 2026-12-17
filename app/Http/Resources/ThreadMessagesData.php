@@ -172,6 +172,9 @@ final class ThreadMessagesData
                 ? self::emailBlocks($text, $references)
                 : null;
 
+            // A steer row is made when Yak hands the message over; the person sent it when its pending row was made.
+            $sentAt = $steer !== null ? $steer->created_at : self::sentAtOfPrompt($row, $run, $firstRunIds);
+
             $message = [
                 'id' => 'turn-message-' . $row->id,
                 'channelCard' => $channelCard === null ? null : self::channelCard($channelCard),
@@ -197,9 +200,8 @@ final class ThreadMessagesData
                 'intent' => $row->intent,
                 'sendKey' => $row->send_key,
                 'mode' => null,
-                // A steer row is made when Yak hands the message over; the person sent it when its pending row was made.
-                'sentAt' => ($steer !== null ? $steer->created_at : self::sentAtOfPrompt($row, $run, $firstRunIds))?->toIso8601String() ?? '',
-                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
+                'sentAt' => $sentAt?->toIso8601String() ?? '',
+                'readAfterSequence' => $readAt['messages'][$row->uuid] ?? ($row->state === TurnMessageState::Cancelled ? self::sequenceAt($thread, $sentAt) : null) ?? $readAt['turns'][$run->id] ?? self::sequenceWhenSent($thread, $row, $run),
                 'bodyHtml' => self::markMentions(AttachmentReferences::linkInHtml(Markdown::toHtml($text), $references), $channelCard),
                 'attachments' => $attachments,
                 'attachmentIds' => array_values($files->pluck('id')->map(fn ($id): int => (int) $id)->all()),
@@ -727,6 +729,21 @@ final class ThreadMessagesData
     }
 
     /**
+     * The last event of the thread at `$at`. A cancelled message is still the person's message and stays in the
+     * conversation where it was sent; Claude may have acted on it before its turn ended.
+     */
+    private static function sequenceAt(Thread $thread, ?CarbonInterface $at): ?int
+    {
+        if ($at === null) {
+            return null;
+        }
+
+        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->max('sequence');
+
+        return $sequence === null ? null : (int) $sequence;
+    }
+
+    /**
      * The place of a message that a lost runner took in, so that its start was never recorded: after the events that
      * were there when it was sent. Null when there were none, which makes it earlier history.
      */
@@ -736,9 +753,7 @@ final class ThreadMessagesData
             return null;
         }
 
-        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $row->created_at)->max('sequence');
-
-        return $sequence === null ? null : (int) $sequence;
+        return self::sequenceAt($thread, $row->created_at);
     }
 
     /**

@@ -1,8 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
-import { CONTOUR, buildContour, buildPeakRings, quantizeRadius, springScales, waveMask } from '@/lib/contour';
+import { CONTOUR, buildContour, buildPeakRings, fieldGeometry, sameGeometry, springScales, waveMask, type FieldGeometry } from '@/lib/contour';
 import type { StartFieldHandle } from './StartFieldContext';
-
-type Geometry = { radius: number; originX: number; originY: number; width: number; height: number };
 
 /** How long the finished eruption is left on screen before a visit may leave the page. */
 const ERUPTION_SETTLE_MS = CONTOUR.eruptTime * 1000 + 100;
@@ -21,7 +19,7 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
     const fieldRef = useRef<HTMLDivElement>(null);
     const burstRef = useRef<HTMLDivElement>(null);
     const eruptedAt = useRef<number | null>(null);
-    const [geometry, setGeometry] = useState<Geometry | null>(null);
+    const [geometry, setGeometry] = useState<FieldGeometry | null>(null);
 
     useLayoutEffect(() => {
         const container = fieldRef.current?.parentElement;
@@ -37,12 +35,9 @@ export function ContourField({ anchorRef, handleRef }: { anchorRef: RefObject<HT
             }
             const box = container.getBoundingClientRect();
             const anchorBox = anchor.getBoundingClientRect();
-            const centerX = anchorBox.left + anchorBox.width / 2 - box.left;
-            const centerY = anchorBox.top + anchorBox.height / 2 - box.top;
-            const radius = quantizeRadius(Math.hypot(Math.max(centerX, box.width - centerX), Math.max(centerY, box.height - centerY)) + 60);
-            const next: Geometry = { radius, originX: Math.round(centerX - radius), originY: Math.round(centerY - radius), width: Math.round(box.width), height: Math.round(box.height) };
+            const next = fieldGeometry(box.width, box.height, anchorBox.left + anchorBox.width / 2 - box.left, anchorBox.top + anchorBox.height / 2 - box.top);
 
-            setGeometry((current) => (current && current.radius === next.radius && current.originX === next.originX && current.originY === next.originY && current.width === next.width && current.height === next.height ? current : next));
+            setGeometry((current) => (sameGeometry(current, next) ? current : next));
         };
 
         measure();

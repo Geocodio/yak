@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
+import type { ThreadMessage } from '@/types/threads';
 import { scrollerSelector } from './helpers.ts';
 
 /** Scrolls the conversation so the message's top sits `offset` pixels below the scroller's top edge; `'past'` puts all of it just above that edge. */
@@ -20,7 +21,7 @@ const elementId = (message: { uuid: string | null; id: string }) => `message-${m
 
 test('pins the request a reader scrolled past and swaps in the one before further up', async ({ yak, page }) => {
     await openWithReplies(yak, page);
-    const messages = yak.props.messages.filter((message) => !message.isRetry);
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
     const pinned = page.getByTestId('thread-pinned-request');
     const [first, second] = [elementId(messages[1]), elementId(messages[2])];
 
@@ -41,7 +42,7 @@ test('pins the request a reader scrolled past and swaps in the one before furthe
 
 test('jumps to the pinned request and lets the reader hide it until the next one', async ({ yak, page }) => {
     await openWithReplies(yak, page);
-    const messages = yak.props.messages.filter((message) => !message.isRetry);
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
     const pinned = page.getByTestId('thread-pinned-request');
     const target = elementId(messages[3]);
 
@@ -65,7 +66,7 @@ test('jumps to the pinned request and lets the reader hide it until the next one
 
 test('shows the whole request on a click', async ({ yak, page }) => {
     await openWithReplies(yak, page);
-    const messages = yak.props.messages.filter((message) => !message.isRetry);
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
     const target = elementId(messages[3]);
 
     await scrollMessageTo(page, target, 'past');

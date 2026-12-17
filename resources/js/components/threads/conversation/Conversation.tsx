@@ -2,6 +2,7 @@ import { router, usePage, usePoll } from '@inertiajs/react';
 import { ArrowDown } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MediaLightbox } from '@/components/tasks/MediaLightbox';
+import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
 import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
 import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
@@ -481,14 +482,17 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         );
     };
 
+    const [fieldHost, setFieldHost] = useState<HTMLDivElement | null>(null);
     const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file.url])), [sharedFiles]);
 
     return (
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
+        <TerrainFieldHost value={fieldHost}>
         <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+            <TerrainFieldLayer onHost={setFieldHost} />
             <PinnedRequest scroller={scroller} requests={pinnableRequests} />
-            <div ref={content} className="@container mx-auto flex max-w-[760px] flex-col gap-4">
+            <div ref={content} className="@container relative z-[1] mx-auto flex max-w-[760px] flex-col gap-4">
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
@@ -605,15 +609,16 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                 />
                 {notice && <ThreadNotice notice={notice} threadId={threadId} repo={repo} branch={branch} readonly={readonly} />}
             </div>
-            <div ref={footerRef}>{footer}</div>
+            <div ref={footerRef} className="relative z-[1]">{footer}</div>
             {hasNew && (
-                <button type="button" onClick={jumpToNewest} data-testid="thread-jump-to-newest" className="sticky bottom-1 mx-auto mt-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1.5 text-[12px] font-medium text-body shadow-card">
+                <button type="button" onClick={jumpToNewest} data-testid="thread-jump-to-newest" className="sticky bottom-1 z-[2] mx-auto mt-3 flex w-fit cursor-pointer items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1.5 text-[12px] font-medium text-body shadow-card">
                     <ArrowDown size={13} aria-hidden />
                     New reply
                 </button>
             )}
             <MediaLightbox media={lightboxMedia} index={lightboxIndex} onOpenChange={(open) => !open && setLightboxMedia(null)} onIndexChange={setLightboxIndex} />
         </div>
+        </TerrainFieldHost>
         <ConnectionStrip link={link} />
         </ReviewCommentsContext.Provider>
         </SharedImagesContext.Provider>

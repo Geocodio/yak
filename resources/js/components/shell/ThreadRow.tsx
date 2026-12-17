@@ -7,6 +7,7 @@ import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
+import { useArrival } from '@/components/shell/useListLayout';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
@@ -161,6 +162,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
     const hasState = row.viewerState !== undefined;
     const isDusty = row.isDusty === true;
     const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
+    const [isArriving, settleArrival] = useArrival(row.id);
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
@@ -175,8 +177,14 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                         active && 'bg-brand-soft text-body hover:bg-brand-soft',
                         isClosed && 'opacity-70',
                         isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
+                        isArriving && 'thread-row-arrive',
                     )}
-                    onAnimationEnd={(event) => event.target === event.currentTarget && settleFlash()}
+                    onAnimationEnd={(event) => {
+                        if (event.target === event.currentTarget) {
+                            settleFlash();
+                            settleArrival();
+                        }
+                    }}
                     data-dusty={isDusty || undefined}
                 >
                     <span className="flex items-center gap-2">

@@ -10,6 +10,7 @@ import { MobileNavSheet } from '@/components/MobileNavSheet';
 import { MobileTabBar } from '@/components/MobileTabBar';
 import { MobileNavToggle } from '@/components/shell/MobileNavToggle';
 import { NewVersionCard } from '@/components/shell/NewVersionCard';
+import { OpenInMacApp } from '@/components/shell/OpenInMacApp';
 import { WhatsNewCard } from '@/components/shell/WhatsNewCard';
 import { SetupBar } from '@/components/setup/SetupBar';
 import { useMarkThreadSeen } from '@/components/shell/useMarkThreadSeen';
@@ -68,7 +69,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     return (
         <div className="flex h-dvh w-full flex-col lg:flex-row" data-testid="app-shell">
             <Sidebar />
-            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12">
+            <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-app max-lg:pt-[env(safe-area-inset-top)] max-lg:[&>header]:pl-12" data-testid="app-content">
                 <MobileNavToggle />
                 <SetupBar />
                 <ConnectAccountBanners />
@@ -81,6 +82,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
             <Toasts className={toastOffset} />
             <NewVersionCard className={newVersionOffset} />
             <WhatsNewCard />
+            <OpenInMacApp />
         </div>
     );
 }

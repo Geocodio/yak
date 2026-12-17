@@ -1,7 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { keepHeldRows } from '@/components/shell/heldRows';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
 import { badgeCount } from '@/components/shell/threadStates';
+import { heldThreadRows } from '@/lib/threadLifecycle';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
 import { list } from '@/routes/threads';
 import { getEcho } from '@/threads/realtime/echo';
@@ -72,6 +74,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     const [repos, setRepos] = useState<string[]>(storedFilters.repos);
     const hasPicks = sources.length > 0 || starters.length > 0 || repos.length > 0;
     const [isLoading, setIsLoading] = useState(false);
+    /** Grows with each answer for a newly picked tab or filter, so the list knows those rows did not just arrive. */
+    const [listGeneration, setListGeneration] = useState(0);
+    const sharedListFor = useRef({ filter, hasPicks });
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
     const pendingRefresh = useRef(false);
@@ -105,8 +110,12 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         // Shared props refresh on every Inertia visit; follow them while the
         // default Mine list is showing.
         if (filter === 'mine' && !hasPicks && initial) {
-            setData(initial);
+            setData((current) => keepHeldRows(current, initial, heldThreadRows()));
+            if (sharedListFor.current.filter !== filter || sharedListFor.current.hasPicks !== hasPicks) {
+                setListGeneration((generation) => generation + 1);
+            }
         }
+        sharedListFor.current = { filter, hasPicks };
     }, [initial, filter, hasPicks]);
 
     useEffect(() => {
@@ -138,6 +147,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             controllerRef.current = controller;
             if (showLoading) {
                 setIsLoading(true);
+                // Whatever answers next for this tab or filter, this fetch or a later refresh if it fails, is that
+                // list, not rows arriving on it.
+                setListGeneration((generation) => generation + 1);
             }
             isFetching.current = true;
             try {
@@ -147,7 +159,8 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                     signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
                 });
                 if (response.ok) {
-                    setData((await response.json()) as ThreadListData);
+                    const next = (await response.json()) as ThreadListData;
+                    setData((current) => keepHeldRows(current, next, heldThreadRows()));
                 }
             } catch {
                 // Aborted or offline: keep the rows already on screen.
@@ -203,5 +216,5 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         };
     }, [filter, sources, starters, repos, userId]);
 
-    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading };
+    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading, listGeneration };
 }

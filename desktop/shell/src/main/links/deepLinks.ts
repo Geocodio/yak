@@ -1,4 +1,5 @@
-export type DeepLink = { installation: string; path: string };
+/** A link names its installation by Yak Quick's id, or by the address of one of its pages (the hand-off from a browser). */
+export type DeepLink = { installation: string; path: string } | { origin: string; path: string };
 
 const maximumLinkLength = 2048;
 const maximumPathLength = 1500;
@@ -17,7 +18,10 @@ export function isPlainPath(path: string): boolean {
     );
 }
 
-/** Reads a `yak-desktop://open?installation=<id>&path=<path>` address; anything else is null. A missing path means `/`. */
+/**
+ * Reads `yak-desktop://open?installation=<id>&path=<path>` or `yak-desktop://open?url=<http(s) address>`; anything else is
+ * null. A missing path means `/`. The url form keeps only the origin and the plain path, query and fragment of the address.
+ */
 export function parseDeepLink(url: string): DeepLink | null {
     if (url.length > maximumLinkLength) {
         return null;
@@ -31,12 +35,46 @@ export function parseDeepLink(url: string): DeepLink | null {
     if (parsed.protocol !== 'yak-desktop:' || parsed.hostname !== 'open') {
         return null;
     }
+    const address = parsed.searchParams.get('url');
+    if (address !== null) {
+        return parseAddress(address);
+    }
     const installation = parsed.searchParams.get('installation');
     if (installation === null || !installationPattern.test(installation)) {
         return null;
     }
     const path = parsed.searchParams.get('path') ?? '/';
     return isPlainPath(path) ? { installation, path } : null;
+}
+
+function parseAddress(address: string): DeepLink | null {
+    let target: URL;
+    try {
+        target = new URL(address);
+    } catch {
+        return null;
+    }
+    if ((target.protocol !== 'http:' && target.protocol !== 'https:') || target.username !== '' || target.password !== '') {
+        return null;
+    }
+    const path = `${target.pathname}${target.search}${target.hash}`;
+    return isPlainPath(path) ? { origin: target.origin, path } : null;
+}
+
+/** The installation a link means: the one with Yak Quick's id, or the one whose address has the link's origin. */
+export function findInstallationForLink<Installation extends { id: string; url: string }>(installations: Installation[], link: DeepLink): Installation | null {
+    if ('installation' in link) {
+        return installations.find((installation) => installation.id === link.installation) ?? null;
+    }
+    return (
+        installations.find((installation) => {
+            try {
+                return new URL(installation.url).origin === link.origin;
+            } catch {
+                return false;
+            }
+        }) ?? null
+    );
 }
 
 /** The address a link opens on its installation; a path that would leave the installation's origin opens `/`. */
