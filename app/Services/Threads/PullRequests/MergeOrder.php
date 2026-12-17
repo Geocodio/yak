@@ -70,8 +70,8 @@ class MergeOrder
             ->orderBy('id')
             ->get();
 
-        // The root always opens its own pull request, so the family is read only when a sub-thread row has none yet.
-        if ($rows->every(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $row->thread_id === $rootId)) {
+        // The root thread's rows always stay, so the family is read only when a sub-thread has a row without a pull request.
+        if ($rows->doesntContain(fn (ThreadRepository $row): bool => $row->pull_request_url === null && $row->thread_id !== $rootId)) {
             return $rows;
         }
 

@@ -32,7 +32,6 @@ function latestArmRun(actionRuns: Record<string, ActionRun>): ActionRun | null {
 }
 
 export default function Approvals({ header, yakConfig: fetchedYakConfig, actionRuns, repository, approval, concerns, shadow, openPullRequests, requiredChecks, concernsPullRequest, repositoryHolds: fetchedHolds }: PageProps<ApprovalsPage & { header: RepositorySettingsHeader; yakConfig: Fetched<YakConfig> }>) {
-    const yakConfig = fetchedYakConfig.data ?? undefined;
     const repositoryHolds = fetchedHolds.data ?? undefined;
     const pullRequest = concernsPullRequest.data?.pullRequest ?? null;
     const armRun = latestArmRun(actionRuns);

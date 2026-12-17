@@ -23,6 +23,7 @@ use App\Models\YakTask;
 use App\Services\Plans\ChoiceOffers;
 use App\Services\Stacks\ChildCardPublisher;
 use Illuminate\Support\Str;
+use RuntimeException;
 
 /**
  * The main story: one email starts a main thread, its plan has four parts in four repositories, and every part is
@@ -121,7 +122,7 @@ trait SeedsDemoStack
         app(ChildCardPublisher::class)->publishResult($row);
         $this->stackEvent($app->rootThread(), $app, 'received', 'result', $row->text, 140);
         $this->setClock(25);
-        $this->walkthrough($app, $app->pullRequestTask(), (int) ThreadEvent::query()->where('thread_id', $app->id)->max('sequence'));
+        $this->walkthrough($app, $app->pullRequestTask() ?? throw new RuntimeException('The demo app thread has no task.'), (int) ThreadEvent::query()->where('thread_id', $app->id)->max('sequence'));
         $this->setClock(27);
         $app->pullRequestTask()?->forceFill(['pr_url' => 'https://github.com/acme/app/pull/128'])->save();
     }

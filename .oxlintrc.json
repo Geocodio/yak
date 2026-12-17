@@ -1,0 +1,29 @@
+{
+    "$schema": "./node_modules/oxlint/configuration_schema.json",
+    "plugins": ["typescript", "react", "oxc", "unicorn"],
+    "categories": {
+        "correctness": "error"
+    },
+    "rules": {
+        "react/rules-of-hooks": "error",
+        "react/exhaustive-deps": "error",
+        "react/refs": "off",
+        "react/set-state-in-effect": "off",
+        "react/immutability": "off",
+        "react/purity": "off",
+        "react/static-components": "off",
+        "react/preserve-manual-memoization": "off",
+        "no-control-regex": "off",
+        "no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }]
+    },
+    "overrides": [
+        {
+            "files": ["tests/Pages/**"],
+            "rules": {
+                "react/rules-of-hooks": "off",
+                "no-empty-pattern": "off"
+            }
+        }
+    ],
+    "ignorePatterns": ["resources/js/actions/**", "resources/js/routes/**", "resources/js/wayfinder/**"]
+}

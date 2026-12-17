@@ -55,9 +55,7 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
     const { dialog } = useLeaveGuard(form.isDirty);
 
     const save = () => {
-        form.transform((data) => ({
-            ...(isPathExcludesLocked ? {} : { path_excludes: data.path_excludes }),
-        }));
+        form.transform((data) => (isPathExcludesLocked ? {} : { path_excludes: data.path_excludes }));
         form.patch(repos.update.url(repository.slug), { preserveScroll: true, onSuccess: () => form.setDefaults() });
     };
 

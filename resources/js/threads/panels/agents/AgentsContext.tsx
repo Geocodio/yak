@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { hasMutationsInFlight } from '@/threads/realtime/useRefreshThreadProps';
 import type { ThreadAgent, ThreadAgentsData } from '@/types/thread-agents';
 import type { ThreadEventState } from '@/types/thread-events';
-import { childrenSignature, countRunning, mergeAgents, overlayChildren, type AgentRowData } from './agentsState';
+import { childrenSignature, countRunning, mergeAgents, type AgentRowData } from './agentsState';
 
 export type AgentsContextValue = {
     threadId: string;

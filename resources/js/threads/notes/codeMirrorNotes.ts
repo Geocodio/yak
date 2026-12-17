@@ -77,11 +77,11 @@ class PinMarker extends GutterMarker {
         super();
     }
 
-    eq(other: PinMarker): boolean {
+    override eq(other: PinMarker): boolean {
         return other.note.id === this.note.id && other.note.state === this.note.state && other.note.outcome === this.note.outcome && other.line === this.line && other.isLayerOn === this.isLayerOn && other.note.author?.colour === this.note.author?.colour;
     }
 
-    toDOM(view: EditorView): HTMLElement {
+    override toDOM(view: EditorView): HTMLElement {
         const button = document.createElement('button');
         const outcome = this.note.state === 'done' ? (this.note.outcome === 'not_done' ? 'not_done' : 'done') : null;
 
