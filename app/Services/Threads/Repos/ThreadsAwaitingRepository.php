@@ -57,7 +57,7 @@ class ThreadsAwaitingRepository
                 $started = app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the repository was ready');
 
                 // A restore that waited with nothing queued (a teleport, a removed sandbox) continues by itself.
-                if ($started === null && $thread->queue_paused_reason === null && $thread->queued_for_slot_at === null && in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
+                if ($started === null && $thread->isOpen() && $thread->queue_paused_reason === null && $thread->queued_for_slot_at === null && in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
                     RetryThreadRestoreJob::dispatch($thread)->afterCommit();
                 }
 
@@ -85,7 +85,7 @@ class ThreadsAwaitingRepository
         Repository::query()
             ->where('setup_status', 'failed')
             ->where('is_active', true)
-            ->whereIn('slug', Thread::query()->withoutGlobalScopes()->where('blocked_reason', ThreadBlockReason::RepositorySetupFailed)->select('repo'))
+            ->whereIn('slug', Thread::query()->withoutGlobalScopes()->whereIn('blocked_reason', [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed])->select('repo'))
             ->get()
             ->filter(fn (Repository $repository): bool => RepositorySetupProgress::usageLimitResetsAt($repository)?->isPast() === true)
             ->each(fn (Repository $repository) => app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, 'the usage limit reset'));

@@ -3,6 +3,7 @@
 namespace App\Services\Threads\Repos;
 
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ThreadBlockReason;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\YakTask;
@@ -59,6 +60,12 @@ final class RepositorySetupProgress
             : 'Open the failed setup run to see why. Yak continues when the setup has run.';
 
         return "Yak can't set up a sandbox for this thread yet. The repository's sandbox needs a fresh setup, and {$failure}. {$next}";
+    }
+
+    /** The block of a thread that waits on this repository: its setup failed, or it waits for the setup to run. */
+    public static function blockReason(Repository $repository): ThreadBlockReason
+    {
+        return $repository->setup_status === 'failed' ? ThreadBlockReason::RepositorySetupFailed : ThreadBlockReason::WaitingForRepository;
     }
 
     /**

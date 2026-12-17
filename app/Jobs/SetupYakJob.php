@@ -491,13 +491,11 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             'status' => TaskStatus::Failed,
             'error_log' => $errorMessage,
             'completed_at' => now(),
-            'stop_kind' => $stop?->kind,
-            'stop_summary' => $stop?->summary,
         ]);
 
         TaskLogger::error($this->task, 'Task failed', ['error' => $errorMessage]);
         $repository->update(['setup_status' => 'failed']);
 
-        $this->notifySourceOfFailure($errorMessage);
+        $this->notifySourceOfFailure($errorMessage, $stop);
     }
 }
