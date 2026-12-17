@@ -179,6 +179,11 @@ it('holds Yak commits on a pull request a person opened unless a person asked fo
     'only an answer-only task' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'answer_only' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]), now()->subMinutes(5)->toIso8601String()],
     'a commit from before the task, as on a stacked branch' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), now()->subDay()->toIso8601String()],
     'a commit after a task that ended without a finish time' => [fn () => DB::table('tasks')->where('id', YakTask::factory()->failed()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()])->id)->update(['completed_at' => null, 'updated_at' => now()->subMinutes(50)]), now()->subMinutes(5)->toIso8601String()],
+    'a follow-up that only copies its head\'s starter' => [function () {
+        $starter = User::factory()->create()->id;
+        $root = YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'started_by_user_id' => $starter, 'created_at' => now()->subHour()]);
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'parent_task_id' => $root->id, 'started_by_user_id' => $starter, 'created_at' => now()->subHour()]);
+    }, now()->subMinutes(5)->toIso8601String()],
     'one of two Yak commits outside every run' => [function ($test) {
         YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10), 'completed_at' => now()->subMinutes(2)]);
         $test->livePullRequest['commits'] = 3;

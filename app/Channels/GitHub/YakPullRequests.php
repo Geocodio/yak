@@ -50,7 +50,7 @@ class YakPullRequests
     /**
      * Whether a person asked for the Yak commits made at these times on the pull request, through a `/yak` request or a
      * turn in a thread that links it, so they count as that person's. Every Yak task that could change the pull request
-     * needs its own requester: the linked person who sent it (`author_user_id`) or started its thread (`started_by_user_id`); a follow-up does not inherit the root's, and each commit time
+     * needs its own requester: the linked person who sent it (`author_user_id`) or, for a task with no parent, started it (`started_by_user_id`); a follow-up copies its head's starter, so it counts only its own `author_user_id`, and each commit time
      * must fall inside the run of one of them, which keeps out Yak commits from a branch the pull request is stacked on.
      * Fails closed: no recorded work, or a commit with no time, means no.
      *
@@ -61,7 +61,7 @@ class YakPullRequests
         $url = strtolower("https://github.com/{$repoFullName}/pull/{$number}");
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->where('answer_only', false)->whereRaw('LOWER(pr_url) = ?', [$url])->get();
 
-        if ($tasks->isEmpty() || $tasks->contains(fn (YakTask $task): bool => ($task->author ?? $task->startedBy) === null)) {
+        if ($tasks->isEmpty() || $tasks->contains(fn (YakTask $task): bool => ($task->author ?? ($task->parent_task_id === null ? $task->startedBy : null)) === null)) {
             return false;
         }
 
