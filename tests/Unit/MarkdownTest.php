@@ -33,3 +33,9 @@ it('decodes entities when flattening', function () {
 it('limits the flattened text when a limit is given', function () {
     expect(Markdown::toPlainText('**One** two three four', 9))->toBe('One two t...');
 });
+
+it('renders one line of markdown to inline html without a paragraph', function () {
+    expect(Markdown::toInlineHtml("Typing an ID (`353564`)\ninto **search**"))->toBe('Typing an ID (<code>353564</code>) into <strong>search</strong>')
+        ->and(Markdown::toInlineHtml('[x](javascript:alert(1)) <script>y</script>'))->not->toContain('javascript:')->not->toContain('<script>')
+        ->and(Markdown::toInlineHtml(null))->toBe('');
+});

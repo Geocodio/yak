@@ -19,6 +19,7 @@ use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadStateRule;
+use App\Support\Markdown;
 use Illuminate\Support\Str;
 
 /**
@@ -52,7 +53,7 @@ class ThreadPullRequestsPanel
      *     connectGitHubUrl: string,
      *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -85,6 +86,7 @@ class ThreadPullRequestsPanel
                 'number' => $row->pull_request_number,
                 'url' => (string) $row->pull_request_url,
                 'title' => (string) $row->pull_request_title,
+                'titleHtml' => Markdown::toInlineHtml($row->pull_request_title),
                 'state' => $row->pull_request_state === 'merged' || $row->pull_request_state === 'closed' ? $row->pull_request_state : 'open',
                 'closedAt' => $row->pull_request_closed_at?->toIso8601String(),
                 'ci' => $this->ci($row),
@@ -94,7 +96,8 @@ class ThreadPullRequestsPanel
                     'number' => $previousOpen->pull_request_number,
                     'reason' => $row->merge_reason,
                 ] : null,
-                'siblingBlock' => $this->siblingBlock->render($thread, $row),
+                'siblingBlock' => $siblingBlock = $this->siblingBlock->render($thread, $row),
+                'siblingBlockHtml' => SiblingBlock::toPanelHtml($siblingBlock),
                 'canAskToFix' => $canDrive && $isOpen && ($this->isFailing($row) || $row->pull_request_mergeable_state === 'dirty'),
                 'authorLogin' => $row->pull_request_author_login,
                 'authorIsYak' => $authorIsYak,

@@ -30,6 +30,24 @@ class Markdown
     }
 
     /**
+     * Render one line of Markdown (code spans, emphasis, links) to inline HTML with no wrapping paragraph,
+     * embedded HTML and unsafe links stripped. For titles and other one-line surfaces that keep formatting.
+     */
+    public static function toInlineHtml(?string $markdown): string
+    {
+        $markdown = trim((string) preg_replace('/\s+/u', ' ', (string) $markdown));
+
+        if ($markdown === '') {
+            return '';
+        }
+
+        return trim(Str::inlineMarkdown($markdown, [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+        ]));
+    }
+
+    /**
      * Flatten Markdown to a single line of plain text — no syntax, no tags,
      * no line breaks. For headings, badges, and other one-line surfaces.
      */
