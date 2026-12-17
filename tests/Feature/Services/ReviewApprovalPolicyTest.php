@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Ai;
 
 const POLICY_PR_URL = 'https://github.com/acme/api/pull/42';
@@ -166,6 +167,7 @@ it('holds Yak commits on a pull request a person opened unless a person asked fo
     'no recorded task' => [fn () => null, now()->subMinutes(5)->toIso8601String()],
     'only an answer-only task' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'answer_only' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]), now()->subMinutes(5)->toIso8601String()],
     'a commit from before the task, as on a stacked branch' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), now()->subDay()->toIso8601String()],
+    'a commit after a task that ended without a finish time' => [fn () => DB::table('tasks')->where('id', YakTask::factory()->failed()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()])->id)->update(['completed_at' => null, 'updated_at' => now()->subMinutes(50)]), now()->subMinutes(5)->toIso8601String()],
     'a commit with no date' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), ''],
 ]);
 

@@ -3,6 +3,7 @@
 namespace App\Channels\GitHub;
 
 use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Carbon\CarbonInterface;
@@ -50,7 +51,7 @@ class YakPullRequests
      * Whether a person asked for the Yak commits made at these times on the pull request, through a `/yak` request or a
      * turn in a thread that links it, so they count as that person's. Every Yak task that could change the pull request
      * needs its own linked requester (`author_user_id`; a follow-up does not inherit the root's), and each commit time
-     * must fall inside the run of one of them, which keeps out Yak commits from a branch the pull request is stacked on.
+     * must fall inside the run of one of them (a task no longer active with no `completed_at` ends at its last update), which keeps out Yak commits from a branch the pull request is stacked on.
      * Fails closed: no recorded work, or a commit with no time, means no.
      *
      * @param  list<?CarbonInterface>  $commitTimes
@@ -65,7 +66,7 @@ class YakPullRequests
         }
 
         foreach ($commitTimes as $time) {
-            if ($time === null || ! $tasks->contains(fn (YakTask $task): bool => $task->created_at !== null && $time->between($task->created_at, $task->completed_at ?? now()))) {
+            if ($time === null || ! $tasks->contains(fn (YakTask $task): bool => $task->created_at !== null && $time->between($task->created_at, $task->completed_at ?? (in_array($task->status->value, TaskStatus::activeValues(), true) ? now() : ($task->updated_at ?? $task->created_at))))) {
                 return false;
             }
         }
