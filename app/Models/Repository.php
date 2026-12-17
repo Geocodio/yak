@@ -500,11 +500,18 @@ class Repository extends Model
 
     /**
      * The setup task still building this repository's template, if any. A repository
-     * runs one setup at a time, so callers that want a setup reuse this one.
+     * runs one setup at a time, so callers that want a setup reuse this one. Any active
+     * setup task of the repository counts, not only the one `setup_task_id` names, because
+     * a retried older setup task is not the one the repository points at.
      */
     public function inFlightSetupTask(): ?YakTask
     {
-        return $this->setupTask()->whereIn('status', TaskStatus::activeValues())->first();
+        return YakTask::withoutGlobalScopes()
+            ->where('repo', $this->slug)
+            ->where('mode', TaskMode::Setup)
+            ->whereIn('status', TaskStatus::activeValues())
+            ->latest('id')
+            ->first();
     }
 
     /**

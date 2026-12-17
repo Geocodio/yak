@@ -1108,3 +1108,18 @@ test('rerun setup starts a new setup once the last one finished', function () {
 
     expect($repository->fresh()->setup_task_id)->not->toBe($finished->id);
 });
+
+test('setup prompt shows what earlier setups did as a head start', function () {
+    $prompt = YakPromptBuilder::setupPrompt('My Project', null, [
+        'report' => 'Installed php8.5-intl with apt',
+        'steps' => ['Start DBs, composer install → exit 0'],
+        'failures' => ['.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN'],
+    ]);
+
+    expect($prompt)
+        ->toContain('What earlier setups of this repository did')
+        ->toContain('Installed php8.5-intl with apt')
+        ->toContain('- Start DBs, composer install → exit 0')
+        ->toContain('- .yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN');
+    expect(YakPromptBuilder::setupPrompt('My Project'))->not->toContain('What earlier setups of this repository did');
+});

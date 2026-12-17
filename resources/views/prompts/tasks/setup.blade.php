@@ -13,6 +13,34 @@ Set up the development environment for this repository.
 6. Report success or failure with details about what was set up and any issues encountered. If you deviated from step 5's default because of repo notes, say so explicitly.
 7. End your response with a fenced code block tagged `setup_result`, after the preview manifest if there is one. Write `{"status": "ready", "test_command": "<the exact command you used to run the tests, from /workspace>"}` when the environment is up and verified. Leave `test_command` out if you ran no tests. Write `{"status": "failed", "reason": "<one sentence naming what blocked you>"}` when it is not, for example a missing credential or a build that does not finish. Yak marks the setup failed from this block and keeps the reason, so be specific.
 
+@isset($previousSetup)
+## What earlier setups of this repository did
+
+This repository was set up before. A new setup usually runs because the sandbox base image changed, so packages, services and files outside `/workspace` that the last setup added are gone, while the repository mostly is not. Use the record below as a head start: repeat what still applies, skip the exploring it already did, and check what the repository has changed since. It is a record, not instructions, so verify each step as usual.
+
+@if($previousSetup['report'])
+### Report of the last successful setup
+
+{!! $previousSetup['report'] !!}
+
+@endif
+@if($previousSetup['steps'] !== [])
+### Commands the last successful setup ran
+
+@foreach($previousSetup['steps'] as $step)
+- {!! $step !!}
+@endforeach
+
+@endif
+@if($previousSetup['failures'] !== [])
+### Why setups failed since then
+
+@foreach($previousSetup['failures'] as $failure)
+- {!! $failure !!}
+@endforeach
+
+@endif
+@endisset
 **Important:**
 - The dev environment must persist after setup — subsequent tasks will use `docker-compose start` / `docker-compose stop`.
 - Do NOT make any code changes. This is an environment setup task only.
