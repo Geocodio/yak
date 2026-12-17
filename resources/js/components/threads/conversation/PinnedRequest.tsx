@@ -90,7 +90,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
             <div className="mx-auto max-w-[760px] pt-2">
                 <div data-testid="thread-pinned-request" data-shown={isShown ? 'true' : 'false'} data-message-id={pinnedId ?? undefined}>
                     {message !== null && (
-                        <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-[opacity,translate] duration-200 ease-out starting:-translate-y-3 starting:opacity-0 motion-reduce:transition-none">
+                        <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">
                             <span className="mt-0.5 shrink-0">
                                 <PersonAvatar name={name} avatarUrl={message.author?.avatarUrl ?? null} size={20} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
                             </span>

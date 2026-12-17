@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 import type { ThreadMessage } from '@/types/threads';
-import { scrollerSelector } from './helpers.ts';
+import { gapToBottom, scrollerSelector } from './helpers.ts';
 
 /** Scrolls the conversation so the message's top sits `offset` pixels below the scroller's top edge; `'past'` puts all of it just above that edge. */
 const scrollMessageTo = (page: Page, id: string, offset: number | 'past') => page.evaluate(({ selector, id, offset }) => {
@@ -15,6 +15,10 @@ const scrollMessageTo = (page: Page, id: string, offset: number | 'past') => pag
 async function openWithReplies(yak: { open: (name: string) => Promise<unknown> }, page: Page): Promise<void> {
     await yak.open('thread/conversation/long');
     await page.addStyleTag({ content: '[id^="message-"] { margin-bottom: 400px; }' });
+    // A reader's scroll stops the conversation from following its newest entry, so the positions below stay put.
+    await page.locator(scrollerSelector).hover();
+    await page.mouse.wheel(0, -300);
+    await expect.poll(() => gapToBottom(page)).toBeGreaterThan(200);
 }
 
 const elementId = (message: { uuid: string | null; id: string }) => `message-${message.uuid ?? message.id}`;
