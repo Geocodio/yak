@@ -9,7 +9,6 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import { canContinueTurn } from '@/components/threads/conversation/GuardStopCard';
 import { QueuedMessages, latestEditable, type QueuedRow } from '@/components/shared/QueuedMessages';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
-import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
@@ -49,7 +48,7 @@ const COMMENT_PLACEHOLDER = 'Comment for the team. Yak reads it but does not act
 const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Yak.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, publicRepo = null, isWaitingForReview = false }: { isWaitingForReview?: boolean; publicRepo?: string | null; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isWaitingForReview = false }: { isWaitingForReview?: boolean; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -343,7 +342,6 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     {joinChip !== null && (
                         <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
                     )}
-                    {publicRepo !== null && <PublicRepoStrip className="rounded-t-[inherit] border-t-0 border-b max-sm:basis-full">Yak can only use {publicRepo} here.</PublicRepoStrip>}
                     <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
