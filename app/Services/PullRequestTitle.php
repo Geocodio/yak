@@ -56,7 +56,7 @@ class PullRequestTitle
             $response = (new PullRequestTitleWriter)->prompt($input);
             $title = trim((string) $response, " \n\r\t\"'`");
 
-            if ($title === '' || str_contains($title, "\n")) {
+            if ($title === '' || $title === 'NONE' || str_contains($title, "\n")) {
                 return null;
             }
 
