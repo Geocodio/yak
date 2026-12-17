@@ -66,11 +66,12 @@ it('waits while the render queue still holds work', function () {
 });
 
 it('leaves fresh footage, finished renders and old history alone', function () {
-    Queue::fake();
     taskWithFootage(minutesAgo: 2);
     taskWithFootage(minutesAgo: 60 * 30);
     $rendered = taskWithFootage();
     Artifact::factory()->for($rendered, 'task')->create(['type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$rendered->id}/walkthrough.mp4"]);
+    // Faked after setup: a new recording queues its own thread re-check, which is not the sweep's doing.
+    Queue::fake();
 
     $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
 
