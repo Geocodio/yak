@@ -466,7 +466,10 @@ it('builds the rows from the database alone, in a fixed number of queries', func
     threadReviewFinding($review);
     $this->holder->update(['pull_request_reviews' => ['kim' => ['state' => 'approved', 'commitSha' => 'x']]]);
     foreach (range(43, 47) as $number) {
-        ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => "acme/service-{$number}", 'pull_request_number' => $number, 'pull_request_url' => "https://github.com/acme/service-{$number}/pull/{$number}"]);
+        $url = "https://github.com/acme/service-{$number}/pull/{$number}";
+        ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => "acme/service-{$number}", 'pull_request_number' => $number, 'pull_request_url' => $url]);
+        $other = PrReview::factory()->create(['pr_url' => $url, 'repo' => "acme/service-{$number}", 'pr_number' => $number, 'yak_task_id' => threadReviewTask(['repo' => "acme/service-{$number}", 'pr_url' => $url])->id]);
+        PrReviewFinding::factory()->create(['pr_review_id' => $other->id, 'pr_url' => $url]);
     }
 
     $queries = 0;
@@ -476,9 +479,9 @@ it('builds the rows from the database alone, in a fixed number of queries', func
     app(ThreadReviews::class)->forThread($this->thread);
     $withSix = $queries;
 
-    $queries = 0;
     ThreadRepository::where('pull_request_number', '>', 43)->delete();
+    $queries = 0;
     app(ThreadReviews::class)->forThread($this->thread);
 
-    expect($withSix - $queries)->toBeLessThanOrEqual(8);
+    expect($withSix - $queries)->toBe(0);
 });
