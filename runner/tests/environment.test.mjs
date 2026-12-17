@@ -10,6 +10,7 @@ test('it builds the child environment from scratch', () => {
   });
   assert.equal(environment.ANTHROPIC_API_KEY, undefined);
   assert.equal(environment.ANTHROPIC_AUTH_TOKEN, undefined);
+  assert.equal(environment.YAK_PLUGIN_AUTH_TOKEN, PLACEHOLDER);
   assert.equal(environment.AWS_SECRET, undefined);
   assert.equal(environment.PATH, '/usr/bin');
   assert.equal(environment.GH_TOKEN, 'gh');
