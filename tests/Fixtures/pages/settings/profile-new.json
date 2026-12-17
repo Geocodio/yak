@@ -146,6 +146,8 @@
             "email": "priya@example.com",
             "hasUnverifiedEmail": false,
             "directMessagesEnabled": true,
+
+            "defaultThreadVisibility": "team",
             "github": null,
             "emailToYak": {
                 "inboundAddress": "yak@yak.example.test",

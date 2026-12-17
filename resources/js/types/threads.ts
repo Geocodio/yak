@@ -677,6 +677,8 @@ export type NewThreadPageData = {
         models: ModelFamily[];
     };
     defaultRepo: string | null;
+    /** Where the composer's Team / Only me switch starts: the person's setting. */
+    defaultVisibility: ThreadData['visibility'];
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;

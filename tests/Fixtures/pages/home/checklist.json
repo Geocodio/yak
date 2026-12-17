@@ -220,6 +220,8 @@
             ]
         },
         "defaultRepo": null,
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,

@@ -274,6 +274,7 @@ function desktopCoverageAllowed(): array
         'Settings of the person or the install; none signs anyone in' => [
             'unnamed settings',
             'profile.direct-messages.update',
+            'profile.default-thread-visibility.update',
             'settings.limits.reset',
             'settings.limits.update',
             'settings.notifications.devices.test',

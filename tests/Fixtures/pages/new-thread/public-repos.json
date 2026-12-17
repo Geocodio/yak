@@ -274,6 +274,8 @@
             ]
         },
         "defaultRepo": "acme/app",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,
