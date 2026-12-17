@@ -642,7 +642,7 @@
                     "scope": "full",
                     "reviewedSha": "a41c9e2000000000000000000000000000000000",
                     "isBehindHead": true,
-                    "verdict": "Approve with suggestions",
+                    "verdict": "Looks good, with suggestions",
                     "counts": {
                         "mustFix": 0,
                         "shouldFix": 1,
@@ -684,7 +684,7 @@
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
                     "isFollowUp": false,
-                    "verdict": "Approve with suggestions",
+                    "verdict": "Looks good, with suggestions",
                     "verdictTone": "warn",
                     "summaryHtml": "<p>The export is correct for small accounts.</p>\n<ul>\n<li>Check the route policy first.</li>\n<li>The two-year case needs a streamed response.</li>\n</ul>\n",
                     "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-4401",

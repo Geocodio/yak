@@ -23,7 +23,7 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(card).toContainText('#214');
         await expect(card).toContainText('Export usage as CSV');
         await expect(page.getByTestId('review-tier-214')).toContainText('Careful');
-        await expect(page.getByTestId('review-yak-line-214')).toContainText('Request changes');
+        await expect(page.getByTestId('review-yak-line-214')).toContainText('Changes needed');
         await expect(page.getByTestId('review-counts-214').getByLabel('2 must fix')).toBeVisible();
         await expect(page.getByTestId('review-counts-214').getByLabel('1 should fix')).toBeVisible();
         await expect(page.getByTestId('review-counts-214').getByLabel('2 nits')).toBeVisible();
@@ -156,7 +156,7 @@ test.describe('the review entries of the conversation', () => {
         const card = page.getByTestId('review-result-card');
 
         await expect(card).toContainText('Yak reviewed #214');
-        await expect(card.getByTestId('review-result-verdict')).toContainText('Request changes');
+        await expect(card.getByTestId('review-result-verdict')).toContainText('Changes needed');
         await expect(card.getByTestId('review-result-verdict')).toHaveClass(/text-fail/);
         await expect(card).toContainText('fast review · a41c9e2');
         await expect(card.getByRole('listitem')).toHaveCount(3);
@@ -176,16 +176,32 @@ test.describe('the review entries of the conversation', () => {
         await shot(page, 'result-card-dark');
     });
 
-    test('greets a review with nothing to fix with the mascot saying LGTM', async ({ yak, page }) => {
+    test('stamps a review with nothing to fix LGTM, with the mascot on the corner of the card', async ({ yak, page }) => {
         await yak.open('thread/reviews/result-card', (props) => {
-            Object.assign(props.reviews.events[0], { verdict: 'Approve', verdictTone: 'ok', totalFindings: 0, findings: [] });
+            Object.assign(props.reviews.events[0], { verdict: 'Looks good', verdictTone: 'ok', totalFindings: 0, findings: [] });
         });
-        const clean = page.getByTestId('review-result-card').getByTestId('review-result-clean');
+        const card = page.getByTestId('review-result-card');
+        const clean = card.getByTestId('review-result-clean');
 
-        await expect(clean).toContainText('LGTM');
-        await expect(clean).toContainText('No findings. Nothing to fix.');
+        await expect(clean).toContainText('Yak reviewed #214');
+        await expect(clean.getByTestId('review-result-verdict')).toHaveText('· Looks good');
+        await expect(clean).toContainText('Nothing to fix · fast review · a41c9e2');
+        await expect(clean.getByTestId('review-lgtm-stamp')).toContainText('LGTM');
+        await expect(clean.getByTestId('review-lgtm-stamp')).toContainText('Yak');
         await expect(clean.locator('img[src="/mascot-lgtm.webp"]')).toBeVisible();
+        await expect(card.getByRole('listitem')).toHaveCount(0);
         await shot(page, 'result-card-lgtm');
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await shot(page, 'result-card-lgtm-dark');
+    });
+
+    test('says approved on the stamp only when Yak approved on GitHub', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card', (props) => {
+            Object.assign(props.reviews.events[0], { verdict: 'Approved', verdictTone: 'ok', totalFindings: 0, findings: [] });
+        });
+
+        await expect(page.getByTestId('review-lgtm-stamp')).toContainText('Approved');
+        await expect(page.getByTestId('review-result-verdict')).toHaveText('· Approved');
     });
 
     test('says every finding is settled, without the mascot, when the findings were all addressed', async ({ yak, page }) => {

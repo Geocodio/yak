@@ -154,6 +154,27 @@ final class ThreadReviewsData
     }
 
     /**
+     * Yak's verdict as people read it. The verdict is Yak's opinion, and its GitHub review is usually a comment, so the
+     * label only says "Approved" or "Changes requested" when Yak submitted that review on GitHub.
+     *
+     * @param  array<string, mixed>|null  $riskAssessment
+     */
+    public static function verdictLabel(?string $verdict, ?array $riskAssessment): ?string
+    {
+        $words = strtolower((string) $verdict);
+
+        return match (true) {
+            $verdict === null => null,
+            ($riskAssessment['event'] ?? null) === 'APPROVE' => 'Approved',
+            ($riskAssessment['event'] ?? null) === 'REQUEST_CHANGES' => 'Changes requested',
+            str_contains($words, 'request') => 'Changes needed',
+            str_contains($words, 'suggestion') => 'Looks good, with suggestions',
+            str_contains($words, 'approve') => 'Looks good',
+            default => $verdict,
+        };
+    }
+
+    /**
      * @return 'fail'|'warn'|'ok'
      */
     private static function verdictTone(?string $verdict, int $mustFix, int $shouldFix): string
@@ -193,7 +214,7 @@ final class ThreadReviewsData
             'scope' => $row['scope'],
             'reviewedSha' => $row['reviewedSha'],
             'isBehindHead' => $row['isBehindHead'],
-            'verdict' => $row['verdict'],
+            'verdict' => self::verdictLabel($row['verdict'], $current?->risk_assessment),
             'counts' => $row['counts'],
             'findings' => $row['findings'],
             'deep' => $deep,
@@ -231,7 +252,7 @@ final class ThreadReviewsData
             $events[] = self::event($pullRequest, "review-{$review->id}", 'review_posted', (string) $postedAt, [
                 'sha' => $review->commit_sha_reviewed,
                 'isFollowUp' => $allReviews->contains(fn (PrReview $earlier): bool => $earlier->id < $review->id),
-                'verdict' => $review->verdict,
+                'verdict' => self::verdictLabel($review->verdict, $review->risk_assessment),
                 'verdictTone' => self::verdictTone($review->verdict, $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count(), $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'should_fix')->count()),
                 'summaryHtml' => Markdown::toHtml($review->summary),
                 'githubUrl' => $review->github_review_id === null ? null : "{$review->pr_url}#pullrequestreview-{$review->github_review_id}",

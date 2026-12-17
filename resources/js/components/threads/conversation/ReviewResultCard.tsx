@@ -74,17 +74,29 @@ export function FindingList({ findings, testId }: { findings: ReviewFindingLine[
     );
 }
 
-/** A review with nothing to fix: the mascot, in sunglasses, says so. */
-function LooksGoodToMe() {
+/** A clean review's header: the mascot stands in front of the card's corner and an LGTM stamp lands on the right. */
+function LooksGoodToMe({ event, aux }: { event: ReviewEvent; aux: string[] }) {
     return (
-        <div className="flex items-end gap-3 border-t border-hair bg-gradient-to-b from-ok-soft/60 to-transparent px-4 pt-3" data-testid="review-result-clean">
-            <img src="/mascot-lgtm.webp" alt="" width={92} height={120} className="lgtm-mascot -mb-px h-[120px] w-auto shrink-0 select-none" draggable={false} />
-            <div className="lgtm-bubble relative mb-6 rounded-[14px] border border-hair bg-panel px-4 py-2.5 shadow-card">
-                <span aria-hidden className="absolute bottom-3 -left-[7px] size-3 rotate-45 border-b border-l border-hair bg-panel" />
-                <p className="m-0 text-[22px] leading-none font-bold tracking-tight text-ok">LGTM</p>
-                <p className="m-0 mt-1 text-[12.5px] text-muted">No findings. Nothing to fix.</p>
+        <header className="flex min-h-14 items-center gap-3 py-3 pr-3 pl-[104px]" data-testid="review-result-clean">
+            <img src="/mascot-lgtm.webp" alt="" width={70} height={91} className="lgtm-mascot pointer-events-none absolute -top-10 left-4 z-[1] h-[91px] w-auto select-none" draggable={false} />
+            <div className="min-w-0 flex-1">
+                <p className="m-0 text-[13.5px]">
+                    <strong className="font-semibold text-body">Yak reviewed #{event.pullRequest.number}</strong>
+                    {event.verdict !== null && (
+                        <span className="font-semibold text-ok" data-testid="review-result-verdict">
+                            {' '}
+                            · {event.verdict}
+                        </span>
+                    )}
+                </p>
+                <p className="tnum m-0 mt-0.5 text-[12px] text-muted">{['Nothing to fix', ...aux].join(' · ')}</p>
             </div>
-        </div>
+            <span aria-hidden className="lgtm-stamp" data-testid="review-lgtm-stamp">
+                <span className="lgtm-stamp-ring">{event.verdict === 'Approved' ? 'Approved' : 'Yak'}</span>
+                <span className="lgtm-stamp-word">LGTM</span>
+                <span className="lgtm-stamp-ring">#{event.pullRequest.number}</span>
+            </span>
+        </header>
     );
 }
 
@@ -95,30 +107,33 @@ function LooksGoodToMe() {
 export function ReviewResultCard({ event }: { event: ReviewEvent }) {
     const [isNotesOpen, setIsNotesOpen] = useState(false);
     const hasNotes = event.summaryHtml.trim() !== '';
+    const isClean = event.findings.length === 0 && event.totalFindings === 0;
     const aux = [event.isFollowUp ? 'follow-up review' : 'fast review', event.sha?.slice(0, 7), clockTime(event.at)].filter((part): part is string => part !== undefined && part !== null);
 
     return (
-        <section className="ml-9 overflow-hidden rounded-card border border-hair bg-panel" aria-label={`Yak's review of #${event.pullRequest.number}`} data-testid="review-result-card" data-pull-request={event.pullRequest.number}>
-            <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2.5 text-[13px]">
-                <ScanSearch size={14} aria-hidden className="self-center text-muted" />
-                <strong className="font-semibold text-body">Yak reviewed #{event.pullRequest.number}</strong>
-                {event.verdict !== null && (
-                    <span className={cn('font-medium', event.verdictTone === null ? 'text-body' : TONE_TEXT[event.verdictTone])} data-testid="review-result-verdict">
-                        · {event.verdict}
-                    </span>
-                )}
-                <span className="tnum ml-auto text-[12px] text-muted">{aux.join(' · ')}</span>
-            </header>
+        <section className={cn('ml-9 rounded-card border border-hair bg-panel', isClean ? 'relative mt-12' : 'overflow-hidden')} aria-label={`Yak's review of #${event.pullRequest.number}`} data-testid="review-result-card" data-pull-request={event.pullRequest.number}>
+            {isClean ? (
+                <LooksGoodToMe event={event} aux={aux} />
+            ) : (
+                <header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-3 py-2.5 text-[13px]">
+                    <ScanSearch size={14} aria-hidden className="self-center text-muted" />
+                    <strong className="font-semibold text-body">Yak reviewed #{event.pullRequest.number}</strong>
+                    {event.verdict !== null && (
+                        <span className={cn('font-medium', event.verdictTone === null ? 'text-body' : TONE_TEXT[event.verdictTone])} data-testid="review-result-verdict">
+                            · {event.verdict}
+                        </span>
+                    )}
+                    <span className="tnum ml-auto text-[12px] text-muted">{aux.join(' · ')}</span>
+                </header>
+            )}
             {event.findings.length > 0 ? (
                 <div className="border-t border-hair">
                     <FindingList findings={event.findings} testId={`review-findings-${event.key}`} />
                 </div>
-            ) : event.totalFindings > 0 ? (
+            ) : isClean ? null : (
                 <p className="m-0 border-t border-hair px-3 py-2 text-[12.5px] text-muted" data-testid="review-result-clean">
                     Every finding has been settled.
                 </p>
-            ) : (
-                <LooksGoodToMe />
             )}
             {hasNotes && (
                 <div className="border-t border-hair">

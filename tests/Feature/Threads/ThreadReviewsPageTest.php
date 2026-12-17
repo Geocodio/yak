@@ -231,7 +231,7 @@ it('builds the review result: the most severe open findings first, a summary, th
         'kind' => 'review_posted',
         'sha' => 'head-2',
         'isFollowUp' => false,
-        'verdict' => 'Request changes',
+        'verdict' => 'Changes needed',
         'verdictTone' => 'fail',
         'githubUrl' => REVIEWS_PAGE_PR_URL . '#pullrequestreview-987',
         'totalFindings' => 4,
@@ -377,3 +377,19 @@ it('leaves the review glyph out of the list rows of other readers', function () 
     expect($row['pullRequests'][0])->not->toHaveKey('review')
         ->and(ThreadList::rowFor($this->viewer, $this->thread)['pullRequests'][0])->not->toHaveKey('review');
 });
+
+it('words the verdict as people read it, and says approved only when Yak approved on GitHub', function (string $verdict, ?string $event, string $label) {
+    reviewsPageReview(['verdict' => $verdict, 'risk_assessment' => ['risk' => 'low', 'event' => $event]]);
+
+    $props = reviewsPageProps();
+
+    expect($props['pullRequests'][0]['verdict'])->toBe($label)
+        ->and($props['events'][0]['verdict'])->toBe($label);
+})->with([
+    'approve, commented' => ['Approve', 'COMMENT', 'Looks good'],
+    'suggestions, commented' => ['Approve with suggestions', 'COMMENT', 'Looks good, with suggestions'],
+    'changes, commented' => ['Request changes', 'COMMENT', 'Changes needed'],
+    'approve, approved on GitHub' => ['Approve', 'APPROVE', 'Approved'],
+    'changes, requested on GitHub' => ['Request changes', 'REQUEST_CHANGES', 'Changes requested'],
+    'approve, before events were stored' => ['Approve', null, 'Looks good'],
+]);
