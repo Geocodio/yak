@@ -29,7 +29,7 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
-import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -315,7 +315,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
                         ) : null}
                         {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
-                        {isPublicRepo && <PublicRepoBadge />}
+                        {isPublicRepo && <PublicRepoHeaderBadge />}
                     </div>
                     <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />

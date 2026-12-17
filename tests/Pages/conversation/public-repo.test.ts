@@ -5,12 +5,15 @@ import { phone } from '../phone/helpers.ts';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe('a thread in a public repo', () => {
-    test('shows the badge, the limits and the card, and no strip above the message box', async ({ yak, page }) => {
+    test('shows the badge with the limits on hover, the card, and no strip above the message box', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
 
-        await expect(page.getByTestId('thread-header-meta').getByTestId('public-repo-badge')).toHaveText('Public repo');
+        const badge = page.getByTestId('thread-header-meta').getByTestId('public-repo-badge');
+        await expect(badge).toHaveText('Public repo');
         await expect(page.getByTestId('public-repo-strip')).toHaveCount(0);
-        const overview = page.getByTestId('overview-public-repo');
+        await expect(page.getByTestId('overview-public-repo')).toHaveCount(0);
+        await badge.hover();
+        const overview = page.getByTestId('public-repo-tooltip');
         await expect(overview).toContainText('Read code, push branches, open pull requests');
         await expect(overview).toContainText('Docs and public packages');
         await expect(overview).toContainText('Yak cannot read them here');
@@ -23,7 +26,7 @@ test.describe('a thread in a public repo', () => {
     test('Add details puts the cursor in the message box and keeps what was typed', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
         await page.getByTestId('thread-composer-input').fill('Draft: ');
-        await page.getByTestId('thread-header-meta').click();
+        await page.getByTestId('thread-composer-input').blur();
 
         await page.getByTestId('public-limit-add-details').click();
 
