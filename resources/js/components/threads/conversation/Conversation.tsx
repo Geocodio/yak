@@ -46,6 +46,8 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { PinnedRequest } from './PinnedRequest';
+import { isPinnableRequest } from './pinnedRequest';
 import { SandboxMemoryNotice } from './SandboxMemoryNotice';
 import { PullRequestChips } from './PullRequestChip';
 import { MilestoneRow } from './MilestoneRow';
@@ -355,6 +357,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const [lightboxMedia, setLightboxMedia] = useState<MediaItem[] | null>(null);
     const [lightboxIndex, setLightboxIndex] = useState(0);
     const firstPerson = entries.find((entry) => entry.type === 'person');
+    const pinnableRequests = useMemo(() => entries.flatMap((entry) => (entry.type === 'person' && isPinnableRequest(entry.message) ? [entry.message] : [])), [entries]);
     const unreadIndex = unread === null ? null : unreadPosition(entries, unread.afterSequence, unread.since);
     const isUnreadLineShown = unreadIndex !== null;
     useEffect(() => onUnreadLineChange?.(isUnreadLineShown), [isUnreadLineShown, onUnreadLineChange]);
@@ -484,6 +487,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
         <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+            <PinnedRequest scroller={scroller} requests={pinnableRequests} />
             <div ref={content} className="@container mx-auto flex max-w-[760px] flex-col gap-4">
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
