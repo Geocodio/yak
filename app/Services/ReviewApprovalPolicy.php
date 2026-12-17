@@ -90,7 +90,7 @@ class ReviewApprovalPolicy
         $liveAuthor = (string) ($live['user']['login'] ?? '');
         $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
-            ?? (YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor) ? null : $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null));
+            ?? (YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor) || YakPullRequests::isPersonDriven($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0)) ? null : $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null));
         if ($hold !== null) {
             return [$hold];
         }
@@ -253,7 +253,8 @@ class ReviewApprovalPolicy
     /**
      * Yak never approves code it wrote on its own: a commit Yak wrote or
      * co-authored on someone else's pull request needs a person's approval.
-     * A pull request a person asked Yak for is skipped before this check.
+     * A pull request a person asked Yak for, and a person's pull request where a
+     * person asked for every Yak change, are skipped before this check.
      * Fails closed unless every commit was read: the listing throws on a
      * GitHub error, and its count must match the live pull request's
      * commit count.

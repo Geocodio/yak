@@ -5,6 +5,7 @@ use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
+use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -12,6 +13,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Ai\Ai;
@@ -129,6 +131,31 @@ it('holds a pull request with a commit Yak wrote or co-authored', function (arra
     'committer email' => [['commit' => ['committer' => ['email' => 'yak@noreply.github.com']]]],
     'co-author trailer' => [['commit' => ['message' => "Fix it\n\nCo-authored-by: Yak <yak@noreply.github.com>"]]],
 ]);
+
+it('treats Yak commits a person asked for on their own pull request as theirs', function () {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id]);
+    YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'mode' => TaskMode::Review]);
+    $this->livePullRequest['commits'] = 2;
+    $this->pullRequestCommits[] = ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']];
+    $this->repo->setApproval(5, 'enforce', null);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview()))->toMatchArray(['event' => 'APPROVE', 'reasons' => []]);
+});
+
+it('holds Yak commits on a pull request a person opened when any Yak change there had no person behind it', function (bool $withPersonTask) {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    if ($withPersonTask) {
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id]);
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true]);
+    }
+    $this->livePullRequest['commits'] = 2;
+    $this->pullRequestCommits[] = ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']];
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toBe(['Yak wrote commits on this pull request.']);
+})->with(['an unattended task next to a person\'s' => true, 'no recorded task' => false]);
 
 it('holds when not every pull request commit could be read', function (callable $change) {
     $change($this);
