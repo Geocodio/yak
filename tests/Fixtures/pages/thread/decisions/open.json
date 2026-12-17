@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -143,7 +143,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "est-aut-aut",
+            "name": "exercitationem-corporis-autem",
             "title": "Group the deal board",
             "repo": "acme/app",
             "kind": "general",
@@ -236,7 +236,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "consequatur dolor",
+            "accountName": "numquam voluptatem",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -265,8 +265,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d38d5b4c-fcff-44c3-8f96-5c52265b9742",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "128781fe-06df-4de9-8af5-12aa3b8323cf",
+                "text": "Commodi recusandae qui itaque nesciunt maiores voluptate rem sequi.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
                 "via": {
@@ -295,7 +295,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Commodi recusandae qui itaque nesciunt maiores voluptate rem sequi.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -306,7 +306,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0a302f73-d724-40d2-9693-bd2b154bb923",
+                "uuid": "5305a3a5-ce45-4217-bd9d-53ddff508bc4",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -327,10 +327,10 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "dcc209f6-d8a3-43c1-8463-145109944534",
+                "sendKey": "82c13743-93d4-4a83-86e0-fe9e47fe47f1",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": null,
+                "readAfterSequence": 22,
                 "bodyHtml": "<p>Group the board by stage</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -340,7 +340,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "b7abcf0f-e13a-44c8-9f07-78a0242d2b7c",
+                "uuid": "528b1bf8-a849-4b5b-a2f4-60a89f94dd48",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -361,7 +361,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "d1ec91c7-c862-4f2a-b685-c24441bd45fa",
+                "sendKey": "fe0fba48-18de-4994-bdc2-7202180095fd",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -445,7 +445,7 @@
                     "older": []
                 }
             ],
-            "accountName": "consequatur dolor",
+            "accountName": "numquam voluptatem",
             "nextAttachmentNumber": 1,
             "context": null,
             "contextWindows": {
@@ -541,7 +541,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-d38d5b4c-fcff-44c3-8f96-5c52265b9742"
+            "task0001": "message-128781fe-06df-4de9-8af5-12aa3b8323cf"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -694,7 +694,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -741,7 +741,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "d38d5b4c-fcff-44c3-8f96-5c52265b9742",
+                        "uuid": "128781fe-06df-4de9-8af5-12aa3b8323cf",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -763,6 +763,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "128781fe-06df-4de9-8af5-12aa3b8323cf",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -776,7 +794,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -786,24 +804,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "d38d5b4c-fcff-44c3-8f96-5c52265b9742",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -932,7 +932,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "0a302f73-d724-40d2-9693-bd2b154bb923",
+                        "uuid": "5305a3a5-ce45-4217-bd9d-53ddff508bc4",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -985,7 +985,7 @@
                                 "avatarUrl": null,
                                 "colour": 1
                             },
-                            "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                            "text": "Commodi recusandae qui itaque nesciunt maiores voluptate rem sequi.",
                             "isDone": true,
                             "version": null
                         },
@@ -1060,10 +1060,10 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "consequatur dolor",
+                "name": "numquam voluptatem",
                 "kind": "setup_token",
                 "isYours": false,
-                "ownerName": "Leopoldo McGlynn",
+                "ownerName": "Eugenia Johns",
                 "isShared": true
             },
             "model": "sonnet",
@@ -1158,7 +1158,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "consequatur dolor",
+            "parentAccountName": "numquam voluptatem",
             "usage": {
                 "turnCount": 2,
                 "costUsd": 0,

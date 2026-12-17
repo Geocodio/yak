@@ -53,3 +53,17 @@ test('keeps a second result in the same turn', () => {
 test('keeps an unread message greyed at the end', () => {
     assert.deepEqual(order(mergeConversation([person('a')], [], items(1))), ['i1', 'a?']);
 });
+
+test("shows a cancelled message where it was sent, since Claude may have acted on it", () => {
+    const cancelled = person('a', { state: 'cancelled', readAfterSequence: 2 });
+
+    assert.deepEqual(order(mergeConversation([cancelled], [], items(1, 2, 3))), ['i1', 'i2', 'a', 'i3']);
+});
+
+test('keeps a cancelled message without a place as earlier history, not greyed', () => {
+    assert.deepEqual(order(mergeConversation([person('a', { state: 'cancelled' })], [], items(1))), ['a', 'i1']);
+});
+
+test('shows a read message with a live read sequence once', () => {
+    assert.deepEqual(order(mergeConversation([person('a', { state: 'read' })], [], items(1, 2), { a: 1 })), ['i1', 'a', 'i2']);
+});
