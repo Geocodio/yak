@@ -20,7 +20,8 @@ beforeEach(function () {
     Http::preventStrayRequests();
     $this->person = User::factory()->withGitHub(4242)->create([
         'name' => 'Dana Whitfield',
-        'github_login' => 'dana',
+        'github_login' => 'dana-whitfield-long-login',
+        'email' => 'dana@acme.test',
         'github_access_token' => 'ghu_dana',
         'github_refresh_token' => 'ghr_dana',
         'github_access_token_expires_at' => now()->addHours(8),
@@ -59,7 +60,7 @@ it('writes the person\'s token on stdin as their own shell user, with their GitH
         ->and($write['command'][2])->toContain(base64_encode($script))
         ->and(implode(' ', $write['command']))->not->toContain('ghu_dana')
         ->and($script)->toContain('exec setpriv --reuid=dana --regid=dana --init-groups env HOME=/home/dana')
-        ->toContain("'Dana Whitfield' '4242+dana@users.noreply.github.com'")
+        ->toContain("'Dana Whitfield' '4242+dana-whitfield-long-login@users.noreply.github.com'")
         ->toContain('umask 077')
         ->toContain('chmod 700 "$HOME/.config" "$HOME/.config/yak"')
         ->not->toContain('ghu_dana')

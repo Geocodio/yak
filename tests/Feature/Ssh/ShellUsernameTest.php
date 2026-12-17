@@ -3,14 +3,20 @@
 use App\Models\User;
 use App\Services\Ssh\SandboxShellUser;
 
-it('names a person\'s sandbox user after their GitHub login', function () {
-    $user = User::factory()->withGitHub(10)->create(['github_login' => 'Jane-Cooper']);
+it('names a person\'s sandbox user after their email before the @, even when GitHub is linked', function () {
+    $user = User::factory()->withGitHub(10)->create(['github_login' => 'Mathias-Hansen-Long-Login', 'email' => 'mathias@acme.test']);
 
-    expect(SandboxShellUser::nameFor($user))->toBe('jane-cooper')
-        ->and($user->fresh()->shell_username)->toBe('jane-cooper');
+    expect(SandboxShellUser::nameFor($user))->toBe('mathias')
+        ->and($user->fresh()->shell_username)->toBe('mathias');
 });
 
-it('uses the email before the @ for a person without GitHub, made safe for useradd', function (string $email, string $expected) {
+it('falls back to the GitHub login when the email gives nothing usable', function () {
+    $user = User::factory()->withGitHub(12)->create(['github_login' => 'Jane-Cooper', 'email' => '123@acme.test']);
+
+    expect(SandboxShellUser::nameFor($user))->toBe('jane-cooper');
+});
+
+it('makes the email before the @ safe for useradd', function (string $email, string $expected) {
     $user = User::factory()->create(['github_id' => null, 'github_login' => null, 'email' => $email]);
 
     expect(SandboxShellUser::nameFor($user))->toBe($expected)
@@ -24,11 +30,11 @@ it('uses the email before the @ for a person without GitHub, made safe for usera
     'too long' => [str_repeat('a', 40) . '@acme.test', str_repeat('a', 28)],
 ]);
 
-it('keeps the name it chose when the person renames their GitHub account', function () {
-    $user = User::factory()->withGitHub(11)->create(['github_login' => 'jane']);
+it('keeps the name it chose when the person\'s email changes', function () {
+    $user = User::factory()->create(['github_id' => null, 'email' => 'jane@acme.test']);
     SandboxShellUser::nameFor($user);
 
-    $user->update(['github_login' => 'jane-renamed']);
+    $user->update(['email' => 'jane.renamed@acme.test']);
 
     expect(SandboxShellUser::nameFor($user->fresh()))->toBe('jane')
         ->and(SandboxShellUser::nameFor($user->id))->toBe('jane');

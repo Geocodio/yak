@@ -65,8 +65,8 @@ HOSTS;
     private const LOCK = '/run/yak-shell-user.lock';
 
     /**
-     * The Unix user a person's shells run as: their GitHub login when GitHub is linked, else the part of their email
-     * before the @, made safe for `useradd`. Chosen once and stored, so a later GitHub rename never moves anyone's home.
+     * The Unix user a person's shells run as: the part of their email before the @, else their GitHub login, made safe
+     * for `useradd`. Chosen once and stored, so a later change of email or GitHub login never moves anyone's home.
      * A name taken by another person, or one a sandbox already uses, gets a number.
      */
     public static function nameFor(User|int $user): string
@@ -105,15 +105,24 @@ HOSTS;
         }
     }
 
-    /** The person's GitHub login, or their email before the @, lower case, with anything `useradd` refuses made a dash. */
+    /** The person's email before the @, or their GitHub login when that leaves nothing, lower case, with anything `useradd` refuses made a dash. */
     private static function baseNameFor(User $user): string
     {
-        $source = $user->hasLinkedGitHub() && $user->github_login !== null ? $user->github_login : Str::before((string) $user->email, '@');
-        $name = preg_replace('/[^a-z0-9_-]+/', '-', Str::lower(Str::ascii($source))) ?? '';
-        $name = trim(ltrim($name, '0123456789_-'), '-');
-        $name = rtrim(substr($name, 0, self::BASE_LENGTH), '-');
+        $name = self::usableName(Str::before((string) $user->email, '@'));
+
+        if ($name === '' && $user->hasLinkedGitHub() && $user->github_login !== null) {
+            $name = self::usableName($user->github_login);
+        }
 
         return $name === '' ? 'person' : $name;
+    }
+
+    private static function usableName(string $source): string
+    {
+        $name = preg_replace('/[^a-z0-9_-]+/', '-', Str::lower(Str::ascii($source))) ?? '';
+        $name = trim(ltrim($name, '0123456789_-'), '-');
+
+        return rtrim(substr($name, 0, self::BASE_LENGTH), '-');
     }
 
     /**
