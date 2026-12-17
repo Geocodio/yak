@@ -33,7 +33,7 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialRepository?: string;
 };
 
-type SetupSnapshot = { status: RepositorySetupState; step: string | null };
+type SetupSnapshot = { status: RepositorySetupState; step: string | null; failure: string | null };
 
 const POLL_INTERVAL_MS = 3000;
 
@@ -103,10 +103,17 @@ function NoAccountState({ onDismiss, onAddAccount }: { onDismiss?: () => void; o
 
 function SetupStrip({ repo, snapshot }: { repo: string; snapshot: SetupSnapshot }) {
     if (snapshot.status === 'failed') {
+        const reason = snapshot.failure !== null ? `${snapshot.failure.charAt(0).toUpperCase()}${snapshot.failure.slice(1)}.` : 'The last setup failed.';
+
         return (
-            <div className="mb-3 flex flex-wrap items-center gap-3 rounded-card bg-fail-soft px-4 py-3" role="alert" data-testid="new-thread-repo-setup-failed">
-                <TriangleAlert size={16} className="shrink-0 text-fail" aria-hidden="true" />
-                <p className="min-w-0 flex-1 text-[13px] font-medium text-body">Setup failed for {repo}</p>
+            <div className="mb-3 flex flex-wrap items-start gap-3 rounded-card bg-warn-soft px-4 py-3" data-testid="new-thread-repo-setup-failed">
+                <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-medium text-body">Setup needs to run again for {repo}</p>
+                    <p className="mt-0.5 text-[12.5px] text-muted" data-testid="new-thread-repo-setup-failure">
+                        {reason} Starting the thread queues a fresh setup, and the thread starts once setup has run.
+                    </p>
+                </div>
                 <Link href={editRepository.url(repo)} data-testid="new-thread-open-repository">
                     <Button variant="secondary" tabIndex={-1}>
                         Open repository
@@ -131,8 +138,8 @@ function SetupStrip({ repo, snapshot }: { repo: string; snapshot: SetupSnapshot 
 
 /**
  * Wraps the start-a-thread form with the states in which a thread cannot
- * start yet: no repository, no usable Claude account, and a repository whose
- * setup is still running or has failed.
+ * start yet (no repository, no usable Claude account) and the strip of a repository
+ * whose setup is running or failed. A thread of such a repository is queued and waits for setup.
  */
 export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
     const { setup } = usePage<SharedProps>().props;
@@ -141,12 +148,14 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
     const [liveBySlug, setLiveBySlug] = useState<Record<string, SetupSnapshot>>({});
 
     const selected = data.repos.find((candidate) => candidate.slug === repo);
-    const snapshot: SetupSnapshot | null = selected ? (liveBySlug[selected.slug] ?? { status: selected.setupStatus, step: selected.setupStep }) : null;
-    const isSettingUp = snapshot !== null && (snapshot.status === 'pending' || snapshot.status === 'running');
+    const snapshot: SetupSnapshot | null = selected ? (liveBySlug[selected.slug] ?? { status: selected.setupStatus, step: selected.setupStep, failure: selected.setupFailure }) : null;
+    const isSettingUp = snapshot !== null && (snapshot.status === 'pending' || snapshot.status === 'running' || snapshot.status === 'failed');
     const slug = selected?.slug;
 
+    const isPolling = snapshot !== null && (snapshot.status === 'pending' || snapshot.status === 'running');
+
     useEffect(() => {
-        if (!isSettingUp || slug === undefined) {
+        if (!isPolling || slug === undefined) {
             return;
         }
         let stopped = false;
@@ -173,7 +182,7 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
             stopped = true;
             window.clearTimeout(timer);
         };
-    }, [isSettingUp, slug]);
+    }, [isPolling, slug]);
 
     const closeAccountDialog = useCallback(() => {
         setIsAccountDialogOpen(false);
@@ -195,8 +204,8 @@ export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
 
     return (
         <>
-            {snapshot !== null && selected !== undefined && (isSettingUp || snapshot.status === 'failed') && <SetupStrip repo={selected.slug} snapshot={snapshot} />}
-            <StartThreadForm {...data} onRepoChange={setRepo} isQueueing={isSettingUp} isRepoBlocked={snapshot?.status === 'failed'} />
+            {snapshot !== null && selected !== undefined && isSettingUp && <SetupStrip repo={selected.slug} snapshot={snapshot} />}
+            <StartThreadForm {...data} onRepoChange={setRepo} isQueueing={isSettingUp} />
         </>
     );
 }

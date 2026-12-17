@@ -47,3 +47,24 @@ export function keepHeldRows(previous: ThreadListData | null, next: ThreadListDa
 
     return result;
 }
+
+function withoutInList(rows: ThreadListRow[], hidden: ReadonlySet<string>): ThreadListRow[] {
+    return rows.filter((row) => !hidden.has(row.id)).map((row) => ((row.children ?? []).length === 0 ? row : { ...row, children: withoutInList(row.children, hidden) }));
+}
+
+/**
+ * The thread list without the rows of threads the person just left as they end, such as a thread whose merge closes
+ * it: the close runs in the background, and the row goes at once instead of when the sandbox has stopped.
+ */
+export function withoutHiddenRows(data: ThreadListData, hidden: ReadonlySet<string>): ThreadListData {
+    if (hidden.size === 0) {
+        return data;
+    }
+
+    const result = { ...data };
+    LISTS.forEach((list) => {
+        result[list] = withoutInList(data[list], hidden);
+    });
+
+    return result;
+}

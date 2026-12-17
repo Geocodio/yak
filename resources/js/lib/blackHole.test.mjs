@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreCollapseKeyframes, coreOpenKeyframes, corePulseKeyframes, ringKeyframes, rowKeyframes, rowLeaveDelay, swallowDuration, swallowKeyframes } from './blackHole.ts';
+import { BLACK_HOLE, blackHoleDuration, blackHoleRadius, blackHoleRings, coreCollapseKeyframes, coreOpenKeyframes, ringKeyframes, rowKeyframes, rowLeaveDelay, swallowDuration, swallowKeyframes } from './blackHole.ts';
 
 test('the rings run from the edge of the field to the core, outermost first', () => {
     const rings = blackHoleRings(500);
@@ -23,10 +23,18 @@ test('the page, every ring and the core end out of sight', () => {
     assert.equal(coreCollapseKeyframes().at(-1).transform, 'scale(0)');
 });
 
-test('the core opens, breathes while the close runs without jumping between breaths, and collapses from open', () => {
+test('the core opens and collapses from open', () => {
     assert.equal(coreOpenKeyframes().at(-1).transform, 'scale(1)');
-    assert.equal(corePulseKeyframes()[0].transform, corePulseKeyframes().at(-1).transform);
     assert.equal(coreCollapseKeyframes()[0].transform, 'scale(1)');
+});
+
+test('it plays once and moves only what the GPU can run', () => {
+    assert.equal(BLACK_HOLE.ringRounds, 1);
+
+    for (const frame of [...swallowKeyframes(), ...ringKeyframes(0.5), ...coreOpenKeyframes(), ...coreCollapseKeyframes()]) {
+        const moved = Object.keys(frame).filter((key) => key !== 'offset');
+        assert.ok(moved.every((key) => key === 'transform' || key === 'opacity'), `only transform and opacity move, not ${moved.join(', ')}`);
+    }
 });
 
 test('the page starts to fall in at once', () => {
@@ -47,4 +55,17 @@ test('the sidebar row fades, then folds, and is gone once the page has fallen in
     assert.equal(rowLeaveDelay() + BLACK_HOLE.rowFadeTime + BLACK_HOLE.rowFoldTime, swallowDuration());
     assert.deepEqual(frames.map((frame) => frame.height), ['28px', '28px', '0px']);
     assert.equal(frames[1].opacity, 0);
+});
+
+test('each ring sits in the smallest square that holds it, so its layer stays small', () => {
+    const radius = 500;
+    const rings = blackHoleRings(radius);
+
+    for (const ring of rings) {
+        const points = [...ring.d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => [Number(x) - radius, Number(y) - radius]);
+        const reach = Math.max(...points.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y))));
+        assert.ok(reach <= ring.extent, `the ring reaches ${reach}, beyond ${ring.extent}`);
+        assert.ok(ring.extent < reach * 1.2 + 10, 'the square is not much larger than the ring');
+    }
+    assert.ok(rings.at(-1).extent < rings[0].extent / 4, 'the inner rings get small layers');
 });

@@ -124,6 +124,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         () =>
             headerActions({
                 threadId: thread.id,
+                parentThreadId: thread.parentThreadId,
                 isOwner: thread.canShare,
                 visibility: thread.visibility,
                 canOpenPullRequest,
@@ -137,7 +138,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
@@ -232,7 +233,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     const confirmClose = () => {
         setConfirming(null);
-        closeThread(thread.id);
+        closeThread(thread.id, thread.parentThreadId);
     };
     const runConfirmed = (url: string) => {
         setIsBusy(true);
@@ -377,7 +378,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
             {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
-            <ThreadLifecycleStrip threadId={thread.id} />
+            <ThreadLifecycleStrip threadId={thread.id} parentThreadId={thread.parentThreadId} />
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}

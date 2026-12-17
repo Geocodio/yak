@@ -930,7 +930,7 @@ class ThreadTurns
 
         if ($wake->waitingForSlot || $wake->restoring || ! $wake->ready) {
             // A sandbox that cannot be cloned until its repository template is rebuilt is a repository wait.
-            $reason = $thread->blocked_reason === ThreadBlockReason::WaitingForRepository ? ThreadBlockReason::WaitingForRepository : ThreadBlockReason::WaitingForSandbox;
+            $reason = in_array($thread->blocked_reason, [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true) ? $thread->blocked_reason : ThreadBlockReason::WaitingForSandbox;
             $this->wait($thread, $run, TurnState::WaitingForSandbox, $reason);
 
             return;

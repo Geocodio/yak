@@ -22,6 +22,7 @@ use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
 use App\Jobs\RenderWalkthroughJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\PublicTextCheck;
@@ -43,6 +44,7 @@ use App\Services\Threads\ExistingWork\OpenWorkList;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -102,6 +104,8 @@ class ThreadList
         };
         $searchText = trim($search ?? '');
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
+            // Only the web sidebar drops a closing thread; the apps show it as `closing`.
+            ->when($withSidebarExtras && $status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
             ->when($filter === ThreadListFilter::Review, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user))->where(fn (Builder $query) => self::withOpenPullRequest($query)))
             ->when($filter === ThreadListFilter::StartedByYak, fn (Builder $query) => $query->whereNull('created_by_user_id'))
@@ -791,6 +795,28 @@ class ThreadList
             ->listed()
             ->whereNull('parent_thread_id')
             ->exists();
+    }
+
+    /**
+     * Leaves out the threads whose close is queued and still alive: the person who closed one is done with it, so it
+     * leaves the open list at once while its sandbox stops in the background. It comes back when the close fails or
+     * goes stale.
+     *
+     * @param  Builder<Thread>  $query
+     * @return Builder<Thread>
+     */
+    private static function withoutClosing(Builder $query): Builder
+    {
+        $kind = 'thread.close';
+        $aliveSince = now()->subSeconds(ActionRun::staleAfterSeconds($kind));
+
+        return $query->whereNotExists(fn (QueryBuilder $runs) => $runs->selectRaw('1')
+            ->from('action_runs')
+            ->where('action_runs.subject_type', (new Thread)->getMorphClass())
+            ->whereColumn('action_runs.subject_id', 'threads.id')
+            ->where('action_runs.kind', $kind)
+            ->where('action_runs.status', 'pending')
+            ->where(DB::raw('COALESCE(action_runs.heartbeat_at, action_runs.created_at)'), '>=', $aliveSince));
     }
 
     /**

@@ -6,6 +6,7 @@ use App\DataTransferObjects\YakToolResult;
 use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
 use App\Enums\TurnState;
+use App\Jobs\Threads\CloseEndedThreadJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -25,7 +26,8 @@ use Illuminate\Support\Facades\Queue;
  */
 function planParent(array $attributes = []): Thread
 {
-    Queue::fake();
+    // The close after a merge is the one job these tests let run: they check that the family closes.
+    Queue::fake()->except(CloseEndedThreadJob::class);
 
     foreach (['acme/app', 'acme/website'] as $slug) {
         Repository::query()->where('slug', $slug)->exists() || Repository::factory()->create(['slug' => $slug, 'is_active' => true]);

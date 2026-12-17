@@ -1,9 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { keepHeldRows } from '@/components/shell/heldRows';
+import { keepHeldRows, withoutHiddenRows } from '@/components/shell/heldRows';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
 import { badgeCount } from '@/components/shell/threadStates';
-import { heldThreadRows } from '@/lib/threadLifecycle';
+import { heldThreadRows, hiddenThreadRows } from '@/lib/threadLifecycle';
 import { THREAD_LIST_REFRESH_EVENT } from '@/lib/threadStar';
 import { list } from '@/routes/threads';
 import { getEcho } from '@/threads/realtime/echo';
@@ -110,7 +110,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         // Shared props refresh on every Inertia visit; follow them while the
         // default Mine list is showing.
         if (filter === 'mine' && !hasPicks && initial) {
-            setData((current) => keepHeldRows(current, initial, heldThreadRows()));
+            setData((current) => withoutHiddenRows(keepHeldRows(current, initial, heldThreadRows()), hiddenThreadRows()));
             if (sharedListFor.current.filter !== filter || sharedListFor.current.hasPicks !== hasPicks) {
                 setListGeneration((generation) => generation + 1);
             }
@@ -160,7 +160,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 });
                 if (response.ok) {
                     const next = (await response.json()) as ThreadListData;
-                    setData((current) => keepHeldRows(current, next, heldThreadRows()));
+                    setData((current) => withoutHiddenRows(keepHeldRows(current, next, heldThreadRows()), hiddenThreadRows()));
                 }
             } catch {
                 // Aborted or offline: keep the rows already on screen.

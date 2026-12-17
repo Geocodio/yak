@@ -300,17 +300,23 @@ test.describe('while the repository is being set up', () => {
         await yak.waitForSent('POST', '/threads');
     });
 
-    test('does not offer to queue when the setup failed', async ({ yak, page }) => {
+    test('keeps Start enabled when the setup failed, and says why and that the thread starts once setup runs', async ({ yak, page }) => {
         await yak.open('new-thread/setting-up', (props) => {
             props.repos[0].setupStatus = 'failed';
+            props.repos[0].setupFailure = "the setup can't run right now because the Claude account hit its usage limit (resets 13:00 UTC)";
         });
+        yak.answer('POST', '/threads', () => {});
 
-        await expect(page.getByTestId('new-thread-repo-setup-failed')).toContainText('Setup failed for acme/app');
+        await expect(page.getByTestId('new-thread-repo-setup-failure')).toContainText('the Claude account hit its usage limit (resets 13:00 UTC).');
+        await expect(page.getByTestId('new-thread-repo-setup-failure')).toContainText('the thread starts once setup has run');
         await expect(page.getByText('Open repository')).toBeVisible();
 
         await description(page).fill('Fix the flaky checkout test');
 
-        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+        await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+        await page.getByTestId('start-thread-submit').click();
+
+        await yak.waitForSent('POST', '/threads');
     });
 });
 

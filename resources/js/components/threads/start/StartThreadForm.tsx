@@ -54,7 +54,6 @@ export function StartThreadForm({
     autoFocus,
     onRepoChange,
     isQueueing = false,
-    isRepoBlocked = false,
     example,
     startWork,
     initialDescription = '',
@@ -69,10 +68,8 @@ export function StartThreadForm({
     initialRepository?: string;
     /** Called with the selected repository, so a wrapper can show that repository's setup state. */
     onRepoChange?: (slug: string) => void;
-    /** The selected repository is still being set up: the thread is created now and starts when setup is done. */
+    /** The selected repository's setup is running or has to run again: the thread is created now and starts when setup is done. */
     isQueueing?: boolean;
-    /** The selected repository cannot take a thread, so Start stays disabled. */
-    isRepoBlocked?: boolean;
     /** A request an example chip dropped in: it replaces the description and mode, and the composer takes focus. */
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
@@ -157,7 +154,7 @@ export function StartThreadForm({
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
     const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !isRepoBlocked && !hasSeveralPublic;
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
