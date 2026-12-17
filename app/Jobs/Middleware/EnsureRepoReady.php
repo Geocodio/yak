@@ -138,14 +138,10 @@ class EnsureRepoReady
         }
 
         $drift = app(RepositoryTemplateDrift::class);
+        $detail = empty($repository->sandbox_snapshot) && ! in_array($repository->setup_status, ['pending', 'running'], true)
+            ? 'Repository has no workspace yet; setup started.'
+            : 'The repository workspace is being rebuilt.';
         $mustWait = $drift->mustWait($repository);
-        $detail = 'The repository workspace is being rebuilt.';
-
-        if (! $mustWait && empty($repository->sandbox_snapshot)) {
-            $drift->dispatchSetupTask($repository, 'first task for this repository');
-            $mustWait = true;
-            $detail = 'Repository has no workspace yet; setup started.';
-        }
 
         $templateInputChange = $mustWait ? null : $this->templateInputChange($repository);
 

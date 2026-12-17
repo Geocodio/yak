@@ -35,6 +35,7 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -199,6 +200,7 @@ class ThreadDriver
         $this->isolated(function (): void {
             app(ThreadBlockClearer::class)->clearResolved();
         });
+        $this->isolated(fn () => app(ThreadsAwaitingRepository::class)->rerunAfterUsageLimit());
         $this->isolated(fn () => app(ThreadTurns::class)->resumeWaiting());
     }
 

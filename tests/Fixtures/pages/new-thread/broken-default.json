@@ -150,6 +150,7 @@
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             }

@@ -484,8 +484,9 @@ class ThreadSandbox
     }
 
     /**
-     * A sandbox without a container is cloned from the repository template. A stale template is
-     * never cloned: the thread waits for the setup that rebuilds it.
+     * A sandbox without a container is cloned from the repository template. A stale or missing template is
+     * never cloned: the thread waits for the setup that builds it. A thread that already shows the failed
+     * setup keeps waiting, so a wake does not start a new setup each time.
      */
     private function mustWaitForRepository(Thread $thread): bool
     {
@@ -494,6 +495,10 @@ class ThreadSandbox
         }
 
         $repository = Repository::query()->where('slug', $thread->repo)->first();
+
+        if ($repository !== null && $thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed && $repository->setup_status === 'failed' && empty($repository->sandbox_snapshot)) {
+            return true;
+        }
 
         if ($repository === null || ! $this->templateDrift->mustWait($repository)) {
             return false;

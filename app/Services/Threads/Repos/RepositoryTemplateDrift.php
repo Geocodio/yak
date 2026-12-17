@@ -25,8 +25,9 @@ class RepositoryTemplateDrift
 
     /**
      * True when the repository has no template a sandbox may be cloned from right now: the
-     * template is stale (it is invalidated and one Setup task is dispatched), or a setup is
-     * already rebuilding it.
+     * template is stale (it is invalidated and one Setup task is dispatched), or there is no
+     * template (one Setup task is dispatched unless a setup is pending or running). A thread
+     * sandbox never starts from the bare base image, whose workspace is empty.
      */
     public function mustWait(Repository $repository): bool
     {
@@ -40,7 +41,16 @@ class RepositoryTemplateDrift
             return true;
         }
 
-        return empty($repository->sandbox_snapshot) && in_array($repository->setup_status, ['pending', 'running'], true);
+        if (! empty($repository->sandbox_snapshot)) {
+            return false;
+        }
+
+        // An inactive repository is never set up by itself.
+        if ($repository->is_active && ! in_array($repository->setup_status, ['pending', 'running'], true)) {
+            $this->dispatchSetupTask($repository, $repository->setup_status === 'failed' ? 'the last setup failed' : 'no sandbox template');
+        }
+
+        return true;
     }
 
     /**

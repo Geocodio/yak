@@ -147,6 +147,7 @@
                 "name": "Ex Doloribus",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -155,6 +156,7 @@
                 "name": "Sunt Provident",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -163,6 +165,7 @@
                 "name": "Inventore Dolor",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             }

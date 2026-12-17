@@ -556,3 +556,16 @@ func TestUpDirtyOnFeatureBranchStillCommitsInPlace(t *testing.T) {
 		t.Fatal("WIP commit is not on feat")
 	}
 }
+
+func TestWaitingNoticeReadsTheRestoreStepThatWaits(t *testing.T) {
+	waiting := api.Teleport{Progress: []api.Progress{
+		{Step: "sync_session", Status: "done"},
+		{Step: "restore", Status: "waiting", Detail: "Yak can't set up a sandbox for this thread yet."},
+	}}
+	if got := waitingNotice(waiting); got != "Yak can't set up a sandbox for this thread yet." {
+		t.Fatalf("waitingNotice = %q", got)
+	}
+	if got := waitingNotice(api.Teleport{Progress: []api.Progress{{Step: "restore", Status: "done"}}}); got != "" {
+		t.Fatalf("waitingNotice of a restored sandbox = %q, want empty", got)
+	}
+}
