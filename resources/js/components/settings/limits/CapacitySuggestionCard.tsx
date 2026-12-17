@@ -35,7 +35,7 @@ const TONES: Record<CapacitySuggestion['state'], { surface: string; dot: string;
 };
 
 function explanation(suggestion: CapacitySuggestion, memoryFloorGb: number): string {
-    const { state, cap, suggested, samplesAtLimit, memoryPeak, cpuPeak, evictions, highestAwake, totalSamples } = suggestion;
+    const { state, cap, suggested, samplesAtLimit, memoryPeak, cpuPeak, evictions, highestAwake, measuredCap, totalSamples } = suggestion;
     const highest = Math.max(memoryPeak, cpuPeak);
     const peakName = memoryPeak >= cpuPeak ? 'memory' : 'CPU';
 
@@ -46,18 +46,18 @@ function explanation(suggestion: CapacitySuggestion, memoryFloorGb: number): str
     }
 
     if (state === 'fits') {
-        return `At the limit of ${cap}, the server used at most ${percent(memoryPeak)}% of its memory and ${percent(cpuPeak)}% of its CPU in the last 7 days.`;
+        return `At the limit of ${measuredCap}, the server used at most ${percent(memoryPeak)}% of its memory and ${percent(cpuPeak)}% of its CPU in the last 7 days.`;
     }
 
-    const expected = suggested === null ? 0.7 : Math.min(0.7, (highest * suggested) / cap);
+    const expected = suggested === null ? 0.7 : Math.min(0.7, (highest * suggested) / Math.max(1, measuredCap));
     const target = Math.max(5, Math.ceil(expected * 20) * 5);
 
     if (state === 'up') {
-        return `In the last 7 days, Yak reached the limit of ${cap} at ${samplesAtLimit.toLocaleString('en')} checks. At those times the server never used more than ${percent(memoryPeak)}% of its memory or ${percent(cpuPeak)}% of its CPU. A limit of ${suggested} should still keep it under about ${target}%.`;
+        return `In the last 7 days, Yak reached the limit of ${measuredCap} at ${samplesAtLimit.toLocaleString('en')} checks. At those times the server never used more than ${percent(memoryPeak)}% of its memory or ${percent(cpuPeak)}% of its CPU. A limit of ${suggested} should still keep it under about ${target}%.`;
     }
 
     const reasons = [
-        samplesAtLimit > 0 ? `${peakName} reached ${percent(highest)}% while ${cap} sandboxes were awake` : null,
+        samplesAtLimit > 0 ? `${peakName} reached ${percent(highest)}% while ${measuredCap} sandboxes were awake` : null,
         evictions > 0 ? `Yak stopped ${evictions} ${evictions === 1 ? 'sandbox' : 'sandboxes'} to keep ${memoryFloorGb} GB free` : null,
     ].filter(Boolean);
 
