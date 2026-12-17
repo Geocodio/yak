@@ -44,13 +44,14 @@ test('a person merges a ready pull request from the menu and the thread moves to
     $page = visit(route('threads.show', $thread));
     clickWhenReady($page, '[data-testid="view-pull-request-menu"]');
     clickWhenReady($page, '[data-testid="merge-button"]');
-    waitUntilSeen($page, 'Merged by you');
+
+    // The merge ends the thread, so the page leaves it for the next one: with no other thread, home.
+    waitUntilSeen($page, 'Welcome to Yak');
 
     // The state pass is faked for every test; the worker's pass moves the thread to its new sidebar group.
     (new RecordThreadStatesJob($thread->id))->handle(app(ThreadPush::class));
     waitUntilPresent($page, '[data-testid="thread-group-merged"]');
 
-    $page->assertSeeIn('[data-testid="thread-header-pr-state"]', 'Merged')
-        ->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')
+    $page->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')
         ->assertNoJavaScriptErrors();
 });
