@@ -51,6 +51,50 @@ test.describe('a browser on a Mac of a person with the Mac app', () => {
     });
 });
 
+test.describe('the setting on the devices page', () => {
+    test.use({ userAgent: safariOnMac });
+
+    test('shows the saved choice and changes it for this browser', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            if (sessionStorage.getItem('seeded') === null) {
+                sessionStorage.setItem('seeded', '1');
+                localStorage.setItem('yak:open-in-mac-app', 'browser');
+            }
+        });
+        await yak.open('settings/devices-mac');
+        const setting = page.getByTestId('open-links');
+
+        await expect(setting.getByRole('radio', { name: 'Browser' })).toBeChecked();
+
+        await setting.getByText('Mac app').click();
+        await expect(setting.getByRole('radio', { name: 'Mac app' })).toBeChecked();
+        expect(await page.evaluate(() => localStorage.getItem('yak:open-in-mac-app'))).toBe('app');
+
+        await setting.getByText('Ask me').click();
+        await expect(setting.getByRole('radio', { name: 'Ask me' })).toBeChecked();
+        expect(await page.evaluate(() => localStorage.getItem('yak:open-in-mac-app'))).toBeNull();
+
+        await yak.open('shell/devices', withMacApp);
+        await expect(page.getByTestId('open-in-mac-app-ask')).toBeVisible();
+    });
+
+    test('is not there without a Mac in the list', async ({ yak, page }) => {
+        await yak.open('settings/devices');
+
+        await expect(page.getByTestId('device-row').first()).toBeVisible();
+        await expect(page.getByTestId('open-links')).toHaveCount(0);
+    });
+});
+
+test.describe('a browser on another computer', () => {
+    test('has no setting on the devices page', async ({ yak, page }) => {
+        await yak.open('settings/devices-mac');
+
+        await expect(page.getByTestId('device-row')).toBeVisible();
+        await expect(page.getByTestId('open-links')).toHaveCount(0);
+    });
+});
+
 test.describe('the Mac app window', () => {
     test.use({ userAgent: `${safariOnMac} YakDesktop/0.1.1` });
 
@@ -59,5 +103,12 @@ test.describe('the Mac app window', () => {
 
         await expect(page.getByTestId('app-shell')).toBeVisible();
         await expect(page.getByTestId('open-in-mac-app-ask')).toHaveCount(0);
+    });
+
+    test('has no setting on the devices page', async ({ yak, page }) => {
+        await yak.open('settings/devices-mac');
+
+        await expect(page.getByTestId('device-row')).toBeVisible();
+        await expect(page.getByTestId('open-links')).toHaveCount(0);
     });
 });

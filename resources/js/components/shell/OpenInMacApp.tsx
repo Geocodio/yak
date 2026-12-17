@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { LaptopMinimal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
+    browserStorage,
     decideMacAppOffer,
     isStayingInTab,
     macAppAddress,
@@ -15,14 +16,6 @@ import type { SharedProps } from '@/types/shared';
 
 /** Acted on once per page load: a later Inertia visit in the same tab is the person working, not arriving. */
 let hasActedThisLoad = false;
-
-function storageOf(kind: 'localStorage' | 'sessionStorage'): Storage | null {
-    try {
-        return window[kind];
-    } catch {
-        return null;
-    }
-}
 
 function navigationType(): string | null {
     const entry = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
@@ -54,8 +47,8 @@ export function OpenInMacApp() {
             hasMacApp: props.hasMacApp === true,
             userAgent: navigator.userAgent,
             navigationType: navigationType(),
-            choice: readMacAppChoice(storageOf('localStorage')),
-            isStayingInTab: isStayingInTab(storageOf('sessionStorage')),
+            choice: readMacAppChoice(browserStorage('localStorage')),
+            isStayingInTab: isStayingInTab(browserStorage('sessionStorage')),
         });
 
         if (offer === 'open') {
@@ -76,7 +69,7 @@ export function OpenInMacApp() {
                         <span id="open-in-mac-app-title" className="text-sm leading-[1.35] font-semibold">
                             Open links in the Yak app?
                         </span>
-                        <span className="text-[13px] leading-normal text-muted">Links to Yak in this browser will open in the Mac app instead.</span>
+                        <span className="text-[13px] leading-normal text-muted">Links to Yak in this browser will open in the Mac app instead. You can change this in Settings, Devices.</span>
                     </div>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -85,7 +78,7 @@ export function OpenInMacApp() {
                         data-testid="open-in-mac-app-stay"
                         className="h-[34px] px-3"
                         onClick={() => {
-                            saveMacAppChoice(storageOf('localStorage'), 'browser');
+                            saveMacAppChoice(browserStorage('localStorage'), 'browser');
                             setState('none');
                         }}
                     >
@@ -96,7 +89,7 @@ export function OpenInMacApp() {
                         data-testid="open-in-mac-app-open"
                         className="h-[34px]"
                         onClick={() => {
-                            saveMacAppChoice(storageOf('localStorage'), 'app');
+                            saveMacAppChoice(browserStorage('localStorage'), 'app');
                             handToMacApp();
                             setState('open');
                         }}
@@ -125,7 +118,7 @@ export function OpenInMacApp() {
                             variant="primary"
                             data-testid="open-in-mac-app-continue"
                             onClick={() => {
-                                stayInTab(storageOf('sessionStorage'));
+                                stayInTab(browserStorage('sessionStorage'));
                                 setState('none');
                             }}
                         >
@@ -137,7 +130,7 @@ export function OpenInMacApp() {
                         data-testid="open-in-mac-app-always-browser"
                         className="mt-1 text-xs text-muted underline-offset-[3px] hover:text-body hover:underline"
                         onClick={() => {
-                            saveMacAppChoice(storageOf('localStorage'), 'browser');
+                            saveMacAppChoice(browserStorage('localStorage'), 'browser');
                             setState('none');
                         }}
                     >

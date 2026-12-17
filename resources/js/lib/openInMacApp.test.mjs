@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { decideMacAppOffer, isStayingInTab, MAC_APP_CHOICE_KEY, macAppAddress, readMacAppChoice, saveMacAppChoice, stayInTab } from './openInMacApp.ts';
+import { decideMacAppOffer, isMacBrowser, isStayingInTab, MAC_APP_CHOICE_KEY, macAppAddress, readMacAppChoice, saveMacAppChoice, stayInTab } from './openInMacApp.ts';
 
 const safariOnMac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
 const base = { hasMacApp: true, userAgent: safariOnMac, navigationType: 'navigate', choice: null, isStayingInTab: false };
@@ -8,7 +8,7 @@ const base = { hasMacApp: true, userAgent: safariOnMac, navigationType: 'navigat
 const fakeStorage = () => {
     const data = new Map();
 
-    return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => void data.set(key, value), data };
+    return { getItem: (key) => data.get(key) ?? null, setItem: (key, value) => void data.set(key, value), removeItem: (key) => void data.delete(key), data };
 };
 
 test('a person with the Mac app who has not chosen yet is asked', () => {
@@ -61,9 +61,24 @@ test('staying in a tab is remembered', () => {
 });
 
 test('storage that throws or is missing never breaks the page', () => {
-    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
     assert.equal(readMacAppChoice(broken), null);
     assert.doesNotThrow(() => saveMacAppChoice(broken, 'app'));
+    assert.doesNotThrow(() => saveMacAppChoice(broken, null));
     assert.equal(isStayingInTab(broken), false);
     assert.doesNotThrow(() => stayInTab(null));
+});
+
+test('forgetting the choice makes the next page ask again', () => {
+    const storage = fakeStorage();
+    saveMacAppChoice(storage, 'browser');
+    saveMacAppChoice(storage, null);
+    assert.equal(readMacAppChoice(storage), null);
+    assert.equal(decideMacAppOffer({ ...base, choice: readMacAppChoice(storage) }), 'ask');
+});
+
+test('only a browser on a Mac counts as a Mac browser', () => {
+    assert.equal(isMacBrowser(safariOnMac), true);
+    assert.equal(isMacBrowser(`${safariOnMac} YakDesktop/0.1.1`), false);
+    assert.equal(isMacBrowser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0'), false);
 });

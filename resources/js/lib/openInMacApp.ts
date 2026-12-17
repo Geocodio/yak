@@ -8,7 +8,7 @@ export const MAC_APP_CHOICE_KEY = 'yak:open-in-mac-app';
 /** Set in one browser tab after "Continue in browser", so that tab stays even on a reload. */
 export const STAY_IN_TAB_KEY = 'yak:open-in-mac-app:stay';
 
-type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void };
+type Storage = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
 
 export type MacAppOfferInput = {
     /** The server's word that the person has a Mac app signed in recently; only on a full page load. */
@@ -26,7 +26,7 @@ export function decideMacAppOffer(input: MacAppOfferInput): MacAppOffer {
         return 'none';
     }
 
-    if (!/Macintosh/.test(input.userAgent) || /YakDesktop\/|YakApp\//.test(input.userAgent)) {
+    if (!isMacBrowser(input.userAgent)) {
         return 'none';
     }
 
@@ -35,6 +35,20 @@ export function decideMacAppOffer(input: MacAppOfferInput): MacAppOffer {
     }
 
     return input.choice === 'app' ? 'open' : 'ask';
+}
+
+/** A browser on a Mac; the Mac app's own window and the phone app's web view are not browsers here. */
+export function isMacBrowser(userAgent: string): boolean {
+    return /Macintosh/.test(userAgent) && !/YakDesktop\/|YakApp\//.test(userAgent);
+}
+
+/** The browser's local or session storage; null where the browser refuses it. */
+export function browserStorage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
+    try {
+        return window[kind];
+    } catch {
+        return null;
+    }
 }
 
 /** The address that makes the Mac app open this page; the app opens it only on an installation it is signed in to. */
@@ -52,9 +66,14 @@ export function readMacAppChoice(storage: Storage | null): MacAppChoice {
     }
 }
 
-export function saveMacAppChoice(storage: Storage | null, choice: Exclude<MacAppChoice, null>): void {
+/** Saves the choice; null forgets it, so the next page that arrives asks again. */
+export function saveMacAppChoice(storage: Storage | null, choice: MacAppChoice): void {
     try {
-        storage?.setItem(MAC_APP_CHOICE_KEY, choice);
+        if (choice === null) {
+            storage?.removeItem(MAC_APP_CHOICE_KEY);
+        } else {
+            storage?.setItem(MAC_APP_CHOICE_KEY, choice);
+        }
     } catch {
         // A browser that refuses storage asks again next time.
     }
