@@ -96,7 +96,8 @@ test('a thread prompt lets the agent write to GitHub only when asked and never m
     $prompt = YakPromptBuilder::systemPrompt(YakTask::factory()->pending()->create(), thread: new Thread);
 
     expect($prompt)
-        ->toContain('The `gh` CLI acts as the Yak bot')
+        ->toContain('acts as the person who asked during that person\'s turn, and as the Yak bot in work nobody asked for and in turns that come from GitHub, Linear or email')
+        ->toContain('because the person has not connected GitHub and `gh` only reads, call `request_github_link`')
         ->toContain('comment on, label, or close issues and pull requests only when the person asked for it')
         ->toContain('Never merge a pull request or enable auto-merge.')
         ->toContain('Do not push branches')

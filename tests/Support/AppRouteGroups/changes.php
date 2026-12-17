@@ -5,7 +5,7 @@ use App\Models\ThreadDiffFile;
 use Tests\Support\VisibilityRoutes;
 
 return [
-    'appThreads' => ['app.threads.diff.show', 'app.threads.diff.files.show', 'app.threads.pull-request.store', 'app.threads.pull-requests.show', 'app.threads.pull-requests.order', 'app.threads.pull-requests.fix'],
+    'appThreads' => ['app.threads.diff.show', 'app.threads.diff.files.show', 'app.threads.pull-request.store', 'app.threads.pull-requests.show', 'app.threads.pull-requests.order', 'app.threads.pull-requests.fix', 'app.threads.pull-requests.merge'],
     'classified' => ['app.tasks.index', 'app.tasks.show', 'app.tasks.retry', 'app.tasks.cancel', 'app.tasks.rerun-review', 'app.tasks.retry-render', 'app.tasks.reroute', 'app.tasks.co-owner.approve', 'app.tasks.co-owner.request-changes', 'app.tasks.co-owner.reject', 'app.tasks.co-owner.withdraw', 'app.tasks.clarification-answers.store', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline', 'app.tasks.co-owner.candidates', 'app.media.task-attachments', 'app.media.pr-images', 'app.observations.index'],
     'appThreadProbes' => [
         'app.threads.diff.show' => VisibilityRoutes::probe('GET', '/threads/{thread}/diff', false),
@@ -14,6 +14,7 @@ return [
         'app.threads.pull-requests.show' => VisibilityRoutes::probe('GET', '/threads/{thread}/pull-requests', false),
         'app.threads.pull-requests.order' => VisibilityRoutes::probe('PUT', '/threads/{thread}/pull-requests/order', true, ['order' => [1]]),
         'app.threads.pull-requests.fix' => VisibilityRoutes::probe('POST', '/threads/{thread}/pull-requests/{repository}/fix', true),
+        'app.threads.pull-requests.merge' => VisibilityRoutes::probe('POST', '/threads/{thread}/pull-requests/merge', true),
     ],
     'sweepWorld' => function (array $world): array {
         $diff = ThreadDiff::factory()->create(['thread_id' => $world['thread']->id]);

@@ -502,8 +502,8 @@ func resolveAddDir(ctx context.Context, d Deps, dir string) (*upRepo, bool, erro
 	return &upRepo{repo: repo, dir: top, slug: *item.Repo, remote: item.Remote}, true, nil
 }
 
-// pickSession returns the session id and the path of its transcript. A session found by guessing is confirmed
-// with the person, showing its first prompt.
+// pickSession returns the session id and the path of its transcript. It never guesses: several sessions can share a
+// folder, and moving the wrong one locks a session someone is still using. Without an id it names the recent sessions.
 func pickSession(d Deps, in UpInput) (string, string, error) {
 	configDir := session.ClaudeConfigDir(d.Env, d.Home, d.Config.ClaudeConfigDir)
 	sid := in.SessionID
@@ -533,18 +533,11 @@ func pickSession(d Deps, in UpInput) (string, string, error) {
 		return "", "", userErrorf(nil, "No Claude session found for this folder. Pass --session <id>.")
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].mod.After(found[j].mod) })
-	title := firstPrompt(found[0].path)
-	if title == "" {
-		title = found[0].id
+	var list strings.Builder
+	for _, c := range found[:min(len(found), 5)] {
+		fmt.Fprintf(&list, "\n  %s  %q", c.id, truncate(firstPrompt(c.path), 60))
 	}
-	ok, err := d.Prompter.Confirm(fmt.Sprintf("Teleport the most recent session, \"%s\"?", truncate(title, 80)), true)
-	if err != nil {
-		return "", "", err
-	}
-	if !ok {
-		return "", "", userErrorf(nil, "Cancelled. Pass --session <id> to pick another session.")
-	}
-	return found[0].id, found[0].path, nil
+	return "", "", userErrorf(nil, "Which session should move? Pass --session <id>. Recent sessions in this folder:%s", list.String())
 }
 
 // firstPrompt is the first thing the person typed in the transcript, trimmed to 200 characters.

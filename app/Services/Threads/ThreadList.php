@@ -1111,7 +1111,7 @@ class ThreadList
      * @param  Collection<int, ThreadRepository>  $repositories
      * @return array<int, bool>
      */
-    private static function yakReviewingRows(Collection $repositories): array
+    public static function yakReviewingRows(Collection $repositories): array
     {
         $open = $repositories->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_state === 'open' && $repository->pull_request_url !== null && $repository->pull_request_head_sha !== null);
 

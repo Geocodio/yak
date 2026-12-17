@@ -6,6 +6,7 @@ use App\Models\ThreadShare;
 use App\Models\User;
 
 beforeEach(function () {
+    shellsReadyForNewThreads();
     config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
     config()->set('yak.ssh.internal_token', 'secret-token');
     config()->set('yak.ssh.jump_host', 'ssh.example.test');
@@ -51,6 +52,14 @@ it('shows the private-thread ssh surface to the owner and the people it is share
     'cli as admin' => ['cli', 'admin', 404],
     'cli as viewer' => ['cli', 'viewer', 200],
 ]);
+
+it('tells the CLI to connect as the dev user, never as yak', function () {
+    [, $token] = makeDevice($this->owner);
+
+    $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/ssh", cliHeaders($token))
+        ->assertOk()
+        ->assertJsonPath('target.user', 'dev');
+});
 
 it('answers a missing thread with the same status as a hidden one', function (string $surface) {
     $missing = new Thread;

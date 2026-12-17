@@ -154,9 +154,9 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
         // must fetch + reset to origin to pick up commits merged
         // since then -- otherwise the agent reads stale source.
         $workspacePath = IncusSandboxManager::workspacePath();
-        $fetch = $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 60);
-        $checkout = $sandbox->run('', "cd {$workspacePath} && git checkout {$repository->default_branch}", timeout: 30);
-        $reset = $sandbox->run('', "cd {$workspacePath} && git reset --hard origin/{$repository->default_branch}", timeout: 30);
+        $fetch = $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 300);
+        $checkout = $sandbox->run('', "cd {$workspacePath} && git checkout {$repository->default_branch}", timeout: 300);
+        $reset = $sandbox->run('', "cd {$workspacePath} && git reset --hard origin/{$repository->default_branch}", timeout: 300);
         $context = json_decode((string) $this->task->context, true) ?: [];
         $riskProfile = ($context['risk_profile_draft'] ?? false) === true;
         if ($riskProfile) {

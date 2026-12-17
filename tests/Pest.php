@@ -7,12 +7,14 @@ use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
+use App\Models\Thread;
 use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\PreviewAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigParser;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -24,6 +26,7 @@ use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Facades\Queue;
@@ -672,4 +675,10 @@ function primedRepositoryGet(string $url): TestResponse
     }
 
     return test()->get($url);
+}
+
+/** Marks every thread made from here on as having a sandbox that is prepared for shells. */
+function shellsReadyForNewThreads(): void
+{
+    Thread::created(fn (Thread $thread) => Cache::put(SandboxShellUser::readyCacheKey($thread), true, 3600));
 }

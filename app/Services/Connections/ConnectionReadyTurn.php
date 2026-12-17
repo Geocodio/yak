@@ -7,6 +7,7 @@ use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\User;
 use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -28,6 +29,8 @@ class ConnectionReadyTurn
 {
     private const string SEND_KEY = 'connection-ready-';
 
+    private const string GITHUB_LINK_SEND_KEY = 'github-link-';
+
     public function __construct(private readonly ThreadTurns $turns, private readonly QueuedMessageRunner $queue, private readonly ActiveRequester $requesters, private readonly ThreadAccess $threadAccess, private readonly ConnectionAccess $access) {}
 
     public function start(ThreadConnectionRequest $card): void
@@ -35,16 +38,43 @@ class ConnectionReadyTurn
         $card->refresh();
         $thread = Thread::query()->withoutGlobalScopes()->find($card->thread_id);
 
-        if ($thread === null || ! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
+        if ($thread === null) {
             return;
         }
 
         $connection = $card->connection()->withTrashed()->firstOrFail();
-        $text = StackText::connectionReady($connection->name);
-        $sendKey = self::SEND_KEY . $card->id;
+
+        $this->continueFor($thread, $this->personOf($card, $thread), StackText::connectionReady($connection->name), self::SEND_KEY . $card->id);
+    }
+
+    /**
+     * Goes on after a person linked GitHub, in their name only while the last word in the thread is theirs.
+     */
+    public function startAfterGitHubLink(ThreadGitHubLinkRequest $card): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($card->thread_id);
+
+        $person = $thread === null ? null : $this->personOfGitHubLink($card, $thread);
+
+        if ($thread === null || $person === null) {
+            return;
+        }
+
+        $this->continueFor($thread, $person, StackText::gitHubLinked(), self::GITHUB_LINK_SEND_KEY . $card->id);
+    }
+
+    /**
+     * Starts the follow-up for a person, or for nobody: the text goes into a running turn of the same person, else
+     * after the running turn and behind the messages that wait. The same send key never sends twice.
+     */
+    public function continueFor(Thread $thread, ?User $person, string $text, string $sendKey): void
+    {
+        if (! $thread->isOpen() || $thread->headTask() === null || ! $thread->hasRepository()) {
+            return;
+        }
+
         $active = ThreadTurns::activeTurn($thread);
         $waiting = PendingSteeringMessage::queuedRequestsFor($thread)->get();
-        $person = $this->personOf($card, $thread);
 
         try {
             // The next message of the same person takes the news along, and no turn of its own starts. It is only the news:
@@ -72,7 +102,7 @@ class ConnectionReadyTurn
     /** Whether the text of a connection card waits in this request. Its turn goes on with the work that asked for the connection. */
     public static function isFor(PendingSteeringMessage $request): bool
     {
-        return $request->source === PendingSteeringMessage::STACK_SOURCE && str_starts_with((string) $request->send_key, self::SEND_KEY);
+        return $request->source === PendingSteeringMessage::STACK_SOURCE && (str_starts_with((string) $request->send_key, self::SEND_KEY) || str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
     }
 
     /**
@@ -83,6 +113,12 @@ class ConnectionReadyTurn
     {
         if ($request->author_user_id === null || ! self::isFor($request)) {
             return true;
+        }
+
+        if (str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY)) {
+            $linkCard = ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
+
+            return $linkCard !== null && $this->personOfGitHubLink($linkCard, $thread)?->id === $request->author_user_id;
         }
 
         $card = ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after((string) $request->send_key, self::SEND_KEY));
@@ -105,5 +141,16 @@ class ConnectionReadyTurn
         }
 
         return $card->decided_by_user_id === $person->id || $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
+    }
+
+    /**
+     * The person who linked GitHub, while they may still write in the thread and asked for its last turn: linking never
+     * lends their account to what somebody else wrote meanwhile.
+     */
+    private function personOfGitHubLink(ThreadGitHubLinkRequest $card, Thread $thread): ?User
+    {
+        $person = User::query()->find($card->user_id);
+
+        return $person !== null && $this->threadAccess->canDrive($person, $thread) && $this->requesters->ofLastTurn($thread)?->id === $person->id ? $person : null;
     }
 }

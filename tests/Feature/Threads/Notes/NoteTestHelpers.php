@@ -131,7 +131,7 @@ function collectSharedFiles(Thread $thread, array $files, ?TaskRun $run = null):
 
     $sandboxes->queueExecResult(Process::result('', '', 0));
     $sandboxes->queueExecResult(Process::result());
-    $sandboxes->queueExecResult(Process::result((string) strlen($archive)));
+    $sandboxes->queueExecResult(Process::result(strlen($archive) . "\n/tmp/yak-pull.test"));
     $sandboxes->queueExecResult(Process::result(base64_encode($archive)));
 
     app(ThreadArtifacts::class)->collect($thread->refresh(), $run);

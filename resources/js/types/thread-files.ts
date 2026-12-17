@@ -23,7 +23,10 @@ export type FileContentData = {
 
 /** `GET threads/{thread}/files`: ready answers carry entries, every other state is a 409 body. */
 export type FileTreeResponse = {
-    state: FileState;
+    state: FileState | 'locked';
+    /** Set with `locked`: a folder the browser never opens. */
+    title?: string;
+    message?: string;
     entries?: FileEntryData[];
     root?: string;
     changedPaths?: string[];

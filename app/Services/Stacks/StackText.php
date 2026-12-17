@@ -21,6 +21,9 @@ final class StackText
     /** How the text that goes on with a thread after a person answered a connection card starts and ends. */
     private const string CONNECTION_READY = 'The connection ';
 
+    /** The text that goes on with a thread after a person linked their GitHub account. */
+    private const string GITHUB_LINKED = 'The person linked their GitHub account, so `gh` now acts as them. Go on with the work.';
+
     /** How the text that goes on with a thread after a repository it needed was connected starts and ends. */
     private const string REPOSITORY_CONNECTED_END = ' is now connected to Yak. Continue the request that needed it.';
 
@@ -30,6 +33,11 @@ final class StackText
     public static function connectionReady(string $connection): string
     {
         return self::CONNECTION_READY . $connection . ' is ready. Go on with the work.';
+    }
+
+    public static function gitHubLinked(): string
+    {
+        return self::GITHUB_LINKED;
     }
 
     public static function repositoryConnected(string $repository): string
@@ -48,6 +56,7 @@ final class StackText
             str_starts_with($text, self::RERUN) => 'New try of this sub-thread',
             str_starts_with($text, self::JOINT_TEST) => 'Test of all parts together',
             str_starts_with($text, self::CONNECTION_READY) && str_ends_with($text, ' is ready. Go on with the work.') => 'A connection is ready',
+            $text === self::GITHUB_LINKED => 'GitHub is linked',
             str_ends_with($text, self::REPOSITORY_CONNECTED_END) => 'A repository is connected',
             str_starts_with($text, '[Note from ') => 'Note about a sub-thread',
             preg_match('/^\[Message from agent thread "([^"\n]+)"/', $text, $match) === 1 => "Message from {$match[1]}",

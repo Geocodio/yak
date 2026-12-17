@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -494,7 +494,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "5fb413740a866f654ca5be4f8e61db61",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -716,6 +716,10 @@
             "openCount": 2,
             "totalCount": 2,
             "canDrive": true,
+            "hasGitHubToken": false,
+            "connectGitHubUrl": "http://localhost/settings/github/connect?return=%2Fthreads%2Fthread01",
+            "reviewerOptions": [],
+            "mergeAllRun": null,
             "pullRequests": [
                 {
                     "rowId": 1,
@@ -739,7 +743,32 @@
                     "canAskToFix": false,
                     "authorLogin": null,
                     "authorIsYak": false,
-                    "canConnectGitHub": false
+                    "canConnectGitHub": false,
+                    "branch": null,
+                    "isDraft": false,
+                    "headSha": null,
+                    "mergeableState": null,
+                    "hasConflicts": false,
+                    "requiredChecks": null,
+                    "optionalFailures": [],
+                    "yakReview": {
+                        "status": "none"
+                    },
+                    "approval": {
+                        "approvedBy": [],
+                        "changesRequestedBy": [],
+                        "requestedReviewers": [],
+                        "isReviewedByYou": false,
+                        "canMarkReviewed": false
+                    },
+                    "merge": {
+                        "isMergeable": false,
+                        "position": 1,
+                        "methods": null,
+                        "defaultMethod": null,
+                        "deletesBranchOnMerge": false
+                    },
+                    "actionRuns": []
                 },
                 {
                     "rowId": 2,
@@ -780,7 +809,32 @@
                     "canAskToFix": true,
                     "authorLogin": null,
                     "authorIsYak": false,
-                    "canConnectGitHub": false
+                    "canConnectGitHub": false,
+                    "branch": null,
+                    "isDraft": false,
+                    "headSha": null,
+                    "mergeableState": null,
+                    "hasConflicts": false,
+                    "requiredChecks": null,
+                    "optionalFailures": [],
+                    "yakReview": {
+                        "status": "none"
+                    },
+                    "approval": {
+                        "approvedBy": [],
+                        "changesRequestedBy": [],
+                        "requestedReviewers": [],
+                        "isReviewedByYou": false,
+                        "canMarkReviewed": false
+                    },
+                    "merge": {
+                        "isMergeable": false,
+                        "position": 2,
+                        "methods": null,
+                        "defaultMethod": null,
+                        "deletesBranchOnMerge": false
+                    },
+                    "actionRuns": []
                 }
             ],
             "withoutPullRequest": [

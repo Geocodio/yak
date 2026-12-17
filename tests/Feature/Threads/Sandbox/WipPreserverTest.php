@@ -60,6 +60,18 @@ test('untracked files are included and ignored files are not', function () {
     expect($files)->toContain('new.txt')->not->toContain('ignored.log');
 });
 
+test('a checkout left on the default branch is neither committed nor pushed', function () {
+    $thread = wipThread($this->git);
+    $this->git->git(['checkout', 'main'], $this->git->workspace);
+    file_put_contents("{$this->git->workspace}/half-checked-out.txt", 'x');
+
+    expect(fn () => app(WipPreserver::class)->preserve($thread))
+        ->toThrow(SandboxCommandFailed::class, "The sandbox is on the default branch 'main', not yak/thread-branch. Refusing to push.");
+
+    expect($this->git->git(['branch', '--list', $this->git->branch], $this->git->bare))->toBe('')
+        ->and($this->git->git(['log', '-1', '--format=%s', 'main'], $this->git->workspace))->toBe('Initial commit');
+});
+
 test('a clean tree with no unpushed commits does nothing', function () {
     $thread = wipThread($this->git);
 

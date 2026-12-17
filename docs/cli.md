@@ -106,7 +106,7 @@ Up flags:
 
 | Flag | Meaning |
 | --- | --- |
-| `--session <id>` | Session to move. Default: `CLAUDE_SESSION_ID`, else the newest session for this folder (it asks to confirm). |
+| `--session <id>` | Session to move. Default: `CLAUDE_SESSION_ID`. Without either, the command lists the recent sessions for this folder and stops; it never guesses. |
 | `--message <text>`, `-m <text>` | First message Yak sends Claude after the teleport. |
 | `--add-dir <path>` | Extra repo directory to bring along. Repeatable. See [multi-repo teleport](teleport.md#multi-repo-teleport). |
 | `--include-secrets` | Allow files that look like secrets. Still asks for confirmation. |
@@ -205,7 +205,7 @@ The plugin calls these. You do not run them yourself.
 
 ## The /yak:yak slash command
 
-Inside Claude Code the plugin adds `/yak:yak teleport`, described as "Teleport this session to Yak". It runs `yak teleport` for the current session and shows the output.
+Inside Claude Code the plugin adds `/yak:yak teleport`, described as "Teleport this session to Yak". It runs `yak teleport` for the session it is typed in, passing that session's id, and shows the output.
 
 | Form | Meaning |
 | --- | --- |

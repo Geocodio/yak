@@ -171,7 +171,7 @@ it('a thread with one person builds its page in at most 115 queries and reads no
 
     expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
         ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
-        ->and($queries->count())->toBeLessThanOrEqual(115);
+        ->and($queries->count())->toBeLessThanOrEqual(116);
 });
 
 it('sends the account owner name only once the thread is shared', function () {

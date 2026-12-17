@@ -19,6 +19,8 @@ export type FileTree = {
     detail: FileTreeResponse | null;
     isLoading: boolean;
     error: string | null;
+    /** A folder the browser never opens, with the reason Yak gives. */
+    locked: { title: string; message: string } | null;
     expand: (path: string) => void;
 };
 
@@ -33,6 +35,7 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
     const [detail, setDetail] = useState<FileTreeResponse | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
+    const [locked, setLocked] = useState<{ title: string; message: string } | null>(null);
 
     const load = useCallback(
         (path: string) => {
@@ -49,7 +52,10 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
                         }
                         setState('ready');
                         setError(null);
-                    } else if (status === 409 && body.state) {
+                        setLocked(null);
+                    } else if (status === 403 && body.state === 'locked') {
+                        setLocked({ title: body.title ?? "This folder can't be opened", message: body.message ?? '' });
+                    } else if (status === 409 && body.state && body.state !== 'locked') {
                         setState(body.state);
                         setDetail(body);
                     } else {
@@ -88,5 +94,5 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
         [entriesByDirectory, load],
     );
 
-    return { entriesByDirectory, root, changedPaths, addedPaths, state, detail, isLoading, error, expand };
+    return { entriesByDirectory, root, changedPaths, addedPaths, state, detail, isLoading, error, locked, expand };
 }

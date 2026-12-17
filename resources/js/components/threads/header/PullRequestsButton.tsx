@@ -9,6 +9,10 @@ import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatu
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { show } from '@/routes/threads';
+import { show as showPullRequests } from '@/routes/threads/pull-requests';
+import { prefetchJson } from '@/threads/panels/useJson';
+import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
+import { MenuLine, SeveralPullRequestsList } from '@/components/threads/header/merge/PullRequestMenu';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
 
 const DOT_CLASS: Record<PullRequestLink['state'], string> = {
@@ -42,7 +46,11 @@ function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateT
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
 export function PullRequestsButton({ pullRequests, withoutPullRequest = [], className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+    const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
+    const data = flow.data;
+    const isOpenMenu = flow.openMenu === testId;
+    const richRows = data !== null && data.pullRequests.length > 1 ? data.pullRequests : null;
     const liveCount = pullRequests.filter(isPullRequestLive).length;
     const repositories = new Set(pullRequests.map((pullRequest) => pullRequest.repo));
     const firstLiveUrl = pullRequests.find(isPullRequestLive)?.url ?? null;
@@ -65,8 +73,16 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
     };
 
     return (
-        <Popover.Root onOpenChange={(open) => open && setIsBlocked(false)}>
+        <Popover.Root
+            open={isOpenMenu}
+            onOpenChange={(open) => {
+                flow.setOpenMenu(open ? testId : null);
+                open && setIsBlocked(false);
+            }}
+        >
             <Popover.Trigger
+                onPointerEnter={() => void prefetchJson(showPullRequests.url(flow.thread.id))}
+                onFocus={() => void prefetchJson(showPullRequests.url(flow.thread.id))}
                 aria-label={`${count}${isAllMerged ? '' : `, ${pullRequestSummary(pullRequests)}`}. Show the list`}
                 data-testid={testId}
                 className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
@@ -86,13 +102,16 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
             </Popover.Trigger>
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
-                    <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
+                    <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
                         <div className="flex items-baseline gap-2 px-3.5 pb-2 pt-3">
                             <Popover.Title className="m-0 text-[13px] font-semibold" data-testid="pull-requests-heading">
-                                {isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
+                                {richRows !== null ? (isAllMerged ? 'All pull requests are merged' : `${total} pull requests`) : isAllMerged ? 'All pull requests are merged' : `${liveCount} of ${total} ${total === 1 ? 'pull request' : 'pull requests'} open`}
                             </Popover.Title>
-                            <span className="ml-auto text-[12px] text-muted">In merge order</span>
+                            <span className="ml-auto text-[11px] font-medium text-muted">In merge order</span>
                         </div>
+                        {richRows !== null ? (
+                            <SeveralPullRequestsList rows={richRows} canDrive={data?.canDrive ?? false} showRepository={repositories.size > 1} />
+                        ) : (
                         <ol className="m-0 flex list-none flex-col px-1.5 pb-1.5">
                             {pullRequests.map((pullRequest, index) => (
                                 <li key={pullRequest.url}>
@@ -119,6 +138,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
                                 </li>
                             ))}
                         </ol>
+                        )}
                         {withoutPullRequest.length > 0 && (
                             <div className="border-t border-hair px-1.5 pb-1.5 pt-2.5" data-testid="without-pull-request">
                                 <p className="m-0 px-2 pb-1 text-[12px] text-muted">Sub-threads without their own pull request</p>
@@ -145,6 +165,18 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
                                 Your browser blocked some tabs. Allow pop-ups for Yak and press the button again, or open the links one by one.
                             </p>
                         ) : null}
+                        {richRows !== null ? (
+                            <div className="border-t border-hair py-1">
+                                {liveCount > 0 && (
+                                    <MenuLine icon={<ExternalLink size={14} aria-hidden />} onClick={openAll} testId="open-all-pull-requests" trailing={<Kbd keys={keycapsFor('openAllPullRequests', isMacPlatform())} />}>
+                                        {liveCount === 1 ? 'Open on GitHub' : `Open all ${liveCount} in GitHub`}
+                                    </MenuLine>
+                                )}
+                                <MenuLine icon={<Copy size={14} aria-hidden />} onClick={copyLinks} testId="copy-pull-request-links">
+                                    Copy links
+                                </MenuLine>
+                            </div>
+                        ) : (
                         <div className="flex flex-wrap items-center gap-2 border-t border-hair px-3.5 py-2.5">
                             {liveCount > 0 && (
                                 <Button variant="primary" icon={<ExternalLink size={13} />} onClick={openAll} data-testid="open-all-pull-requests">
@@ -161,6 +193,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
                                 </span>
                             )}
                         </div>
+                        )}
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

@@ -7,6 +7,7 @@ use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Files\InvalidFilePath;
+use App\Services\Threads\Files\LockedFilePath;
 use App\Services\Threads\Files\SandboxFiles;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -87,7 +88,7 @@ it('answers not found for a missing folder in the sandbox scope', function () {
     $this->sandboxes->queueExecResult(Process::result('', '', 4));
 
     expect(fn () => app(SandboxFiles::class)->listFolder($this->thread, FileScope::Sandbox, '/nowhere'))->toThrow(NotFoundHttpException::class)
-        ->and($this->sandboxes->calls[0]['arguments']['command'][2])->toStartWith('[ -d ');
+        ->and($this->sandboxes->calls[0]['arguments']['command'][2])->toContain('[ -d ');
 });
 
 it('answers not found for a file given as a folder', function () {
@@ -102,4 +103,29 @@ it('lists an empty folder as empty', function () {
     $listing = app(SandboxFiles::class)->listFolder($this->thread, FileScope::Repository, 'docs');
 
     expect($listing->entries)->toBe([])->and($listing->truncated)->toBeFalse();
+});
+
+it('refuses the sign-in folder, a path under it and /proc before running anything', function (string $path) {
+    expect(fn () => app(SandboxFiles::class)->listFolder($this->thread, FileScope::Sandbox, $path))->toThrow(LockedFilePath::class)
+        ->and(fn () => app(SandboxFiles::class)->read($this->thread, FileScope::Sandbox, $path . '/gh-token'))->toThrow(LockedFilePath::class)
+        ->and($this->sandboxes->calls)->toBe([]);
+})->with(['/home/yak/.config/yak', '/home/yak/.config/yak/sub', '/proc']);
+
+it('lists the folder that holds the locked one', function () {
+    $this->sandboxes->queueExecResult(Process::result("d\t0\tyak\0"));
+
+    expect(app(SandboxFiles::class)->listFolder($this->thread, FileScope::Sandbox, '/home/yak/.config')->entries)->toHaveCount(1);
+});
+
+it('refuses a symlink that leads into the locked folder, from the sandbox shell', function () {
+    $this->sandboxes->queueExecResult(Process::result('', '', 5));
+
+    app(SandboxFiles::class)->read($this->thread, FileScope::Sandbox, '/home/yak/link');
+})->throws(LockedFilePath::class);
+
+it('answers a locked folder with the code and the plain reason', function () {
+    $response = (new LockedFilePath('Yak keeps GitHub sign-ins here.'))->render(request());
+
+    expect($response->getStatusCode())->toBe(403)
+        ->and($response->getData(true))->toBe(['state' => 'locked', 'title' => "This folder can't be opened", 'message' => 'Yak keeps GitHub sign-ins here.']);
 });

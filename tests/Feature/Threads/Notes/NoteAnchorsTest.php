@@ -247,7 +247,7 @@ it('refreshes after a mid-turn collection', function () {
     postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Harbor Supply']]))->assertCreated();
 
     $changed = str_replace('Harbor Supply', 'Harbor Goods', dealBoardHtml());
-    app(SandboxManager::class)->queueExecResult(Process::result((string) strlen($changed)));
+    app(SandboxManager::class)->queueExecResult(Process::result(strlen($changed) . "\n/tmp/yak-pull.test"));
     app(SandboxManager::class)->queueExecResult(Process::result(base64_encode($changed)));
     (new CollectSharedFileJob($thread->id, $run->id, 'board.html'))->handle(app(ThreadArtifacts::class));
 

@@ -117,7 +117,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -583,6 +583,7 @@
                 "id": 1,
                 "kind": "sensitive",
                 "connection": "Analytics",
+                "reason": null,
                 "personName": "Jane Cooper",
                 "isForViewer": false,
                 "canAllow": true,
@@ -595,6 +596,7 @@
                 "id": 2,
                 "kind": "sign_in",
                 "connection": "Billing",
+                "reason": null,
                 "personName": "Priya Shah",
                 "isForViewer": false,
                 "canAllow": false,
@@ -602,6 +604,19 @@
                 "whoCanAllow": null,
                 "othersCount": 0,
                 "signInUrl": null
+            },
+            {
+                "id": 1,
+                "kind": "github_link",
+                "connection": "GitHub",
+                "reason": "re-run the failed lint job on #412",
+                "personName": "Jane Cooper",
+                "isForViewer": true,
+                "canAllow": false,
+                "canDecline": false,
+                "whoCanAllow": null,
+                "othersCount": 0,
+                "signInUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01"
             }
         ],
         "automationCard": null,
@@ -618,7 +633,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "639dff9b1b27a596f2cb45c4163e4858",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -120,6 +120,38 @@ it('uses the cap each sample was taken under and ignores samples older than 7 da
     expect($result['samplesAtLimit'])->toBe(1)->and($result['totalSamples'])->toBe(1);
 });
 
+it('projects samples taken under an older limit onto the current one', function (): void {
+    sampleAt(8, 0.30, 0.40, cap: 8);
+
+    config(['yak.threads.awake_cap' => 9]);
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'up', 'suggested' => 14, 'measuredCap' => 8]);
+
+    config(['yak.threads.awake_cap' => 13]);
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'fits', 'suggested' => null]);
+});
+
+it('prefers samples taken at the current limit over ones from a smaller limit', function (): void {
+    sampleAt(2, 0.26, 0.1, cap: 2, ago: '3 days');
+    sampleAt(8, 0.44, 0.2);
+
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'up', 'suggested' => 12, 'measuredCap' => 8, 'samplesAtLimit' => 1, 'memoryPeak' => 0.44]);
+});
+
+it('reads only the most recent limit when the current one was never reached', function (): void {
+    config(['yak.threads.awake_cap' => 16]);
+    sampleAt(8, 0.30, 0.40, cap: 8, ago: '3 days');
+    sampleAt(13, 0.30, 0.50, cap: 13);
+
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['measuredCap' => 13, 'samplesAtLimit' => 1, 'cpuPeak' => 0.5, 'state' => 'fits']);
+});
+
+it('does not ask for a lower limit again after the limit came down far enough', function (): void {
+    config(['yak.threads.awake_cap' => 9]);
+    sampleAt(13, 0.5, 0.95, cap: 13);
+
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'fits', 'suggested' => null]);
+});
+
 it('downsamples the series to one point per hour with the highest values', function (): void {
     $hour = now()->subDays(2)->startOfHour();
     foreach ([2, 6, 4] as $index => $awake) {

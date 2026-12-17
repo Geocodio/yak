@@ -24,6 +24,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadDiff;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadRepository;
 use App\Models\ThreadRestoreStep;
 use App\Models\ThreadSession;
@@ -194,6 +195,7 @@ it('saves connection requests that wait on a person', function (): void {
     $billing = Connection::factory()->create(['name' => 'Billing', 'slug' => 'billing']);
     ThreadConnectionRequest::query()->create(['thread_id' => $thread->id, 'connection_id' => $analytics->id, 'user_id' => test()->jane->id, 'kind' => 'sensitive', 'state' => 'open']);
     ThreadConnectionRequest::query()->create(['thread_id' => $thread->id, 'connection_id' => $billing->id, 'user_id' => test()->priya->id, 'kind' => 'sign_in', 'state' => 'open']);
+    ThreadGitHubLinkRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => test()->jane->id, 'reason' => 're-run the failed lint job on #412']);
 
     SavedPage::thread('thread/cards/connections', $thread);
 });

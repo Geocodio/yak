@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Internal;
 
+use App\Exceptions\ShellNotReady;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
 use App\Models\User;
@@ -52,7 +53,11 @@ class SshTerminalRedeemController extends Controller
         }
 
         $ttl = (int) config('yak.ssh.terminal_key_ttl');
-        $authorizedKeys->addEphemeral($thread, $key, $ttl, $user->id);
+        try {
+            $authorizedKeys->addEphemeral($thread, $key, $ttl, $user->id);
+        } catch (ShellNotReady) {
+            return $this->denied();
+        }
 
         return response()->json([
             'thread_id' => $thread->id,

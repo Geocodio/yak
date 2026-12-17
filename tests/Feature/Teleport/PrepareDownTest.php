@@ -173,8 +173,9 @@ it('stops the turn and still commits and pushes first', function () {
     $teleport = runDown(downTeleport($this, ['running_turn' => 'stop']));
 
     expect($teleport->state)->toBe(TeleportState::Ready);
-    $first = collect($this->sandboxes->calls)->where('operation', 'exec')->first();
-    expect(implode(' ', $first['arguments']['command']))->toContain('status --porcelain');
+    $firstCommands = collect($this->sandboxes->calls)->where('operation', 'exec')->take(2)->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->values();
+    expect($firstCommands[0])->toContain('rev-parse --abbrev-ref HEAD')
+        ->and($firstCommands[1])->toContain('status --porcelain');
 });
 
 it('fails on a push error and leaves the owner untouched', function () {

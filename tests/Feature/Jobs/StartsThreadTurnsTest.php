@@ -30,6 +30,8 @@ class StartingJob
 
     public bool $prepared = false;
 
+    public int $timeout = 900;
+
     public CarbonImmutable $queuedAt;
 
     public function __construct(public YakTask $task)

@@ -33,7 +33,10 @@ it('falls back to the workspace when the thread has no repository', function () 
 
 it('knows where writes are allowed', function () {
     expect(SandboxPath::isWritable('/etc/hosts'))->toBeFalse()
-        ->and(SandboxPath::isWritable('/home/yak/.bashrc'))->toBeTrue()
+        ->and(SandboxPath::isWritable('/home/yak/.bashrc'))->toBeFalse()
+        ->and(SandboxPath::isWritable('/home/yak/.bash_aliases'))->toBeFalse()
+        ->and(SandboxPath::isWritable('/home/yak/.config/git/ignore'))->toBeFalse()
+        ->and(SandboxPath::isWritable('/home/yak/notes.md'))->toBeTrue()
         ->and(SandboxPath::isWritable('/home/yakker/x'))->toBeFalse()
         ->and(SandboxPath::isWritable('/workspace/x/a.ts'))->toBeTrue();
 });

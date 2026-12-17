@@ -42,6 +42,10 @@ A thread without a repository works in a workspace: an empty folder in its sandb
 
 A Claude account is the subscription or API key a thread runs on. Yak picks it when the thread starts and never switches it, so cost and usage limits stay with one account. See [Claude accounts](claude-accounts.md).
 
+## GitHub account
+
+Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a turn a person starts in Yak or sends from Slack, the `gh` command in the sandbox acts as that person, with the GitHub account they linked in Yak's settings, so GitHub's own permissions apply. A person who has not linked GitHub sees a Connect GitHub card in the thread. Requests from GitHub comments, Linear or email use Yak's GitHub App, like Yak's own work. On a thread whose work Yak is holding back, `gh` stays read-only even in a person's turn. The person's token ends when their turn finishes. A teammate's shell never sees it: shells (the Terminal panel and `yak ssh`) run as a separate user, `dev`, with no `sudo` and no GitHub credentials, while Claude and its GitHub sign-ins stay with the sandbox user `yak`. See [SSH](ssh.md#who-you-are-in-the-shell). Anyone who can drive a thread can change the code the agent runs, so a person's turn trusts the thread's other drivers the same way a shared branch does.
+
 ## Where the work ends
 
 Yak opens pull requests for human review. It never merges or deploys on its own. It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.

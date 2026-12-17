@@ -13,6 +13,7 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
+import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
@@ -243,6 +244,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
 
     return (
+        <PullRequestFlowProvider thread={thread}>
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
             {/* On a phone the title starts on the text column of the messages. */}
             <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
@@ -330,7 +332,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} className="max-sm:hidden" />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                    canDrive && thread.status === 'open' && pullRequest.state === 'open' ? (
+                    canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
                         <ViewPullRequestButton thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
                     ) : (
                         <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
@@ -417,5 +419,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             />
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
+        </PullRequestFlowProvider>
     );
 }

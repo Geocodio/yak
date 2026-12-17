@@ -180,6 +180,41 @@ public struct RepositoryWithoutPullRequest: Codable, Equatable, Sendable {
     }
 }
 
+/// The latest "merge all" run of a thread, as far as a caller waiting on a merge needs it: `status` is `pending`, `done`
+/// or `failed`, and `outcome` (`merged`, `stopped` or `needs_token`) is set once the run is done.
+public struct PullRequestMergeRun: Codable, Equatable, Sendable {
+    public let id: Int
+    public let status: String
+    public let outcome: String?
+
+    public init(id: Int, status: String, outcome: String? = nil) {
+        self.id = id
+        self.status = status
+        self.outcome = outcome
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, status, result }
+    private enum ResultKeys: String, CodingKey { case outcome }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(Int.self, forKey: .id)
+        status = try container.decode(String.self, forKey: .status)
+        let result = try? container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result)
+        outcome = try result?.decodeIfPresent(String.self, forKey: .outcome)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(status, forKey: .status)
+        if let outcome {
+            var result = container.nestedContainer(keyedBy: ResultKeys.self, forKey: .result)
+            try result.encode(outcome, forKey: .outcome)
+        }
+    }
+}
+
 public struct PullRequestsPanel: Codable, Equatable, Sendable {
     public let state: PullRequestPanelState
     public let banner: PullRequestBanner?
@@ -189,12 +224,14 @@ public struct PullRequestsPanel: Codable, Equatable, Sendable {
     public let pullRequests: [PullRequestRow]
     public let withoutPullRequest: [RepositoryWithoutPullRequest]
     public let expectations: [String]
+    public let mergeAllRun: PullRequestMergeRun?
 
     public init(
         state: PullRequestPanelState, banner: PullRequestBanner? = nil, openCount: Int, totalCount: Int,
         canDrive: Bool, pullRequests: [PullRequestRow], withoutPullRequest: [RepositoryWithoutPullRequest] = [],
-        expectations: [String] = []
+        expectations: [String] = [], mergeAllRun: PullRequestMergeRun? = nil
     ) {
+        self.mergeAllRun = mergeAllRun
         self.state = state
         self.banner = banner
         self.openCount = openCount

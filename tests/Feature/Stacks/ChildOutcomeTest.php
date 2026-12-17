@@ -12,6 +12,7 @@ use App\Events\TurnFailed;
 use App\Jobs\AfterTurn\FinishResearchTurnJob;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Mail\ThreadNoticeMail;
+use App\Models\Repository;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -61,6 +62,7 @@ function outcomeRun(Thread $child, TurnState $state = TurnState::Completed, stri
 
 function queuePushResults($test, bool $pushSucceeds): void
 {
+    $test->sandbox->queueExecResult(Process::result("yak/parent/scout\n"));
     $test->sandbox->queueExecResult(Process::result(" M a.php\n"));
     $test->sandbox->queueExecResult(Process::result("1\n"));
     $test->sandbox->queueExecResult(Process::result());
@@ -112,9 +114,10 @@ function queueExtraPush($test, bool $pushSucceeds): void
     $test->sandbox->queueExecResult(Process::result(" M b.php\n"));
     $test->sandbox->queueExecResult(Process::result("1\n"));
     $test->sandbox->queueExecResult(Process::result());
+    $test->sandbox->queueExecResult(Process::result("b.php\n"));
     $test->sandbox->queueExecResult(Process::result());
     $test->sandbox->queueExecResult(Process::result(exitCode: $pushSucceeds ? 0 : 1, errorOutput: 'rejected'));
-    $test->sandbox->queueExecResult(Process::result($pushSucceeds ? "def456\n" : ''));
+    $test->sandbox->queueExecResult($pushSucceeds ? Process::result("def456\n") : Process::result(exitCode: 1));
 }
 
 it('pushes a dirty changes extra before the finisher removes the child sandbox', function () {
@@ -160,6 +163,7 @@ it('leaves the sandbox of a taken-over child to the person', function () {
 });
 
 it('keeps the sandbox when the extra push fails', function () {
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
     $child = outcomeChild($this);
     ThreadRepository::factory()->changes()->create(['thread_id' => $child->id, 'repo' => 'acme/lib', 'branch' => 'yak/parent/scout', 'sandbox_path' => '/workspace/extras/lib']);
     queuePushResults($this, true);
