@@ -18,6 +18,7 @@ use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
+use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Support\SecretRedactor;
@@ -236,6 +237,7 @@ class OneShotRuns
      */
     private function startRunner(AgentRunRequest $request, string $placeholder): array
     {
+        $plugins = $this->sandbox->pushPlugins($request->containerName) ? app(SandboxPluginBundle::class)->pluginPaths() : [];
         $agents = array_map(fn (array $agent): array => [...$agent, 'model' => $this->models->resolve($agent['model'])], $request->agents);
 
         return [
@@ -254,6 +256,7 @@ class OneShotRuns
                 'mcpServers' => (object) [],
                 'mcpConfigPath' => $request->mcpConfigPath === null || $request->mcpConfigPath === '' ? null : self::MCP_CONFIG_PATH,
                 'settingSources' => ['user', 'project', 'local'],
+                ...($plugins === [] ? [] : ['plugins' => $plugins]),
                 'resume' => null,
                 'claudeConfigDir' => self::CLAUDE_CONFIG_DIRECTORY,
                 'placeholder' => $placeholder,

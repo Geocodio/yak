@@ -12,6 +12,7 @@ use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Arr;
@@ -114,6 +115,7 @@ class IncusSandboxManager implements SandboxShell
             // Hot-push the host's current yak-browser bundle so walkthrough
             // tasks pick up new builds without rebuilding the Incus base image.
             $this->pushYakBrowser($containerName);
+            $this->pushPlugins($containerName);
 
             if (! $isLimited) {
                 // Push MCP config if configured
@@ -1012,6 +1014,67 @@ SH;
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Put the app's enabled plugins into /opt/yak-plugins, root-owned and read-only so the agent cannot change plugin
+     * code, unless the sandbox already holds the current bundle. Plugin files hold no secrets, so limited sandboxes get
+     * them too. A failure is logged and never thrown.
+     *
+     * @return bool whether the sandbox holds the current bundle afterwards
+     */
+    public function pushPlugins(string $containerName): bool
+    {
+        $bundle = app(SandboxPluginBundle::class);
+
+        try {
+            $hash = $bundle->hash();
+
+            if ($hash === null) {
+                return false;
+            }
+
+            $installed = $this->run($containerName, 'cat ' . SandboxPluginBundle::SANDBOX_DIRECTORY . '/.hash 2>/dev/null', timeout: 10, asRoot: true);
+
+            if ($installed->successful() && trim($installed->output()) === $hash) {
+                return true;
+            }
+
+            $archive = $bundle->archivePath();
+            $directory = SandboxPluginBundle::SANDBOX_DIRECTORY;
+            // Research children share a sandbox and may push at once: each push stages under its own names, and the
+            // swap never moves a folder into another; a push that loses the race keeps the winner's identical bundle.
+            $suffix = uniqid();
+            $temporary = "/tmp/yak-plugins-{$suffix}.tar.gz";
+            $staging = "{$directory}.new-{$suffix}";
+            $quotedHash = escapeshellarg($hash);
+
+            $this->pushFile($containerName, (string) $archive, $temporary);
+
+            $result = $this->run($containerName, implode(' && ', [
+                "mkdir -p {$staging}",
+                "tar -xzf {$temporary} -C {$staging}",
+                "echo {$quotedHash} > {$staging}/.hash",
+                "chown -R root:root {$staging}",
+                "chmod -R u=rwX,go=rX {$staging}",
+                "rm -f {$temporary}",
+                "{ [ \"\$(cat {$directory}/.hash 2>/dev/null)\" = {$quotedHash} ] && rm -rf {$staging} || { rm -rf {$directory}; mv -T {$staging} {$directory} 2>/dev/null || rm -rf {$staging}; }; }",
+                "[ \"\$(cat {$directory}/.hash)\" = {$quotedHash} ]",
+            ]), timeout: 120, asRoot: true);
+
+            if ($result->failed()) {
+                throw new RuntimeException(trim($result->errorOutput()));
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::channel('yak')->warning('Pushing plugins into the sandbox failed; it starts without them', [
+                'container' => $containerName,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 
