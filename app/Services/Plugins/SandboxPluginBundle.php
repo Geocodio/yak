@@ -7,6 +7,7 @@ use App\Services\SkillManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
+use stdClass;
 
 /**
  * The enabled Claude Code plugins of the app container as one archive for thread and task sandboxes.
@@ -151,21 +152,19 @@ class SandboxPluginBundle
     private function scopeHookCredentials(string $plugin): void
     {
         $manifest = $this->readJson($plugin, '.claude-plugin/plugin.json');
-        $declared = $manifest['hooks'] ?? null;
-        $files = ['hooks/hooks.json', ...(is_string($declared) ? [$declared] : (is_array($declared) && array_is_list($declared) ? $declared : []))];
+        $declared = $manifest->hooks ?? null;
+        $files = ['hooks/hooks.json', ...(is_string($declared) ? [$declared] : (is_array($declared) ? $declared : []))];
 
         foreach (array_unique(array_filter($files, 'is_string')) as $file) {
             $relative = (string) preg_replace('#^\./#', '', $file);
             $hooks = $this->readJson($plugin, $relative);
 
-            if (is_array($hooks)) {
-                $hooks['hooks'] = $this->prefixCommands($hooks['hooks'] ?? []);
+            if ($hooks !== null && $this->prefixCommands($hooks->hooks ?? null)) {
                 $this->writeJson($plugin, $relative, $hooks);
             }
         }
 
-        if (is_array($manifest) && is_array($declared) && ! array_is_list($declared)) {
-            $manifest['hooks'] = isset($declared['hooks']) ? [...$declared, 'hooks' => $this->prefixCommands($declared['hooks'])] : $this->prefixCommands($declared);
+        if ($manifest !== null && $declared instanceof stdClass && $this->prefixCommands($declared->hooks ?? $declared)) {
             $this->writeJson($plugin, '.claude-plugin/plugin.json', $manifest);
         }
     }
@@ -182,21 +181,16 @@ class SandboxPluginBundle
         return $base !== false && $real !== false && $real === "{$base}/{$relative}" && is_file($real) ? $real : null;
     }
 
-    /**
-     * @return array<mixed>|null
-     */
-    private function readJson(string $plugin, string $relative): ?array
+    /** Decoded as objects, so an empty `{}` is written back as `{}` and not as `[]`. */
+    private function readJson(string $plugin, string $relative): ?stdClass
     {
         $path = $this->containedPath($plugin, $relative);
-        $decoded = $path === null ? null : json_decode((string) file_get_contents($path), true);
+        $decoded = $path === null ? null : json_decode((string) file_get_contents($path));
 
-        return is_array($decoded) ? $decoded : null;
+        return $decoded instanceof stdClass ? $decoded : null;
     }
 
-    /**
-     * @param  array<mixed>  $contents
-     */
-    private function writeJson(string $plugin, string $relative, array $contents): void
+    private function writeJson(string $plugin, string $relative, stdClass $contents): void
     {
         $path = $this->containedPath($plugin, $relative);
 
@@ -206,24 +200,24 @@ class SandboxPluginBundle
     }
 
     /**
-     * @param  mixed  $events  event name => list of matcher groups, each with a list of hooks
+     * Prefixes each command hook in place: event name => list of matcher groups, each with a list of hooks.
+     * Returns whether any command changed, so a file without one is left byte for byte as it was.
      */
-    private function prefixCommands(mixed $events): mixed
+    private function prefixCommands(mixed $events): bool
     {
-        if (! is_array($events)) {
-            return $events;
-        }
+        $changed = false;
 
-        foreach ($events as $event => $groups) {
-            foreach (is_array($groups) ? $groups : [] as $index => $group) {
-                foreach (is_array($group['hooks'] ?? null) ? $group['hooks'] : [] as $position => $hook) {
-                    if (is_array($hook) && ($hook['type'] ?? null) === 'command' && is_string($hook['command'] ?? null) && ! str_starts_with($hook['command'], self::HOOK_CREDENTIAL_PREFIX)) {
-                        $events[$event][$index]['hooks'][$position]['command'] = self::HOOK_CREDENTIAL_PREFIX . $hook['command'];
+        foreach ($events instanceof stdClass ? get_object_vars($events) : [] as $groups) {
+            foreach (is_array($groups) ? $groups : [] as $group) {
+                foreach ($group instanceof stdClass && is_array($group->hooks ?? null) ? $group->hooks : [] as $hook) {
+                    if ($hook instanceof stdClass && ($hook->type ?? null) === 'command' && is_string($hook->command ?? null) && ! str_starts_with($hook->command, self::HOOK_CREDENTIAL_PREFIX)) {
+                        $hook->command = self::HOOK_CREDENTIAL_PREFIX . $hook->command;
+                        $changed = true;
                     }
                 }
             }
         }
 
-        return $events;
+        return $changed;
     }
 }

@@ -93,7 +93,10 @@ it('hands every command hook the placeholder in the bundle only, never touching 
     file_put_contents($this->root . '/outside.json', json_encode(['hooks' => ['Stop' => [['hooks' => [$hook('outside')]]]]]));
     symlink($this->root . '/outside.json', "{$path}/hooks/linked.json");
     File::ensureDirectoryExists("{$path}/.claude-plugin");
-    file_put_contents("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/linked.json', '../outside.json']]));
+    $emptyHooks = "{\"hooks\": {}, \"note\": {}}\n";
+    file_put_contents("{$path}/hooks/band.json", $emptyHooks);
+    file_put_contents("{$path}/hooks/extra.json", json_encode(['hooks' => ['Stop' => [['hooks' => [$hook('python3 stop.py')]]]], 'meta' => new stdClass]));
+    file_put_contents("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/band.json', './hooks/linked.json', '../outside.json']]));
 
     ($this->install)('linkdir@acme');
     $linkdirPath = $this->installs['linkdir@acme'][0]['installPath'];
@@ -116,6 +119,8 @@ it('hands every command hook the placeholder in the bundle only, never touching 
 
     expect($read('guard/hooks/hooks.json')['hooks']['PostToolUse'][0]['hooks'])->toBe([$hook($prefix . 'bash run.sh'), ['type' => 'prompt', 'prompt' => 'p']])
         ->and($read('guard/hooks/extra.json')['hooks']['Stop'][0]['hooks'][0]['command'])->toBe($prefix . 'python3 stop.py')
+        ->and(file_get_contents("{$extracted}/guard/hooks/extra.json"))->toContain('"meta": {}')
+        ->and(file_get_contents("{$extracted}/guard/hooks/band.json"))->toBe($emptyHooks)
         ->and(is_link("{$extracted}/guard/hooks/linked.json"))->toBeTrue()
         ->and(file_get_contents($this->root . '/outside.json'))->not->toContain('YAK_PLUGIN_AUTH_TOKEN')
         ->and(file_get_contents($this->root . '/outside-hooks/hooks.json'))->not->toContain('YAK_PLUGIN_AUTH_TOKEN')
