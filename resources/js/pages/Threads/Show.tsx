@@ -97,7 +97,7 @@ const DESKTOP_QUERY = '(min-width: 1024px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, publicRepoLimits, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
+export default function Show({ thread, hasFailed, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, familyLinearIssues, linearIssueCheck, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, publicReview }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -632,9 +632,10 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const hasChanges = diffTotals !== null;
     const parentId = parent?.id ?? null;
     const parentTitle = parent?.title ?? null;
+    const boardCanStart = board?.canStart;
     const threadActions = useMemo(
         () => [
-            ...threadDataActions({ id: thread.id, branch: thread.branch, previewUrl: thread.preview.url, previewTargets: JSON.parse(previewTargetsKey), pullRequestUrl: pullRequest?.url ?? null, familyPullRequests: JSON.parse(familyKey), board: board === null ? null : { canStart: board.canStart } }),
+            ...threadDataActions({ id: thread.id, branch: thread.branch, previewUrl: thread.preview.url, previewTargets: JSON.parse(previewTargetsKey), pullRequestUrl: pullRequest?.url ?? null, familyPullRequests: JSON.parse(familyKey), board: boardCanStart === undefined ? null : { canStart: boardCanStart } }),
             ...showActions({
                 threadId: thread.id,
                 dockPanelIds: dockPanelKey === '' ? [] : dockPanelKey.split(','),
@@ -653,7 +654,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 },
             }),
         ],
-        [thread.id, thread.branch, thread.preview.url, previewTargetsKey, pullRequest?.url, dockPanelKey, hasChanges, parentId, parentTitle, canAddSubThread, teleportLabel, familyKey, board?.canStart],
+        [thread.id, thread.branch, thread.preview.url, previewTargetsKey, pullRequest?.url, dockPanelKey, hasChanges, parentId, parentTitle, canAddSubThread, teleportLabel, familyKey, boardCanStart],
     );
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 
@@ -719,7 +720,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                             <ClosedCard threadId={thread.id} closedInfo={closedInfo} isMerged={familyPullRequests.length > 0 ? familyPullRequests.every((link) => link.state === 'merged') : pullRequest?.state === 'merged'} />
                         </div>
                     )}
-                    {showsComposer && <ThreadComposer isWaitingForReview={isBriefWaiting} publicRepo={publicRepoLimits?.repo ?? null} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {showsComposer && <ThreadComposer isWaitingForReview={isBriefWaiting} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
                 {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} onClose={() => selectDock(null)} />}

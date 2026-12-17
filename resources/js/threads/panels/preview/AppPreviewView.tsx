@@ -67,6 +67,7 @@ export function AppPreviewView({ thread, notes, isLayerOn, address, path, app, d
         if (note !== undefined && isAppNote(note) && location !== null && location !== note.anchor.path && path.split('#')[0] === note.anchor.path) {
             setFrameLoad((count) => count + 1);
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- moves the frame only when a note is focused, not when the page or notes change
     }, [focusNoteNumber, focusToken]);
 
     // The script has a few seconds after each page load to say it is ready.

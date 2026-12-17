@@ -25,7 +25,6 @@ type Props = PageProps<{
 }>;
 
 export default function Sandbox({ header, repository, sandbox, setupHistory, stats, docsLinks, yakConfig: fetchedYakConfig, actionRuns }: Props) {
-    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
     const isBehind = sandbox.baseVersion !== null && sandbox.baseVersion !== sandbox.latestBaseVersion;
 

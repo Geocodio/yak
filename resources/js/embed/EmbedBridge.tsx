@@ -92,6 +92,8 @@ export function EmbedBridge() {
                 if (action !== null && card.current !== null) {
                     pending = { card: card.current, action, ok: true, href: url.href };
                 }
+
+                return undefined;
             }),
             router.on('error', () => {
                 pending &&= { ...pending, ok: false };
@@ -112,6 +114,8 @@ export function EmbedBridge() {
                 if (status >= 500) {
                     reportError('http', status);
                 }
+
+                return undefined;
             }),
             router.on('networkError', () => {
                 pending &&= { ...pending, ok: false };

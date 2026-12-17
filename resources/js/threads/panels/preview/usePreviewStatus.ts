@@ -30,6 +30,7 @@ export function usePreviewStatus(threadId: string, initial: Initial, isShown: bo
         setStatus({ ...initial, log: [], error: null });
         setRestoring(false);
         // Reset only when the target changes; `initial` is the page's snapshot for that target.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- initial is new every render
     }, [threadId]);
 
     const shouldPoll = isShown && (restoring || isTransitional(status.state));

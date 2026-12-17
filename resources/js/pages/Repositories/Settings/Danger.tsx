@@ -20,7 +20,6 @@ type Props = PageProps<{
 }>;
 
 export default function Danger({ header, repository, canDelete, deleteBlockedReason, yakConfig: fetchedYakConfig, actionRuns }: Props) {
-    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
 
     return (
