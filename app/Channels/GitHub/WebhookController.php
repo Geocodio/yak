@@ -53,6 +53,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Services\YakCommenterAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -194,7 +195,7 @@ class WebhookController extends Controller
             $repository = $this->resolveRepositoryFromPayload($request);
 
             if ($repository !== null) {
-                if ($repository->is_active && $repository->approvalLevel() >= 2) {
+                if ($repository->is_active && $repository->approvalLevel() >= 2 && ! ThreadReviewFlow::holds((string) $request->input('pull_request.html_url', ''))) {
                     QuietPeriodReviewJob::dispatch(
                         $repository->id,
                         (int) $request->input('pull_request.number'),
@@ -1676,6 +1677,10 @@ class WebhookController extends Controller
             $enqueue->recordSkip($repo, $pr, $skipCode);
 
             return response()->json(['ok' => true, 'skipped' => $skipCode->message()]);
+        }
+
+        if ($action === 'review_requested' && ThreadReviewFlow::enabled() && app(StartSecondRound::class)->lastReviewStopped((string) ($pr['html_url'] ?? ''))) {
+            return response()->json(['ok' => true, 'skipped' => 'last review stopped']);
         }
 
         $task = $action === 'review_requested'

@@ -64,6 +64,11 @@ class DeepReviewRunner
         string $footer,
         bool $isLimited,
     ): void {
+        // A newer review round may have cancelled this deep review while the job waited.
+        if (($review->refresh()->deep_review['status'] ?? null) === 'cancelled') {
+            return;
+        }
+
         $this->holdNearUsageLimit($task, $review);
 
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);

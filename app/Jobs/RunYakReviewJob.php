@@ -31,12 +31,14 @@ use App\Models\DailyCost;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
+use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
@@ -51,6 +53,7 @@ use App\Services\ReviewOutputParser;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
@@ -579,6 +582,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $this->task->pr_url,
                 $changedFiles,
                 includeResolved: $repository->approvalLevel() >= 2,
+                readFileAtHead: fn (string $path): ?string => $this->readFileAtHead($sandbox, $containerName, $path, $metadata),
             )
             : [];
 
@@ -598,6 +602,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
+            'deepReviewHints' => ThreadReviewFlow::enabled() && $this->task->pr_url !== null
+                ? app(StaleDeepReviews::class)->hints($this->task->pr_url, (string) $head)
+                : [],
         ];
     }
 
@@ -750,8 +757,26 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     continue;
                 }
 
-                if ($row->resolution_reply_github_id !== null) {
+                // With thread reviews on, a finding an address turn already answered and marked fixed or won't fix is
+                // re-judged here: a confirmed fix resolves the thread without a second reply, and only a different
+                // verdict replies.
+                $wasAnswered = ThreadReviewFlow::enabled()
+                    && $row->resolution_reply_github_id !== null
+                    && in_array($row->resolution_status, [ParsedPriorFinding::STATUS_FIXED, PrReviewFinding::STATUS_WONT_FIX], true);
+
+                if ($row->resolution_reply_github_id !== null && ! $wasAnswered) {
                     // Already handled on a prior attempt — idempotent skip.
+                    continue;
+                }
+
+                if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_UNTOUCHED) {
+                    continue;
+                }
+
+                if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_FIXED) {
+                    $row->update(['resolution_status' => ParsedPriorFinding::STATUS_FIXED]);
+                    $this->resolveThread($github, $installationId, $repository->github_full_name, $prNumber, $pf->commentId);
+
                     continue;
                 }
 
@@ -1170,6 +1195,26 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } catch (\Throwable $e) {
             // The graphics job reads the ids again from the stored comments.
             TaskLogger::warning($this->task, 'Could not store the comment ids of the review items', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Resolves the thread a finding sits in once a review confirms the fix. Best effort: a failure is logged.
+     */
+    private function resolveThread(GitHubAppService $github, int $installationId, string $repoFullName, int $prNumber, int $commentId): void
+    {
+        try {
+            foreach ($github->listReviewThreads($installationId, $repoFullName, $prNumber) as $thread) {
+                if (in_array($commentId, $thread['comment_database_ids'], true)) {
+                    if (! $thread['is_resolved']) {
+                        $github->resolveReviewThread($installationId, $thread['thread_id']);
+                    }
+
+                    return;
+                }
+            }
+        } catch (\Throwable $e) {
+            TaskLogger::warning($this->task, 'Could not resolve a confirmed review thread', ['comment_id' => $commentId, 'error' => $e->getMessage()]);
         }
     }
 

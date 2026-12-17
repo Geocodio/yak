@@ -682,6 +682,7 @@ class YakPromptBuilder
             'linearTicket' => $metadata['linearTicket'] ?? null,
             'priorFindings' => (array) ($metadata['priorFindings'] ?? []),
             'deepReviewAvailable' => (bool) ($metadata['deepReviewAvailable'] ?? false),
+            'deepReviewHints' => (array) ($metadata['deepReviewHints'] ?? []),
         ]);
     }
 

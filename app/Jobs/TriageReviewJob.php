@@ -17,6 +17,7 @@ use App\Services\ReviewFeedbackFormatter;
 use App\Services\ReviewFeedbackTriageDecision;
 use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Services\YakCommenterAccess;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -85,6 +86,15 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         $repoSlug = Repository::githubNameFor((string) $task->repo);
 
         $comments = $this->inlineComments($github, $installationId, $repoSlug);
+
+        // A teammate's review on a pull request a thread holds is synced for the Reviews panel and joins the next
+        // address turn; only a `/yak` review acts on its own.
+        if (ThreadReviewFlow::holds((string) $task->pr_url) && ! $this->isSummoned($comments)) {
+            TaskLogger::info($task, 'Review left for the address flow', ['review_id' => $this->reviewId, 'reviewer' => $this->reviewerLogin]);
+
+            return;
+        }
+
         $reactions = $this->reactWithEyes($github, $installationId, $repoSlug, $comments);
         $reactedOnBody = $this->reactToReviewBody($github, $installationId);
 
@@ -206,15 +216,24 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
             return ReviewFeedbackTriageDecision::ACT;
         }
 
-        $parser = app(FollowUpCommentParser::class);
-        $isSummoned = $parser->parse($this->reviewBody) !== null
-            || collect($comments)->contains(fn (array $comment): bool => $parser->parse($comment['body']) !== null);
-
-        if ($isSummoned) {
+        if ($this->isSummoned($comments)) {
             return $this->mayChange($task, $instructions) ? ReviewFeedbackTriageDecision::ACT : ReviewFeedbackTriageDecision::ANSWER;
         }
 
         return app(ReviewFeedbackTriageDecision::class)->decide((string) $task->description, $instructions);
+    }
+
+    /**
+     * Whether the review body or one of its inline comments starts with a `/yak` prefix.
+     *
+     * @param  array<int, array{id: ?int, body: string, author: ?string, file: ?string, line: ?int, diff_hunk: ?string}>  $comments
+     */
+    private function isSummoned(array $comments): bool
+    {
+        $parser = app(FollowUpCommentParser::class);
+
+        return $parser->parse($this->reviewBody) !== null
+            || collect($comments)->contains(fn (array $comment): bool => $parser->parse($comment['body']) !== null);
     }
 
     /**

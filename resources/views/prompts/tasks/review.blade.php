@@ -22,6 +22,9 @@ Findings:
 @foreach ($priorFindings as $pf)
 - id={{ $pf['comment_id'] }} file={{ $pf['file'] }}:{{ $pf['line'] }} severity={{ $pf['severity'] }} category={{ $pf['category'] }}
   File changed in this push: {{ $pf['file_changed_in_this_push'] ? 'yes' : 'no' }}
+@if (! empty($pf['already_answered']))
+  Already answered on the thread: yes. Write no `Reply:` line for FIXED or UNTOUCHED. Reply only when you disagree with that answer (STILL_OUTSTANDING or WITHDRAWN).
+@endif
   Original comment:
   {!! $pf['body'] !!}
 
@@ -36,6 +39,17 @@ When you write your output, include a `## Prior Findings Resolution` section wit
 
 Omit the `Reply:` line for UNTOUCHED entries. The pipeline lowercases the status when persisting.
 
+@endif
+@if (! empty($deepReviewHints ?? []))
+## An earlier deep review proved these
+
+A deep review of an earlier commit reproduced or traced the claims below. Check whether each still holds on the code you are reviewing, and report it as a finding if it does.
+
+@foreach ($deepReviewHints as $hint)
+- {{ $hint['file'] }}:{{ $hint['line'] }} severity={{ $hint['severity'] }} ({{ $hint['outcome'] }})
+  {!! $hint['claim'] !!}
+
+@endforeach
 @endif
 **Changed files (already filtered through path excludes):**
 ```

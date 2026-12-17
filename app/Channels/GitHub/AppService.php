@@ -565,6 +565,25 @@ class AppService
     }
 
     /**
+     * Resolve a review thread by its GraphQL node id. Returns whether GitHub accepted it; a failure never throws.
+     */
+    public function resolveReviewThread(int $installationId, string $threadId): bool
+    {
+        try {
+            $response = Http::withToken($this->getInstallationToken($installationId))
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->post('https://api.github.com/graphql', [
+                    'query' => 'mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { id } } }',
+                    'variables' => ['threadId' => $threadId],
+                ]);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $response->successful() && empty($response->json('errors'));
+    }
+
+    /**
      * Ask the given users to review the PR again. GitHub answers 422 when a
      * login is the PR author or lacks access; the caller decides whether
      * that is worth more than a warning.

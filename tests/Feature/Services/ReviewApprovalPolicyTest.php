@@ -470,3 +470,34 @@ it('approves when Yak recorded every earlier finding as closed or reports it clo
 
     expect(policyEvaluate(policyFiles(), $review)['candidate'])->toBe('APPROVE');
 });
+
+it('counts a won\'t-fix finding as closed only with thread reviews on', function (bool $isOn, string $expected) {
+    config(['yak.pr_review.thread_reviews' => $isOn]);
+    earlierComment('wont_fix');
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview())['candidate'])->toBe($expected);
+})->with([
+    'off' => [false, 'COMMENT'],
+    'on' => [true, 'APPROVE'],
+]);
+
+it('never approves a pull request a person asked Yak for when it holds Yak commits, with thread reviews on', function (bool $isOn, string $expected) {
+    config(['yak.pr_review.thread_reviews' => $isOn, 'yak.git_user_email' => 'yak@noreply.github.com']);
+    ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Linear]))
+        ->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
+    $this->livePullRequest['user']['login'] = 'yak[bot]';
+    $this->pullRequestCommits = [['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']]];
+    $this->repo->setApproval(5, 'enforce', null);
+    fakePolicyClassifier();
+
+    $decision = policyEvaluate(policyFiles(), policyReview(), ['author' => 'yak[bot]']);
+
+    expect($decision['event'])->toBe($expected);
+    if ($isOn) {
+        expect($decision['reasons'])->toBe(['Yak wrote commits on this pull request.']);
+    }
+})->with([
+    'off' => [false, 'APPROVE'],
+    'on' => [true, 'COMMENT'],
+]);

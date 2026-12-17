@@ -11,7 +11,9 @@ use App\Models\PrReview;
 use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\TaskJobResolver;
+use App\Services\Threads\ThreadReviewFlow;
 
 class EnqueuePrReview
 {
@@ -40,6 +42,10 @@ class EnqueuePrReview
         $description = "Review PR #{$prPayload['number']}" . ($title !== '' ? ": {$title}" : '');
 
         PrReviewSkip::query()->where('pr_url', $prUrl)->delete();
+
+        if (ThreadReviewFlow::enabled()) {
+            app(StaleDeepReviews::class)->cancelOlderThan($prUrl, $headSha);
+        }
 
         return YakTask::create([
             'mode' => TaskMode::Review,

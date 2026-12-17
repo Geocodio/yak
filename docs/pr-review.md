@@ -151,6 +151,17 @@ The same GitHub App cannot approve its own PRs. Yak-authored PRs stay comment-on
 
 If you customized the review prompt, keep the Risk signals section from the default prompt. Without it, no signals arrive and approval is blocked.
 
+### Reviews in threads (`YAK_PR_REVIEW_THREAD_REVIEWS`)
+
+An operator switch, off by default; with it off nothing below applies. With it on, for a pull request a thread holds:
+
+- A teammate's submitted review no longer starts a follow-up turn or re-requests the reviewer. It is synced for the Reviews panel and joins the next address turn. A review or comment that starts with `/yak` still acts directly.
+- No quiet-period review runs after a push. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
+- A re-review confirms fixes an address turn already answered without replying again; it replies only when its verdict differs.
+- Findings answered "won't fix" count as closed for approval and stay out of the prompt until their lines change.
+- Yak never approves a pull request that holds its own commits, even one a person asked for.
+- A deep review of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
+
 ## Linear Ticket Context
 
 If a PR body or title references a Linear ticket identifier (e.g. `GEO-1234`), and the Yak instance has an active Linear OAuth connection, Yak fetches the ticket's title and description and injects them into the review prompt. A new rubric category, **Ticket Alignment**, becomes available; Claude flags cases where the PR drifts from what the ticket actually asked for.

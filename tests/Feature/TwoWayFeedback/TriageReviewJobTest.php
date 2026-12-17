@@ -7,6 +7,8 @@ use App\Jobs\RunFollowUpJob;
 use App\Jobs\TriageReviewJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
@@ -253,3 +255,58 @@ it('is unique per review id', function () {
     expect($job->uniqueId())->toBe('review:500');
     expect($job->uniqueFor())->toBe(120);
 });
+
+function threadHoldsPullRequest(): void
+{
+    ThreadRepository::factory()->for(Thread::factory())->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
+}
+
+it('leaves a teammate\'s review on a pull request a thread holds to the address flow', function (string $state) {
+    config()->set('yak.pr_review.thread_reviews', true);
+    Queue::fake();
+    ReviewFeedbackTriage::fake(['none']);
+    fakeReviewApi([['id' => 1, 'body' => 'rename this', 'path' => 'a.php', 'line' => 3, 'diff_hunk' => '@@', 'user' => ['login' => 'alice']]]);
+    threadHoldsPullRequest();
+
+    $task = yakReviewTask();
+    runTriage($task, $state, 'The retry loop is wrong.');
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeFalse();
+    ReviewFeedbackTriage::assertNeverPrompted();
+    Queue::assertNotPushed(RunFollowUpJob::class);
+    Http::assertSentCount(1); // the comment listing only: no reaction, no re-request
+})->with(['changes_requested', 'commented']);
+
+it('still acts on a /yak review of a pull request a thread holds', function (string $body, array $comments) {
+    config()->set('yak.pr_review.thread_reviews', true);
+    Queue::fake();
+    ReviewFeedbackTriage::fake(['none']);
+    fakeReviewApi($comments);
+    threadHoldsPullRequest();
+
+    $task = yakReviewTask();
+    runTriage($task, 'commented', $body);
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
+})->with([
+    'in the review body' => ['/yak please rename the helper', []],
+    'in an inline comment' => ['', [['id' => 1, 'body' => '/yak rename this', 'path' => 'a.php', 'line' => 3, 'diff_hunk' => '@@', 'user' => ['login' => 'alice']]]],
+]);
+
+it('starts a follow-up from a teammate\'s review when thread reviews are off or no thread holds the pull request', function (bool $isOn, bool $isHeld) {
+    config()->set('yak.pr_review.thread_reviews', $isOn);
+    Queue::fake();
+    ReviewFeedbackTriage::fake(['none']);
+    fakeReviewApi([]);
+    if ($isHeld) {
+        threadHoldsPullRequest();
+    }
+
+    $task = yakReviewTask();
+    runTriage($task, 'changes_requested', 'The retry loop is wrong.');
+
+    expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
+})->with([
+    'off, held' => [false, true],
+    'on, not held' => [true, false],
+]);
