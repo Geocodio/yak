@@ -208,8 +208,11 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             .catch(fail('Could not do that'));
     }, [thread.id, track]);
 
+    // The fix runs as a turn of the thread, which takes minutes: the dialog closes so the person is not left waiting on it.
     const askToFix = useCallback((row: PullRequestRow) => {
         setAsked((previous) => [...previous, row.rowId]);
+        setDialog(null);
+        toast.info(`Yak is fixing #${row.number}`, { description: 'Follow it in the thread. Merge again once it lands.' });
         post(fix.url({ thread: thread.id, repository: row.rowId }), {}).then(() => reload()).catch((caught: unknown) => {
             setAsked((previous) => previous.filter((id) => id !== row.rowId));
             fail('Could not ask Yak to fix it')(caught);

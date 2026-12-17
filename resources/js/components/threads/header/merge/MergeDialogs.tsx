@@ -151,7 +151,7 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
         }
 
         if (blocker.fix === 'ask_yak') {
-            return { hint: `Yak starts a fix in this thread and pushes to #${row.number}. This list updates as it runs.`, button: <ActionButton variant="accent" size="sm" aria-describedby={hintId} onClick={() => flow.askToFix(row)} data-testid="fix-ask-yak"><Sparkles size={13} aria-hidden />Ask Yak to fix</ActionButton> };
+            return { hint: `Yak starts a fix in this thread and pushes to #${row.number}. This closes; come back once it lands.`, button: <ActionButton variant="accent" size="sm" aria-describedby={hintId} onClick={() => flow.askToFix(row)} data-testid="fix-ask-yak"><Sparkles size={13} aria-hidden />Ask Yak to fix</ActionButton> };
         }
 
         if (blocker.fix === 'update_branch') {
