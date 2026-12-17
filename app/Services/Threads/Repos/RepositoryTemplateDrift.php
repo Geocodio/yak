@@ -9,6 +9,7 @@ use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\IncusSandboxManager;
 use App\Services\ResponsiblePersonResolver;
+use App\Services\Threads\ThreadStarter;
 use Illuminate\Support\Str;
 
 /**
@@ -25,8 +26,13 @@ class RepositoryTemplateDrift
 
     /**
      * True when the repository has no template a sandbox may be cloned from right now: the
-     * template is stale (it is invalidated and one Setup task is dispatched), or a setup is
-     * already rebuilding it.
+     * template is stale (it is invalidated and one Setup task is dispatched), or there is no
+     * template. A repository that was never set up gets one Setup task unless one is pending or
+     * running; after a failed setup the caller only waits, because a wake can come every minute.
+     * A person re-running setup, a new thread ({@see ThreadStarter}) or the usage limit's reset
+     * ({@see ThreadsAwaitingRepository::rerunAfterUsageLimit()}) starts the next one. A thread
+     * sandbox never starts from the bare base image, whose workspace is empty; a template set up
+     * before versioned snapshots still counts.
      */
     public function mustWait(Repository $repository): bool
     {
@@ -40,7 +46,16 @@ class RepositoryTemplateDrift
             return true;
         }
 
-        return empty($repository->sandbox_snapshot) && in_array($repository->setup_status, ['pending', 'running'], true);
+        if (! empty($repository->sandbox_snapshot) || $this->sandbox->hasSnapshot($repository)) {
+            return false;
+        }
+
+        // An inactive repository is never set up by itself.
+        if ($repository->is_active && ! in_array($repository->setup_status, ['pending', 'running', 'failed'], true)) {
+            $this->dispatchSetupTask($repository, 'no sandbox template');
+        }
+
+        return true;
     }
 
     /**

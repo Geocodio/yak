@@ -2,7 +2,6 @@
 
 namespace App\Services\Stacks;
 
-use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\ThreadActionRefused;
@@ -10,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxRestorer;
@@ -165,7 +165,7 @@ class ChildSandboxProvisioner
             return false;
         }
 
-        $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now(), 'blocked_reason' => ThreadBlockReason::WaitingForRepository, 'blocked_at' => $child->blocked_at ?? now()])->save();
+        $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now(), 'blocked_reason' => RepositorySetupProgress::blockReason($repository), 'blocked_at' => $child->blocked_at ?? now()])->save();
 
         return true;
     }

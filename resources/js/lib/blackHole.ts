@@ -2,11 +2,12 @@ import { ringPath, stretchFactors } from './contour.ts';
 
 /**
  * The black hole a closed thread falls into: the start screen's contour rings,
- * spiralling into a dark core. It plays in three phases: the page falls in the
- * moment the person confirms, the core then stays open while the close runs,
- * and it collapses once the close is done (or gives the page back when the
- * close fails). Everything here is pure (path data, keyframes and timing), so
- * it can be tested without a DOM; `threadBlackHole.ts` plays it.
+ * spiralling into a dark core. It plays once: the page falls in the moment the
+ * person confirms and the core collapses behind it (or gives the page back when
+ * the close does not start). The close itself carries on in the background.
+ * Only `transform` and `opacity` move, so the compositor can run every frame.
+ * Everything here is pure (path data, keyframes and timing), so it can be
+ * tested without a DOM; `threadBlackHole.ts` plays it.
  */
 export const BLACK_HOLE = {
     rings: 11,
@@ -16,14 +17,14 @@ export const BLACK_HOLE = {
     swallowDelay: 80,
     swallowTime: 1150,
     ringTime: 900,
+    /** How many times each ring falls in: once, the black hole never loops. */
+    ringRounds: 1,
     /** The gap between one ring starting to fall in and the next, outermost first. */
     ringStagger: 55,
     /** How far a ring turns while it falls in, in degrees. */
     ringTurn: 140,
     coreSize: 54,
     coreOpenTime: 320,
-    /** One breath of the open core while the close runs. */
-    corePulseTime: 1400,
     collapseTime: 380,
     /** The page coming back out of the hole when the close fails. */
     restoreTime: 450,
@@ -34,7 +35,12 @@ export const BLACK_HOLE = {
     rowHoldAfter: 3000,
 } as const;
 
-export type BlackHoleRing = { d: string; delay: number; opacity: number; width: number };
+/** One ring; `extent` is half the side of the square around the field's centre that holds all of it. */
+export type BlackHoleRing = { d: string; delay: number; opacity: number; width: number; extent: number };
+
+/** How rough the rings wobble, and the furthest a wobble reaches beyond the ring's radius. */
+const RING_ROUGH = 1.6;
+const RING_REACH = 1 + RING_ROUGH * (0.07 + 0.045 + 0.03);
 
 /**
  * The rings of a field `2 * radius` square, outermost first. Each is a wobbling
@@ -48,11 +54,13 @@ export function blackHoleRings(radius: number): BlackHoleRing[] {
 
     for (let index = 0; index < count; index++) {
         const share = 1 - ((1 - BLACK_HOLE.innerShare) * index) / (count - 1);
+        const width = index % 4 === 0 ? 1.8 : 1;
         rings.push({
-            d: ringPath(radius * share, scaleX, scaleY, radius, 3, 1.6),
+            d: ringPath(radius * share, scaleX, scaleY, radius, 3, RING_ROUGH),
             delay: index * BLACK_HOLE.ringStagger,
             opacity: Number((0.22 + 0.5 * (index / (count - 1))).toFixed(3)),
-            width: index % 4 === 0 ? 1.8 : 1,
+            width,
+            extent: Math.ceil(radius * share * Math.max(scaleX, scaleY) * RING_REACH + width + 2),
         });
     }
 
@@ -64,13 +72,16 @@ export function blackHoleRadius(width: number, height: number): number {
     return Math.ceil(Math.hypot(width, height) / 2 + 40);
 }
 
-/** The page falling in: it turns ever faster, shrinks to a point, blurs and fades. */
+/**
+ * The page falling in: it turns ever faster, shrinks to a point and fades. No blur: a filter over the whole page is
+ * repainted every frame, while transform and opacity stay on the GPU.
+ */
 export function swallowKeyframes(): Keyframe[] {
     return [
-        { transform: 'scale(1) rotate(0deg)', filter: 'blur(0px)', opacity: 1, offset: 0 },
-        { transform: 'scale(0.94) rotate(-4deg)', filter: 'blur(0px)', opacity: 1, offset: 0.25 },
-        { transform: 'scale(0.45) rotate(-70deg)', filter: 'blur(1.5px)', opacity: 0.85, offset: 0.65 },
-        { transform: 'scale(0) rotate(-220deg)', filter: 'blur(6px)', opacity: 0, offset: 1 },
+        { transform: 'scale(1) rotate(0deg)', opacity: 1, offset: 0 },
+        { transform: 'scale(0.94) rotate(-4deg)', opacity: 1, offset: 0.25 },
+        { transform: 'scale(0.45) rotate(-70deg)', opacity: 0.85, offset: 0.65 },
+        { transform: 'scale(0) rotate(-220deg)', opacity: 0, offset: 1 },
     ];
 }
 
@@ -88,11 +99,6 @@ export function coreOpenKeyframes(): Keyframe[] {
     return [{ transform: 'scale(0)' }, { transform: 'scale(1)' }];
 }
 
-/** The open core breathing while the close runs, so the wait still reads as alive. */
-export function corePulseKeyframes(): Keyframe[] {
-    return [{ transform: 'scale(1)' }, { transform: 'scale(0.9)' }, { transform: 'scale(1)' }];
-}
-
 /** The core swallowing the last of the page: it swells once and closes. */
 export function coreCollapseKeyframes(): Keyframe[] {
     return [
@@ -107,7 +113,7 @@ export function swallowDuration(): number {
     return BLACK_HOLE.swallowDelay + BLACK_HOLE.swallowTime;
 }
 
-/** How long the whole black hole plays when the close is already done by the time the page has fallen in. */
+/** How long the whole black hole plays, from the confirm to the core closing. */
 export function blackHoleDuration(): number {
     return swallowDuration() + BLACK_HOLE.collapseTime;
 }

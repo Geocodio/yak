@@ -6,7 +6,7 @@ import { Prose } from '@/components/Prose';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadMessage } from '@/types/threads';
-import { pinnedRequest } from './pinnedRequest';
+import { isPinnableRequest, pinnedRequest } from './pinnedRequest';
 import { Timestamp } from './Timestamp';
 
 /** How long the request a reader jumped to keeps its mark. */
@@ -17,13 +17,16 @@ const elementId = (message: ThreadMessage) => `message-${message.uuid ?? message
 /**
  * Keeps the request that the visible replies answer at the top of the conversation once it has scrolled out of view,
  * so a reader of a long thread always sees what was asked. Scrolling further up swaps in the request before.
+ * `requests` may also hold messages that only end the request before (see `endsPinnedRequest`): no card shows over their replies.
+ * `onLeaveBottom` stops the conversation from following new content, so a jump is not pulled back to the newest reply.
  */
-export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTMLDivElement | null>; requests: ThreadMessage[] }) {
+export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller: RefObject<HTMLDivElement | null>; requests: ThreadMessage[]; onLeaveBottom?: () => void }) {
     const viewerId = usePage<SharedProps>().props.auth?.user?.id ?? null;
     const [pinnedId, setPinnedId] = useState<string | null>(null);
     const [dismissedId, setDismissedId] = useState<string | null>(null);
     const [isExpanded, setIsExpanded] = useState(false);
     const ids = requests.map(elementId).join(' ');
+    const pinnableIds = requests.filter(isPinnableRequest).map(elementId).join(' ');
 
     useEffect(() => {
         const box = scroller.current;
@@ -44,7 +47,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
                 return { top: rect.top - edge, bottom: rect.bottom - edge };
             }), box.clientHeight);
 
-            setPinnedId(index === null ? null : present[index].id);
+            setPinnedId(index === null || !pinnableIds.split(' ').includes(present[index].id) ? null : present[index].id);
         };
         const schedule = () => {
             if (frame === 0) {
@@ -62,7 +65,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
             resizes.disconnect();
             window.cancelAnimationFrame(frame);
         };
-    }, [scroller, ids]);
+    }, [scroller, ids, pinnableIds]);
 
     // A new request folds the card again; a dismissed card comes back for the next request.
     useEffect(() => setIsExpanded(false), [pinnedId]);
@@ -80,6 +83,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
         if (target === null) {
             return;
         }
+        onLeaveBottom?.();
         target.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         target.setAttribute('data-fragment-target', '');
         window.setTimeout(() => target.removeAttribute('data-fragment-target'), MARK_MS);
@@ -92,7 +96,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
                     {message !== null && (
                         <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">
                             <span className="mt-0.5 shrink-0">
-                                <PersonAvatar name={name} avatarUrl={message.author?.avatarUrl ?? null} size={20} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
+                                <PersonAvatar name={name} avatarUrl={message.channelCard?.avatarUrl ?? message.author?.avatarUrl ?? null} size={20} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
                             </span>
                             <button type="button" onClick={() => setIsExpanded((expanded) => !expanded)} aria-expanded={isExpanded} className="min-w-0 flex-1 cursor-pointer text-left" data-testid="thread-pinned-request-toggle">
                                 <span className="flex items-baseline gap-2 text-[12px]">

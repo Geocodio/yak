@@ -10,6 +10,7 @@ import { childDisplayState } from '@/threads/panels/agents/agentsState';
 import { drop, split, takeOver } from '@/routes/threads/stack';
 import type { ConversationItem } from './conversationItem';
 import { MergeDecisionFold } from './MergeDecisionFold';
+import { formatCount } from '@/lib/format';
 
 /**
  * One sub-thread in the parent's conversation. The brief collapses once the child has started.
@@ -60,7 +61,7 @@ export function ChildCard({ item, canDrive }: { item: ConversationItem; canDrive
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 {child.filesChanged !== null && (
                     <span className="text-[12px] text-muted" data-testid="child-card-totals">
-                        {child.filesChanged} {child.filesChanged === 1 ? 'file' : 'files'} <span className="text-ok">+{child.additions ?? 0}</span> <span className="text-fail">-{child.deletions ?? 0}</span>
+                        {formatCount(child.filesChanged)} {child.filesChanged === 1 ? 'file' : 'files'} <span className="text-ok">+{formatCount(child.additions ?? 0)}</span> <span className="text-fail">-{formatCount(child.deletions ?? 0)}</span>
                     </span>
                 )}
                 <Link href={show.url(child.childThreadId)} onClick={onOpenClick} className="text-[12px] text-accent-text hover:underline" data-testid="child-card-open">Open</Link>

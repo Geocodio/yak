@@ -8,6 +8,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -53,6 +54,7 @@ class MergeOrder
 
     /**
      * The repository rows of the whole family in merge order, rows without a pull request included.
+     * A sub-thread that works on its parent's branch has no pull request of its own, so its rows are left out until one opens.
      * With a viewer, the rows of threads that person cannot open are left out.
      *
      * @return Collection<int, ThreadRepository>
@@ -61,13 +63,28 @@ class MergeOrder
     {
         $rootId = $thread->rootThread()->id;
         $threads = Thread::query()->withoutGlobalScopes()->where(fn ($query) => $query->whereKey($rootId)->orWhere('root_thread_id', $rootId));
+        $family = (clone $threads)->get(['id', 'parent_thread_id', 'repo', 'opens_pull_request'])->keyBy('id');
 
         return ThreadRepository::query()
             ->whereIn('thread_id', ($viewer === null ? $threads : app(ThreadAccess::class)->scopeVisibleTo($threads, $viewer))->select('threads.id'))
             ->where('role', '!=', 'context')
             ->orderByRaw('merge_position is null, merge_position')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $this->opensOwnPullRequest($family->get($row->thread_id), $family))
+            ->values();
+    }
+
+    /**
+     * @param  SupportCollection<int, Thread>  $family
+     */
+    private function opensOwnPullRequest(?Thread $thread, SupportCollection $family): bool
+    {
+        if ($thread === null || $thread->parent_thread_id === null || $thread->opens_pull_request) {
+            return true;
+        }
+
+        return $family->get($thread->parent_thread_id)?->repo !== $thread->repo;
     }
 
     /**

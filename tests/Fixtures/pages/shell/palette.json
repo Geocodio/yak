@@ -386,6 +386,7 @@
                 "name": "app",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -394,6 +395,7 @@
                 "name": "website",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             }

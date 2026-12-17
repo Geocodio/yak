@@ -5,7 +5,6 @@ import {
     blackHoleRings,
     coreCollapseKeyframes,
     coreOpenKeyframes,
-    corePulseKeyframes,
     ringKeyframes,
     rowKeyframes,
     rowLeaveDelay,
@@ -15,12 +14,15 @@ import {
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
- * A thread's page falling into a black hole as the thread closes. It opens the moment the person confirms the close;
- * the close's outcome then either finishes it or gives the page back.
+ * A thread's page falling into a black hole as the thread closes. It opens the moment the person confirms the close and
+ * plays once; the close then goes on in the background. A close that does not start gives the page back.
  */
 export type BlackHole = {
-    /** Waits until the page has fallen in, then collapses the core. Settles at once when the black hole was released. */
-    finish: () => Promise<void>;
+    /**
+     * Waits until the page has fallen in, then collapses the core. True once it has; false at once when the black hole
+     * was released, or when it gives the page back.
+     */
+    finish: () => Promise<boolean>;
     /** The close failed: the page comes back out of the hole and the black hole leaves. */
     restore: () => void;
     /** Ends it at once: the page shows again and the black hole leaves. Safe to call more than once. */
@@ -29,7 +31,7 @@ export type BlackHole = {
     hasLeft: () => boolean;
 };
 
-const NONE: BlackHole = { finish: () => Promise.resolve(), restore: () => {}, release: () => {}, hasLeft: () => false };
+const NONE: BlackHole = { finish: () => Promise.resolve(true), restore: () => {}, release: () => {}, hasLeft: () => false };
 
 /** The black hole of each thread that is closing from its own page. */
 const active = new Map<string, BlackHole>();
@@ -99,7 +101,8 @@ export function blackHoleOf(threadId: string): BlackHole | null {
 
 /**
  * Opens the black hole: the rings turn, the core opens and the page spirals into it at once, while the thread's row
- * folds out of the sidebar. The core then breathes until the close is done. Under reduced motion, in a hidden tab, or
+ * folds out of the sidebar. Everything plays once. Only `transform` and `opacity` move, each on its own HTML layer, so
+ * the compositor (the GPU) runs the frames and the main thread stays free. Under reduced motion, in a hidden tab, or
  * with nothing to swallow, nothing plays and every step is done at once.
  */
 export function openBlackHole(threadId: string): BlackHole {
@@ -107,7 +110,11 @@ export function openBlackHole(threadId: string): BlackHole {
     const target = swallowedElement();
 
     if (target === null || document.hidden || prefersReducedMotion() || typeof target.animate !== 'function') {
-        return NONE;
+        // Registered all the same, so the page knows this close leaves by itself.
+        const none: BlackHole = { ...NONE, restore: () => none.release(), release: () => active.get(threadId) === none && active.delete(threadId) };
+        active.set(threadId, none);
+
+        return none;
     }
 
     const box = target.getBoundingClientRect();
@@ -120,30 +127,38 @@ export function openBlackHole(threadId: string): BlackHole {
     overlay.setAttribute('aria-hidden', 'true');
     overlay.dataset.testid = 'thread-black-hole';
 
-    const svg = document.createElementNS(SVG, 'svg');
-    svg.setAttribute('class', 'black-hole-rings');
-    svg.setAttribute('viewBox', `0 0 ${radius * 2} ${radius * 2}`);
-    Object.assign(svg.style, { left: `${centerX - radius}px`, top: `${centerY - radius}px`, width: `${radius * 2}px`, height: `${radius * 2}px` });
+    // Each ring is its own layer, so its turn and fade run on the compositor; a transform inside one SVG would not.
+    const field = document.createElement('div');
+    field.className = 'black-hole-rings';
+    Object.assign(field.style, { left: `${centerX - radius}px`, top: `${centerY - radius}px`, width: `${radius * 2}px`, height: `${radius * 2}px` });
 
     const rings = blackHoleRings(radius).map((ring) => {
+        const layer = document.createElement('div');
+        layer.className = 'black-hole-ring';
+        Object.assign(layer.style, { opacity: '0', left: `${radius - ring.extent}px`, top: `${radius - ring.extent}px`, width: `${ring.extent * 2}px`, height: `${ring.extent * 2}px` });
+        const svg = document.createElementNS(SVG, 'svg');
+        svg.setAttribute('viewBox', `${radius - ring.extent} ${radius - ring.extent} ${ring.extent * 2} ${ring.extent * 2}`);
         const path = document.createElementNS(SVG, 'path');
         path.setAttribute('d', ring.d);
         path.setAttribute('stroke-width', String(ring.width));
-        path.style.opacity = '0';
         svg.append(path);
+        layer.append(svg);
+        field.append(layer);
 
-        return { path, ring };
+        return { layer, ring };
     });
 
     const core = document.createElement('div');
     core.className = 'black-hole-core';
     Object.assign(core.style, { left: `${centerX - BLACK_HOLE.coreSize / 2}px`, top: `${centerY - BLACK_HOLE.coreSize / 2}px`, width: `${BLACK_HOLE.coreSize}px`, height: `${BLACK_HOLE.coreSize}px` });
 
-    overlay.append(svg, core);
+    overlay.append(field, core);
     document.body.append(overlay);
 
     const originalOrigin = target.style.transformOrigin;
+    const originalWillChange = target.style.willChange;
     target.style.transformOrigin = `${centerX - box.left}px ${centerY - box.top}px`;
+    target.style.willChange = 'transform, opacity';
 
     const swallow = target.animate(swallowKeyframes(), {
         duration: BLACK_HOLE.swallowTime,
@@ -151,10 +166,9 @@ export function openBlackHole(threadId: string): BlackHole {
         easing: 'cubic-bezier(0.5, 0, 0.75, 0)',
         fill: 'both',
     });
-    // The rings keep falling in for as long as the close runs.
     const animations: Animation[] = [
         swallow,
-        ...rings.map(({ path, ring }) => path.animate(ringKeyframes(ring.opacity), { duration: BLACK_HOLE.ringTime, delay: ring.delay, iterations: Infinity, easing: 'cubic-bezier(0.55, 0.05, 0.7, 0.2)' })),
+        ...rings.map(({ layer, ring }) => layer.animate(ringKeyframes(ring.opacity), { duration: BLACK_HOLE.ringTime, delay: ring.delay, iterations: BLACK_HOLE.ringRounds, easing: 'cubic-bezier(0.55, 0.05, 0.7, 0.2)', fill: 'forwards' })),
     ];
     const coreOpen = core.animate(coreOpenKeyframes(), { duration: BLACK_HOLE.coreOpenTime, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'forwards' });
     animations.push(coreOpen);
@@ -163,15 +177,8 @@ export function openBlackHole(threadId: string): BlackHole {
     let isReleased = false;
     let isEnding = false;
     let left = false;
-    let finishing: Promise<void> | null = null;
-    let pulse: Animation | null = null;
-
-    void coreOpen.finished.then(() => {
-        if (!isReleased && !isEnding) {
-            pulse = core.animate(corePulseKeyframes(), { duration: BLACK_HOLE.corePulseTime, iterations: Infinity, easing: 'ease-in-out' });
-            animations.push(pulse);
-        }
-    }, () => {});
+    let finishing: Promise<boolean> | null = null;
+    let isRestoring = false;
 
     let stopWatching = () => {};
     const release = () => {
@@ -182,6 +189,7 @@ export function openBlackHole(threadId: string): BlackHole {
         stopWatching();
         animations.forEach((animation) => animation.cancel());
         target.style.transformOrigin = originalOrigin;
+        target.style.willChange = originalWillChange;
         overlay.remove();
         rows.release();
 
@@ -195,13 +203,17 @@ export function openBlackHole(threadId: string): BlackHole {
     });
 
     /** The core swells once and closes, and the rings fade with it. */
+    let collapsing: Promise<unknown> | null = null;
     const collapseCore = (): Promise<unknown> => {
-        pulse?.cancel();
-        const collapse = core.animate(coreCollapseKeyframes(), { duration: BLACK_HOLE.collapseTime, easing: 'ease-in', fill: 'forwards' });
-        const fade = svg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BLACK_HOLE.collapseTime, fill: 'forwards' });
-        animations.push(collapse, fade);
+        collapsing ??= (() => {
+            const collapse = core.animate(coreCollapseKeyframes(), { duration: BLACK_HOLE.collapseTime, easing: 'ease-in', fill: 'forwards' });
+            const fade = field.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BLACK_HOLE.collapseTime, fill: 'forwards' });
+            animations.push(collapse, fade);
 
-        return Promise.allSettled([collapse.finished, fade.finished]);
+            return Promise.allSettled([collapse.finished, fade.finished]);
+        })();
+
+        return collapsing;
     };
 
     const blackHole: BlackHole = {
@@ -210,25 +222,29 @@ export function openBlackHole(threadId: string): BlackHole {
                 // A cancelled animation rejects `finished`, so a release settles this at once.
                 await Promise.allSettled([swallow.finished, ...rows.animations.map((animation) => animation.finished)]);
 
-                if (isReleased) {
-                    return;
+                if (isReleased || isEnding) {
+                    return false;
                 }
                 isEnding = true;
                 // From here the page is on its way out: the visit that follows is not the person leaving.
                 stopWatching();
                 await collapseCore();
+
+                return !isReleased && !isRestoring;
             })();
 
             return finishing;
         },
         restore: () => {
-            if (isReleased || isEnding) {
+            if (isReleased || isRestoring) {
                 return;
             }
+            isRestoring = true;
             isEnding = true;
             stopWatching();
-            // The page plays its fall backwards, quicker, from wherever it is.
+            // The page plays its fall backwards, quicker, from wherever it is, also once it has fallen in all the way.
             swallow.updatePlaybackRate(-BLACK_HOLE.swallowTime / BLACK_HOLE.restoreTime);
+            swallow.play();
             rows.animations.forEach((animation) => animation.reverse());
             void Promise.allSettled([swallow.finished, collapseCore()]).then(release);
         },

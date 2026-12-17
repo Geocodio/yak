@@ -27,10 +27,10 @@ function goTo(result: Record<string, unknown> | null): void {
 }
 
 /**
- * A close the person confirmed on the thread's own page already has its black hole: the page fell in at once and the
- * core stayed open while the close ran. Now the core collapses and the person goes on to the parent or home. A close
- * that finished while the page was loaded again plays the black hole whole. A close that stays on the page (the thread
- * was closed from elsewhere) just says so. A person who went to another page meanwhile is not pulled back.
+ * A close the person confirmed on the thread's own page leaves by itself once its black hole has played
+ * ({@see closeThread}), whether or not the close is done. A close that finished while the page was loaded again plays
+ * the black hole whole and goes on to the parent or home. A close that stays on the page (the thread was closed from
+ * elsewhere) just says so. A person who went to another page meanwhile is not pulled back.
  */
 async function leaveClosedThread(threadId: string, result: Record<string, unknown> | null): Promise<void> {
     const redirectTo = redirectOf(result);
@@ -44,11 +44,15 @@ async function leaveClosedThread(threadId: string, result: Record<string, unknow
         return;
     }
 
-    const blackHole = blackHoleOf(threadId) ?? openBlackHole(threadId);
-    await blackHole.finish();
+    if (blackHoleOf(threadId) !== null) {
+        return;
+    }
+
+    const blackHole = openBlackHole(threadId);
+    const hasFallenIn = await blackHole.finish();
     toast.success('Thread closed.');
 
-    if (blackHole.hasLeft()) {
+    if (!hasFallenIn || blackHole.hasLeft()) {
         releaseThreadRow(threadId);
 
         return;
@@ -97,7 +101,7 @@ function useDeleteWatcher(isPending: boolean): void {
 }
 
 /** The strip under the thread header while the thread closes or deletes in the background, and the reason when either fails. */
-export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
+export function ThreadLifecycleStrip({ threadId, parentThreadId = null }: { threadId: string; parentThreadId?: string | null }) {
     const closeRun = useThreadRun(RUN_KIND.close);
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
@@ -140,7 +144,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     if (closeRun?.status === 'failed') {
         return (
             <div className="mt-2">
-                <JobFailure title="Could not close the thread" message={closeRun.message ?? 'The thread is still open.'} onRetry={() => closeThread(threadId)} />
+                <JobFailure title="Could not close the thread" message={closeRun.message ?? 'The thread is still open.'} onRetry={() => closeThread(threadId, parentThreadId)} />
             </div>
         );
     }

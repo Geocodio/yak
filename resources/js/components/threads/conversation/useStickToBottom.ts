@@ -17,8 +17,10 @@ const INTERACT_HOLD_MS = 1000;
  * While `isStreaming`, growth is followed with a short eased scroll instead of a jump (a jump when the reader prefers
  * reduced motion); an ease in flight when streaming ends runs on to the bottom instead of snapping; a wheel, touch or key scroll by the reader stops the follow at once.
  * The ease's own scrolling never counts as the reader leaving the bottom, however large the gap it is closing.
+ * `leaveBottom` detaches the reader before a scroll the page starts for them, such as a jump up to a message, so
+ * content that grows during that scroll does not pull the view back to the bottom.
  */
-export function useStickToBottom(threadId: string, startAtBottom = true, latestKey?: string, isStreaming = false): { scroller: RefObject<HTMLDivElement | null>; content: RefObject<HTMLDivElement | null>; footer: RefObject<HTMLDivElement | null>; hasNew: boolean; jumpToNewest: () => void } {
+export function useStickToBottom(threadId: string, startAtBottom = true, latestKey?: string, isStreaming = false): { scroller: RefObject<HTMLDivElement | null>; content: RefObject<HTMLDivElement | null>; footer: RefObject<HTMLDivElement | null>; hasNew: boolean; jumpToNewest: () => void; leaveBottom: () => void } {
     const scroller = useRef<HTMLDivElement>(null);
     const content = useRef<HTMLDivElement>(null);
     const footer = useRef<HTMLDivElement>(null);
@@ -30,6 +32,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
     isStreamingRef.current = isStreaming;
     const finishFollow = useRef<() => void>(() => {});
     const reattach = useRef<() => void>(() => {});
+    const detach = useRef<() => void>(() => {});
 
     useEffect(() => {
         const box = scroller.current;
@@ -149,6 +152,13 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             isAtBottom.current = true;
             holdUntil = 0;
             catchUp();
+        };
+        detach.current = () => {
+            stopFollow();
+            clearTimeout(holdTimer);
+            holdUntil = 0;
+            isDetached = true;
+            isAtBottom.current = false;
         };
         // The input only stops the eased loop; where the view ended up decides whether the reader left the bottom.
         const settleReaderInput = (): void => {
@@ -309,6 +319,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             stopFollow();
             clearTimeout(holdTimer);
             reattach.current = () => {};
+            detach.current = () => {};
             finishFollow.current = () => {};
             observer.disconnect();
             boxObserver.disconnect();
@@ -349,5 +360,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         reattach.current();
     }, []);
 
-    return { scroller, content, footer, hasNew, jumpToNewest };
+    const leaveBottom = useCallback(() => detach.current(), []);
+
+    return { scroller, content, footer, hasNew, jumpToNewest, leaveBottom };
 }

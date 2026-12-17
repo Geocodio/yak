@@ -135,6 +135,12 @@ final readonly class TaskStop
         return str_starts_with($stop->summary, self::USAGE_LIMIT);
     }
 
+    /** The reset time ("13:00") a usage-limit stop names, or null. */
+    public static function usageLimitResetTime(?string $summary): ?string
+    {
+        return $summary !== null && self::isUsageLimitStop(new self(StopKind::YakStopped, $summary, '')) && preg_match('/resets at (\d{2}:\d{2}) UTC/', $summary, $match) === 1 ? $match[1] : null;
+    }
+
     private const string SANDBOX_OUT_OF_MEMORY = 'The sandbox ran out of memory';
 
     /**

@@ -1,4 +1,5 @@
 import type { ThreadDiffSummary } from '@/types/thread-changes';
+import { formatCount } from '@/lib/format';
 
 /** The number of changed files, hidden at zero. */
 export function ChangesBadge({ diff }: { diff?: ThreadDiffSummary | null }) {
@@ -6,5 +7,5 @@ export function ChangesBadge({ diff }: { diff?: ThreadDiffSummary | null }) {
         return null;
     }
 
-    return <>{diff.filesCount}</>;
+    return <>{formatCount(diff.filesCount)}</>;
 }
