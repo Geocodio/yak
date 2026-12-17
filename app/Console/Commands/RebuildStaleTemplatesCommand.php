@@ -19,6 +19,19 @@ class RebuildStaleTemplatesCommand extends Command
     public function handle(IncusSandboxManager $sandbox, RepositoryTemplateDrift $drift): int
     {
         // Setups share the workers that run tasks and reviews, so only a few run at once; the schedule picks up the rest.
+        // A setup that failed in the last hour may mean a broken yak-base; stop rather than tear down every template.
+        $hasRecentFailure = YakTask::withoutGlobalScopes()
+            ->where('mode', TaskMode::Setup)
+            ->where('status', TaskStatus::Failed)
+            ->where('updated_at', '>', now()->subHour())
+            ->exists();
+
+        if ($hasRecentFailure) {
+            $this->components->warn('A setup failed in the last hour; not rebuilding templates.');
+
+            return self::SUCCESS;
+        }
+
         $running = YakTask::withoutGlobalScopes()
             ->where('mode', TaskMode::Setup)
             ->whereIn('status', TaskStatus::activeValues())
@@ -31,6 +44,7 @@ class RebuildStaleTemplatesCommand extends Command
 
         $stale = Repository::query()
             ->where('is_workspace', false)
+            ->where('is_active', true)
             ->whereNotNull('sandbox_snapshot')
             ->where('sandbox_snapshot', '!=', '')
             ->orderByDesc(YakTask::withoutGlobalScopes()->selectRaw('max(created_at)')->whereColumn('tasks.repo', 'repositories.slug'))
