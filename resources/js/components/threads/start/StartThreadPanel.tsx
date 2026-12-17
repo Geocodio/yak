@@ -29,6 +29,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     initialDescription?: string;
     /** A pull request the thread continues, picked where the composer opened from. */
     initialPullRequest?: { repo: string; number: number };
+    /** The repository the composer opened for; it wins over the saved draft's repository. */
+    initialRepository?: string;
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null };
@@ -134,7 +136,7 @@ function SetupStrip({ repo, snapshot }: { repo: string; snapshot: SetupSnapshot 
  */
 export function StartThreadPanel({ onDismiss, reloadOnly, ...data }: Props) {
     const { setup } = usePage<SharedProps>().props;
-    const [repo, setRepo] = useState(data.defaultRepo ?? '');
+    const [repo, setRepo] = useState(data.initialRepository ?? data.defaultRepo ?? '');
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
     const [liveBySlug, setLiveBySlug] = useState<Record<string, SetupSnapshot>>({});
 

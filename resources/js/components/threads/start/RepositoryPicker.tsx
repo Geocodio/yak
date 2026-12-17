@@ -1,12 +1,14 @@
+import { Popover } from '@base-ui/react/popover';
 import { Menu, cn } from '@geocodio/console-ui';
-import { ChevronDown, Loader2, Plus, TriangleAlert } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Check, ChevronDown, Loader2, Plus, Search, TriangleAlert } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import { readRemote } from '@/lib/readRemote';
 import { repositoryAccess } from '@/routes/threads';
 import type { StartRepository, StartRepositoryRole } from '@/types/threads';
 import { CHIP_TAG, CHIP_TAG_ACCENT, CHIP_TRIGGER } from './chipStyles';
+import { rankRepositories } from './rankRepositories';
 import type { RepositoryMix } from './repositoryMix';
 
 export const MAX_REPOSITORIES = 6;
@@ -45,6 +47,136 @@ function rowMark(isPublic: boolean) {
     return <span className="inline-flex size-5 shrink-0 items-center justify-center">{isPublic ? <PublicRepoBadge iconOnly /> : null}</span>;
 }
 
+/**
+ * A trigger that opens a searchable list of repositories. Typing filters and ranks the list (see `rankRepositories`),
+ * so "geocodio" puts geocodio/geocodio first; the arrow keys move through it and Enter picks. Focus stays in the search
+ * field, which points at the highlighted row with `aria-activedescendant`.
+ */
+export function RepositorySearchMenu({ label, trigger, triggerClassName, disabled, slugs, publicSlugs = [], value, none, onPick }: {
+    /** The accessible name of the trigger, e.g. "Primary repository". */
+    label: string;
+    trigger: ReactNode;
+    triggerClassName: string;
+    disabled: boolean;
+    slugs: string[];
+    /** The repositories that get the Public repo badge. */
+    publicSlugs?: string[];
+    /** The picked value, which gets a check mark. */
+    value?: string;
+    /** A first row that picks no repository; it is listed while the search is empty. */
+    none?: { value: string; label: string };
+    onPick: (value: string) => void;
+}) {
+    const [isOpen, setIsOpen] = useState(false);
+    const [query, setQuery] = useState('');
+    const [activeIndex, setActiveIndex] = useState(0);
+    const inputRef = useRef<HTMLInputElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    const listId = useId();
+
+    const rowsFor = (search: string) => [
+        ...(none !== undefined && search.trim() === '' ? [{ value: none.value, label: none.label, isNone: true }] : []),
+        ...rankRepositories(slugs, search).map((slug) => ({ value: slug, label: slug, isNone: false })),
+    ];
+    const rows = rowsFor(query);
+    const active = Math.min(activeIndex, Math.max(rows.length - 1, 0));
+
+    useEffect(() => {
+        if (isOpen) {
+            listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [isOpen, active]);
+
+    const changeOpen = (next: boolean) => {
+        setIsOpen(next);
+        setQuery('');
+        setActiveIndex(next ? Math.max(rowsFor('').findIndex((row) => row.value === value), 0) : 0);
+    };
+
+    const pick = (picked: string) => {
+        changeOpen(false);
+        onPick(picked);
+    };
+
+    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setActiveIndex(rows.length === 0 ? 0 : (active + (event.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            if (rows[active] !== undefined) {
+                pick(rows[active].value);
+            }
+        }
+    };
+
+    return (
+        <Popover.Root open={isOpen} onOpenChange={changeOpen}>
+            <Popover.Trigger aria-label={label} disabled={disabled} className={triggerClassName}>
+                {trigger}
+            </Popover.Trigger>
+            <Popover.Portal>
+                <Popover.Positioner align="start" sideOffset={4} collisionPadding={12} className="z-50 outline-none">
+                    <Popover.Popup
+                        initialFocus={inputRef}
+                        aria-label={label}
+                        className="ui-floating flex max-h-[min(380px,var(--available-height))] w-[min(360px,calc(100vw-24px))] flex-col overflow-hidden rounded-card border border-hair bg-panel shadow-overlay outline-none"
+                        data-testid="repo-search-menu"
+                    >
+                        <label className="flex shrink-0 items-center gap-2 border-b border-hair px-3 py-2.5 text-muted">
+                            <Search size={14} className="shrink-0" aria-hidden="true" />
+                            <input
+                                ref={inputRef}
+                                role="combobox"
+                                aria-expanded="true"
+                                aria-controls={listId}
+                                aria-autocomplete="list"
+                                aria-activedescendant={rows.length > 0 ? `${listId}-${active}` : undefined}
+                                aria-label="Find a repo"
+                                value={query}
+                                onChange={(event) => {
+                                    setQuery(event.target.value);
+                                    setActiveIndex(0);
+                                }}
+                                onKeyDown={onKeyDown}
+                                placeholder="Find a repo"
+                                autoComplete="off"
+                                spellCheck={false}
+                                className="min-w-0 flex-1 border-0 bg-transparent text-[13.5px] text-body outline-none placeholder:text-muted max-sm:text-[16px]"
+                                data-testid="repo-search"
+                            />
+                        </label>
+                        <div ref={listRef} id={listId} role="listbox" aria-label={label} className="min-h-0 overflow-y-auto overscroll-contain p-1">
+                            {rows.length === 0 ? (
+                                <p className="px-2.5 py-2 text-[12.5px] text-muted" role="status">No matching repo</p>
+                            ) : (
+                                rows.map((row, index) => (
+                                    <div
+                                        key={row.value}
+                                        id={`${listId}-${index}`}
+                                        role="option"
+                                        aria-selected={index === active}
+                                        data-index={index}
+                                        onMouseDown={(event) => event.preventDefault()}
+                                        onMouseMove={() => index !== active && setActiveIndex(index)}
+                                        onClick={() => pick(row.value)}
+                                        className={cn('flex h-8 cursor-pointer select-none items-center gap-2 rounded-control px-2.5 text-[12.5px] text-body', index === active && 'bg-panel-2', row.isNone && none !== undefined && rows.length > 1 && 'mb-1')}
+                                        data-testid="repo-option"
+                                    >
+                                        {row.isNone ? <span className="size-5 shrink-0" aria-hidden="true" /> : rowMark(publicSlugs.includes(row.value))}
+                                        <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                                        {row.value === value && <Check size={13} className="shrink-0 text-accent-text" aria-label="Picked" />}
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    </Popover.Popup>
+                </Popover.Positioner>
+            </Popover.Portal>
+        </Popover.Root>
+    );
+}
+
 /** The chip that picks one repository. Its first choice is to pick none, which `noneTag` explains. */
 export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available, publicSlugs = [], disabled, label, onChange }: {
     value: string;
@@ -62,10 +194,15 @@ export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available
     onChange: (slug: string) => void;
 }) {
     return (
-        <Menu
-            aria-label={label}
+        <RepositorySearchMenu
+            label={label}
             disabled={disabled}
-            className={CHIP_TRIGGER}
+            triggerClassName={CHIP_TRIGGER}
+            slugs={available}
+            publicSlugs={publicSlugs}
+            value={value}
+            none={{ value: none, label: `${noneLabel}, ${noneTag.toLowerCase()}` }}
+            onPick={onChange}
             trigger={
                 <span className="flex min-w-0 items-center gap-1.5" data-testid="start-thread-repo">
                     {value === none ? (
@@ -86,11 +223,6 @@ export function RepositoryMenu({ value, none, noneTag, noneLabel, tag, available
                     <ChevronDown size={13} className="shrink-0 text-faint" aria-hidden="true" />
                 </span>
             }
-            popupClassName="max-h-72 overflow-y-auto"
-            items={[
-                { key: 'none', label: `${noneLabel}, ${noneTag.toLowerCase()}`, checked: value === none, onSelect: () => onChange(none) },
-                ...available.map((slug, index) => ({ key: slug, label: slug, icon: rowMark(publicSlugs.includes(slug)), checked: slug === value, dividerAbove: index === 0, onSelect: () => onChange(slug) })),
-            ]}
         />
     );
 }
@@ -214,10 +346,13 @@ export function RepositoryPicker({
                         </span>
                     );
                 })}
-                <Menu
-                    aria-label="Add repo"
-                    popupClassName="max-h-72 overflow-y-auto"
+                <RepositorySearchMenu
+                    label="Add repo"
+                    triggerClassName="inline-flex items-center rounded-lg disabled:cursor-not-allowed disabled:opacity-60"
                     disabled={disabled || primary === '' || checking !== null || candidates.length === 0 || isAtLimit}
+                    slugs={candidates}
+                    publicSlugs={publicSlugs}
+                    onPick={(slug) => (isWithoutRepository ? onPrimaryChange(slug) : void add(slug))}
                     trigger={
                         <span
                             className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-dashed border-hair-strong pl-2 pr-2.5 text-[12.5px] font-medium text-muted transition-[color,border-color,background-color,transform] duration-150 hover:border-[var(--accent-edge)] hover:bg-[var(--accent-tint)] hover:text-accent-text active:scale-[0.97] motion-reduce:transition-none"
@@ -227,7 +362,6 @@ export function RepositoryPicker({
                             {checking ? `Checking access to ${checking}` : 'Add repo'}
                         </span>
                     }
-                    items={candidates.map((slug) => ({ key: slug, label: slug, icon: rowMark(publicSlugs.includes(slug)), onSelect: () => (isWithoutRepository ? onPrimaryChange(slug) : void add(slug)) }))}
                 />
                 {isAtLimit && (
                     <span className="text-[12px] text-muted" data-testid="repo-limit">

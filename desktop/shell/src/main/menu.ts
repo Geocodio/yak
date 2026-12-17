@@ -1,12 +1,14 @@
-import { app, Menu, type MenuItemConstructorOptions } from 'electron';
+import { app, dialog, Menu, type MenuItemConstructorOptions } from 'electron';
 import type { Shell } from './shell';
 import { decideCloseTab } from './TabManager';
+import { runUpdateCheck } from './updateCheck';
+import type { AutoUpdates } from './updater';
 
 /**
  * Standard macOS menu plus the tab vocabulary. The Edit menu is not optional
  * chrome: without its clipboard roles, ⌘C/⌘V/⌘X do nothing inside the web
  */
-export function installMenu(shell: Shell): void {
+export function installMenu(shell: Shell, updates: AutoUpdates | null): void {
     const jumpItems: MenuItemConstructorOptions[] = [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => ({
         label: `Tab ${slot}`,
         accelerator: `Cmd+${slot}`,
@@ -18,6 +20,20 @@ export function installMenu(shell: Shell): void {
             label: app.name,
             submenu: [
                 { role: 'about' },
+                {
+                    label: 'Check for Updates…',
+                    click: () =>
+                        void runUpdateCheck({
+                            checkNow: updates === null ? null : () => updates.checkNow(),
+                            currentVersion: app.getVersion(),
+                            showDialog: async ({ message, detail, buttons }) => {
+                                const options = { type: 'info' as const, message, detail, buttons, defaultId: 0, cancelId: buttons.length - 1 };
+                                const window = shell.window.isDestroyed() || !shell.window.isVisible() ? null : shell.window;
+                                return (window === null ? await dialog.showMessageBox(options) : await dialog.showMessageBox(window, options)).response;
+                            },
+                            restartToUpdate: () => shell.restartToUpdate(),
+                        }),
+                },
                 { type: 'separator' },
                 { role: 'hide' },
                 { role: 'hideOthers' },

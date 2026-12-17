@@ -159,3 +159,20 @@ export function springScales(samples: number = 48): number[] {
 export function quantizeRadius(radius: number, step: number = 40): number {
     return Math.ceil(radius / step) * step;
 }
+
+export type FieldGeometry = { radius: number; originX: number; originY: number; width: number; height: number };
+
+/**
+ * The square a field of rings needs to cover a `width` × `height` box from the point (`centerX`, `centerY`) inside it:
+ * a radius that reaches the farthest corner with some room, and the square's top-left corner in the box.
+ */
+export function fieldGeometry(width: number, height: number, centerX: number, centerY: number): FieldGeometry {
+    const radius = quantizeRadius(Math.hypot(Math.max(centerX, width - centerX), Math.max(centerY, height - centerY)) + 60);
+
+    return { radius, originX: Math.round(centerX - radius), originY: Math.round(centerY - radius), width: Math.round(width), height: Math.round(height) };
+}
+
+/** Whether two geometries draw the same field, so a re-measure that changes nothing keeps the rings. */
+export function sameGeometry(a: FieldGeometry | null, b: FieldGeometry): boolean {
+    return a !== null && a.radius === b.radius && a.originX === b.originX && a.originY === b.originY && a.width === b.width && a.height === b.height;
+}

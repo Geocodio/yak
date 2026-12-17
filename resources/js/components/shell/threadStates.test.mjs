@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { badgeCount, legacyGroups, listGroups, movesRows, sortByState, toggleCollapsed } from './threadStates.ts';
+import { arrivedRows, badgeCount, legacyGroups, listGroups, movesRows, sortByState, toggleCollapsed } from './threadStates.ts';
 
 const row = (id, viewerState, extra = {}) => ({ id, viewerState, needsYouReason: null, status: 'stopped', group: 'today', lastActivityAt: '2026-12-16T10:00:00Z', ...extra });
 const list = (extra = {}) => ({ starred: [], needsYou: [], threads: [], merged: [], ...extra });
@@ -70,4 +70,13 @@ test('an older server keeps Needs you above the day groups', () => {
     const groups = legacyGroups(list({ needsYou: [row('a', undefined, { needsYouReason: 'question' })], threads: [row('b', undefined, { group: 'older' })] }));
 
     assert.deepEqual(groups.map((group) => group.slug), ['needs-you', 'older']);
+});
+
+test('a refresh names the rows it brought onto the list', () => {
+    const before = list({ threads: [row('a', 'working')] });
+
+    assert.deepEqual(arrivedRows(before, list({ needsYou: [row('b', 'needs_you')], threads: [row('a', 'working')] })), ['b']);
+    assert.deepEqual(arrivedRows(before, list({ threads: [row('a', 'review_for_you')] })), []);
+    assert.deepEqual(arrivedRows(before, list({ threads: [] })), []);
+    assert.deepEqual(arrivedRows(null, before), []);
 });
