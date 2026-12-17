@@ -15,6 +15,7 @@ use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\VideoMetric;
@@ -302,4 +303,18 @@ it('titles the stop as an expired co-owner request only when the head task expir
     $this->actingAs($this->requester)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page
         ->where('isExpiredCoOwnerStop', false)
         ->where('stopped.summary', 'Tests kept failing.'));
+});
+
+it('offers a review when only the primary row records the pull request', function () {
+    $this->web->update(['pr_review_enabled' => true]);
+    $task = YakTask::factory()->success()->create(['repo' => 'web', 'branch_name' => 'yak/web', 'pr_url' => null, 'pr_number' => null]);
+    $thread = cardsThread($task);
+
+    expect(cardsFor($thread, $this->requester)['actions']['canRequestReview'])->toBeFalse();
+
+    $thread->primaryRepository()->first()?->delete();
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'web', 'role' => 'primary', 'pull_request_url' => 'https://github.com/acme/web/pull/7', 'pull_request_number' => 7]);
+
+    expect(cardsFor($thread->fresh(), $this->requester)['actions']['canRequestReview'])->toBeTrue()
+        ->and($task->fresh()->pr_url)->toBeNull();
 });
