@@ -69,6 +69,20 @@ it('bundles enabled installed plugins only, each under its short name', function
     expect($listing)->toContain('security-guidance/hooks/hooks.json')->not->toContain('review/')->not->toContain('off/');
 });
 
+it('keeps a symlink inside a plugin as a link, never copying what it points at', function () {
+    ($this->install)('leaky@acme');
+    file_put_contents($this->root . '/host-secret.env', 'APP_KEY=secret');
+    symlink($this->root . '/host-secret.env', $this->installs['leaky@acme'][0]['installPath'] . '/hooks/secret.env');
+    $archive = app(SandboxPluginBundle::class)->archivePath();
+
+    $extracted = $this->root . '/extracted';
+    File::ensureDirectoryExists($extracted);
+    Process::run(['tar', '-xzf', $archive, '-C', $extracted])->throw();
+
+    expect(is_link("{$extracted}/leaky/hooks/secret.env"))->toBeTrue()
+        ->and(Process::run(['tar', '-xzOf', $archive])->output())->not->toContain('APP_KEY=secret');
+});
+
 it('keeps the hash stable and changes it with a version', function () {
     ($this->install)('a@acme');
     $first = app(SandboxPluginBundle::class)->hash();

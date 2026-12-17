@@ -105,12 +105,17 @@ class SandboxPluginBundle
         File::ensureDirectoryExists($staging);
 
         try {
+            // Symlinks inside a plugin stay links, never followed: one pointing outside its folder must not copy host files into sandboxes.
             foreach ($this->folders() as $folder => $plugin) {
-                symlink($plugin->installPath, "{$staging}/{$folder}");
+                $copy = Process::timeout(120)->run(['cp', '-R', (string) realpath($plugin->installPath), "{$staging}/{$folder}"]);
+
+                if ($copy->failed()) {
+                    throw new RuntimeException('Copying a plugin for the sandbox bundle failed: ' . trim($copy->errorOutput()));
+                }
             }
 
             $temporary = "{$archive}." . uniqid() . '.tmp';
-            $result = Process::timeout(120)->run(['tar', '-chzf', $temporary, '-C', $staging, '.']);
+            $result = Process::timeout(120)->run(['tar', '-czf', $temporary, '-C', $staging, '.']);
 
             if ($result->failed()) {
                 throw new RuntimeException('Bundling the plugins failed: ' . trim($result->errorOutput()));
