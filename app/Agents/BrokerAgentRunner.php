@@ -43,7 +43,7 @@ class BrokerAgentRunner implements AgentRunner
             'kind' => $task->mode === TaskMode::Review ? TaskRunKind::Review : TaskRunKind::Setup,
             'attempt_number' => max(1, (int) $task->attempts),
             'job_class' => self::class,
-            'queue' => 'yak-claude',
+            'queue' => 'yak-one-shots',
             'repo' => $task->repo,
             'source' => $task->source,
             'mode' => $task->mode->value,

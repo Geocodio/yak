@@ -16,7 +16,7 @@ use Illuminate\Support\Sleep;
  * Merges one pull request as a person, only the commit they saw. Asks GitHub for the merge state first, merges at
  * once when GitHub says it is clean (or unstable with only optional checks failing), and otherwise answers with
  * the blockers and the fix for each, never merging. A bypass merge needs the explicit flag and GitHub's word that
- * the person may skip the rules. On a base without required checks a failing check is a blocker of Yak's own (GitHub
+ * the person may skip the rules, and is never offered past conflicts or a draft. On a base without required checks a failing check is a blocker of Yak's own (GitHub
  * would merge); `force` merges past exactly that, and past nothing GitHub enforces.
  *
  * @phpstan-type Blocker array{kind: 'failing_check'|'conflicts'|'behind'|'missing_approval'|'draft'|'other', label: string, detail: string, fix: 'ask_yak'|'update_branch'|'request_review'|null}
@@ -86,7 +86,7 @@ class PullRequestMerger
         $blockers = $this->blockers($state);
 
         if ($blockers !== []) {
-            $canBypass = $state['canBypass'];
+            $canBypass = $state['canBypass'] && ! $this->hasUnbypassableBlocker($blockers);
             $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
             if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
@@ -183,6 +183,17 @@ class PullRequestMerger
         $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
 
         return array_values(array_filter($state['checks'], fn (array $check): bool => $check['isFailing'] && ($check['isRequired'] || ! $hasRequired)));
+    }
+
+    /**
+     * Whether a blocker stands that no rule bypass gets past: GitHub cannot merge a branch with conflicts or a draft,
+     * whatever the person's role, so offering the bypass would only end in a refusal.
+     *
+     * @param  list<Blocker>  $blockers
+     */
+    private function hasUnbypassableBlocker(array $blockers): bool
+    {
+        return array_any($blockers, fn (array $blocker): bool => in_array($blocker['kind'], ['conflicts', 'draft'], true));
     }
 
     /**
