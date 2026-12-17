@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\RecordsThreadStates;
 use Carbon\CarbonImmutable;
 use Database\Factories\ArtifactFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -24,6 +25,8 @@ class Artifact extends Model
 {
     /** @use HasFactory<ArtifactFactory> */
     use HasFactory;
+
+    use RecordsThreadStates;
 
     public $timestamps = false;
 
@@ -66,6 +69,24 @@ class Artifact extends Model
      * The copy of the last report that a research follow-up gets to read. It is never a report of that follow-up.
      */
     public const string PREVIOUS_REPORT_FILENAME = 'previous-research.html';
+
+    /**
+     * The thread of the task, whose state waits on the walkthrough render.
+     */
+    protected function threadIdForStates(): ?int
+    {
+        $threadId = YakTask::query()->withoutGlobalScopes()->whereKey($this->yak_task_id)->value('thread_id');
+
+        return $threadId === null ? null : (int) $threadId;
+    }
+
+    /**
+     * A thread waits for its walkthrough before it asks for review, so a new recording or a finished video moves its state.
+     */
+    protected function changesThreadStates(): bool
+    {
+        return $this->wasRecentlyCreated && in_array($this->role, ['script', 'cut'], true);
+    }
 
     /**
      * @return array<string, string>
