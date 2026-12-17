@@ -20,7 +20,9 @@ type Grant struct {
 	UserID    int64
 	Address   string
 	Container string
-	TTL       time.Duration
+	// User is the person's own shell user in the sandbox.
+	User string
+	TTL  time.Duration
 }
 
 // Redeemer exchanges a one-time terminal token and a public key for a Grant.
@@ -82,6 +84,7 @@ func (c *YakClient) Redeem(ctx context.Context, token, publicKey, origin string)
 		UserID    int64  `json:"user_id"`
 		Address   string `json:"address"`
 		Container string `json:"container"`
+		User      string `json:"user"`
 		TTL       int    `json:"ttl"`
 	}
 	if err := json.NewDecoder(response.Body).Decode(&reply); err != nil || reply.Address == "" {
@@ -93,8 +96,24 @@ func (c *YakClient) Redeem(ctx context.Context, token, publicKey, origin string)
 		UserID:    reply.UserID,
 		Address:   reply.Address,
 		Container: reply.Container,
+		User:      shellUser(reply.User),
 		TTL:       time.Duration(reply.TTL) * time.Second,
 	}, nil
+}
+
+// shellUser keeps only a name a person's sandbox user can have (a lower-case letter, then up to 31 lower-case letters,
+// digits, dashes or underscores), so the ssh argument never carries anything else. A Yak that sends none, or one that
+// names root or the agent, gets the old shared user, which the sandbox refuses with a message.
+func shellUser(name string) string {
+	if len(name) == 0 || len(name) > 32 || name[0] < 'a' || name[0] > 'z' || name == "root" || name == "yak" {
+		return "dev"
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
+			return "dev"
+		}
+	}
+	return name
 }
 
 // Check posts to /internal/ssh/terminal/check. Only a 403 is ErrDenied, so an outage keeps sessions alive.

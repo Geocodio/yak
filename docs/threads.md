@@ -206,7 +206,7 @@ Browse the sandbox files and edit text files in the browser. Switch between **Re
 
 ### Terminal
 
-A shell in the sandbox, in tabs. You need to be able to drive the thread. Opening a terminal wakes a paused sandbox, and an awake sandbox counts toward the awake limits. If every slot is taken, the terminal says **Waiting for a free sandbox** and opens when one frees up. It is unavailable while the thread is on your computer, closed or destroyed. The shell runs as the user `dev`, without `sudo` or GitHub credentials. To use your own terminal or editor, see [SSH](ssh.md).
+A shell in the sandbox, in tabs. You need to be able to drive the thread. Opening a terminal wakes a paused sandbox, and an awake sandbox counts toward the awake limits. If every slot is taken, the terminal says **Waiting for a free sandbox** and opens when one frees up. It is unavailable while the thread is on your computer, closed or destroyed. The shell runs as a user of your own, without `sudo`, and git and `gh` act as your linked GitHub account while it is open (see [SSH](ssh.md#pushing-to-github)). To use your own terminal or editor, see [SSH](ssh.md).
 
 ## Open a pull request
 

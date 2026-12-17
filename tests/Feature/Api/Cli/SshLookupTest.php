@@ -1,9 +1,11 @@
 <?php
 
+use App\Jobs\PlaceShellGitHubTokenJob;
 use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\ThreadShare;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -27,16 +29,18 @@ it('returns the configured jump host key fingerprints', function () {
     sshLookup($thread->id)->assertOk()->assertJsonPath('host_key_fingerprints', ['SHA256:abc123']);
 });
 
-it('answers the contract body for a driver with a key', function () {
+it('answers the contract body for a driver with a key, with their own shell user, and queues their GitHub token', function () {
+    Queue::fake([PlaceShellGitHubTokenJob::class]);
     SshKey::factory()->forUser($this->user)->create();
     $thread = Thread::factory()->paused()->create();
 
     sshLookup($thread->id)->assertOk()->assertExactJson([
         'jump_host' => ['host' => 'ssh.example.test', 'port' => 2222, 'user' => 'yak-jump'],
         'alias' => $thread->name,
-        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'dev'],
+        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => SandboxShellUser::nameFor($this->user)],
         'host_key_fingerprints' => [],
     ]);
+    Queue::assertPushed(PlaceShellGitHubTokenJob::class, fn (PlaceShellGitHubTokenJob $job): bool => $job->threadId === $thread->id && $job->userId === $this->user->id);
 });
 
 it('answers 409 no_ssh_key with the settings url', function () {
@@ -58,7 +62,7 @@ it('lets a person a private thread is shared with look it up, like a driver, and
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->user->id]);
     SshKey::factory()->forUser($this->user)->create();
 
-    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', 'dev');
+    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', SandboxShellUser::nameFor($this->user));
     sshLookup($stranger->id)->assertNotFound();
 });
 

@@ -5,6 +5,7 @@ use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 
@@ -15,7 +16,10 @@ function journeyKeyLine(string $comment = ''): string
 
 function journeyLastInstalledKeys(): string
 {
-    return (string) collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last()['arguments']['stdin'];
+    return (string) collect(app(SandboxManager::class)->calls)
+        ->where('operation', 'exec')
+        ->filter(fn (array $call): bool => $call['arguments']['command'] === SandboxShellUser::keysCommand())
+        ->last()['arguments']['stdin'];
 }
 
 it('walks shell access from key upload to revocation', function () {
@@ -71,7 +75,7 @@ it('walks shell access from key upload to revocation', function () {
         'public_key' => $ephemeral,
         'origin' => $origin,
     ])->assertOk()->assertJsonPath('address', $address);
-    expect(journeyLastInstalledKeys())->toContain("restrict,pty {$ephemeral}");
+    expect(journeyLastInstalledKeys())->toContain(SandboxShellUser::nameFor($owner) . " restrict,pty {$ephemeral}");
 
     $this->travel(901)->seconds();
     app(SandboxAuthorizedKeys::class)->sweep();

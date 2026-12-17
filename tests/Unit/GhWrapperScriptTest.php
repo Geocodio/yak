@@ -96,3 +96,12 @@ it('passes arguments with spaces and quotes through unchanged', function () {
         unlink($realGh);
     }
 });
+
+it('gives a person\'s own shell user their placed token and no refusals, and the agent neither', function () {
+    $script = IncusSandboxManager::ghWrapperScript();
+    $personBranch = "if id -nG 2>/dev/null | tr ' ' '\\n' | grep -qx yakshell; then\n    token=\"\$(cat \"\$HOME/.config/yak/gh-token\" 2>/dev/null)\"";
+
+    expect($script)->toContain($personBranch)
+        ->and(strpos($script, $personBranch))->toBeLessThan(strpos($script, 'refuse() {'))
+        ->and($script)->toContain('GH_TOKEN="$(cat /home/yak/.config/yak/gh-token 2>/dev/null)" exec');
+});
