@@ -9,7 +9,7 @@ test('it builds the child environment from scratch', () => {
     ANTHROPIC_AUTH_TOKEN: 'nope', CLAUDE_CODE_OAUTH_TOKEN: 'inherited', AWS_SECRET: 'x', HOME: '/root',
   });
   assert.equal(environment.ANTHROPIC_API_KEY, undefined);
-  assert.equal(environment.ANTHROPIC_AUTH_TOKEN, undefined);
+  assert.equal(environment.ANTHROPIC_AUTH_TOKEN, PLACEHOLDER);
   assert.equal(environment.AWS_SECRET, undefined);
   assert.equal(environment.PATH, '/usr/bin');
   assert.equal(environment.GH_TOKEN, 'gh');

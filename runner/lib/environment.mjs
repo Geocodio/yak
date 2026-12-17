@@ -32,6 +32,8 @@ export function buildChildEnvironment(start, processEnvironment) {
   environment.CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS = STREAM_IDLE_TIMEOUT_MS;
   environment.ANTHROPIC_BASE_URL = start.anthropicBaseUrl;
   environment.CLAUDE_CODE_OAUTH_TOKEN = start.placeholder;
+  // Plugin hooks (the security-guidance review) call the API themselves and read only ANTHROPIC_AUTH_TOKEN; the proxy swaps this placeholder too.
+  environment.ANTHROPIC_AUTH_TOKEN = start.placeholder;
   environment.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1';
   if (start.subagents) {
     // Background agents and tasks run past Claude's reply; the CLI reports the true end of the session as session_state_changed idle.
