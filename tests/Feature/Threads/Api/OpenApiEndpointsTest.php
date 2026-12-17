@@ -462,7 +462,7 @@ it('refuses a configured file behind a linked folder and still reads a folder in
     expect(($this->endpoints)()['endpoints'][0]['path'])->toBe('/fine');
 });
 
-it('ends an alias bomb with a cut example and no hang', function () {
+it('rejects an alias bomb as invalid YAML without a hang', function () {
     $lines = ['x-bomb:', '  a0: &a0 [lol, lol, lol, lol, lol, lol, lol, lol, lol, lol]'];
 
     for ($level = 1; $level <= 9; $level++) {
@@ -474,11 +474,12 @@ it('ends an alias bomb with a cut example and no hang', function () {
 
     $started = microtime(true);
     $answer = ($this->endpoints)();
-    $example = $answer['endpoints'][0]['bodyExamples'][0];
 
+    // The YAML parser refuses a document whose aliases expand to more nodes than its input length allows.
     expect(microtime(true) - $started)->toBeLessThan(10)
-        ->and($example['isCut'])->toBeTrue()
-        ->and(strlen($example['value']))->toBeLessThanOrEqual(102400);
+        ->and($answer['state'])->toBe('invalid')
+        ->and($answer['error'])->toStartWith('The OpenAPI file is not valid YAML')
+        ->and($answer['endpoints'])->toBe([]);
 });
 
 it('lists at most 5000 options of a parameter and says it was cut', function () {
