@@ -1043,20 +1043,24 @@ SH;
 
             $archive = $bundle->archivePath();
             $directory = SandboxPluginBundle::SANDBOX_DIRECTORY;
-            $temporary = '/tmp/yak-plugins.tar.gz';
+            // Research children share a sandbox and may push at once: each push stages under its own names, and the
+            // swap never moves a folder into another; a push that loses the race keeps the winner's identical bundle.
+            $suffix = uniqid();
+            $temporary = "/tmp/yak-plugins-{$suffix}.tar.gz";
+            $staging = "{$directory}.new-{$suffix}";
+            $quotedHash = escapeshellarg($hash);
 
             $this->pushFile($containerName, (string) $archive, $temporary);
 
             $result = $this->run($containerName, implode(' && ', [
-                "rm -rf {$directory}.new",
-                "mkdir -p {$directory}.new",
-                "tar -xzf {$temporary} -C {$directory}.new",
-                'echo ' . escapeshellarg($hash) . " > {$directory}.new/.hash",
-                "chown -R root:root {$directory}.new",
-                "chmod -R u=rwX,go=rX {$directory}.new",
-                "rm -rf {$directory}",
-                "mv {$directory}.new {$directory}",
+                "mkdir -p {$staging}",
+                "tar -xzf {$temporary} -C {$staging}",
+                "echo {$quotedHash} > {$staging}/.hash",
+                "chown -R root:root {$staging}",
+                "chmod -R u=rwX,go=rX {$staging}",
                 "rm -f {$temporary}",
+                "{ [ \"\$(cat {$directory}/.hash 2>/dev/null)\" = {$quotedHash} ] && rm -rf {$staging} || { rm -rf {$directory}; mv -T {$staging} {$directory} 2>/dev/null || rm -rf {$staging}; }; }",
+                "[ \"\$(cat {$directory}/.hash)\" = {$quotedHash} ]",
             ]), timeout: 120, asRoot: true);
 
             if ($result->failed()) {

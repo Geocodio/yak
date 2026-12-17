@@ -111,8 +111,8 @@ function fakePluginSandbox(?string $installedHash, bool $failExtract = false): v
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
 
         return match (true) {
-            str_contains($command, '/opt/yak-plugins/.hash 2>/dev/null') => $installedHash === null ? Process::result('', '', 1) : Process::result($installedHash),
             str_contains($command, 'tar -xzf') => $failExtract ? Process::result('', 'no space', 1) : Process::result(),
+            str_contains($command, '/opt/yak-plugins/.hash 2>/dev/null') => $installedHash === null ? Process::result('', '', 1) : Process::result($installedHash),
             default => Process::result(),
         };
     });
@@ -133,9 +133,9 @@ it('pushes the archive and unpacks it as root, read-only', function () {
     expect(app(IncusSandboxManager::class)->pushPlugins('box-1'))->toBeTrue();
 
     $commands = implode("\n", pluginCommands());
-    expect($commands)->toContain('incus file push')->toContain('box-1/tmp/yak-plugins.tar.gz')
-        ->toContain('chown -R root:root /opt/yak-plugins.new')->toContain('chmod -R u=rwX,go=rX /opt/yak-plugins.new')
-        ->toContain('mv /opt/yak-plugins.new /opt/yak-plugins')->toContain(app(SandboxPluginBundle::class)->hash());
+    expect($commands)->toContain('incus file push')->toMatch('~box-1/tmp/yak-plugins-\w+\.tar\.gz~')
+        ->toMatch('~chown -R root:root /opt/yak-plugins\.new-\w+~')->toMatch('~chmod -R u=rwX,go=rX /opt/yak-plugins\.new-\w+~')
+        ->toMatch('~mv -T /opt/yak-plugins\.new-\w+ /opt/yak-plugins~')->toContain(app(SandboxPluginBundle::class)->hash());
 });
 
 it('pushes nothing when there are no plugins', function () {
@@ -171,7 +171,7 @@ it('pushes plugins when a thread sandbox starts or adopts a warm container, also
 
     $manager->adoptWarm($thread->fresh(), 'warm-1');
 
-    expect(implode("\n", pluginCommands()))->toContain('warm-1/tmp/yak-plugins.tar.gz');
+    expect(implode("\n", pluginCommands()))->toMatch('~warm-1/tmp/yak-plugins-\w+\.tar\.gz~');
 })->with([false, true]);
 
 it('pushes plugins into a task sandbox when it is created', function () {
@@ -189,7 +189,7 @@ it('pushes plugins into a task sandbox when it is created', function () {
 
     app(IncusSandboxManager::class)->create($task, $repository);
 
-    expect(implode("\n", pluginCommands()))->toContain('tmp/yak-plugins.tar.gz');
+    expect(implode("\n", pluginCommands()))->toMatch('~tmp/yak-plugins-\w+\.tar\.gz~');
 });
 
 it('puts plugins in the thread runner start, re-pushing only when the hash differs', function () {
