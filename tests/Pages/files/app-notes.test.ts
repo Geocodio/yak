@@ -100,7 +100,7 @@ test.describe('with the app ready and two notes', () => {
 
         await frameOf(page).locator('body').evaluate((_, message) => {
             const nested = document.createElement('iframe');
-            nested.srcdoc = `<script>top.postMessage(${message}, "*")<\/script>`;
+            nested.srcdoc = `<script>top.postMessage(${message}, "*")</script>`;
             document.body.appendChild(nested);
         }, forged);
         await frameOf(page).locator('iframe').waitFor({ state: 'attached' });

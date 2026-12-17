@@ -108,6 +108,8 @@ export function TerrainField({ host, anchor, anchorX, anchorY, waves, isLeaving,
         };
     }, [host, anchor, anchorX, anchorY]);
 
+    const hasGeometry = geometry !== null;
+
     useEffect(() => {
         const field = fieldRef.current;
         const pause = () => field?.classList.toggle('is-paused', document.hidden);
@@ -115,7 +117,7 @@ export function TerrainField({ host, anchor, anchorX, anchorY, waves, isLeaving,
         document.addEventListener('visibilitychange', pause);
 
         return () => document.removeEventListener('visibilitychange', pause);
-    }, [geometry !== null]);
+    }, [hasGeometry]);
 
     const firstWaves = useRef(waves);
     useEffect(() => {

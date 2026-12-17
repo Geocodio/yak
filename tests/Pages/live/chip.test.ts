@@ -1,5 +1,5 @@
 import { connect, expect, test } from '../support/yak.ts';
-import { chip, face, openFile, openPreview, openTeam, twoPeople } from './helpers.ts';
+import { chip, face, openFile, openTeam, twoPeople } from './helpers.ts';
 import { priya } from '../support/yak.ts';
 
 test('tells Jane where Priya is, and opens the file on Join them', async ({ yak, join, page }) => {

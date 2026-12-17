@@ -137,6 +137,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 rememberPreviewView(thread.id, 'page');
             }
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- applies each preview request once, keyed on its id
     }, [previewRequest?.id]);
 
     const picker = targets.length >= 2 ? <TargetSwitcher targets={targets} selectedId={selected.id} onSelect={(id) => {
@@ -168,6 +169,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                 setSelectedId(`file:${picked.id}`);
             }
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- acts when the waiting decision appears or settles, not on every new decisions list
     }, [variantsDecision]);
     const apps = target.apps;
     const [chosenApps, setChosenApps] = useState<Record<string, string | null>>({});

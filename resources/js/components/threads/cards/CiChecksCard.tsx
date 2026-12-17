@@ -359,6 +359,7 @@ export function CiChecksCard({ threadId, ciChecks, actions, onShowLog }: { threa
         poll.start();
 
         return poll.stop;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- usePoll returns a new object every render; its start and stop are stable
     }, [isRunning, isReading]);
 
     return (
