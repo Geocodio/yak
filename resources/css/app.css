@@ -679,6 +679,26 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* A row that comes onto the list fades in with a soft tint once, so the eye finds where it landed. */
+.thread-row-arrive {
+    animation: thread-row-arrive 1.6s ease-out;
+}
+
+@keyframes thread-row-arrive {
+    0% {
+        opacity: 0;
+        translate: 0 -4px;
+        background: var(--color-panel-2);
+    }
+    20% {
+        opacity: 1;
+        translate: 0 0;
+    }
+    55% {
+        background: var(--color-panel-2);
+    }
+}
+
 /* A row that changes group slides there; the rest of the page swaps at once. */
 ::view-transition-group(*) {
     animation-duration: 220ms;
@@ -702,7 +722,8 @@ details[open] > summary > .activity-chevron {
     .state-icon-orbit,
     .state-icon-pop,
     .state-icon-fade,
-    .thread-row-flash {
+    .thread-row-flash,
+    .thread-row-arrive {
         animation: none;
     }
 }

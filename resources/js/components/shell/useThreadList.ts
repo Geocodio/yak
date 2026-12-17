@@ -72,6 +72,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     const [repos, setRepos] = useState<string[]>(storedFilters.repos);
     const hasPicks = sources.length > 0 || starters.length > 0 || repos.length > 0;
     const [isLoading, setIsLoading] = useState(false);
+    /** Grows with each answer for a newly picked tab or filter, so the list knows those rows did not just arrive. */
+    const [listGeneration, setListGeneration] = useState(0);
+    const sharedListFor = useRef({ filter, hasPicks });
     const controllerRef = useRef<AbortController | null>(null);
     const isFetching = useRef(false);
     const pendingRefresh = useRef(false);
@@ -106,7 +109,11 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         // default Mine list is showing.
         if (filter === 'mine' && !hasPicks && initial) {
             setData(initial);
+            if (sharedListFor.current.filter !== filter || sharedListFor.current.hasPicks !== hasPicks) {
+                setListGeneration((generation) => generation + 1);
+            }
         }
+        sharedListFor.current = { filter, hasPicks };
     }, [initial, filter, hasPicks]);
 
     useEffect(() => {
@@ -138,6 +145,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             controllerRef.current = controller;
             if (showLoading) {
                 setIsLoading(true);
+                // Whatever answers next for this tab or filter, this fetch or a later refresh if it fails, is that
+                // list, not rows arriving on it.
+                setListGeneration((generation) => generation + 1);
             }
             isFetching.current = true;
             try {
@@ -203,5 +213,5 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
         };
     }, [filter, sources, starters, repos, userId]);
 
-    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading };
+    return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading, listGeneration };
 }
