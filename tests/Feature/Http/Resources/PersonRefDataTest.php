@@ -34,6 +34,24 @@ it('gives a person who has not acted no colour', function () {
         ->toMatchArray(['id' => $user->id, 'firstName' => 'Jonas', 'colour' => null]);
 });
 
+it('uses the picture of the linked GitHub account when the sign-in gave none', function () {
+    $user = User::factory()->create(['avatar_url' => null, 'github_login' => 'octo-cat']);
+
+    expect(PersonRefData::for(Thread::factory()->create(), $user)['avatarUrl'])->toBe('https://github.com/octo-cat.png?size=96');
+});
+
+it('prefers the picture from the sign-in over the GitHub one', function () {
+    $user = User::factory()->create(['avatar_url' => 'https://example.test/p.png', 'github_login' => 'octo-cat']);
+
+    expect(PersonRefData::for(Thread::factory()->create(), $user)['avatarUrl'])->toBe('https://example.test/p.png');
+});
+
+it('has no picture without a sign-in picture or a GitHub account', function () {
+    $user = User::factory()->create(['avatar_url' => null, 'github_login' => null]);
+
+    expect(PersonRefData::for(Thread::factory()->create(), $user)['avatarUrl'])->toBeNull();
+});
+
 it('falls back to a stored name when the user is gone', function () {
     expect(PersonRefData::for(Thread::factory()->create(), null, 'Sam Example'))
         ->toMatchArray(['id' => null, 'name' => 'Sam Example', 'firstName' => 'Sam', 'initials' => 'SE', 'colour' => null, 'avatarUrl' => null]);
