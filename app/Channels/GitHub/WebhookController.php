@@ -11,6 +11,7 @@ use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
+use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
@@ -1176,6 +1177,22 @@ class WebhookController extends Controller
         return response()->json(['ok' => true, 'second_round' => $started]);
     }
 
+    /**
+     * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
+     */
+    private function answerReviewRequest(Request $request, int $prNumber): JsonResponse
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null) {
+            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
+        }
+
+        AnswerReviewRequestJob::dispatch($repository->id, $prNumber);
+
+        return response()->json(['ok' => true, 'review_requested' => true]);
+    }
+
     private function handleIssueComment(Request $request, AppService $github): JsonResponse
     {
         if ($request->input('action') !== 'created') {
@@ -1208,7 +1225,7 @@ class WebhookController extends Controller
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }
 
-            return $this->startSecondRound($request, $github, (int) $request->input('issue.number'), 'comment');
+            return $this->answerReviewRequest($request, (int) $request->input('issue.number'));
         }
 
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
