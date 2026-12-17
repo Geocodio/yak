@@ -14,10 +14,11 @@ type Props = {
     viewed: Set<string>;
     onOpen: (path: string) => void;
     onReview: (repo: string) => void;
+    findingCounts?: Map<string, number>;
 };
 
 /** One repository's changed files with its branch and pull request, shown in the All repos view. */
-export function RepositoryChangeCard({ repository, files, primaryRepo, viewed, onOpen, onReview }: Props) {
+export function RepositoryChangeCard({ repository, files, primaryRepo, viewed, onOpen, onReview, findingCounts }: Props) {
     const hasPullRequest = repository.pullRequestUrl !== null && !repository.isThrowaway;
 
     return (
@@ -32,7 +33,7 @@ export function RepositoryChangeCard({ repository, files, primaryRepo, viewed, o
             </header>
             <div className="px-3 py-1">
                 {files.length > 0 ? (
-                    <FileTree nodes={buildFileTree(files, primaryRepo)} viewed={viewed} onOpen={onOpen} />
+                    <FileTree nodes={buildFileTree(files, primaryRepo)} viewed={viewed} onOpen={onOpen} findingCounts={findingCounts} />
                 ) : (
                     <p className="py-2 text-[12px] text-muted">No files changed</p>
                 )}

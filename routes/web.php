@@ -155,6 +155,7 @@ use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
+use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
 use App\Http\Controllers\Threads\ThreadRunNextController;
 use App\Http\Controllers\Threads\ThreadSeenController;
@@ -571,6 +572,12 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/diff/files/{file}', [ThreadDiffController::class, 'showFile'])
         ->name('threads.diff.files.show')
         ->where(['file' => '[0-9]+']);
+    Route::get('threads/{thread}/reviews/{number}/findings', [ThreadReviewCodeController::class, 'findings'])
+        ->name('threads.reviews.findings')
+        ->where(['number' => '[0-9]+']);
+    Route::get('threads/{thread}/reviews/{number}/range', [ThreadReviewCodeController::class, 'range'])
+        ->name('threads.reviews.range')
+        ->where(['number' => '[0-9]+']);
     Route::get('threads/{thread}/runs/{run}/log', [ThreadRunLogController::class, 'show'])
         ->name('threads.runs.log')
         ->where(['run' => '[0-9]+']);

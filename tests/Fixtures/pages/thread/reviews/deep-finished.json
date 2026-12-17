@@ -219,7 +219,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "porro-quaerat-aliquam-eum",
+            "name": "at-quia",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -699,7 +699,8 @@
                     "at": "2026-03-02T09:30:00+00:00",
                     "pullRequest": {
                         "number": 214,
-                        "url": "https://github.com/acme/app/pull/214"
+                        "url": "https://github.com/acme/app/pull/214",
+                        "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
                     "isFollowUp": false,
@@ -719,7 +720,8 @@
                     "at": "2026-03-02T09:34:00+00:00",
                     "pullRequest": {
                         "number": 214,
-                        "url": "https://github.com/acme/app/pull/214"
+                        "url": "https://github.com/acme/app/pull/214",
+                        "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
                     "isFollowUp": false,
@@ -749,7 +751,8 @@
                     "at": "2026-03-02T09:34:01+00:00",
                     "pullRequest": {
                         "number": 214,
-                        "url": "https://github.com/acme/app/pull/214"
+                        "url": "https://github.com/acme/app/pull/214",
+                        "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
                     "isFollowUp": false,
@@ -775,7 +778,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
+    "version": "fbef1e58650fb907f2bb21854bf3e504",
     "sharedProps": [
         "errors",
         "userActionRuns",

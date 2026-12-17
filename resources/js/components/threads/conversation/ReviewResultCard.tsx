@@ -2,10 +2,10 @@ import { cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, ExternalLink, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { Prose } from '@/components/Prose';
-import { clockTime, codeParts, shownFindings } from '@/components/threads/reviews/reviewWords';
+import { clockTime, codeParts, SEVERITY_DOT, shownFindings } from '@/components/threads/reviews/reviewWords';
+import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panels/review/reviewFocus';
 import type { ReviewEvent, ReviewFindingLine } from '@/types/reviews';
 
-const DOT_CLASS: Record<ReviewFindingLine['severity'], string> = { must_fix: 'bg-fail', should_fix: 'bg-warn', consider: 'bg-faint' };
 const TONE_TEXT = { fail: 'text-fail', warn: 'text-warn', ok: 'text-ok' } as const;
 const PROOF_WORDS = { reproduced: 'reproduced', traced: 'traced' } as const;
 
@@ -26,14 +26,23 @@ function Sentence({ text }: { text: string }) {
     );
 }
 
-export function FindingLine({ finding }: { finding: ReviewFindingLine }) {
+export function FindingLine({ finding, pullRequest }: { finding: ReviewFindingLine; pullRequest: ReviewPullRequestRef }) {
+    const actions = useReviewCodeActions();
+    const place = `${finding.file}:${finding.line}`;
+
     return (
         <li className="flex gap-2.5 px-3 py-2" data-testid={`review-finding-${finding.id}`} data-severity={finding.severity}>
-            <span aria-hidden className={cn('mt-[7px] size-1.5 shrink-0 rounded-pill', finding.isQuestion ? 'border border-faint bg-transparent' : DOT_CLASS[finding.severity])} />
+            <span aria-hidden className={cn('mt-[7px] size-1.5 shrink-0 rounded-pill', finding.isQuestion ? 'border border-faint bg-transparent' : SEVERITY_DOT[finding.severity])} />
             <div className="min-w-0 flex-1">
-                <div className="truncate font-mono text-[12px] text-muted" title={`${finding.file}:${finding.line}`}>
-                    {finding.file}:{finding.line}
-                </div>
+                {actions === null ? (
+                    <div className="truncate font-mono text-[12px] text-muted" title={place}>
+                        {place}
+                    </div>
+                ) : (
+                    <button type="button" onClick={() => actions.openFinding(pullRequest, finding.id)} className="block max-w-full cursor-pointer truncate text-left font-mono text-[12px] text-muted hover:text-accent-text hover:underline" title={`Show ${place} in the code`} data-testid={`review-finding-open-${finding.id}`}>
+                        {place}
+                    </button>
+                )}
                 <p className="m-0 mt-0.5 text-[13px] leading-snug text-body">
                     <span className="sr-only">{finding.isQuestion ? 'Question: ' : finding.severity === 'must_fix' ? 'Must fix: ' : finding.severity === 'should_fix' ? 'Should fix: ' : 'Nit: '}</span>
                     <Sentence text={finding.body} />
@@ -50,7 +59,7 @@ export function FindingLine({ finding }: { finding: ReviewFindingLine }) {
 }
 
 /** A list of findings with its first few shown and the rest behind "N more findings". */
-export function FindingList({ findings, testId }: { findings: ReviewFindingLine[]; testId: string }) {
+export function FindingList({ findings, testId, pullRequest }: { findings: ReviewFindingLine[]; testId: string; pullRequest: ReviewPullRequestRef }) {
     const [isOpen, setIsOpen] = useState(false);
     const { shown, more } = shownFindings(findings);
 
@@ -59,9 +68,9 @@ export function FindingList({ findings, testId }: { findings: ReviewFindingLine[
             {shown.length > 0 && (
                 <ul className="m-0 flex list-none flex-col divide-y divide-hair p-0" data-testid={testId}>
                     {shown.map((finding) => (
-                        <FindingLine key={finding.id} finding={finding} />
+                        <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} />
                     ))}
-                    {isOpen && more.map((finding) => <FindingLine key={finding.id} finding={finding} />)}
+                    {isOpen && more.map((finding) => <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} />)}
                 </ul>
             )}
             {more.length > 0 && (
@@ -128,7 +137,7 @@ export function ReviewResultCard({ event }: { event: ReviewEvent }) {
             )}
             {event.findings.length > 0 ? (
                 <div className="border-t border-hair">
-                    <FindingList findings={event.findings} testId={`review-findings-${event.key}`} />
+                    <FindingList findings={event.findings} testId={`review-findings-${event.key}`} pullRequest={event.pullRequest} />
                 </div>
             ) : isClean ? null : (
                 <p className="m-0 border-t border-hair px-3 py-2 text-[12.5px] text-muted" data-testid="review-result-clean">

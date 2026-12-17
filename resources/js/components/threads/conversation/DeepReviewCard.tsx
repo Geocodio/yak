@@ -21,7 +21,7 @@ export function DeepReviewCard({ event }: { event: ReviewEvent }) {
             </header>
             {event.findings.length > 0 && (
                 <div className="border-t border-hair">
-                    <FindingList findings={event.findings} testId={`deep-findings-${event.key}`} />
+                    <FindingList findings={event.findings} testId={`deep-findings-${event.key}`} pullRequest={event.pullRequest} />
                 </div>
             )}
         </section>

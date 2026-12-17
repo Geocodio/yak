@@ -681,7 +681,8 @@
                     "at": "2026-03-02T09:30:00+00:00",
                     "pullRequest": {
                         "number": 214,
-                        "url": "https://github.com/acme/app/pull/214"
+                        "url": "https://github.com/acme/app/pull/214",
+                        "repo": "acme/app"
                     },
                     "sha": null,
                     "isFollowUp": false,
@@ -711,7 +712,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
+    "version": "fbef1e58650fb907f2bb21854bf3e504",
     "sharedProps": [
         "errors",
         "userActionRuns",

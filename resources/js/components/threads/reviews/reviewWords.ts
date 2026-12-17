@@ -1,5 +1,13 @@
 import type { PullRequestReview, ReviewFailure, ReviewFindingLine, ReviewGlyph, ReviewTeammate } from '@/types/reviews';
 
+/** The dot of a finding's severity; a question is an open circle. */
+export const SEVERITY_DOT: Record<ReviewFindingLine['severity'], string> = { must_fix: 'bg-fail', should_fix: 'bg-warn', consider: 'bg-faint' };
+
+/** The words for a finding's severity. */
+export function severityLabel(finding: Pick<ReviewFindingLine, 'severity' | 'isQuestion'>): string {
+    return finding.isQuestion ? 'Question' : finding.severity === 'must_fix' ? 'Must fix' : finding.severity === 'should_fix' ? 'Should fix' : 'Nit';
+}
+
 export const TIER_LABEL = { careful: 'Careful', quick: 'Quick' } as const;
 
 /** A pull request that has this many reviews or more shows one line each, so the section stays short. */

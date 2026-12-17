@@ -64,6 +64,7 @@ import type { ThreadAgent } from '@/types/thread-agents';
 import '@/threads/panels/index';
 import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
+import { ReviewCodeProvider, type ReviewCodeActions, type ReviewFocus } from '@/threads/panels/review/reviewFocus';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useStack } from '@/threads/panels/stack/useStack';
 import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
@@ -360,6 +361,18 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         selectDock('files', 'everything');
         setPhoneTab('files');
     };
+    const reviewCounter = useRef(0);
+    const [reviewFocus, setReviewFocus] = useState<ReviewFocus | null>(null);
+    /** Opens Files on a pull request's review: one finding in the code, or the commits pushed since Yak's review. */
+    const openReviewCode = (pullRequest: ReviewFocus['pullRequest'], view: ReviewFocus['view'], findingId: number | null) => {
+        reviewCounter.current += 1;
+        setReviewFocus({ id: reviewCounter.current, pullRequest, view, findingId });
+        setFilesMode('changed');
+        requestFile(undefined);
+        selectDock('files', 'changed');
+        setPhoneTab('files');
+    };
+    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openFinding: (pullRequest, findingId) => openReviewCode(pullRequest, 'finding', findingId), openRange: (pullRequest) => openReviewCode(pullRequest, 'range', null) };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
     // A request is for the view that is open now; closing the view forgets it so a later opening shows this thread again.
@@ -369,6 +382,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         }
         if (activeDock?.id !== 'files') {
             setChangesOf(null);
+            setReviewFocus(null);
         }
     }, [activeDock?.id]);
     /** Opens Preview on a shared HTML file, on a note's pin when a number is given. */
@@ -597,6 +611,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         onFilesModeChange: changeFilesMode,
         focusRequest,
         changesOf,
+        reviewFocus,
         onOpenChanges: openChanges,
         onOpenFile: openFile,
         previewRequest,
@@ -663,6 +678,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         <OpenSubThreadContext.Provider value={openSubThread}>
         <OpenApiRequestContext.Provider value={openApiRequest}>
         <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
+        <ReviewCodeProvider value={reviewCodeActions}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
@@ -762,6 +778,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 <TeleportToComputerDialog thread={thread} teleport={teleport} open={isTeleportOpen} onClose={() => setIsTeleportOpen(false)} />
             )}
         </AgentsProvider>
+        </ReviewCodeProvider>
         </OpenPreviewPageContext.Provider>
         </OpenApiRequestContext.Provider>
         </OpenSubThreadContext.Provider>

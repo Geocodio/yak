@@ -1861,6 +1861,40 @@ GRAPHQL;
     }
 
     /**
+     * The commits and changed files between two commits, for a view that shows what was pushed since a review. GitHub
+     * returns at most 250 commits and, at 100 a page, the first 100 files; a file too large for GitHub has no patch.
+     * Any non-2xx response throws.
+     *
+     * @return array{commits: list<array{sha: string, message: string, author: string, at: ?string}>, files: list<array{path: string, oldPath: ?string, status: string, additions: int, deletions: int, patch: ?string}>, isTruncated: bool}
+     */
+    public function compareForReview(int $installationId, string $repoSlug, string $base, string $head): array
+    {
+        $comparison = (array) $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head), ['per_page' => 100])
+            ->throw()
+            ->json();
+        $files = array_values(array_filter((array) ($comparison['files'] ?? []), is_array(...)));
+
+        return [
+            'commits' => array_values(array_map(fn (array $commit): array => [
+                'sha' => (string) ($commit['sha'] ?? ''),
+                'message' => (string) strtok((string) ($commit['commit']['message'] ?? ''), "\n"),
+                'author' => (string) ($commit['author']['login'] ?? $commit['commit']['author']['name'] ?? ''),
+                'at' => $commit['commit']['author']['date'] ?? null,
+            ], array_filter((array) ($comparison['commits'] ?? []), is_array(...)))),
+            'files' => array_map(fn (array $file): array => [
+                'path' => (string) ($file['filename'] ?? ''),
+                'oldPath' => isset($file['previous_filename']) ? (string) $file['previous_filename'] : null,
+                'status' => (string) ($file['status'] ?? 'modified'),
+                'additions' => (int) ($file['additions'] ?? 0),
+                'deletions' => (int) ($file['deletions'] ?? 0),
+                'patch' => isset($file['patch']) ? (string) $file['patch'] : null,
+            ], $files),
+            'isTruncated' => count($files) >= 100 || (int) ($comparison['ahead_by'] ?? 0) > 250,
+        ];
+    }
+
+    /**
      * Whether `$ancestorSha` is reachable from `$descendantSha`. A commit's
      * ancestry never changes, so the answer is cached.
      */

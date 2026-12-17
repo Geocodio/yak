@@ -6,6 +6,7 @@ import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { RUN_KIND, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { useNow } from '@/components/threads/board/useNow';
 import { COLLAPSE_FROM, TIER_LABEL, clockTime, elapsedText, failureLine, hasLimitLifted, initialsOfLogin, skipText, stateTone, stateWord, teammateText, type StateTone } from '@/components/threads/reviews/reviewWords';
+import { ViewChangesButton } from '@/components/threads/reviews/ViewChangesButton';
 import { requestReview } from '@/routes/threads';
 import type { PanelProps } from '@/threads/panels';
 import type { PullRequestReview, ReviewTeammate } from '@/types/reviews';
@@ -139,6 +140,7 @@ function YakLine({ review, threadId, now }: { review: PullRequestReview; threadI
                     {review.state === 'stale' && (
                         <div className="flex items-center gap-2 pl-[26px] text-[12px] text-warn" data-testid={`review-stale-${number}`}>
                             <span className="min-w-0 flex-1">New commits since this review</span>
+                            <ViewChangesButton pullRequest={review.pullRequest} testId={`review-view-changes-${number}`} />
                             {review.canRequestReview && <RequestReviewButton review={review} threadId={threadId} label="Re-review" />}
                         </div>
                     )}
