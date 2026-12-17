@@ -123,3 +123,10 @@ describe('on Redis', function () {
             ->and(VideoMetric::query()->where('yak_task_id', $task->id)->exists())->toBeFalse();
     });
 });
+
+it('relies on render jobs never running longer than the render worker allows', function (string $job) {
+    // The sweeper treats a render reservation older than 910 s as dead; a longer job timeout would render twice.
+    $timeout = (new ReflectionClass($job))->getDefaultProperties()['timeout'] ?? null;
+
+    expect($timeout === null || $timeout <= 900)->toBeTrue();
+})->with([RenderWalkthroughJob::class, RenderVideoJob::class]);
