@@ -166,6 +166,10 @@
     volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
     env_file: /etc/yak/env
     recreate: true
+    # Docker kills the container 10 s after asking it to stop unless told otherwise, which cut
+    # supervisord's per-worker stopwaitsecs short and killed renders and other jobs mid-run.
+    # 930 s outlasts every worker but yak-claude (yak:drain empties that one before this step).
+    stop_timeout: 930
     healthcheck:
       # Probe as www-data so the incus CLI writes its config under
       # /var/www/.config/incus with www-data ownership — otherwise the

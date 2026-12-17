@@ -34,6 +34,9 @@ class VideoMetric extends Model
 
     public const string STATUS_FAILED = 'failed';
 
+    /** A render that was owed but had no job left on the queue, and was queued again. */
+    public const string STATUS_REQUEUED = 'requeued';
+
     protected $guarded = [];
 
     /** @return array<string, string> */
