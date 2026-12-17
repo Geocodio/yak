@@ -19,7 +19,7 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
-import { EMPTY_DRAFT, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
+import { EMPTY_DRAFT, draftOfForm, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -98,6 +98,30 @@ export function StartThreadForm({
         attachment_refs: [],
     });
     const [isBlocked, setIsBlocked] = useState(false);
+    /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
+    const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
+    useEffect(() => {
+        const restored = form.data.repositories;
+        if (restored.length === 0) {
+            return;
+        }
+        let isCurrent = true;
+        void Promise.all(restored.map((extra) => checkRepositoryAccess(extra.repo).catch(() => ({ ...extra, blocked: `Could not check access to ${extra.repo}.` }))))
+            .then((checked) => {
+                if (!isCurrent) {
+                    return;
+                }
+                const blockedBy = new Map(checked.flatMap((extra) => (extra.blocked === undefined ? [] : [[extra.repo, extra.blocked] as const])));
+                form.setData((data) => ({ ...data, repositories: data.repositories.map((extra) => (blockedBy.has(extra.repo) ? { ...extra, blocked: blockedBy.get(extra.repo) } : extra)) }));
+            })
+            .finally(() => isCurrent && setIsCheckingRestored(false));
+
+        return () => {
+            isCurrent = false;
+        };
+        // Only the repositories the form started with are checked again; later picks are checked when they are added.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
     const [isStartingAnyway, setIsStartingAnyway] = useState(false);
@@ -133,7 +157,7 @@ export function StartThreadForm({
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
     const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked && !hasSeveralPublic;
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !isRepoBlocked && !hasSeveralPublic;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
@@ -145,17 +169,9 @@ export function StartThreadForm({
     const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent) {
-            saveStartDraft({
-                description,
-                repo: repo === '' || repo === defaultRepo ? null : repo,
-                mode: mode === 'fix' ? null : mode,
-                repositories: repositories.map((extra) => ({ repo: extra.repo, role: extra.role })),
-                claudeAccountId: claudeAccountId === '' ? null : claudeAccountId,
-                model,
-                effort,
-            });
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {

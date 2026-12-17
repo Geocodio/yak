@@ -83,6 +83,28 @@ export function restoreStartDraft(
     };
 }
 
+/**
+ * The draft to store for what the form holds now. An extra repository Yak cannot reach is left out, so a reload never
+ * brings it back without its block. While the form shows the repository it was opened for (a dialog opened from a
+ * pull request), the repositories picked earlier stay stored, so closing that dialog does not lose them.
+ */
+export function draftOfForm(
+    form: { description: string; repo: string; mode: 'fix' | 'research'; repositories: (StartRepository & { blocked?: string })[]; claude_account_id: string; model: string | null; effort: string | null },
+    { defaultRepo, initialRepository, saved }: { defaultRepo: string | null; initialRepository?: string | null; saved: StartDraft },
+): StartDraft {
+    const isOnInitialRepository = initialRepository !== undefined && initialRepository !== null && initialRepository !== '' && form.repo === initialRepository;
+
+    return {
+        description: form.description,
+        repo: isOnInitialRepository ? saved.repo : form.repo === '' || form.repo === defaultRepo ? null : form.repo,
+        mode: form.mode === 'fix' ? null : form.mode,
+        repositories: isOnInitialRepository ? saved.repositories : form.repositories.filter((extra) => extra.blocked === undefined).map((extra) => ({ repo: extra.repo, role: extra.role })),
+        claudeAccountId: form.claude_account_id === '' ? null : form.claude_account_id,
+        model: form.model,
+        effort: form.effort,
+    };
+}
+
 /** Storage can be missing or full (private windows); the form then works as before, without a saved draft. */
 export function readStartDraft(): StartDraft {
     try {

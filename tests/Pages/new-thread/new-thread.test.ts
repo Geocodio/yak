@@ -86,6 +86,19 @@ test.describe('ready to start', () => {
         await expect(page.getByTestId('start-thread-repo')).toContainText('app');
     });
 
+    test('checks a restored extra repo again and blocks the start when Yak lost access to it', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('yak.newThreadDraft', JSON.stringify({ description: 'Fix the cart', repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }] }));
+        });
+        yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: false, reason: 'The GitHub app is not installed there.' } }));
+        await yak.open('new-thread/ready');
+
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+        await expect(page.getByTestId('repo-error')).toContainText('Yak cannot reach acme/api.');
+        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+        await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? '{}').repositories)).toEqual([]);
+    });
+
     test('finds a repo by typing, best match first, and picks it with Enter', async ({ yak, page }) => {
         await yak.open('new-thread/ready', (props) => {
             props.repos = ['geocodio/api', 'geocodio/geocodio-docs', 'geocodio/geocodio', 'geocodio/yak'].map((slug) => ({ ...props.repos[0], slug, name: slug.split('/')[1] }));

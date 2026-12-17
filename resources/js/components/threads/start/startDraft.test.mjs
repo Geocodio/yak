@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMPTY_DRAFT, isEmptyDraft, parseStartDraft, restoreStartDraft } from './startDraft.ts';
+import { EMPTY_DRAFT, draftOfForm, isEmptyDraft, parseStartDraft, restoreStartDraft } from './startDraft.ts';
 
 const options = { repos: ['acme/app', 'acme/site', 'acme/docs'], accountIds: ['1', '2'], defaultRepo: 'acme/app', noRepository: 'workspace' };
 const draft = (fields) => ({ ...EMPTY_DRAFT, ...fields });
@@ -59,4 +59,30 @@ test('extras next to the default repository survive, without the primary itself'
     const restored = restoreStartDraft(draft({ repositories: [{ repo: 'acme/docs', role: 'changes' }, { repo: 'acme/app', role: 'changes' }] }), options);
 
     assert.deepEqual(restored.repositories, [{ repo: 'acme/docs', role: 'changes' }]);
+});
+
+const formOf = (fields) => ({ description: 'Fix it', repo: 'acme/site', mode: 'fix', repositories: [], claude_account_id: '', model: null, effort: null, ...fields });
+
+test('stores the picks, with defaults as null', () => {
+    assert.deepEqual(draftOfForm(formOf({ mode: 'research', claude_account_id: '2', model: 'opus' }), { defaultRepo: 'acme/app', saved: EMPTY_DRAFT }), draft({ description: 'Fix it', repo: 'acme/site', mode: 'research', claudeAccountId: '2', model: 'opus' }));
+    assert.equal(draftOfForm(formOf({ repo: 'acme/app' }), { defaultRepo: 'acme/app', saved: EMPTY_DRAFT }).repo, null);
+});
+
+test('leaves out an extra repository Yak cannot reach', () => {
+    const stored = draftOfForm(formOf({ repositories: [{ repo: 'acme/docs', role: 'context' }, { repo: 'acme/secret', role: 'changes', blocked: 'No access.' }] }), { defaultRepo: 'acme/app', saved: EMPTY_DRAFT });
+
+    assert.deepEqual(stored.repositories, [{ repo: 'acme/docs', role: 'context' }]);
+});
+
+test('a form on the repository it was opened for keeps the repositories picked earlier', () => {
+    const saved = draft({ repo: 'acme/site', repositories: [{ repo: 'acme/docs', role: 'changes' }] });
+    const options = { defaultRepo: 'acme/app', initialRepository: 'acme/api', saved };
+
+    const onInitial = draftOfForm(formOf({ repo: 'acme/api', description: 'New text' }), options);
+    assert.equal(onInitial.repo, 'acme/site');
+    assert.deepEqual(onInitial.repositories, saved.repositories);
+    assert.equal(onInitial.description, 'New text');
+
+    assert.equal(draftOfForm(formOf({ repo: 'acme/app' }), options).repo, null);
+    assert.deepEqual(draftOfForm(formOf({ repo: 'acme/site' }), options).repositories, []);
 });
