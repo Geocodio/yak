@@ -41,3 +41,8 @@ export function isPinnableRequest(message: { isRetry: boolean; sandboxMemory?: u
 
     return message.bodyHtml.replace(/<[^>]*>/g, '').trim() !== '';
 }
+
+/** Whether a message starts new work without being pinned itself: review feedback, a note set or an email. The replies after it answer it, so the request before is no longer the one they answer. */
+export function endsPinnedRequest(message: { isRetry: boolean; review?: unknown; noteSet?: unknown; email?: unknown }): boolean {
+    return !message.isRetry && Boolean(message.review || message.noteSet || message.email);
+}

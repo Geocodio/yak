@@ -205,7 +205,8 @@ final class ThreadCardsData
         $head->setRelation('thread', $thread);
         $headActions = TaskDetailData::actions($head, $head, $coOwnerRequest, $head->parent_task_id !== null);
         $pullRequestTask = ThreadTasks::pullRequestTask($thread);
-        $pullRequestActions = $pullRequestTask === null ? null : ($pullRequestTask->is($head) ? $headActions : TaskDetailData::actions($pullRequestTask, $pullRequestTask, $coOwnerRequest, $pullRequestTask->parent_task_id !== null));
+        // Its own instance, because it may read the pull request of the thread's primary row.
+        $pullRequestActions = $pullRequestTask === null ? null : TaskDetailData::actions($pullRequestTask, $pullRequestTask, $coOwnerRequest, $pullRequestTask->parent_task_id !== null);
 
         return [
             'canStop' => $isWorking,

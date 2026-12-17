@@ -52,9 +52,20 @@ final class ThreadTasks
         return self::coOwnerRequest($thread)?->task;
     }
 
+    /**
+     * The task that owns the pull request. A turn that started before the pull request was recorded copied no URL
+     * from the task before it, so the task reads the pull request of the thread's primary row when it has none.
+     */
     public static function pullRequestTask(Thread $thread): ?YakTask
     {
-        return $thread->pullRequestTask();
+        $task = $thread->pullRequestTask();
+        $row = $task !== null && blank($task->pr_url) ? $thread->primaryRepository()->first() : null;
+
+        if ($row?->pull_request_url !== null && $row->pull_request_number !== null) {
+            $task->forceFill(['pr_url' => $row->pull_request_url, 'pr_number' => $row->pull_request_number])->syncOriginalAttributes(['pr_url', 'pr_number']);
+        }
+
+        return $task;
     }
 
     /**
