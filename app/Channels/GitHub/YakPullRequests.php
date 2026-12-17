@@ -47,7 +47,8 @@ class YakPullRequests
 
     /**
      * Whether a person asked for every piece of Yak work that changed the pull request, through a `/yak` request or a
-     * turn in a thread that links it, so Yak's commits there count as that person's. Fails closed: no recorded work means no.
+     * turn in a thread that links it, so Yak's commits there count as that person's. Each task needs its own linked requester (`author_user_id`); a follow-up
+     * does not inherit the root's. Fails closed: no recorded work means no.
      */
     public static function isPersonDriven(string $repoFullName, int $number): bool
     {
@@ -55,7 +56,7 @@ class YakPullRequests
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->whereRaw('LOWER(pr_url) = ?', [$url])->get();
 
         return $tasks->isNotEmpty()
-            && $tasks->every(fn (YakTask $task): bool => (PullRequestAuthor::forTask($task) ?? $task->rootTask()->author) !== null);
+            && $tasks->every(fn (YakTask $task): bool => $task->author !== null);
     }
 
     /** @return Builder<YakTask> */
