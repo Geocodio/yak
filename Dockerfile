@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
 FROM php:8.5-fpm AS base
 
+# The php:8.5-fpm tag moves with every PHP release, but a build that reuses a cached base layer keeps
+# the older PHP. 8.5.14 is the php.net security release of 2026-12-17; the build fails rather than ship
+# anything older.
+ARG PHP_MINIMUM_VERSION="8.5.14"
+RUN php -r 'exit(version_compare(PHP_VERSION, getenv("PHP_MINIMUM_VERSION"), ">=") ? 0 : 1);' \
+    || { echo "PHP $(php -r 'echo PHP_VERSION;') is older than the required $PHP_MINIMUM_VERSION. Build with --pull to fetch the current base image."; exit 1; }
+
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -11,6 +11,7 @@ use App\Enums\TurnState;
 use App\Jobs\AfterTurn\FinishRunYakTurnJob;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Threads\CloseEndedThreadJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RefreshSiblingBlocksJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
@@ -53,7 +54,7 @@ it('carries a three repo thread from start to close with one retry on the change
     config()->set('yak.max_attempts', 3);
     (new ChannelServiceProvider(app()))->boot();
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
-    Queue::fake()->except(ProcessWebhookJob::class);
+    Queue::fake()->except([ProcessWebhookJob::class, CloseEndedThreadJob::class]);
 
     $bodies = [];
     $pullNumbers = ['acme/app' => 11, 'acme/web' => 22];

@@ -8,8 +8,10 @@ use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Sleep;
 
 /**
@@ -33,6 +35,7 @@ use Illuminate\Support\Sleep;
  *     canMergeAnyway: bool,
  *     bypassRole: string|null,
  *     url: string|null,
+ *     closesThread: bool,
  * }
  */
 class PullRequestMerger
@@ -52,6 +55,7 @@ class PullRequestMerger
         private readonly GitHubAsPerson $github,
         private readonly RepositoryMergeSettings $settings,
         private readonly RecordPullRequestOutcome $outcome,
+        private readonly ThreadFamilyWork $familyWork,
     ) {}
 
     /**
@@ -118,7 +122,18 @@ class PullRequestMerger
 
         RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
 
-        return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false)]);
+        return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * Whether the merge ends the thread: nothing keeps its family open, so the queued close goes through. A closed
+     * sub-thread whose main thread still has work does not count. The page then leaves the thread at once instead of waiting for the sandbox to stop.
+     */
+    private function closesThread(ThreadRepository $row): bool
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+
+        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null;
     }
 
     /**
@@ -237,7 +252,7 @@ class PullRequestMerger
 
     /**
      * @param  'merged'|'head_moved'|'blocked'|'refused'|'needs_token'  $outcome
-     * @param  array{method?: string|null, branchDeleted?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, canMergeAnyway?: bool, bypassRole?: string|null}  $fields
+     * @param  array{method?: string|null, branchDeleted?: bool, closesThread?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, canMergeAnyway?: bool, bypassRole?: string|null}  $fields
      * @return MergeResult
      */
     private function result(ThreadRepository $row, string $outcome, array $fields = []): array
@@ -255,6 +270,7 @@ class PullRequestMerger
             'canMergeAnyway' => false,
             'bypassRole' => null,
             'url' => $row->pull_request_url,
+            'closesThread' => false,
             ...$fields,
         ];
     }

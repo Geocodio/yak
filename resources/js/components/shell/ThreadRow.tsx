@@ -167,7 +167,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
 
     return (
         // The name lets a row that changes group slide there; see `useListMotion`.
-        <div data-testid={`thread-row-${row.id}`} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
+        <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
                 <Link
                     href={show.url(row.id)}
