@@ -91,8 +91,12 @@ class UnpushedCommits
             ->whereIn('sandbox_state', [ThreadSandboxState::Running->value, ThreadSandboxState::Paused->value])
             ->whereNotNull('sandbox_container')
             ->get()
-            ->reject(fn (Thread $thread): bool => ThreadTurns::activeTurn($thread) !== null)
             ->each(function (Thread $thread): void {
+                // A turn may have started while the sweep pushed the threads before this one.
+                if (ThreadTurns::activeTurn($thread) !== null) {
+                    return;
+                }
+
                 try {
                     $this->sandbox->holdAwake($thread, 300, 'unpushed-commits');
 
