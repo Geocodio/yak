@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
+import { rankRepositories } from './rankRepositories';
 
 /** The `@query` the caret sits in: it starts the text or follows whitespace, and holds no whitespace itself. */
 export function findAtMention(text: string, caret: number): { start: number; query: string } | null {
@@ -18,11 +19,9 @@ export function findRepositoryMentions(text: string, slugs: string[]): { start: 
         .map((match) => ({ start: match.index, end: match.index + match[0].length }));
 }
 
-/** Repositories whose slug contains the typed query, case-insensitively. */
+/** Repositories that match the typed query, best match first; see `rankRepositories`. */
 export function filterRepositories(slugs: string[], query: string): string[] {
-    const needle = query.toLowerCase();
-
-    return slugs.filter((slug) => slug.toLowerCase().includes(needle));
+    return rankRepositories(slugs, query);
 }
 
 /**

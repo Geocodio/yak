@@ -48,6 +48,8 @@ export type Shell = {
     /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
     announceUpdateReady(version: string): void;
     announceUpdateStaged(): void;
+    /** "Restart to Update" from the update check dialog; does nothing unless an update is staged. */
+    restartToUpdate(): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
@@ -565,15 +567,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         pushState(tabs.state);
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
-    ipcMain.on('desktop:restart-to-update', (event) => {
+    function restartToUpdateIfAllowed(isAllowed: boolean): void {
         void restartToUpdate({
-            isAllowed: isBridgeSender(senderOf(event)) && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
+            isAllowed: isAllowed && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
             guard: quitGuard,
             prepareUpdateInstall: prepareForUpdate,
             recover: recoverFromInstall,
             restart: options.restartToUpdate,
         });
-    });
+    }
+    ipcMain.on('desktop:restart-to-update', (event) => restartToUpdateIfAllowed(isBridgeSender(senderOf(event))));
 
     function announceUpdateStaged(): void {
         isUpdateStaged = true;
@@ -692,5 +695,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         navigateActiveTab,
         announceUpdateReady,
         announceUpdateStaged,
+        restartToUpdate: () => restartToUpdateIfAllowed(true),
     };
 }

@@ -65,6 +65,52 @@ test('shows the pull requests of a multi-repository thread in merge order, a fai
     expect(sent.body).toMatchObject({ order: [2, 1] });
 });
 
+test('keeps each pull request chip on one line: a long title or repository name truncates and the CI badge never wraps', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
+        const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
+        const passing = { status: 'passing', passedChecks: 3, totalChecks: 3, checks: [] };
+        Object.assign(rows[0], { title: 'Typing a team or user ID (digits only, for example 353564) into the command palette or the search box now finds it', ci: passing });
+        Object.assign(rows[1], { repo: 'acme/customer-notifications-service', number: 12345, ci: passing });
+    });
+
+    for (const repo of ['acme/api', 'acme/customer-notifications-service']) {
+        const chip = page.getByTestId(`conversation-pr-chip-${repo}`);
+        const badge = chip.getByText('CI passing', { exact: true });
+        await expect(badge).toBeVisible();
+
+        // One rectangle per rendered line of the badge text.
+        const badgeLines = await badge.evaluate((element) => {
+            const range = document.createRange();
+            range.selectNodeContents(element);
+
+            return new Set(Array.from(range.getClientRects(), (rect) => Math.round(rect.top))).size;
+        });
+        expect(badgeLines).toBe(1);
+
+        const badgeBox = await badge.boundingBox();
+        const chipBox = await chip.boundingBox();
+        expect(chipBox!.x + chipBox!.width).toBeLessThanOrEqual(390);
+        expect(badgeBox!.x + badgeBox!.width).toBeLessThanOrEqual(chipBox!.x + chipBox!.width);
+    }
+});
+
+test('shows the full reference and title of a cut-off pull request chip on hover, and no tooltip when nothing is cut off', async ({ yak, page }) => {
+    const longTitle = 'Typing a team or user ID (digits only, for example 353564) into the command palette or the search box now finds it';
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
+        const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
+        Object.assign(rows[0], { title: longTitle });
+        Object.assign(rows[1], { title: 'Fix', ci: null });
+    });
+
+    await page.getByTestId('conversation-pr-chip-acme/api').hover();
+    await expect(page.getByRole('tooltip')).toHaveText(`acme/api#412 ${longTitle}`);
+
+    await page.getByTestId('conversation-pr-chip-acme/web').hover();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
 test('says who opened each pull request and offers the starter to connect GitHub when Yak opened it', async ({ yak, page }) => {
     await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
         const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;

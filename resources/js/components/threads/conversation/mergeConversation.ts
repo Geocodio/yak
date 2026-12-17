@@ -41,6 +41,7 @@ function sendOrderPlaces(messages: ThreadMessage[], anchorOf: (message: ThreadMe
  * - a read message with `readAfterSequence` follows every event at or below that sequence and precedes every later one;
  * - a message read live follows the event at its `readSequences` entry, or the answer when none is known, at the end of the events;
  * - a message the server already marks read without a sequence is earlier history and keeps send order at the top;
+ * - a cancelled message is never hidden: Claude may have acted on it before its turn ended, so it shows as settled history like a read one;
  * - the person's messages never pass each other: a message read later than one sent after it moves up beside that one.
  */
 export function mergeConversation(messages: ThreadMessage[], readUuids: string[], items: ConversationItem[], readSequences: Record<string, number> = {}): ConversationEntry[] {
@@ -48,15 +49,16 @@ export function mergeConversation(messages: ThreadMessage[], readUuids: string[]
     const unique = new Map<string, ThreadMessage>();
     messages.forEach((message) => unique.set(message.uuid ?? message.id, message));
 
-    const visible = [...unique.values()].filter((message) => message.state !== 'cancelled').sort(sameTime);
-    const isRead = (message: ThreadMessage) => message.state === 'read' || (message.uuid !== null && live.has(message.uuid));
+    const visible = [...unique.values()].sort(sameTime);
+    const isSettled = (message: ThreadMessage) => message.state === 'read' || message.state === 'cancelled';
+    const isRead = (message: ThreadMessage) => isSettled(message) || (message.uuid !== null && live.has(message.uuid));
     const anchorOf = (message: ThreadMessage): number | null => message.readAfterSequence ?? (message.uuid === null ? null : (readSequences[message.uuid] ?? null));
 
-    const history = visible.filter((message) => message.state === 'read' && message.readAfterSequence === null);
+    const history = visible.filter((message) => isSettled(message) && anchorOf(message) === null);
     const readInSendOrder = visible.filter((message) => isRead(message) && anchorOf(message) !== null);
     const places = sendOrderPlaces(readInSendOrder, anchorOf);
     const anchored = [...readInSendOrder].sort((a, b) => places.get(a)! - places.get(b)!);
-    const justRead = visible.filter((message) => isRead(message) && message.state !== 'read' && anchorOf(message) === null);
+    const justRead = visible.filter((message) => isRead(message) && !isSettled(message) && anchorOf(message) === null);
     const pending = visible.filter((message) => !isRead(message));
 
     const events = new Map<string, ConversationItem>();
