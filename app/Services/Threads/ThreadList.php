@@ -21,6 +21,7 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
+use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\PublicTextCheck;
@@ -1115,9 +1116,9 @@ class ThreadList
 
     /**
      * Open threads with a pull request whose newest walkthrough recording has no video yet, keyed by thread id.
-     * Mirrors the Rendering chip of the walkthrough card: a script newer than the cut and than the last failed
-     * render. A recording older than RENDER_GRACE_MINUTES no longer counts, so a render that died without a word
-     * never keeps a thread out of review. Three queries however many threads.
+     * A script newer than the cut whose render has not yet failed on every try of RenderWalkthroughJob. A recording
+     * older than RENDER_GRACE_MINUTES no longer counts, so a render that died without a word never keeps a thread
+     * out of review. Three queries however many threads.
      *
      * @param  Collection<int, Thread>  $threads
      * @return array<int, bool>
@@ -1153,10 +1154,10 @@ class ThreadList
             ->keyBy(fn (Artifact $artifact): string => $artifact->yak_task_id . ':' . $artifact->role);
 
         $failures = VideoMetric::query()->withoutGlobalScopes()
-            ->whereIn('id', VideoMetric::query()->withoutGlobalScopes()->whereIn('yak_task_id', $taskIds->values()->all())->groupBy('yak_task_id')->selectRaw('max(id)'))
+            ->whereIn('yak_task_id', $taskIds->values()->all())
             ->where('status', VideoMetric::STATUS_FAILED)
             ->get(['yak_task_id', 'created_at'])
-            ->keyBy('yak_task_id');
+            ->groupBy('yak_task_id');
 
         $since = $now->copy()->subMinutes(self::RENDER_GRACE_MINUTES);
         $rendering = [];
@@ -1164,13 +1165,16 @@ class ThreadList
         foreach ($taskIds as $threadId => $taskId) {
             $script = $artifacts->get($taskId . ':script');
             $cut = $artifacts->get($taskId . ':cut');
-            $failedAt = $failures->get($taskId)?->created_at;
+            // A failed try is retried, so only as many failures as the job has tries end the wait.
+            $failedTries = $script?->created_at === null ? 0 : $failures->get($taskId, collect())
+                ->filter(fn (VideoMetric $metric): bool => $metric->created_at !== null && $metric->created_at->greaterThanOrEqualTo($script->created_at))
+                ->count();
 
             $isRendering = $script !== null
                 && $script->created_at !== null
                 && $script->created_at->greaterThan($since)
                 && ($cut === null || $cut->id < $script->id)
-                && ($failedAt === null || $failedAt->lessThan($script->created_at));
+                && $failedTries < RenderWalkthroughJob::TRIES;
 
             if ($isRendering) {
                 $rendering[(int) $threadId] = true;

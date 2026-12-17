@@ -80,7 +80,7 @@ it('holds the review until the walkthrough video has rendered', function () {
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'Checks passed · your review']);
 });
 
-it('sends the pull request to review when the walkthrough render failed or never finished', function () {
+it('sends the pull request to review once the walkthrough render failed every try or never finished', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);
     $failed = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     $stale = Thread::factory()->create(['created_by_user_id' => $owner->id]);
@@ -89,6 +89,10 @@ it('sends the pull request to review when the walkthrough render failed or never
     $failedTask = YakTask::factory()->create(['thread_id' => $failed->id, 'branch_name' => 'yak/failed']);
     $staleTask = YakTask::factory()->create(['thread_id' => $stale->id, 'branch_name' => 'yak/stale']);
     Artifact::factory()->create(['yak_task_id' => $failedTask->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subMinutes(5)]);
+    VideoMetric::factory()->create(['yak_task_id' => $failedTask->id, 'status' => VideoMetric::STATUS_FAILED, 'created_at' => now()->subMinutes(2)]);
+
+    expect(rowOf($owner, $failed))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Rendering walkthrough']);
+
     VideoMetric::factory()->create(['yak_task_id' => $failedTask->id, 'status' => VideoMetric::STATUS_FAILED, 'created_at' => now()]);
     Artifact::factory()->create(['yak_task_id' => $staleTask->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subHours(2)]);
 
