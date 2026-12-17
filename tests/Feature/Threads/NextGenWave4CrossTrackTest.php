@@ -140,6 +140,7 @@ it('carries a three repo thread from start to close with one retry on the change
             return match (true) {
                 str_contains($line, '/home/yak/extras/docs') && str_contains($line, 'ls-files') => Process::result("README.md\n"),
                 str_contains($line, '/home/yak/extras/web') && str_contains($line, 'rev-list') => Process::result('1'),
+                str_contains($line, '/home/yak/extras/web') && str_contains($line, 'rev-parse HEAD') => Process::result('abc'),
                 default => Process::result(),
             };
         }

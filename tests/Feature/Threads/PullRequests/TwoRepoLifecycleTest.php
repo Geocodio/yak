@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\RecordPullRequestOutcome;
+use App\Enums\RepositorySetupStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Jobs\Threads\RetryRepositoryCiJob;
@@ -8,11 +9,13 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Teleport\EnsurePushedBranch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use App\Services\Threads\ThreadSandbox;
+use App\Services\Threads\UnpushedCommits;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -94,4 +97,52 @@ it('keeps a manifest that links a sandbox path out of the stray work commit', fu
 
     $commands = collect($sandboxes->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->all();
     expect($commands)->toContain('git -C /home/yak/extras/web add -- src/Widget.php');
+});
+
+it('pushes a changes repo whose setup never finished, and flags the thread when GitHub refuses the push', function () {
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main', 'ci_system' => 'none']);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/api', 'branch' => 'yak/rename']);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/rename', 'setup_status' => RepositorySetupStatus::Setup]);
+
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('2'));
+    $sandboxes->queueExecResult(Process::result(errorOutput: 'remote: Internal Server Error', exitCode: 128));
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toBe('Could not push acme/web: remote: Internal Server Error')
+        ->unpushed_commits_attempts->toBe(1);
+});
+
+it('flags the thread when publishing a changes repo fails before the push', function () {
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web']);
+    app(SandboxManager::class)->queueExecResult(new RuntimeException('Instance is frozen'));
+
+    app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+
+    expect($thread->fresh()->unpushed_commits_error)->toBe('Could not push acme/web: Instance is frozen');
+});
+
+it('retries the changes repos on every push of the thread and keeps their failure when the primary push works', function () {
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'default_branch' => 'main']);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'unpushed_commits_error' => 'Could not push acme/web: timeout', 'unpushed_commits_attempts' => 2, 'unpushed_commits_at' => now()]);
+    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web', 'sandbox_path' => '/home/yak/extras/web', 'branch' => 'yak/rename']);
+    $primary = Mockery::mock(EnsurePushedBranch::class);
+    $primary->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(false);
+    app()->instance(EnsurePushedBranch::class, $primary);
+
+    $sandboxes = app(SandboxManager::class);
+    $sandboxes->queueExecResult(Process::result());
+    $sandboxes->queueExecResult(Process::result('1'));
+    $sandboxes->queueExecResult(Process::result(errorOutput: 'fatal: unable to access GitHub', exitCode: 128));
+
+    app(UnpushedCommits::class)->push($thread->fresh());
+
+    expect($thread->fresh())
+        ->unpushed_commits_error->toBe('Could not push acme/web: fatal: unable to access GitHub')
+        ->unpushed_commits_attempts->toBe(3);
 });

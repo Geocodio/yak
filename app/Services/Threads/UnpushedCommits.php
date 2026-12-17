@@ -39,10 +39,6 @@ class UnpushedCommits
 
         try {
             $this->pushedBranch->pushPrimaryIfBehind($thread);
-
-            if (ThreadPublishGuard::holdsBack($thread)) {
-                app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
-            }
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Could not push the thread branch', ['thread_id' => $thread->id, 'error' => $e->getMessage()]);
 
@@ -51,9 +47,10 @@ class UnpushedCommits
                 'unpushed_commits_attempts' => min(255, $thread->unpushed_commits_attempts + 1),
                 'unpushed_commits_at' => now(),
             ])->save();
-
-            return;
         }
+
+        // The extra repositories go out on every push too, so the sweep retries them and their failure is not cleared above.
+        app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
 
         if ($thread->unpushed_commits_error === null && $thread->unpushed_commits_at !== null) {
             $thread->forceFill(['unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();

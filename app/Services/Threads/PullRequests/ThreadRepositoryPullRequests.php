@@ -21,7 +21,9 @@ use Illuminate\Support\Facades\Log;
 /**
  * Publishes the extra changes repos of a thread after a turn: commits stray
  * work, pushes each repo that is ahead of its default branch and hands it to
- * CI. Context repos and repos without commits are never touched.
+ * CI. Context repos and repos without commits are never touched. A repo whose
+ * setup never finished is still pushed, and every failure flags the thread so
+ * the sweep retries it and the thread shows it.
  */
 class ThreadRepositoryPullRequests
 {
@@ -44,7 +46,7 @@ class ThreadRepositoryPullRequests
         $rows = ThreadRepository::query()
             ->where('thread_id', $thread->id)
             ->where('role', RepositoryRole::Changes->value)
-            ->where('setup_status', RepositorySetupStatus::Ready->value)
+            ->whereNotIn('setup_status', [RepositorySetupStatus::Pending->value, RepositorySetupStatus::Cloning->value])
             ->orderBy('id')
             ->get();
 
@@ -53,6 +55,7 @@ class ThreadRepositoryPullRequests
                 $this->publish($thread, $row);
             } catch (\Throwable $exception) {
                 Log::channel('yak')->warning('Publishing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $exception->getMessage()]);
+                $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}");
             }
         }
     }
@@ -66,7 +69,8 @@ class ThreadRepositoryPullRequests
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
-        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
+        // GitHub already has the head when it reported it or Yak pushed it, so pushing again would hand the same commit to CI twice.
+        if ($ahead === 0 || ($row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
             return;
         }
 
@@ -87,11 +91,7 @@ class ThreadRepositoryPullRequests
         if ($push->failed()) {
             Log::channel('yak')->warning('Pushing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $push->errorOutput()]);
 
-            $thread->forceFill([
-                'unpushed_commits_error' => mb_substr(SecretRedactor::redact("Could not push {$row->repo}: " . trim($push->errorOutput())), 0, 500),
-                'unpushed_commits_attempts' => min(255, $thread->unpushed_commits_attempts + 1),
-                'unpushed_commits_at' => now(),
-            ])->save();
+            $this->flagUnpushed($thread, "Could not push {$row->repo}: " . trim($push->errorOutput()));
 
             return;
         }
@@ -104,6 +104,18 @@ class ThreadRepositoryPullRequests
             // GitHub had this commit already, so no new result comes to open the pull request that waited for the owner.
             OpenRepositoryPullRequestJob::dispatch($row->id);
         }
+    }
+
+    /**
+     * Counts one attempt for each push of the thread, however many of its repositories fail in it.
+     */
+    private function flagUnpushed(Thread $thread, string $error): void
+    {
+        $thread->forceFill([
+            'unpushed_commits_attempts' => $thread->unpushed_commits_error === null ? min(255, $thread->unpushed_commits_attempts + 1) : $thread->unpushed_commits_attempts,
+            'unpushed_commits_error' => mb_substr(SecretRedactor::redact($error), 0, 500),
+            'unpushed_commits_at' => now(),
+        ])->save();
     }
 
     private function head(Thread $thread, ThreadRepository $row): string
