@@ -67,8 +67,10 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
 
         if ($pull === null) {
             try {
-                // The task's summary speaks for the task's own repository only; another repository's pull request is described by the subjects of its own commits.
-                $subjects = $task !== null && $task->repo === $row->repo ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
+                // The task's summary speaks for the task's own repository only, and only when it is the "## Summary" report the prompt asks for: a turn can end on a
+                // wrap-up line after waiting on background work. Otherwise the pull request is described by the subjects of its own commits.
+                $isTaskReport = $task !== null && $task->repo === $row->repo && preg_match('/^##\s+Summary\s*$/mi', (string) $task->result_summary) === 1;
+                $subjects = $isTaskReport ? null : self::commitSubjects($github->branchCommitMessages($installationId, $fullName, $base, $branch));
                 $summary = $subjects === null ? $task->result_summary : ($subjects === [] ? null : "## Summary\n\n- " . implode("\n- ", $subjects));
                 $prData = [
                     'title' => $this->title($thread, $task, $row->repo, $subjects),
@@ -113,9 +115,9 @@ class OpenRepositoryPullRequestJob implements ShouldQueue
     }
 
     /**
-     * The title of a pull request. For the task's own repository: the generated title, else the first line of the
-     * summary that is not a heading (a summary starts with "## Summary"). For another repository, whose `$subjects`
-     * are its commit subjects: a title generated from them, else the first of them. Else a neutral fallback.
+     * The title of a pull request. For the task's own repository with a "## Summary" report: the generated title, else the
+     * first line of the summary that is not a heading. Otherwise `$subjects` are the branch's commit subjects: a title
+     * generated from them, else the first of them. Else a neutral fallback.
      *
      * @param  list<string>|null  $subjects
      */
