@@ -1037,6 +1037,19 @@ it('withdraws the finding rows of a refuted first-review finding, folded into th
         ->and($review->findings()->where('source', 'deep')->count())->toBe(0);
 });
 
+it('withdraws the finding rows of a refuted first-review finding on a stale review, as the verdict drops it', function () {
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(['head' => ['sha' => 'ffffffffffffffffffffffffffffffffffffffff']]);
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1, null)], 'summary' => 'x', 'decision' => []]]]);
+    $bodyFinding = PrReviewFinding::factory()->for($review, 'review')->create(['pr_url' => $review->pr_url, 'finding_number' => 1, 'source' => 'fast', 'placement' => 'body']);
+
+    ($this->publish)($review->fresh(), publisherResult([
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]),
+    ]));
+
+    expect($bodyFinding->fresh()->resolution_status)->toBe('withdrawn');
+});
+
 it('does not duplicate the finding rows on a second publish', function () {
     $review = publisherReview($this->task);
     $result = publisherResult([publisherCandidate()]);

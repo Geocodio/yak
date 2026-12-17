@@ -261,7 +261,7 @@ class DeepReviewPublisher
 
         $this->attempt($task, 'record the deep review findings', fn () => app(ReviewFindingRecorder::class)->recordDeep(
             $review, $result, $placements, $storedCandidates, $commentRows,
-            $isStale ? [] : array_keys($fast['refutedNumbers']),
+            array_keys($fast['refutedNumbers']),
         ));
 
         $this->attempt($task, 'record the deep review telemetry', fn () => Telemetry::record('review.deep_submitted', [
