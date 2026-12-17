@@ -56,6 +56,7 @@ test.describe('ready to start', () => {
         await description(page).fill('Fix the flaky checkout test');
         await page.getByRole('button', { name: 'Primary repository' }).click();
         await page.getByRole('option', { name: 'acme/site' }).click();
+        await expect(page.getByTestId('repo-search-menu')).toHaveCount(0);
         await page.getByTestId('add-repo').click();
         await page.getByRole('option', { name: 'acme/api' }).click();
         await page.getByTestId('start-mode-research').click();
