@@ -117,6 +117,17 @@ it('says that a merge leaves the thread open while another of its pull requests 
     expect(runMerge($world)->result['closesThread'])->toBeFalse();
 });
 
+it('says that merging a closed sub-thread leaves the thread open while its main thread has work', function () {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
+    $world = mergeWorld();
+    $child = Thread::factory()->child($world['thread'])->create(['status' => ThreadStatus::Closed]);
+    $world['row']->forceFill(['thread_id' => $child->id])->save();
+    ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['merged' => true])]);
+
+    expect(runMerge($world)->result['closesThread'])->toBeFalse();
+});
+
 it('merges an unstable pull request when only optional checks fail', function () {
     $world = mergeWorld();
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['mergeStateStatus' => 'UNSTABLE'], 'WRITE', [passedCheck('tests', true), failedCheck('lint', false)])), 'api.github.com/repos/*' => Http::response(['merged' => true])]);

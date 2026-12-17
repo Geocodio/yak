@@ -126,14 +126,14 @@ class PullRequestMerger
     }
 
     /**
-     * Whether the merge ends the thread: it is closed already, or nothing keeps its family open, so the queued close
-     * goes through. The page then leaves the thread at once instead of waiting for the sandbox to stop.
+     * Whether the merge ends the thread: nothing keeps its family open, so the queued close goes through. A closed
+     * sub-thread whose main thread still has work does not count. The page then leaves the thread at once instead of waiting for the sandbox to stop.
      */
     private function closesThread(ThreadRepository $row): bool
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        return $thread !== null && (! $thread->isOpen() || $this->familyWork->reasonToStayOpen($thread) === null);
+        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null;
     }
 
     /**

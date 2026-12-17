@@ -192,6 +192,50 @@ test.describe('closing and deleting a thread', () => {
         expect(page.url()).toContain('/threads/thread01');
     });
 
+    test('a close that fails after the page has fallen in still gives the page back', async ({ yak, page }) => {
+        await yak.open('thread/cards/with-pull-request');
+        let answer = () => {};
+        const answered = new Promise<void>((resolve) => {
+            answer = resolve;
+        });
+        yak.answer('POST', '/threads/thread01/close', async () => {
+            await answered;
+
+            return { status: 500, body: 'Server error' };
+        });
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-close').click();
+        await page.getByTestId('thread-close-confirm').click();
+        await expect(page.getByTestId('app-content')).toHaveCSS('opacity', '0');
+        answer();
+
+        await expect(page.getByTestId('thread-black-hole')).not.toBeAttached();
+        await expect(page.getByTestId('app-content')).toHaveCSS('opacity', '1');
+        expect(page.url()).toContain('/threads/thread01');
+    });
+
+    test('under reduced motion a quick close still goes on to the next thread of the sidebar', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        yak.serve('thread/live/other');
+        await yak.open('thread/cards/with-pull-request', (props) => {
+            const list = props.threadList!;
+            list.threads = [...list.threads, { ...list.threads[0], id: 'thread02', title: 'Fix the billing export', isStarred: false }];
+        });
+        // The close is done by the time the page hears back, and the run says to go home.
+        yak.answer('POST', '/threads/thread01/close', () => {
+            yak.props.actionRuns = { 'thread.close': run('thread.close', 'done', { result: { redirectTo: '/' } }) };
+            yak.props.flash = { ...yak.props.flash, startedRunId: 21 };
+        });
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-close').click();
+        await page.getByTestId('thread-close-confirm').click();
+
+        await expect(page).toHaveURL('/threads/thread02');
+        expect(yak.sentTo('GET', '/')).toHaveLength(0);
+    });
+
     test('Back while the black hole plays stops it, and the page the person went back to shows', async ({ yak, page }) => {
         const thread = yak.serve('thread/cards/with-pull-request');
         await yak.open('changelog', (props) => {

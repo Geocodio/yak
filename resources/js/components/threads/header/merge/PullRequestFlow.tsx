@@ -321,9 +321,10 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
 
         if (closesThread) {
             setOpenMenu(null);
-            leaveEndedThread(thread.id, thread.parentThreadId);
+            // The whole family closes with it, so the person leaves from the main thread.
+            leaveEndedThread(thread.rootThreadId ?? thread.id, null);
         }
-    }, [thread.id, thread.parentThreadId]);
+    }, [thread.id, thread.rootThreadId]);
 
     // A run this browser started has ended: open what its result asks for, and celebrate a merge.
     useEffect(() => {

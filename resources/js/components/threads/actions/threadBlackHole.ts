@@ -110,7 +110,11 @@ export function openBlackHole(threadId: string): BlackHole {
     const target = swallowedElement();
 
     if (target === null || document.hidden || prefersReducedMotion() || typeof target.animate !== 'function') {
-        return NONE;
+        // Registered all the same, so the page knows this close leaves by itself.
+        const none: BlackHole = { ...NONE, restore: () => none.release(), release: () => active.get(threadId) === none && active.delete(threadId) };
+        active.set(threadId, none);
+
+        return none;
     }
 
     const box = target.getBoundingClientRect();
@@ -174,6 +178,7 @@ export function openBlackHole(threadId: string): BlackHole {
     let isEnding = false;
     let left = false;
     let finishing: Promise<boolean> | null = null;
+    let isRestoring = false;
 
     let stopWatching = () => {};
     const release = () => {
@@ -198,12 +203,17 @@ export function openBlackHole(threadId: string): BlackHole {
     });
 
     /** The core swells once and closes, and the rings fade with it. */
+    let collapsing: Promise<unknown> | null = null;
     const collapseCore = (): Promise<unknown> => {
-        const collapse = core.animate(coreCollapseKeyframes(), { duration: BLACK_HOLE.collapseTime, easing: 'ease-in', fill: 'forwards' });
-        const fade = field.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BLACK_HOLE.collapseTime, fill: 'forwards' });
-        animations.push(collapse, fade);
+        collapsing ??= (() => {
+            const collapse = core.animate(coreCollapseKeyframes(), { duration: BLACK_HOLE.collapseTime, easing: 'ease-in', fill: 'forwards' });
+            const fade = field.animate([{ opacity: 1 }, { opacity: 0 }], { duration: BLACK_HOLE.collapseTime, fill: 'forwards' });
+            animations.push(collapse, fade);
 
-        return Promise.allSettled([collapse.finished, fade.finished]);
+            return Promise.allSettled([collapse.finished, fade.finished]);
+        })();
+
+        return collapsing;
     };
 
     const blackHole: BlackHole = {
@@ -220,19 +230,21 @@ export function openBlackHole(threadId: string): BlackHole {
                 stopWatching();
                 await collapseCore();
 
-                return !isReleased;
+                return !isReleased && !isRestoring;
             })();
 
             return finishing;
         },
         restore: () => {
-            if (isReleased || isEnding) {
+            if (isReleased || isRestoring) {
                 return;
             }
+            isRestoring = true;
             isEnding = true;
             stopWatching();
-            // The page plays its fall backwards, quicker, from wherever it is.
+            // The page plays its fall backwards, quicker, from wherever it is, also once it has fallen in all the way.
             swallow.updatePlaybackRate(-BLACK_HOLE.swallowTime / BLACK_HOLE.restoreTime);
+            swallow.play();
             rows.animations.forEach((animation) => animation.reverse());
             void Promise.allSettled([swallow.finished, collapseCore()]).then(release);
         },

@@ -98,6 +98,8 @@ class ThreadList
         };
         $searchText = trim($search ?? '');
         $roots = self::rootsQuery($user, $status, $filter === ThreadListFilter::Review)
+            // Only the web sidebar drops a closing thread; the apps show it as `closing`.
+            ->when($withSidebarExtras && $status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->when($filter === ThreadListFilter::Mine, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user)->orWhere(fn (Builder $query) => self::asksForReviewFrom($query, $user))))
             ->when($filter === ThreadListFilter::Review, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user))->where(fn (Builder $query) => self::withOpenPullRequest($query)))
             ->when($filter === ThreadListFilter::StartedByYak, fn (Builder $query) => $query->whereNull('created_by_user_id'))
@@ -235,7 +237,6 @@ class ThreadList
             ->listed()
             ->whereNull('parent_thread_id')
             ->when($status !== null, fn (Builder $query) => $query->where('status', $status))
-            ->when($status === 'open', fn (Builder $query) => self::withoutClosing($query))
             ->select('threads.*')
             ->addSelect(['latest_run_id' => self::latestRunId()])
             ->withExists('shares as is_shared')
