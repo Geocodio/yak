@@ -19,6 +19,7 @@ use App\Services\Push\PullRequestPush;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
@@ -247,4 +248,23 @@ it('keeps the push when the broadcast fails', function () {
     recordStates($this->thread);
 
     $this->endpoint->assertSentTo($this->ownerDevice->endpoint);
+});
+
+it('takes the unique lock of a pass only once the open transaction commits', function () {
+    $thread = Thread::factory()->create();
+    releaseStateLocks($thread);
+    Bus::fake([RecordThreadStatesJob::class]);
+    $lockKey = 'laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $thread->id;
+
+    DB::transaction(function () use ($thread, $lockKey): void {
+        RecordThreadStatesJob::dispatchFor($thread->id);
+
+        $lock = Cache::lock($lockKey);
+        expect($lock->get())->toBeTrue();
+        $lock->release();
+        Bus::assertNotDispatched(RecordThreadStatesJob::class);
+    });
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
+    expect(Cache::lock($lockKey)->get())->toBeFalse();
 });

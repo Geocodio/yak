@@ -1,4 +1,4 @@
-import { Deferred, Head, router } from '@inertiajs/react';
+import { Deferred, Head, Link, router } from '@inertiajs/react';
 import { Badge, Button, EmptyState, Skeleton } from '@geocodio/console-ui';
 import { AlertTriangle, KeyRound, Lock, Plus, RefreshCw, Terminal } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -12,6 +12,7 @@ import { EditAccountDialog } from '@/components/accounts/EditAccountDialog';
 import { RemoveAccountDialog } from '@/components/accounts/RemoveAccountDialog';
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
+import { usage } from '@/routes';
 import type { PageProps } from '@/types/shared';
 import type { ClaudeAccount, ModelFamily } from '@/types/claudeAccounts';
 
@@ -127,7 +128,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
 
             <div className="flex flex-col gap-8">
                 <div>
-                    <p className="max-w-[620px] text-[13px] leading-relaxed text-muted">Secrets are stored encrypted and never shown again.</p>
+                    <p className="max-w-[620px] text-[13px] leading-relaxed text-muted">Secrets are stored encrypted and never shown again. See how close each account is to its limits on the <Link href={usage.url()} className={`rounded-[3px] text-accent-text underline ${FOCUS}`} data-testid="usage-link">Usage page</Link>.</p>
                 </div>
 
                 <section className="flex flex-col gap-3" aria-labelledby="mine-heading">

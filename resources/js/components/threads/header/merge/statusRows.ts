@@ -23,11 +23,12 @@ function checksLine(row: RowFacts): StatusLine {
         return { key: 'checks', tone: ci?.status === 'failing' ? 'fail' : 'running', label: ci?.status === 'failing' ? 'Required checks failing' : 'Checks running', note };
     }
 
-    if (ci === null || ci.totalChecks === 0) {
+    if (ci === null) {
         return { key: 'checks', tone: 'muted', label: 'No checks' };
     }
 
-    const note = `${ci.passedChecks} of ${ci.totalChecks}`;
+    // A CI answer without a per-check list still says whether the checks passed.
+    const note = ci.totalChecks > 0 ? `${ci.passedChecks} of ${ci.totalChecks}` : undefined;
 
     return ci.status === 'passing' ? { key: 'checks', tone: 'ok', label: 'Checks passed', note } : ci.status === 'failing' ? { key: 'checks', tone: 'fail', label: 'Checks failed', note } : { key: 'checks', tone: 'running', label: 'Checks running', note };
 }

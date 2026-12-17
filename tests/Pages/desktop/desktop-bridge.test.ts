@@ -20,9 +20,7 @@ const fakeBridge = () => {
 test('a thread that waits for the person puts the dot on the Mac app tab', async ({ yak, page }) => {
     await page.addInitScript(fakeBridge);
     await yak.open('thread/working', (props) => {
-        props.request.status = { key: 'needs_you', label: 'Needs you', tone: 'warn' };
-        // The tab shows the state the thread list shows.
-        props.threadList!.threads[0].viewerState = 'needs_you';
+        props.threadList!.threads.find((row) => row.id === props.thread.id)!.viewerState = 'needs_you';
     });
 
     await expect.poll(() => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls)).toContain('status:needsYou');
