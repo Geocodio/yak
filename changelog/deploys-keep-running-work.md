@@ -1,4 +1,4 @@
 ---
-title: "An update of Yak no longer cuts off a walkthrough render or other work; anything it does stop restarts at once"
+title: "Updating Yak no longer cuts off a walkthrough render or other running work"
 kind: fix
 ---

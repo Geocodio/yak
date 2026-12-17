@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\RenderVideoJob;
 use App\Jobs\RenderWalkthroughJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
@@ -7,6 +8,7 @@ use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Support\Tasks\VideoRenderStatus;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 
 function taskWithFootage(int $minutesAgo = 30): YakTask
 {
@@ -16,6 +18,13 @@ function taskWithFootage(int $minutesAgo = 30): YakTask
         'role' => 'manifest',
         'filename' => 'manifest.json',
         'disk_path' => "{$task->id}/manifest.json",
+        'created_at' => now()->subMinutes($minutesAgo),
+    ]);
+    Artifact::factory()->for($task, 'task')->create([
+        'type' => 'file',
+        'role' => 'script',
+        'filename' => 'script.json',
+        'disk_path' => "{$task->id}/script.json",
         'created_at' => now()->subMinutes($minutesAgo),
     ]);
 
@@ -66,4 +75,51 @@ it('leaves fresh footage, finished renders and old history alone', function () {
     $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
 
     Queue::assertNothingPushed();
+});
+
+it('queues a lost legacy storyboard render as the legacy job', function () {
+    Queue::fake();
+    Storage::fake('artifacts');
+    $task = YakTask::factory()->create(['pr_url' => null]);
+    $raw = Artifact::factory()->for($task, 'task')->create(['type' => 'video', 'role' => 'raw', 'filename' => 'walkthrough.webm', 'disk_path' => "{$task->id}/walkthrough.webm", 'created_at' => now()->subMinutes(30)]);
+    Artifact::factory()->for($task, 'task')->create(['type' => 'file', 'role' => 'manifest', 'filename' => 'storyboard.json', 'disk_path' => "{$task->id}/storyboard.json", 'created_at' => now()->subMinutes(30)]);
+    Storage::disk('artifacts')->put("{$task->id}/storyboard.json", '{}');
+
+    $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+
+    Queue::assertPushed(RenderVideoJob::class, fn (RenderVideoJob $job): bool => $job->rawVideoArtifactId === $raw->id);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+});
+
+describe('on Redis', function () {
+    afterEach(fn () => stopStartedLocalRedis());
+
+    it('hands a render a dead worker held back to the queue instead of queueing a second one', function () {
+        $queue = redisQueueOnLocalServer();
+        $task = taskWithFootage();
+        $queue->pushRaw(json_encode(['uuid' => 'render-1', 'attempts' => 0]), 'yak-render');
+        expect($queue->pop('yak-render'))->not->toBeNull();
+
+        // The worker was killed at its timeout 20 minutes ago.
+        $this->travel(20)->minutes();
+        $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+
+        $job = $queue->pop('yak-render');
+        expect($job?->uuid())->toBe('render-1')
+            ->and($job->attempts())->toBe(2)
+            ->and(VideoMetric::query()->where('yak_task_id', $task->id)->exists())->toBeFalse();
+    });
+
+    it('leaves a render a live worker is running alone', function () {
+        $queue = redisQueueOnLocalServer();
+        $task = taskWithFootage();
+        $queue->pushRaw(json_encode(['uuid' => 'render-1', 'attempts' => 0]), 'yak-render');
+        expect($queue->pop('yak-render'))->not->toBeNull();
+
+        $this->travel(5)->minutes();
+        $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();
+
+        expect($queue->pop('yak-render'))->toBeNull()
+            ->and(VideoMetric::query()->where('yak_task_id', $task->id)->exists())->toBeFalse();
+    });
 });

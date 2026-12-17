@@ -1,38 +1,5 @@
 <?php
 
-use Illuminate\Queue\RedisQueue;
-use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Facades\Redis;
-
-/**
- * A real redis-server behind the queue's own connection, with a key prefix
- * so the command's prefix handling is exercised.
- */
-function redisQueueOnLocalServer(): RedisQueue
-{
-    $redis = startLocalRedis();
-
-    if ($redis === null) {
-        test()->markTestSkipped('redis-server is not installed.');
-    }
-
-    $GLOBALS['startedRedisServers'][] = $redis;
-    config([
-        'queue.default' => 'redis',
-        'database.redis.options.prefix' => 'yak-test-',
-        'database.redis.default.host' => '127.0.0.1',
-        'database.redis.default.port' => $redis['port'],
-        'database.redis.default.database' => 0,
-    ]);
-    app()->forgetInstance('redis');
-    Redis::clearResolvedInstance('redis');
-    app()->forgetInstance('queue');
-    Queue::clearResolvedInstance('queue');
-
-    /** @var RedisQueue */
-    return Queue::connection();
-}
-
 afterEach(fn () => stopStartedLocalRedis());
 
 it('hands a job a killed worker still held back to its queue', function () {
