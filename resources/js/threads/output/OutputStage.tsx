@@ -171,11 +171,14 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const hasCompany = live.others.length > 0;
     const scrollFraction = output.scroll.maxY !== null && output.scroll.maxY > 0 ? Math.min(1, Math.max(0, output.scroll.y / output.scroll.maxY)) : null;
 
+    const hasSpot = spot !== null;
+
     useEffect(() => {
-        if (target.kind === 'shared_file' && spot !== null && hasCompany && !isFollowing && scrollFraction !== null) {
+        if (target.kind === 'shared_file' && hasSpot && hasCompany && !isFollowing && scrollFraction !== null) {
             liveLayer.reportScroll(scrollFraction);
         }
-    }, [spot === null, hasCompany, isFollowing, scrollFraction]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- reports when the scroll or company changes, not when the target does
+    }, [hasSpot, hasCompany, isFollowing, scrollFraction]);
 
     useEffect(() => onPointer((pointer) => (pointer.anchor === null ? liveLayer.hideCursor() : liveLayer.sendCursor(pointer.anchor, pointer.x, pointer.y, pointer.mode))), [onPointer]);
 

@@ -214,7 +214,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             channel?.stopListening(LIST_CHANGED_EVENT, refreshQuietly);
             controllerRef.current?.abort();
         };
-    }, [filter, sources, starters, repos, userId]);
+    }, [filter, sources, starters, repos, userId, initialFilter, hasStoredFilters, hasPicks]);
 
     return { data, filter, setFilter: selectTab, returnTo, sources, setSources, starters, setStarters, repos, setRepos, clearFilters, applyView, isLoading, listGeneration };
 }

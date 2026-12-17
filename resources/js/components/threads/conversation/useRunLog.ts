@@ -87,6 +87,7 @@ export function useRunLog(url: string | null, isLive = false): {
             });
 
         return () => {
+            // oxlint-disable-next-line react-hooks/exhaustive-deps -- bumps the live generation on purpose to drop any answer in flight
             generation.current++;
         };
     }, [url, request, attempt]);

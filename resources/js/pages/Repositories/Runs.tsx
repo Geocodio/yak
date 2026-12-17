@@ -334,7 +334,6 @@ function RunDetail({ run, modelLabels, settingsUrl, onOpenLog }: { run: Reposito
 }
 
 export default function Runs({ header, runs, totalCount, selected, selectedUrl, shouldPoll, filters, isRunOpen, modelLabels, rerunSetupUrl, researchUrl, settingsUrl, listUrl, canResearch, yakConfig: fetchedYakConfig, actionRuns }: Props) {
-    const yakConfig = fetchedYakConfig.data ?? undefined;
     const action = useRouterAction();
     const [isListView, setIsListView] = useState(!isRunOpen);
     const [logTarget, setLogTarget] = useState<RunLogTarget | null>(null);

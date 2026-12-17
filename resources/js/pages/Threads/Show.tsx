@@ -633,9 +633,10 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const hasChanges = diffTotals !== null;
     const parentId = parent?.id ?? null;
     const parentTitle = parent?.title ?? null;
+    const boardCanStart = board?.canStart;
     const threadActions = useMemo(
         () => [
-            ...threadDataActions({ id: thread.id, branch: thread.branch, previewUrl: thread.preview.url, previewTargets: JSON.parse(previewTargetsKey), pullRequestUrl: pullRequest?.url ?? null, familyPullRequests: JSON.parse(familyKey), board: board === null ? null : { canStart: board.canStart } }),
+            ...threadDataActions({ id: thread.id, branch: thread.branch, previewUrl: thread.preview.url, previewTargets: JSON.parse(previewTargetsKey), pullRequestUrl: pullRequest?.url ?? null, familyPullRequests: JSON.parse(familyKey), board: boardCanStart === undefined ? null : { canStart: boardCanStart } }),
             ...showActions({
                 threadId: thread.id,
                 dockPanelIds: dockPanelKey === '' ? [] : dockPanelKey.split(','),
@@ -654,7 +655,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 },
             }),
         ],
-        [thread.id, thread.branch, thread.preview.url, previewTargetsKey, pullRequest?.url, dockPanelKey, hasChanges, parentId, parentTitle, canAddSubThread, teleportLabel, familyKey, board?.canStart],
+        [thread.id, thread.branch, thread.preview.url, previewTargetsKey, pullRequest?.url, dockPanelKey, hasChanges, parentId, parentTitle, canAddSubThread, teleportLabel, familyKey, boardCanStart],
     );
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 

@@ -1,4 +1,4 @@
-import type { ApiRequestItem, ApiResponseItem } from '../../types/api-requests.ts';
+import type { ApiResponseItem } from '../../types/api-requests.ts';
 
 export type ResponseContext = {
     threadFingerprint: string | null;
@@ -16,7 +16,7 @@ export const threadClosedWords = 'This thread is closed. You can read the respon
 const seconds = (count: number) => `${count} ${count === 1 ? 'second' : 'seconds'}`;
 
 /** The sentence under a response, whether the response is out of date, and, apart from it, how much of a cut body is shown. */
-export function stateWords(response: ApiResponseItem, request: ApiRequestItem, context: ResponseContext): { text: string; isStale: boolean; cutText: string } {
+export function stateWords(response: ApiResponseItem, context: ResponseContext): { text: string; isStale: boolean; cutText: string } {
     const cutText = response.isBodyCut ? `Showing the first ${sizeWords(response.bodyBytes - response.cutBytes)} of ${sizeWords(response.bodyBytes)}.` : '';
     const plain = (text: string) => ({ text, isStale: false, cutText });
 

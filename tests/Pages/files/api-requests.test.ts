@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright/test';
 import { expect, priya, test, type Yak } from '../support/yak.ts';
-import { choose, pickResponse, previewTab } from './helpers.ts';
+import { choose, previewTab } from './helpers.ts';
 
 /* The request client of the Preview panel: the list of requests and the editor. The server is the saved page `thread/api-requests`. */
 const list = '/threads/thread01/api-requests';

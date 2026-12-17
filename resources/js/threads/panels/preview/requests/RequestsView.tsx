@@ -113,7 +113,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                 }
 
                 sentHere.current.delete(response.id);
-                setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : stateWords(response, request, { threadFingerprint: null, isTurnRunning: false }).text });
+                setAnnouncement({ id: response.id, text: response.state === 'answered' ? announce(response) : stateWords(response, { threadFingerprint: null, isTurnRunning: false }).text });
             }
         }
     }, [requests, sentCount]);
@@ -127,6 +127,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
             setChosenResponseId(openResponseId);
             setCompareWithId(openCompareWithId);
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- selects again only for a new open request, not when its response ids change
     }, [openRequestId, openToken]);
 
     useEffect(() => {
@@ -149,6 +150,7 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
             isCurrent = false;
         };
         // A request is read once for each response that is shown, and again after a failure when a person asks.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the shown request and response; api is new every render
     }, [exactKey, loadAttempt]);
 
     // Another request starts with nothing carried over from the last one.
@@ -379,7 +381,6 @@ export function RequestsView({ thread, targetThreadId, canDrive, notes, openRequ
                                     targetThreadId={targetThreadId}
                                     canDrive={canDrive}
                                     response={shown}
-                                    request={selected}
                                     canSend={canSend}
                                     onCancel={() => cancel(shown.id)}
                                     onSendAgain={baseDraft === null ? null : () => void send(baseDraft)}

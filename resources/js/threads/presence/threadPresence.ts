@@ -34,6 +34,7 @@ export const threadPresence = createThreadPresence((channelName) => {
 /** Joins the thread's presence channel while the page shows it; null joins nothing. */
 export function useJoinThreadPresence(threadId: string | null, knownPeople: PersonRef[]): void {
     const signature = knownPeople.map((person) => `${person.id}:${person.colour}`).join(',');
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the people signature on purpose
     const stablePeople = useMemo(() => knownPeople, [signature]);
     // The phone app freezes timers while it is in the background, so inside it a hidden page leaves viewing at once.
     const isEmbedded = useEmbed() !== null;
