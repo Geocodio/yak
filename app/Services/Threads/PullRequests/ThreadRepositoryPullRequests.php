@@ -112,11 +112,11 @@ class ThreadRepositoryPullRequests
 
     /**
      * Only the thread's push counts an attempt, once however many repositories fail in it: the publish after a turn is
-     * retried by that push straight away. Work held for the owner keeps its marker, so its release still finds it.
+     * retried by that push straight away. Work that still waits for the owner stays marked held, so its release finds it.
      */
     private function flagUnpushed(Thread $thread, string $error, bool $countsAttempt): void
     {
-        if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
+        if (ThreadPublishGuard::hold($thread)) {
             return;
         }
 

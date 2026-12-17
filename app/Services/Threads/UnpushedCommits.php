@@ -99,10 +99,7 @@ class UnpushedCommits
                     if ($this->sandbox->ensureAwake($thread)->ready) {
                         $this->push($thread);
 
-                        // A flagged push kept the pull request from opening after the turn.
-                        if ($thread->unpushed_commits_error === null && (! $thread->isChild() || $thread->opens_pull_request)) {
-                            app(OpenPullRequest::class)->openAfterTurn($thread);
-                        }
+                        app(OpenPullRequest::class)->openAfterRecoveredPush($thread);
                     }
                 } catch (\Throwable $e) {
                     report($e);
