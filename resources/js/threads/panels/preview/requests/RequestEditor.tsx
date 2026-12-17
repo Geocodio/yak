@@ -80,6 +80,7 @@ export function RequestEditor(props: Props) {
             onEdit((current) => ({ ...current, body: example.value, headers: withBodyType(current.headers, 'json') }));
         }
         // Only a change of endpoint starts a body, never an edit of the body.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- only a change of endpoint starts a body, never an edit of the body
     }, [endpoint?.method, endpoint?.path, draft.method]);
 
     // The typed text stays the path while it is typed; its query string becomes parameter rows on blur and on send.

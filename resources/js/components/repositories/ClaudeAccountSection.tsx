@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from 'react';
 import { AccountMark } from '@/components/accounts/AccountMark';
 import { AccountName } from '@/components/accounts/AccountName';
 import { AccountPicker } from '@/components/accounts/AccountPicker';
-import { KIND_LABEL, modelLabel, modelWithEffortLabel } from '@/components/accounts/accountAppearance';
+import { KIND_LABEL, modelWithEffortLabel } from '@/components/accounts/accountAppearance';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import claudeAccount from '@/routes/repos/claude-account';
 import unattendedClaudeAccount from '@/routes/repos/unattended-claude-account';

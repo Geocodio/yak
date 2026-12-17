@@ -326,6 +326,7 @@ export function settleMarkdown(source: string): string {
     return settled;
 }
 
+// oxlint-disable-next-line no-misleading-character-class -- the robot emoji's variation selector is matched on its own on purpose
 const internalLine = /^[ \t>*_\u{1F916}\u{FE0F}[]*(?:Generated with\b|Co-Authored-By:|Claude-Session:|Visual capture:)|^[ \t]*<?https?:\/\/claude\.ai\/code\/session_/iu;
 const internalStarts = ['generated with', 'co-authored-by:', 'claude-session:', 'visual capture:', 'https://claude.ai/code/session_'];
 
@@ -335,6 +336,7 @@ const internalStarts = ['generated with', 'co-authored-by:', 'claude-session:', 
  */
 export function withoutInternalLines(source: string): string {
     const lines = source.split('\n');
+    // oxlint-disable-next-line no-misleading-character-class -- the robot emoji's variation selector is matched on its own on purpose
     const start = (lines.at(-1) ?? '').replace(/^[ \t>*_\u{1F916}\u{FE0F}[<]*/u, '').toLowerCase();
     const isUnclear = start.length > 3 && internalStarts.some((internal) => internal.startsWith(start));
 

@@ -332,6 +332,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             cancelAnimationFrame(settleFrame);
             inner.removeEventListener('click', onInteract);
         };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- where a thread opens is read once when it opens
     }, [threadId]);
 
     // Streaming ended: an eased follow in flight keeps going until it has caught up, so a block that ends never snaps the view.

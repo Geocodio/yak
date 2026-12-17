@@ -88,6 +88,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
         if (changesOf !== null) {
             showChangesOf(changesOf.threadId);
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- follows each changesOf request once, keyed on its id
     }, [changesOf?.id]);
 
     // A fresh diff marks the files it added or changed since the one on screen; switching to another thread's diff starts over.
@@ -124,7 +125,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     const hasSeveralRepositories = repositories.length > 1;
     const primaryRepo = repositories[0]?.repo ?? '';
     const selectedRepository = repositories.find((repository) => repository.repo === selectedRepo) ?? null;
-    const allFiles = diff?.files ?? [];
+    const allFiles = useMemo(() => diff?.files ?? [], [diff?.files]);
     const files = useMemo(() => (selectedRepository === null ? allFiles : allFiles.filter((file) => file.repo === selectedRepository.repo)), [allFiles, selectedRepository]);
     const visibleFiles = useMemo(() => files.filter((file) => file.path.toLowerCase().includes(filter.trim().toLowerCase())), [files, filter]);
     const tree = useMemo(() => buildFileTree(visibleFiles, primaryRepo, hasSeveralRepositories && selectedRepository === null), [visibleFiles, primaryRepo, hasSeveralRepositories, selectedRepository]);

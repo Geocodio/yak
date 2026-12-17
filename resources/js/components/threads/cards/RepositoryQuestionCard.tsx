@@ -29,6 +29,7 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
     }, [question.selected, setSelected]);
     const offered = [...question.options, ...question.otherOptions];
     // A repository that stopped being offered cannot stay picked.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- offered is built from the listed options every render
     useEffect(() => setSelected((current) => (current.every((repo) => offered.includes(repo)) ? current : current.filter((repo) => offered.includes(repo)))), [question.options, question.otherOptions]);
     const hasOtherOptions = question.otherOptions.length > 0;
     const [isOtherChosen, setIsOtherOpen] = useCardDraft<boolean>(cardDraftKey(threadId, 'repository_question', 'isOtherChosen'), false);

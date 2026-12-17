@@ -34,6 +34,7 @@ export function useMissingRequests(threadId: string, requestIds: string[], versi
         return () => {
             isCurrent = false;
         };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined ids, the array is new every render
     }, [threadId, key, version]);
 
     return missing;

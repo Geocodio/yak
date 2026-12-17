@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../Helpers/BrowserHelpers.php';
 
-test('a person merges a ready pull request from the menu and the thread moves to Merged', function () {
+test('a person merges a ready pull request from the menu and the thread moves to Merged as the page leaves it', function () {
     // GitHub is asked again after a merge; that refresh has its own tests.
     Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
     Http::fake([
@@ -44,13 +44,16 @@ test('a person merges a ready pull request from the menu and the thread moves to
     $page = visit(route('threads.show', $thread));
     clickWhenReady($page, '[data-testid="view-pull-request-menu"]');
     clickWhenReady($page, '[data-testid="merge-button"]');
-    waitUntilSeen($page, 'Merged by you');
+    // Nothing else keeps the thread open, so the merge ends it and the page leaves it for home.
+    expect(settled($page, "location.pathname === '/'", 'location.pathname'))->toBe('/');
 
     // The state pass is faked for every test; the worker's pass moves the thread to its new sidebar group.
     (new RecordThreadStatesJob($thread->id))->handle(app(ThreadPush::class));
     waitUntilPresent($page, '[data-testid="thread-group-merged"]');
+    $page->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1');
 
+    $page->navigate(route('threads.show', $thread));
+    waitUntilPresent($page, '[data-testid="thread-header-pr-state"]');
     $page->assertSeeIn('[data-testid="thread-header-pr-state"]', 'Merged')
-        ->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')
         ->assertNoJavaScriptErrors();
 });

@@ -150,7 +150,10 @@ export function InstantSentryProjectsRow({
     const [current, setCurrent] = useState(projects);
     const [isRetrying, setIsRetrying] = useState(false);
 
-    useEffect(() => setCurrent(projects), [projects.join('\n')]);
+    const projectsKey = projects.join('\n');
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- resets only when the projects change, not the array's identity
+    useEffect(() => setCurrent(projects), [projectsKey]);
 
     const labelFor = (value: string) => options.find((option) => option.value === value)?.label ?? value;
     const alertFor = (value: string) => alerts.find((alert) => alert.projectSlug === value);
