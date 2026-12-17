@@ -30,6 +30,7 @@ use App\Services\RepositoryConfig;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\SetupHistory;
 use App\Services\Threads\SetupScriptHash;
 use App\Services\YakConfigFiles;
 use App\Support\MarkdownText;
@@ -225,7 +226,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             TaskLogger::info($this->task, 'Starting Claude agent');
 
             $request = new AgentRunRequest(
-                prompt: YakPromptBuilder::setupPrompt($repository->name, $repository->settings()->previewManifest()),
+                prompt: YakPromptBuilder::setupPrompt($repository->name, $repository->settings()->previewManifest(), app(SetupHistory::class)->before($repository, $this->task)),
                 systemPrompt: YakPromptBuilder::systemPrompt($this->task),
                 containerName: $containerName,
                 timeoutSeconds: $this->agentTimeoutSeconds(),
