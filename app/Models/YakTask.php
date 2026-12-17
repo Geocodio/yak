@@ -21,6 +21,7 @@ use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskScope;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShowChanged;
 use ArtisanBuild\FatEnums\StateMachine\ModelHasStateMachine;
 use Carbon\CarbonImmutable;
@@ -205,6 +206,12 @@ class YakTask extends Model
         static::created(function (YakTask $task): void {
             if (mb_strlen((string) $task->description) > TaskDescriptionSummary::THRESHOLD) {
                 SummarizeTaskDescriptionJob::dispatch($task);
+            }
+        });
+
+        static::saved(function (YakTask $task): void {
+            if ($task->mode === TaskMode::Review && $task->pr_url !== null && ($task->wasRecentlyCreated || $task->wasChanged(['status', 'failure_kind', 'resets_at', 'stop_summary']))) {
+                ThreadPageRevision::bumpForPullRequest($task->pr_url);
             }
         });
 

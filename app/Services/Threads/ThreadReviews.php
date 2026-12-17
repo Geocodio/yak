@@ -70,6 +70,33 @@ class ThreadReviews
             return [];
         }
 
+        $isGuest = $this->access->isGuestThread($thread);
+        $urls = array_values(array_map(fn (ThreadRepository $row): string => (string) $row->pull_request_url, $rows->all()));
+        $owners = $isGuest ? [] : $this->ownerRootThreads($urls);
+        $rootId = $thread->rootThread()->id;
+
+        return $this->build($rows, fn (ThreadRepository $row): bool => ! $isGuest && (! array_key_exists((string) $row->pull_request_url, $owners) || $owners[(string) $row->pull_request_url] === $rootId));
+    }
+
+    /**
+     * One row per given pull request row, read in a few queries for a whole list. Which thread owns each pull request
+     * is not looked at: every row reads as primary.
+     *
+     * @param  Collection<int, ThreadRepository>  $rows  rows with a pull request, one per pull request URL
+     * @return list<ReviewRow>
+     */
+    public function forPullRequestRows(Collection $rows): array
+    {
+        return $rows->isEmpty() ? [] : $this->build($rows->values(), fn (ThreadRepository $row): bool => true);
+    }
+
+    /**
+     * @param  Collection<int, ThreadRepository>  $rows
+     * @param  callable(ThreadRepository): bool  $isPrimary
+     * @return list<ReviewRow>
+     */
+    private function build(Collection $rows, callable $isPrimary): array
+    {
         $urls = array_values(array_map(fn (ThreadRepository $row): string => (string) $row->pull_request_url, $rows->all()));
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
@@ -78,13 +105,10 @@ class ThreadReviews
         $openThreads = PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->where('is_resolved', false)->get()->groupBy('pr_url');
         $teammateReviews = PrTeammateReview::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique()->all())->get()->keyBy('slug');
-        $isGuest = $this->access->isGuestThread($thread);
-        $owners = $isGuest ? [] : $this->ownerRootThreads($urls);
-        $rootId = $thread->rootThread()->id;
 
         return array_values($rows->map(fn (ThreadRepository $row): array => $this->row(
             $row,
-            ! $isGuest && (! array_key_exists((string) $row->pull_request_url, $owners) || $owners[(string) $row->pull_request_url] === $rootId),
+            $isPrimary($row),
             $repositories->get($row->repo),
             $reviews->get($row->pull_request_url, new Collection),
             $tasks->get($row->pull_request_url, new Collection)->first(),

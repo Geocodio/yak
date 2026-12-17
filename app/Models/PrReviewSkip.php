@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\ReviewSkipCode;
+use App\Models\Concerns\BumpsPullRequestThreads;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewSkipFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,8 @@ use Illuminate\Database\Eloquent\Model;
 class PrReviewSkip extends Model
 {
     /** @use HasFactory<PrReviewSkipFactory> */
+    use BumpsPullRequestThreads;
+
     use HasFactory;
 
     protected $guarded = [];

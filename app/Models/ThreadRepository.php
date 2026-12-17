@@ -7,6 +7,7 @@ use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Services\Stacks\StackProgress;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShowChanged;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadRepositoryFactory;
@@ -92,6 +93,10 @@ class ThreadRepository extends Model
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
+            }
+
+            if ($row->pull_request_url !== null && $row->wasChanged(['pull_request_head_sha', 'pull_request_requested_reviewers', 'pull_request_reviews'])) {
+                ThreadPageRevision::bumpForPullRequest($row->pull_request_url);
             }
 
             if ($row->wasChanged('pull_request_number') || ($row->pull_request_number !== null && ($row->wasRecentlyCreated || $row->wasChanged(['pull_request_state', 'pull_request_is_draft', 'ci_status'])))) {

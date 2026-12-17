@@ -17,4 +17,27 @@ class ThreadPageRevision
 
         ThreadShowChanged::publish($threadId);
     }
+
+    /**
+     * Tells the page of every thread that holds the pull request, and of the main thread each of them belongs to, that
+     * a review of it changed. A main thread's page shows the reviews of its sub-threads' pull requests.
+     */
+    public static function bumpForPullRequest(?string $pullRequestUrl): void
+    {
+        if ($pullRequestUrl === null || $pullRequestUrl === '') {
+            return;
+        }
+
+        $holders = DB::table('thread_repositories')->where('pull_request_url', $pullRequestUrl)->pluck('thread_id')->unique()->all();
+
+        if ($holders === []) {
+            return;
+        }
+
+        $roots = DB::table('threads')->whereIn('id', $holders)->whereNotNull('root_thread_id')->pluck('root_thread_id')->all();
+
+        foreach (array_unique([...$holders, ...$roots]) as $threadId) {
+            self::bump((int) $threadId);
+        }
+    }
 }
