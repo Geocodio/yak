@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isPinnableRequest, pinnedRequest } from './pinnedRequest.ts';
+import { endsPinnedRequest, isPinnableRequest, pinnedRequest } from './pinnedRequest.ts';
 
 test('nothing is pinned while every request is below the top edge', () => {
     assert.equal(pinnedRequest([{ top: 90, bottom: 120 }, { top: 600, bottom: 700 }]), null);
@@ -53,9 +53,22 @@ test('retries, cards and empty bodies stay out', () => {
     assert.equal(isPinnableRequest({ ...plain, answeredQuestions: { questions: [] } }), false);
     assert.equal(isPinnableRequest({ ...plain, review: { state: 'commented' } }), false);
     assert.equal(isPinnableRequest({ ...plain, decision: { role: 'pick' } }), false);
+    assert.equal(isPinnableRequest({ ...plain, decision: { role: 'mix' } }), false);
+    assert.equal(isPinnableRequest({ ...plain, noteSet: { notes: [] } }), false);
+    assert.equal(isPinnableRequest({ ...plain, email: { noteHtml: '', forwarded: null } }), false);
+    assert.equal(isPinnableRequest({ ...plain, sandboxMemory: { kind: 'raised' } }), false);
     assert.equal(isPinnableRequest({ ...plain, bodyHtml: '<p> </p>' }), false);
 });
 
 test('a message sent after a decision still takes part', () => {
     assert.equal(isPinnableRequest({ ...plain, decision: { role: 'request' } }), true);
+});
+
+test('review feedback, a note set and an email end the request before; other messages do not', () => {
+    assert.equal(endsPinnedRequest({ ...plain, review: { state: 'commented' } }), true);
+    assert.equal(endsPinnedRequest({ ...plain, noteSet: { notes: [] } }), true);
+    assert.equal(endsPinnedRequest({ ...plain, email: { noteHtml: '', forwarded: null } }), true);
+    assert.equal(endsPinnedRequest(plain), false);
+    assert.equal(endsPinnedRequest({ ...plain, answeredQuestions: { questions: [] } }), false);
+    assert.equal(endsPinnedRequest({ ...plain, review: { state: 'commented' }, isRetry: true }), false);
 });

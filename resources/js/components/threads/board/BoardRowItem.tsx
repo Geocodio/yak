@@ -23,6 +23,7 @@ import { PullRequestNumber } from './PullRequestNumber';
 import { StateIcon } from './StateIcon';
 import { StepList, StepsRing } from './StepList';
 import { useBoardAction } from './useBoardAction';
+import { formatCount } from '@/lib/format';
 
 const PILL = 'inline-flex h-5 shrink-0 items-center gap-1 rounded-pill px-2 text-[11.5px] font-medium whitespace-nowrap';
 const LINK_BUTTON = 'inline-flex h-7 items-center gap-1.5 rounded-control border border-hair-strong bg-panel px-2.5 text-[12.5px] font-medium whitespace-nowrap text-body shadow-card transition-colors hover:bg-panel-2 max-sm:h-9';
@@ -35,7 +36,7 @@ function ChangedLines({ totals }: { totals: { additions: number | null; deletion
 
     return (
         <span className="font-mono text-[11.5px] whitespace-nowrap @max-[34rem]:hidden" aria-label={`${totals.additions ?? 0} lines added, ${totals.deletions ?? 0} removed`} role="img">
-            <span className="text-ok">+{totals.additions ?? 0}</span> <span className="text-fail">−{totals.deletions ?? 0}</span>
+            <span className="text-ok">+{formatCount(totals.additions ?? 0)}</span> <span className="text-fail">−{formatCount(totals.deletions ?? 0)}</span>
         </span>
     );
 }
