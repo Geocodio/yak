@@ -27,6 +27,7 @@ import { codePlaceKey } from '@/threads/notes/notePlaces';
 import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
+import { formatCount } from '@/lib/format';
 
 /** How long the header says the diff was just updated. */
 const UPDATED_NOTE_MILLISECONDS = 2500;
@@ -244,12 +245,12 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     const summary = (
         <p className="text-[13px] text-body" data-testid="changes-summary">
             {isAllReposView ? (
-                <span className="font-medium">{diff.filesCount} {diff.filesCount === 1 ? 'file' : 'files'} in {pullRequestRepositories.length} {pullRequestRepositories.length === 1 ? 'repo' : 'repos'}</span>
+                <span className="font-medium">{formatCount(diff.filesCount)} {diff.filesCount === 1 ? 'file' : 'files'} in {pullRequestRepositories.length} {pullRequestRepositories.length === 1 ? 'repo' : 'repos'}</span>
             ) : (
-                <span className="font-medium">{diff.filesCount} {diff.filesCount === 1 ? 'file' : 'files'} changed</span>
+                <span className="font-medium">{formatCount(diff.filesCount)} {diff.filesCount === 1 ? 'file' : 'files'} changed</span>
             )}{' '}
             <span className="font-mono text-[12px] font-medium tabular-nums">
-                <span className="text-ok">+{diff.additions}</span> <span className="text-fail">-{diff.deletions}</span>
+                <span className="text-ok">+{formatCount(diff.additions)}</span> <span className="text-fail">-{formatCount(diff.deletions)}</span>
             </span>
             {selectedRepo === null && scratchRepositories.length > 0 && (
                 <span className="text-muted" data-testid="changes-scratch-note">

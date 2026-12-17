@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { TreeNode } from './buildFileTree';
 import type { FileMark } from './compareDiffs';
 import { StatusTile } from './StatusTile';
+import { formatCount } from '@/lib/format';
 
 type Props = {
     nodes: TreeNode[];
@@ -31,7 +32,7 @@ export function FileTree({ nodes, viewed, onOpen, depth = 0, marks }: Props) {
                                 node.file.isBinary ? 'binary' : 'too large'
                             ) : (
                                 <>
-                                    <span className="text-ok">+{node.file.additions ?? 0}</span> <span className="text-fail">-{node.file.deletions ?? 0}</span>
+                                    <span className="text-ok">+{formatCount(node.file.additions ?? 0)}</span> <span className="text-fail">-{formatCount(node.file.deletions ?? 0)}</span>
                                 </>
                             )}
                         </span>

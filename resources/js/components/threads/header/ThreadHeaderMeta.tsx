@@ -6,6 +6,7 @@ import { SourceLink } from '@/components/threads/header/SourceLink';
 import { show } from '@/routes/threads';
 import { isWithoutRepository, shownRepository } from '@/threads/workspaceRepository';
 import type { ThreadPageData } from '@/types/threads';
+import { formatCount } from '@/lib/format';
 
 type Props = {
     /** The thread works in a public repo. */
@@ -67,8 +68,8 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
             )}
             {diffTotals !== null && (
                 <button type="button" onClick={onOpenChanges} title="Review changes" aria-label={`Review changes, ${diffTotals.additions} lines added, ${diffTotals.deletions} removed`} className="inline-flex shrink-0 cursor-pointer gap-1.5 rounded-[5px] px-1.5 py-px font-mono text-[12px] font-medium tabular-nums hover:bg-panel-2" data-testid="thread-header-diff">
-                    <span className="text-ok">+{diffTotals.additions}</span>
-                    <span className="text-fail">−{diffTotals.deletions}</span>
+                    <span className="text-ok">+{formatCount(diffTotals.additions)}</span>
+                    <span className="text-fail">−{formatCount(diffTotals.deletions)}</span>
                 </button>
             )}
         </div>
