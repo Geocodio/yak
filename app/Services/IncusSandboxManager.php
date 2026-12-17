@@ -12,6 +12,7 @@ use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Arr;
@@ -114,6 +115,7 @@ class IncusSandboxManager implements SandboxShell
             // Hot-push the host's current yak-browser bundle so walkthrough
             // tasks pick up new builds without rebuilding the Incus base image.
             $this->pushYakBrowser($containerName);
+            $this->pushPlugins($containerName);
 
             if (! $isLimited) {
                 // Push MCP config if configured
@@ -1012,6 +1014,63 @@ SH;
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Put the app's enabled plugins into /opt/yak-plugins, root-owned and read-only so the agent cannot change plugin
+     * code, unless the sandbox already holds the current bundle. Plugin files hold no secrets, so limited sandboxes get
+     * them too. A failure is logged and never thrown.
+     *
+     * @return bool whether the sandbox holds the current bundle afterwards
+     */
+    public function pushPlugins(string $containerName): bool
+    {
+        $bundle = app(SandboxPluginBundle::class);
+
+        try {
+            $hash = $bundle->hash();
+
+            if ($hash === null) {
+                return false;
+            }
+
+            $installed = $this->run($containerName, 'cat ' . SandboxPluginBundle::SANDBOX_DIRECTORY . '/.hash 2>/dev/null', timeout: 10, asRoot: true);
+
+            if ($installed->successful() && trim($installed->output()) === $hash) {
+                return true;
+            }
+
+            $archive = $bundle->archivePath();
+            $directory = SandboxPluginBundle::SANDBOX_DIRECTORY;
+            $temporary = '/tmp/yak-plugins.tar.gz';
+
+            $this->pushFile($containerName, (string) $archive, $temporary);
+
+            $result = $this->run($containerName, implode(' && ', [
+                "rm -rf {$directory}.new",
+                "mkdir -p {$directory}.new",
+                "tar -xzf {$temporary} -C {$directory}.new",
+                'echo ' . escapeshellarg($hash) . " > {$directory}.new/.hash",
+                "chown -R root:root {$directory}.new",
+                "chmod -R u=rwX,go=rX {$directory}.new",
+                "rm -rf {$directory}",
+                "mv {$directory}.new {$directory}",
+                "rm -f {$temporary}",
+            ]), timeout: 120, asRoot: true);
+
+            if ($result->failed()) {
+                throw new RuntimeException(trim($result->errorOutput()));
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::channel('yak')->warning('Pushing plugins into the sandbox failed; it starts without them', [
+                'container' => $containerName,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 

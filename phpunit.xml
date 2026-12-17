@@ -36,6 +36,7 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="YAK_CHANGELOG_PATH" value="tests/Fixtures/changelog/empty"/>
+        <env name="YAK_PLUGINS_DIR" value="/nonexistent/plugins"/>
         <env name="YAK_THREADS_FIND_OPEN_QUESTIONS" value="false"/>
         <env name="TELEMETRY_STORE" value="array"/>
         <env name="QUEUE_METRICS_ENABLED" value="false"/>

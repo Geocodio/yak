@@ -96,6 +96,7 @@ class IncusThreadSandboxManager implements SandboxManager
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
                 $this->taskSandboxes->pushYakBrowser($container);
+                $this->taskSandboxes->pushPlugins($container);
                 if (! $isLimited) {
                     $this->taskSandboxes->pushMcpConfig($container);
                 }
@@ -286,6 +287,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->recordContainer($thread, $container);
         $this->recordAddress($thread);
         $this->taskSandboxes->pushYakBrowser($container);
+        $this->taskSandboxes->pushPlugins($container);
 
         if (! $thread->hasPublicRepoLimits()) {
             $this->taskSandboxes->pushMcpConfig($container);
