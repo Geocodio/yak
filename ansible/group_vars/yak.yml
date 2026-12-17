@@ -88,12 +88,13 @@ yak_sandbox_base_extras_hash: "{{ (yak_sandbox_base_extras | hash('sha1'))[:12] 
 yak_sandbox_base_marker: "base-version-{{ yak_sandbox_base_version }}{{ ('-' ~ yak_sandbox_base_extras_hash) if yak_sandbox_base_extras_hash else '' }}"
 
 # Hard ceiling for yak:drain before a container recreate: every in-flight
-# task (Running or Retrying) is force-failed once this many seconds have
-# elapsed, regardless of activity. Agent tasks routinely run 30-40
-# minutes, so this is deliberately generous — a deploy can block for up
-# to this long rather than destroy live work. --wait keeps its shorter
-# meaning: the minimum patience for a task that's gone silent.
-yak_drain_max_wait_seconds: 2700
+# one-shot task (a review or repository setup) is force-failed once this
+# many seconds have elapsed, regardless of activity. Thread turns run on
+# their sandbox runners and are not waited on. With the drain's last step
+# (up to 300 s) the drain stays well inside the deploy job's 45 minutes.
+# --wait keeps its shorter meaning: the minimum patience for a task that's
+# gone silent.
+yak_drain_max_wait_seconds: 2100
 
 # Notes on the running app in thread previews. On: the proxy is built with the replace-response
 # plugin, adds the notes script to the preview's HTML pages, and the container gets YAK_THREADS_APP_NOTES.

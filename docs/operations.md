@@ -248,11 +248,11 @@ Closed threads lose their session files after `YAK_THREADS_SESSION_RETENTION_DAY
 
 A deploy recreates the container, which kills running work. The `yak-container` role protects it:
 
-1. If a container exists, the role runs `yak:drain --wait=300 --max-wait=2700`. This sets a flag so workers stop picking up new turns, then waits for tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2700) every task still in flight is force-failed. Tasks awaiting CI or clarification are left alone.
+1. If a container exists, the role runs `yak:drain --wait=300 --max-wait=2100`. This sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container, and carries on through the recreate. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Tasks awaiting CI or clarification are left alone.
 2. The role recreates the container. On start the entrypoint runs `php artisan migrate --force`.
 3. The role runs `yak:resume` to clear the flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed.
 
-Drain is best-effort: if it fails, the deploy goes ahead. A deploy can block for up to `yak_drain_max_wait_seconds`, since turns routinely run 30 to 40 minutes. To deploy sooner, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault.
+Drain is best-effort: if it fails, the deploy goes ahead. A deploy can block for up to `yak_drain_max_wait_seconds` plus 300 seconds while a review or repository setup finishes. The drain refreshes its flag on every poll and the flag expires 10 minutes later, so a deploy that dies mid-drain stops holding jobs on its own. To deploy sooner, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault.
 
 To recreate the container by hand, run `yak:drain` first and `yak:resume` and `yak:resume-interrupted-tasks` afterwards. If workers stay paused after a failed deploy, `yak:resume` clears the flag.
 

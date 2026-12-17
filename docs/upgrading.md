@@ -77,7 +77,7 @@ Do these in order. Pick a quiet time: the container is recreated.
 
 ### Tasks in flight
 
-`yak:drain` waits for tasks in Running or Retrying (up to `yak_drain_max_wait_seconds`, 2700 by default) and force-fails what is left. `yak:resume-interrupted-tasks` requeues those tasks, at most three times each. Tasks awaiting CI or a clarification are left alone and continue under the new version. Jobs left in the database queue move to Redis in step 4, so none are lost or run twice.
+`yak:drain` waits for reviews and repository setups in Running or Retrying (up to `yak_drain_max_wait_seconds`, 2100 by default) and force-fails what is left. Thread turns run on their sandbox runners and carry on through the recreate. `yak:resume-interrupted-tasks` requeues those tasks, at most three times each. Tasks awaiting CI or a clarification are left alone and continue under the new version. Jobs left in the database queue move to Redis in step 4, so none are lost or run twice.
 
 ## Rollback
 
