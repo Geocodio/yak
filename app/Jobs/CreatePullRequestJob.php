@@ -125,17 +125,19 @@ class CreatePullRequestJob implements ShouldQueue
             // once ReviewReplyPoster has had its turn.
             $this->task->update(['review_replies' => null]);
 
-            // A run that only answered questions has replies on their threads
-            // and nothing to summarise; a "pushed changes" comment would be
-            // noise. A run with neither still gets the placeholder so the
-            // reviewer sees that Yak finished.
-            if (($summary !== null && trim($summary) !== '') || ! $hasReplies) {
-                if ($this->task->pushed_nothing) {
-                    $comment = $summary !== null && trim($summary) !== '' ? $summary : 'Done. I made no changes.';
-                } else {
-                    $comment = ($this->task->parent_task_id === null && $this->task->buildsOnExistingBranch() ? 'Yak pushed changes to this pull request:' : 'Yak pushed changes addressing your feedback:') . "\n\n" . ($summary ?? '_No summary available._');
-                }
+            // A comment goes out only when it says something: the run's
+            // summary, or, for a run that pushed nothing and answered nowhere
+            // else, that it made no changes. Pushed commits without a summary
+            // already show on the PR, so they get no comment.
+            $hasSummary = $summary !== null && trim($summary) !== '';
+            $comment = match (true) {
+                $this->task->pushed_nothing && $hasSummary => $summary,
+                $this->task->pushed_nothing && ! $hasReplies => 'Done. I made no changes.',
+                $hasSummary => ($this->task->parent_task_id === null && $this->task->buildsOnExistingBranch() ? 'Yak pushed changes to this pull request:' : 'Yak pushed changes addressing your feedback:') . "\n\n" . $summary,
+                default => null,
+            };
 
+            if ($comment !== null) {
                 $gitHub->commentOnPullRequest(
                     $installationId,
                     $repository->github_full_name,
