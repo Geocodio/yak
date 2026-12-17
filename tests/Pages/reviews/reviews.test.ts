@@ -176,6 +176,28 @@ test.describe('the review entries of the conversation', () => {
         await shot(page, 'result-card-dark');
     });
 
+    test('greets a review with nothing to fix with the mascot saying LGTM', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card', (props) => {
+            Object.assign(props.reviews.events[0], { verdict: 'Approve', verdictTone: 'ok', totalFindings: 0, findings: [] });
+        });
+        const clean = page.getByTestId('review-result-card').getByTestId('review-result-clean');
+
+        await expect(clean).toContainText('LGTM');
+        await expect(clean).toContainText('No findings. Nothing to fix.');
+        await expect(clean.locator('img[src="/mascot-lgtm.webp"]')).toBeVisible();
+        await shot(page, 'result-card-lgtm');
+    });
+
+    test('says every finding is settled, without the mascot, when the findings were all addressed', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card', (props) => {
+            Object.assign(props.reviews.events[0], { totalFindings: 3, findings: [] });
+        });
+        const clean = page.getByTestId('review-result-card').getByTestId('review-result-clean');
+
+        await expect(clean).toHaveText('Every finding has been settled.');
+        await expect(clean.locator('img')).toHaveCount(0);
+    });
+
     test('opens the findings that did not fit in place', async ({ yak, page }) => {
         await yak.open('thread/reviews/result-card');
         const card = page.getByTestId('review-result-card');

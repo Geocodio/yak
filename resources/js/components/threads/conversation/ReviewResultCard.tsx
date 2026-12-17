@@ -74,6 +74,20 @@ export function FindingList({ findings, testId }: { findings: ReviewFindingLine[
     );
 }
 
+/** A review with nothing to fix: the mascot, in sunglasses, says so. */
+function LooksGoodToMe() {
+    return (
+        <div className="flex items-end gap-3 border-t border-hair bg-gradient-to-b from-ok-soft/60 to-transparent px-4 pt-3" data-testid="review-result-clean">
+            <img src="/mascot-lgtm.webp" alt="" width={92} height={120} className="lgtm-mascot -mb-px h-[120px] w-auto shrink-0 select-none" draggable={false} />
+            <div className="lgtm-bubble relative mb-6 rounded-[14px] border border-hair bg-panel px-4 py-2.5 shadow-card">
+                <span aria-hidden className="absolute bottom-3 -left-[7px] size-3 rotate-45 border-b border-l border-hair bg-panel" />
+                <p className="m-0 text-[22px] leading-none font-bold tracking-tight text-ok">LGTM</p>
+                <p className="m-0 mt-1 text-[12.5px] text-muted">No findings. Nothing to fix.</p>
+            </div>
+        </div>
+    );
+}
+
 /**
  * What happened when a review round posted: its verdict, the most severe open findings, the reviewer's notes, and a
  * link to the review on GitHub. It is history, so it holds no counts, spinners or buttons that start work.
@@ -99,10 +113,12 @@ export function ReviewResultCard({ event }: { event: ReviewEvent }) {
                 <div className="border-t border-hair">
                     <FindingList findings={event.findings} testId={`review-findings-${event.key}`} />
                 </div>
-            ) : (
+            ) : event.totalFindings > 0 ? (
                 <p className="m-0 border-t border-hair px-3 py-2 text-[12.5px] text-muted" data-testid="review-result-clean">
-                    {event.totalFindings > 0 ? 'Every finding has been settled.' : 'No findings.'}
+                    Every finding has been settled.
                 </p>
+            ) : (
+                <LooksGoodToMe />
             )}
             {hasNotes && (
                 <div className="border-t border-hair">

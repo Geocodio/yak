@@ -226,6 +226,28 @@
     }
 }
 
+@keyframes lgtm-mascot-in {
+    0% {
+        opacity: 0;
+        translate: 0 18px;
+    }
+    60% {
+        opacity: 1;
+        translate: 0 -4px;
+    }
+}
+
+@keyframes lgtm-bubble-in {
+    0%,
+    35% {
+        opacity: 0;
+        scale: 0.6;
+    }
+    75% {
+        scale: 1.06;
+    }
+}
+
 @keyframes typing-line-in {
     from {
         opacity: 0;
@@ -233,6 +255,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+    /* A clean review: the mascot hops up, then its LGTM bubble pops out of its mouth side. */
+    .lgtm-mascot {
+        animation: lgtm-mascot-in 520ms var(--ease-out-quart) both;
+    }
+
+    .lgtm-bubble {
+        transform-origin: left bottom;
+        animation: lgtm-bubble-in 640ms var(--ease-out-quart) both;
+    }
+
     .typing-line {
         animation: typing-line-in 200ms ease-out both;
     }
