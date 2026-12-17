@@ -14,7 +14,7 @@
         "react/static-components": "off",
         "react/preserve-manual-memoization": "off",
         "no-control-regex": "off",
-        "no-unused-vars": ["error", { "ignoreRestSiblings": true }]
+        "no-unused-vars": ["error", { "ignoreRestSiblings": true, "argsIgnorePattern": "^_" }]
     },
     "overrides": [
         {
