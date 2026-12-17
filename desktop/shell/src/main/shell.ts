@@ -12,7 +12,7 @@ import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVi
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, decideFragmentMove, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
+import { deepLinkTarget, decideFragmentMove, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -635,10 +635,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const link = parseDeepLink(url);
         if (link === null) return;
         if ((await installations.load()) !== 'ready') return;
-        if (installationSet.get(link.installation) === null) {
+        if (findInstallationForLink(installationSet.all, link) === null) {
             await installations.refresh();
         }
-        const installation = installationSet.get(link.installation);
+        const installation = findInstallationForLink(installationSet.all, link);
         if (installation === null) return;
         // An installation without tabs gets the linked page as its first tab instead of its home page.
         const hadTabs = tabs.state.tabs.some((tab) => tab.installationId === installation.id);
