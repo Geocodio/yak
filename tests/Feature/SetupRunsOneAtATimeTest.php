@@ -17,14 +17,14 @@ beforeEach(function () {
     $this->repository = Repository::factory()->create(['slug' => 'example/app', 'setup_status' => 'failed']);
 });
 
-function setupTaskIn(string $state, array $attributes = []): YakTask
+function repositorySetupTask(string $state, array $attributes = []): YakTask
 {
     return YakTask::factory()->{$state}()->create(['repo' => 'example/app', 'mode' => TaskMode::Setup, ...$attributes]);
 }
 
 it('joins the setup already running when an older failed setup is retried', function () {
-    $older = setupTaskIn('failed');
-    $running = setupTaskIn('running');
+    $older = repositorySetupTask('failed');
+    $running = repositorySetupTask('running');
     $this->repository->update(['setup_task_id' => $running->id, 'setup_status' => 'running']);
 
     $outcome = app(TaskActions::class)->retry($older);
@@ -36,8 +36,8 @@ it('joins the setup already running when an older failed setup is retried', func
 });
 
 it('makes a retried setup the one the repository tracks', function () {
-    $older = setupTaskIn('failed');
-    $later = setupTaskIn('failed');
+    $older = repositorySetupTask('failed');
+    $later = repositorySetupTask('failed');
     $this->repository->update(['setup_task_id' => $later->id]);
 
     app(TaskActions::class)->retry($older);
@@ -50,21 +50,21 @@ it('makes a retried setup the one the repository tracks', function () {
 });
 
 it('counts an active setup the repository does not point at as in flight', function () {
-    $running = setupTaskIn('running');
-    $this->repository->update(['setup_task_id' => setupTaskIn('failed')->id]);
+    $running = repositorySetupTask('running');
+    $this->repository->update(['setup_task_id' => repositorySetupTask('failed')->id]);
 
     expect($this->repository->fresh()->inFlightSetupTask()?->id)->toBe($running->id);
 });
 
 it('hands the next setup the last successful report, its commands and later repository failures', function () {
-    setupTaskIn('success', ['result_summary' => 'Too old to matter']);
-    $success = setupTaskIn('success', ['result_summary' => 'Installed php8.5-intl with apt']);
+    repositorySetupTask('success', ['result_summary' => 'Too old to matter']);
+    $success = repositorySetupTask('success', ['result_summary' => 'Installed php8.5-intl with apt']);
     TaskLog::create(['yak_task_id' => $success->id, 'level' => 'info', 'message' => '⚡ Start DBs → exit 0', 'metadata' => ['input' => ['command' => 'docker compose up -d', 'description' => 'Start DBs'], 'exit_code' => 0], 'created_at' => now()]);
     TaskLog::create(['yak_task_id' => $success->id, 'level' => 'warning', 'message' => '⚡ Try npm → exit 1', 'metadata' => ['input' => ['command' => 'npm ci --wrong-flag'], 'exit_code' => 1], 'created_at' => now()]);
     TaskLog::create(['yak_task_id' => $success->id, 'level' => 'info', 'message' => 'Sandbox created', 'created_at' => now()]);
-    setupTaskIn('failed', ['error_log' => '.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN']);
-    setupTaskIn('failed', ['error_log' => 'The Claude account has reached its usage limit']);
-    $current = setupTaskIn('pending');
+    repositorySetupTask('failed', ['error_log' => '.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN']);
+    repositorySetupTask('failed', ['error_log' => 'The Claude account has reached its usage limit']);
+    $current = repositorySetupTask('pending');
 
     expect(app(SetupHistory::class)->before($this->repository, $current))->toBe([
         'report' => 'Installed php8.5-intl with apt',
@@ -74,14 +74,14 @@ it('hands the next setup the last successful report, its commands and later repo
 });
 
 it('still hands over a newer successful setup when an older setup is retried', function () {
-    $older = setupTaskIn('failed');
-    setupTaskIn('success', ['result_summary' => 'Newer report']);
+    $older = repositorySetupTask('failed');
+    repositorySetupTask('success', ['result_summary' => 'Newer report']);
 
     expect(app(SetupHistory::class)->before($this->repository, $older)['report'])->toBe('Newer report');
 });
 
 it('has no history for a first setup or one with only unrelated failures', function () {
-    setupTaskIn('failed', ['error_log' => 'Sandbox task-1 did not become ready within 60s']);
+    repositorySetupTask('failed', ['error_log' => 'Sandbox task-1 did not become ready within 60s']);
 
-    expect(app(SetupHistory::class)->before($this->repository, setupTaskIn('pending')))->toBeNull();
+    expect(app(SetupHistory::class)->before($this->repository, repositorySetupTask('pending')))->toBeNull();
 });

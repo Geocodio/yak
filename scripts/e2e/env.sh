@@ -27,6 +27,7 @@ export YAK_DESCRIPTION_SUMMARIZER_ENABLED=false
 export YAK_PR_TITLE_WRITER_ENABLED=false
 export YAK_THREADS_FIND_OPEN_QUESTIONS=false
 export YAK_CHANGELOG_PATH=tests/Fixtures/changelog/empty
+export YAK_PLUGINS_DIR=/nonexistent/plugins
 export YAK_THREAD_TITLE_WRITER_ENABLED=false
 export TELEMETRY_STORE=array
 export QUEUE_METRICS_ENABLED=false
