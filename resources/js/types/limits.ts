@@ -33,6 +33,7 @@ export type CapacitySuggestion = {
     cores: number;
     evictions: number;
     highestAwake: number;
+    measuredCap: number;
     from: string;
     to: string;
     series: { at: string; awake: number; memory: number }[];
