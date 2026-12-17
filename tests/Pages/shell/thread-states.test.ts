@@ -182,3 +182,22 @@ test('switching back to Mine never plays the arrival for rows the refetch adds t
     await expect(page.getByTestId('thread-row-fetched1')).toBeVisible();
     expect(await arrivals()).toEqual([]);
 });
+
+test('a tab whose first load fails shows its rows plainly when a later refresh brings them', async ({ yak, page, live }) => {
+    const saved = await yak.open('threads/new', (props) => withStates(props));
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    const list = structuredClone(saved.props.threadList);
+    list.threads.unshift({ ...list.threads.find((row: Json) => row.id === 'parent01'), id: 'everyone1', title: 'Started by someone else', children: [] });
+    let isDown = true;
+    yak.answer('GET', '/threads/list', () => (isDown ? { status: 500, json: {} } : { json: list }));
+
+    await page.getByTestId('thread-filter-everyone').click();
+    await yak.waitForSent('GET', '/threads/list');
+    await expect(page.getByTestId('thread-list-loading')).toHaveCount(0);
+    const arrivals = await recordArrivals(yak);
+    isDown = false;
+    live.send('private-user.1', 'thread-list.changed', {});
+
+    await expect(page.getByTestId('thread-row-everyone1')).toBeVisible();
+    expect(await arrivals()).toEqual([]);
+});

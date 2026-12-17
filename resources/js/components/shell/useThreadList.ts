@@ -145,6 +145,9 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             controllerRef.current = controller;
             if (showLoading) {
                 setIsLoading(true);
+                // Whatever answers next for this tab or filter, this fetch or a later refresh if it fails, is that
+                // list, not rows arriving on it.
+                setListGeneration((generation) => generation + 1);
             }
             isFetching.current = true;
             try {
@@ -155,10 +158,6 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
                 });
                 if (response.ok) {
                     setData((await response.json()) as ThreadListData);
-                    // The first answer after a tab or filter change is that list, not rows arriving on it.
-                    if (showLoading) {
-                        setListGeneration((generation) => generation + 1);
-                    }
                 }
             } catch {
                 // Aborted or offline: keep the rows already on screen.
