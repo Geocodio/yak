@@ -50,8 +50,8 @@ class YakPullRequests
     /**
      * Whether a person asked for the Yak commits made at these times on the pull request, through a `/yak` request or a
      * turn in a thread that links it, so they count as that person's. Every Yak task that could change the pull request
-     * needs its own linked requester (`author_user_id`; a follow-up does not inherit the root's), and each commit time
-     * must fall inside the run of one of them (a task no longer active with no `completed_at` ends at its last update), which keeps out Yak commits from a branch the pull request is stacked on.
+     * needs its own requester: the linked person who sent it (`author_user_id`) or started its thread (`started_by_user_id`); a follow-up does not inherit the root's, and each commit time
+     * must fall inside the run of one of them, which keeps out Yak commits from a branch the pull request is stacked on.
      * Fails closed: no recorded work, or a commit with no time, means no.
      *
      * @param  list<?CarbonInterface>  $commitTimes
@@ -61,17 +61,27 @@ class YakPullRequests
         $url = strtolower("https://github.com/{$repoFullName}/pull/{$number}");
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', '!=', TaskMode::Review)->where('answer_only', false)->whereRaw('LOWER(pr_url) = ?', [$url])->get();
 
-        if ($tasks->isEmpty() || $tasks->contains(fn (YakTask $task): bool => $task->author === null)) {
+        if ($tasks->isEmpty() || $tasks->contains(fn (YakTask $task): bool => ($task->author ?? $task->startedBy) === null)) {
             return false;
         }
 
         foreach ($commitTimes as $time) {
-            if ($time === null || ! $tasks->contains(fn (YakTask $task): bool => $task->created_at !== null && $time->between($task->created_at, $task->completed_at ?? (in_array($task->status->value, TaskStatus::activeValues(), true) ? now() : ($task->updated_at ?? $task->created_at))))) {
+            if ($time === null || ! $tasks->contains(fn (YakTask $task): bool => $task->created_at !== null && $time->between($task->created_at, self::runEnd($task)))) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /** When a task's run ends: its finish time, now while it is active, or its last update when it stopped without a finish time. */
+    private static function runEnd(YakTask $task): CarbonInterface
+    {
+        if ($task->completed_at !== null) {
+            return $task->completed_at;
+        }
+
+        return in_array($task->status->value, TaskStatus::activeValues(), true) ? now() : ($task->updated_at ?? $task->created_at ?? now());
     }
 
     /** @return Builder<YakTask> */
