@@ -59,7 +59,8 @@ it('counts an active setup the repository does not point at as in flight', funct
 it('hands the next setup the last successful report, its commands and later repository failures', function () {
     setupTask('success', ['result_summary' => 'Too old to matter']);
     $success = setupTask('success', ['result_summary' => 'Installed php8.5-intl with apt']);
-    TaskLog::create(['yak_task_id' => $success->id, 'level' => 'info', 'message' => '⚡ Start DBs, composer install → exit 0', 'created_at' => now()]);
+    TaskLog::create(['yak_task_id' => $success->id, 'level' => 'info', 'message' => '⚡ Start DBs → exit 0', 'metadata' => ['input' => ['command' => 'docker compose up -d', 'description' => 'Start DBs'], 'exit_code' => 0], 'created_at' => now()]);
+    TaskLog::create(['yak_task_id' => $success->id, 'level' => 'warning', 'message' => '⚡ Try npm → exit 1', 'metadata' => ['input' => ['command' => 'npm ci --wrong-flag'], 'exit_code' => 1], 'created_at' => now()]);
     TaskLog::create(['yak_task_id' => $success->id, 'level' => 'info', 'message' => 'Sandbox created', 'created_at' => now()]);
     setupTask('failed', ['error_log' => '.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN']);
     setupTask('failed', ['error_log' => 'The Claude account has reached its usage limit']);
@@ -67,9 +68,16 @@ it('hands the next setup the last successful report, its commands and later repo
 
     expect(app(SetupHistory::class)->before($this->repository, $current))->toBe([
         'report' => 'Installed php8.5-intl with apt',
-        'steps' => ['Start DBs, composer install → exit 0'],
+        'steps' => ['docker compose up -d'],
         'failures' => ['.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN'],
     ]);
+});
+
+it('still hands over a newer successful setup when an older setup is retried', function () {
+    $older = setupTask('failed');
+    setupTask('success', ['result_summary' => 'Newer report']);
+
+    expect(app(SetupHistory::class)->before($this->repository, $older)['report'])->toBe('Newer report');
 });
 
 it('has no history for a first setup or one with only unrelated failures', function () {

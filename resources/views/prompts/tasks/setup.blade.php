@@ -25,11 +25,14 @@ This repository was set up before. A new setup usually runs because the sandbox 
 
 @endif
 @if($previousSetup['steps'] !== [])
-### Commands the last successful setup ran
+### Commands that succeeded in the last successful setup
 
+```bash
 @foreach($previousSetup['steps'] as $step)
-- {!! $step !!}
+{!! $step !!}
+
 @endforeach
+```
 
 @endif
 @if($previousSetup['failures'] !== [])
