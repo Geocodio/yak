@@ -179,7 +179,7 @@ Limits: a diff over `YAK_THREADS_DIFF_MAX_BYTES` (1,048,576 bytes) is cut and so
 
 ### PRs
 
-Appears only when the thread has more than one repository or more than one pull request. Shows one card per pull request with its CI state (**CI passing**, **CI failing**, **CI running**, **Merged**, **Closed**). On a failing check, **Ask Yak to fix** sends the failure to Claude. A suggested merge order lists which pull request to merge first. You can reorder it. Yak never merges for you. See [Multi-repo threads](multi-repo.md).
+Appears only when the thread has more than one repository or more than one pull request. Shows one card per pull request with its CI state (**CI passing**, **CI failing**, **CI running**, **Merged**, **Closed**). On a failing check, **Ask Yak to fix** sends the failure to Claude. A suggested merge order lists which pull request to merge first. You can reorder it. Yak merges only when a person asks (see [Merge a pull request](#merge-a-pull-request)). See [Multi-repo threads](multi-repo.md).
 
 ### Details
 
@@ -216,9 +216,87 @@ Yak opens pull requests for review. You decide when.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
 3. If the thread is private, a dialog asks first (see below).
 
-Anyone who can see the thread can open the pull request. Yak never merges a pull request. Review and merge on GitHub.
+Anyone who can see the thread can open the pull request. Yak never merges on its own. You merge on GitHub, from the pull request menu, or by asking Yak to merge once the checks pass (see [Merge a pull request](#merge-a-pull-request)).
 
 A thread can also continue a pull request that a person opened. When the commits of the thread build on the last commit of an open pull request in the same repository, Yak links that pull request to the thread after the turn. It then shows with the other pull requests, Yak pushes new commits to its branch, and a failed check starts a turn to fix it. Yak never pushes by force to that branch. It keeps the description, and only adds the list of related pull requests at the end when the thread has more than one. A pull request from a fork, or one that belongs to another thread, is not linked. The same goes for a protected branch and a branch that other pull requests merge into. A thread that only reads a pull request does not get linked to it, and a private thread gets linked only after its owner publishes it.
+
+## Merge a pull request
+
+Yak merges a pull request only when a person asks, and always with that person's own GitHub account, so GitHub applies their rights and the repository's rules. Connect your GitHub account first under **Settings**.
+
+### Merge now
+
+Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
+
+### Merge when checks pass
+
+You can arm a merge instead of waiting for CI yourself. Yak then merges the pull request with your account as soon as its checks pass.
+
+There are two ways to arm it:
+
+- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when checks pass** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu.
+- **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
+
+An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
+
+#### What Yak merges
+
+The merge is pinned to the commit that was the head of the pull request when you armed it. Yak merges that commit and nothing pushed after it.
+
+Yak merges once:
+
+- every required check passed, or every check when the base branch requires none, and
+- nothing in the lists below happened since you armed the merge.
+
+A pull request with no checks at all waits 3 minutes for CI to report a check, then merges.
+
+#### Paused: something new came in
+
+Yak pauses the merge, does not merge, and tells you what came in when one of these arrives after you armed it:
+
+- a comment on the pull request, from anyone, Yak included,
+- a review or a review comment, also an approval,
+- new commits on the branch, from anyone, Yak included.
+
+The card quotes the comment or review, or names the commits, and offers:
+
+| Button | What it does |
+|---|---|
+| **Cancel** | Ends the merge. |
+| **Ask Yak to address it** | Sends Yak a request, in your name, to address what came in, and arms the merge again for the commit Yak pushes next, or for the current commit when Yak's turn ends without a push. |
+| **Merge anyway** | Arms the merge again from now: for the same commit after a comment or review, for the new head after new commits. It still waits for that commit's checks. |
+
+#### Held: address it first?
+
+Yak holds the merge and asks whether you want to address it first when:
+
+- a required check fails (any check, on a base branch that requires none),
+- a reviewer requests changes,
+- the branch conflicts with its base, or is behind it,
+- the pull request is a draft,
+- the checks passed but the repository still requires an approval,
+- GitHub keeps blocking the merge for another reason, such as a repository rule; the card names it.
+
+The card offers **Cancel merge** and **Fix, then merge** (**Address, then merge** for requested changes). That sends Yak a request in your name and arms the merge again for the commit Yak pushes next. If Yak decides nothing needs to change and pushes nothing, the merge arms on the current commit 5 minutes after Yak's turn ends. A draft, a missing approval and another GitHub block only offer **Cancel merge**: mark it ready, get the approval or clear the rule, then merge from the menu or arm the merge again.
+
+A merge that waits for an approval is held only once the checks are done. The approval itself is a review, so an approval that arrives while the merge is still armed pauses it like any other review, and **Merge anyway** goes ahead.
+
+#### When it ends
+
+- **Merged**: the card says "Merged #418 as Jane Cooper", with the commit, the method and whether the branch was deleted.
+- **Cancelled**: by a person, because the pull request was closed or merged by someone else, or because a newer merge replaced it.
+- **Expired**: nothing passed within 24 hours, so Yak stopped waiting.
+- **Could not merge**: GitHub refused the merge (the card quotes why), or your GitHub token stopped working and you need to connect again.
+
+Nothing starts a paused or held merge again by itself. Only a person's choice does.
+
+#### Notifications
+
+Each pause, hold, failure and expiry goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. A private thread's message names nothing from the thread.
+
+#### How Yak notices
+
+GitHub tells Yak about every comment, review, push and check result, and Yak looks at the armed merge right away. A check every minute catches anything a webhook missed. Right before it merges, Yak reads the pull request again as you and looks for new comments, reviews and commits, so a comment that arrives a moment before the checks go green still pauses the merge.
 
 ## Sharing and private threads
 

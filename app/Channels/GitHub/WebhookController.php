@@ -43,6 +43,7 @@ use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigCheck;
 use App\Services\TaskLogger;
+use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\PullRequestFacts;
@@ -251,7 +252,9 @@ class WebhookController extends Controller
                     $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $action === 'review_requested');
                 }
 
-                $facts->touchThreads($facts->rowsFor($repoFullName, $number));
+                $rows = $facts->rowsFor($repoFullName, $number);
+                $facts->touchThreads($rows);
+                app(ArmedMerges::class)->nudge($rows);
 
                 return;
             }
@@ -281,6 +284,7 @@ class WebhookController extends Controller
 
             $rows = $facts->rowsForEvent($repoFullName, array_values(array_filter($numbers)), $headSha)->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo());
             $facts->touchThreads($rows);
+            app(ArmedMerges::class)->nudge($rows);
 
             if ($isResult) {
                 foreach ($rows->pluck('pull_request_number')->filter()->unique() as $number) {

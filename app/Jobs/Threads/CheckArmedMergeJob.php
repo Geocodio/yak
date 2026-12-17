@@ -1,0 +1,217 @@
+<?php
+
+namespace App\Jobs\Threads;
+
+use App\Channels\GitHub\GitHubAsPerson;
+use App\Exceptions\GitHubNeedsToken;
+use App\Exceptions\GitHubRequestFailed;
+use App\Models\ArmedMerge;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Services\Threads\PullRequests\ArmedMerges;
+use App\Services\Threads\PullRequests\PullRequestMerger;
+use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Looks at one armed merge and decides: wait, pause, hold, or merge. It reads the pull request as the person who armed
+ * the merge, so the merge happens under their rights, and in this order:
+ *
+ * 1. closed or merged elsewhere, or armed more than a day ago: cancelled
+ * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push
+ * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused
+ * 4. a failing check, changes requested, conflicts, a branch behind its base, a draft: held
+ * 5. checks still running (every check when the base requires none), or no check yet in the first minutes: waits
+ * 6. checks done and an approval still required, or another block GitHub keeps: held
+ * 7. otherwise merges the pinned commit through {@see PullRequestMerger}, the code of the Merge button
+ *
+ * Webhooks queue it when something changes on the pull request; `yak:armed-merges:check` queues it every minute.
+ */
+class CheckArmedMergeJob implements ShouldQueue
+{
+    use Queueable;
+
+    /** How long a merge waits for checks or a push before Yak gives up on it. */
+    public const int EXPIRES_AFTER_HOURS = 24;
+
+    /** How long a pull request without any check waits for CI to report one before it merges. */
+    public const int FIRST_CHECK_GRACE_SECONDS = 180;
+
+    /** How long after a turn ends a merge that waits for its push still waits, before it arms on the current head. */
+    public const int PUSH_GRACE_SECONDS = 300;
+
+    /** Blockers of {@see PullRequestMerger} that pass by themselves. */
+    private const array PASSING_BLOCKERS = [PullRequestMerger::STILL_WORKING_OUT, PullRequestMerger::CHECKS_RUNNING];
+
+    public int $tries = 1;
+
+    public function __construct(public readonly int $armedMergeId) {}
+
+    public function handle(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
+    {
+        Cache::lock("armed-merge:{$this->armedMergeId}", 120)->get(fn () => $this->check($github, $merger, $armedMerges));
+    }
+
+    private function check(GitHubAsPerson $github, PullRequestMerger $merger, ArmedMerges $armedMerges): void
+    {
+        $armed = ArmedMerge::query()->with(['user', 'threadRepository', 'thread'])->find($this->armedMergeId);
+        $row = $armed?->threadRepository;
+        $user = $armed?->user;
+
+        if ($armed === null || $armed->state !== 'armed' || $row === null || $user === null) {
+            return;
+        }
+
+        $armed->forceFill(['checked_at' => now()])->save();
+
+        if ($armed->armed_at->lt(now()->subHours(self::EXPIRES_AFTER_HOURS))) {
+            $armedMerges->move($armed, 'cancelled', 'expired');
+
+            return;
+        }
+
+        try {
+            $state = $github->pullRequest($user, Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+        } catch (GitHubNeedsToken) {
+            $armedMerges->move($armed, 'failed', 'needs_token', ['message' => "{$user->name} needs to connect GitHub again."]);
+
+            return;
+        } catch (GitHubRequestFailed) {
+            return; // The next check tries again.
+        }
+
+        if ($state === null || $state['state'] !== 'OPEN') {
+            $armedMerges->move($armed, 'cancelled', $state !== null && $state['state'] === 'MERGED' ? 'merged_elsewhere' : 'closed', notify: false);
+
+            return;
+        }
+
+        if ($armed->head_sha === null) {
+            // Comments before the push belong to the work that the push answers. A turn that ended without a push
+            // leaves the head where it was: after a grace period the merge arms on that head.
+            if ($state['headSha'] !== $armed->waits_for_push_from || $this->endedWithoutPush($armed)) {
+                $armedMerges->pin($armed, $state['headSha']);
+            }
+
+            return;
+        }
+
+        $since = CarbonImmutable::instance($armed->armed_at);
+        $newActivity = array_values(array_filter($state['activity'], fn (array $item): bool => CarbonImmutable::parse($item['at'])->gt($since)));
+
+        if ($newActivity !== []) {
+            $latest = $newActivity[count($newActivity) - 1];
+            $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $latest['excerpt'], 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
+
+            return;
+        }
+
+        if ($state['headSha'] !== $armed->head_sha) {
+            $armedMerges->move($armed, 'paused', 'commit', ['fromSha' => $armed->head_sha, 'toSha' => $state['headSha']]);
+
+            return;
+        }
+
+        $hold = $this->hold($state, $merger);
+
+        if ($hold !== null) {
+            $armedMerges->move($armed, 'held', $hold[0], $hold[1]);
+
+            return;
+        }
+
+        if ($this->isWaiting($state, $armed)) {
+            return;
+        }
+
+        // Checks are done; an approval that GitHub still requires does not come by waiting.
+        if ($state['reviewDecision'] === 'REVIEW_REQUIRED') {
+            $armedMerges->move($armed, 'held', 'approval_needed', ['approvals' => $state['approvals'], 'required' => $state['requiredApprovals']]);
+
+            return;
+        }
+
+        $result = $merger->attempt($user, $row, $armed->head_sha, $armed->method, false);
+
+        match ($result['outcome']) {
+            'merged' => $armedMerges->move($armed, 'merged', 'merged', ['sha' => $armed->head_sha, 'branchDeleted' => $result['branchDeleted']]),
+            'head_moved' => $armedMerges->move($armed, 'paused', 'commit', ['fromSha' => $armed->head_sha, 'toSha' => $result['headSha']]),
+            'needs_token' => $armedMerges->move($armed, 'failed', 'needs_token', ['message' => "{$user->name} needs to connect GitHub again."]),
+            'refused' => $armedMerges->move($armed, 'failed', 'refused', ['message' => $result['reason'] ?? 'GitHub refused the merge.']),
+            'blocked' => $this->holdOrWait($armedMerges, $armed, $result['blockers']),
+        };
+    }
+
+    /**
+     * Holds a merge that GitHub blocks for a reason waiting does not fix. Only "still working out the merge state" and
+     * checks that started running between the two reads are left for the next check.
+     *
+     * @param  list<array{kind: string, label: string, detail: string, fix: string|null}>  $blockers
+     */
+    private function holdOrWait(ArmedMerges $armedMerges, ArmedMerge $armed, array $blockers): void
+    {
+        $lasting = array_values(array_filter($blockers, fn (array $blocker): bool => ! in_array($blocker['label'], self::PASSING_BLOCKERS, true)));
+
+        if ($lasting !== []) {
+            $armedMerges->move($armed, 'held', 'blocked', ['blockers' => array_map(fn (array $blocker): string => $blocker['label'], $lasting)]);
+        }
+    }
+
+    /**
+     * Whether the turn that was to push has ended without a push: no turn runs, one finished after the merge was armed,
+     * and the grace period for the push after it has passed.
+     */
+    private function endedWithoutPush(ArmedMerge $armed): bool
+    {
+        $thread = $armed->thread;
+
+        if ($thread === null || ThreadTurns::activeTurn($thread) !== null) {
+            return false;
+        }
+
+        $finishedAt = TaskRun::query()->where('thread_id', $thread->id)->where('finished_at', '>=', $armed->armed_at)->max('finished_at');
+
+        return $finishedAt !== null && CarbonImmutable::parse($finishedAt)->lt(now()->subSeconds(self::PUSH_GRACE_SECONDS));
+    }
+
+    /**
+     * What the person should decide on before Yak merges, or null.
+     *
+     * @param  array{isDraft: bool, mergeStateStatus: string, changesRequestedBy: list<string>, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     * @return array{0: string, 1: array<string, mixed>}|null
+     */
+    private function hold(array $state, PullRequestMerger $merger): ?array
+    {
+        $failing = $merger->failingChecks($state);
+
+        return match (true) {
+            $failing !== [] => ['check_failed', ['checks' => array_column($failing, 'name')]],
+            $state['changesRequestedBy'] !== [] => ['changes_requested', ['by' => $state['changesRequestedBy']]],
+            $state['mergeStateStatus'] === 'DIRTY' => ['conflicts', []],
+            $state['mergeStateStatus'] === 'BEHIND' => ['behind', []],
+            $state['isDraft'] => ['draft', []],
+            default => null,
+        };
+    }
+
+    /**
+     * Whether checks still run: required ones, or any one when the base requires none. A pull request with no check
+     * at all gets a few minutes for CI to report before it counts as green.
+     *
+     * @param  array{mergeStateStatus: string, checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
+     */
+    private function isWaiting(array $state, ArmedMerge $armed): bool
+    {
+        if ($state['checks'] === []) {
+            return $armed->armed_at->gt(now()->subSeconds(self::FIRST_CHECK_GRACE_SECONDS));
+        }
+
+        $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
+
+        return array_any($state['checks'], fn (array $check): bool => $check['isRunning'] && ($check['isRequired'] || ! $hasRequired))
+            || $state['mergeStateStatus'] === 'UNKNOWN';
+    }
+}

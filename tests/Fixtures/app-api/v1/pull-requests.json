@@ -23,6 +23,7 @@
                 "isReviewedByYou": false,
                 "requestedReviewers": []
             },
+            "armedMerge": null,
             "authorIsYak": false,
             "authorLogin": null,
             "branch": "yak/retry-failed-uploads",
@@ -79,6 +80,7 @@
                 "isReviewedByYou": false,
                 "requestedReviewers": []
             },
+            "armedMerge": null,
             "authorIsYak": false,
             "authorLogin": null,
             "branch": "yak/retry-failed-uploads",
