@@ -11,6 +11,7 @@ use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
+use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
@@ -1179,7 +1180,7 @@ class WebhookController extends Controller
     /**
      * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
      */
-    private function answerReviewRequest(Request $request, AppService $github, int $prNumber): JsonResponse
+    private function answerReviewRequest(Request $request, int $prNumber): JsonResponse
     {
         $repository = $this->resolveRepositoryFromPayload($request);
 
@@ -1187,18 +1188,9 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'repo not found']);
         }
 
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $pullRequest = $github->getPullRequestOrFail($installationId, $repository->github_full_name, $prNumber);
+        AnswerReviewRequestJob::dispatch($repository->id, $prNumber);
 
-        $refusal = $pullRequest === null
-            ? 'No review started: GitHub did not return this pull request. Try `/yak review` again in a minute.'
-            : app(StartSecondRound::class)->forComment($repository, $pullRequest);
-
-        if ($refusal !== null) {
-            $github->commentOnPullRequest($installationId, $repository->github_full_name, $prNumber, $refusal);
-        }
-
-        return response()->json(['ok' => true, 'review_started' => $refusal === null]);
+        return response()->json(['ok' => true, 'review_requested' => true]);
     }
 
     private function handleIssueComment(Request $request, AppService $github): JsonResponse
@@ -1233,7 +1225,7 @@ class WebhookController extends Controller
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }
 
-            return $this->answerReviewRequest($request, $github, (int) $request->input('issue.number'));
+            return $this->answerReviewRequest($request, (int) $request->input('issue.number'));
         }
 
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;

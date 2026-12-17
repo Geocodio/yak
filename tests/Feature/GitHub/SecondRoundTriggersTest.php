@@ -4,6 +4,7 @@ use App\Actions\StartSecondRound;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Jobs\WithdrawApprovalsOnPushJob;
@@ -12,6 +13,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -36,7 +38,7 @@ beforeEach(function () {
     config()->set('yak.channels.github.webhook_secret', 'secret');
     config()->set('yak.channels.github.installation_id', 12345);
     (new ChannelServiceProvider(app()))->boot();
-    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class, AnswerReviewRequestJob::class]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',
         'github_full_name' => 'acme/app',
@@ -338,4 +340,19 @@ it('answers a second /yak review while the first review is still queued', functi
 
     expect(roundReviews())->toBe(1)
         ->and(answersOnPullRequest())->toBe(['A review of this commit is already running.']);
+});
+
+it('retries a /yak review when GitHub fails, and says so when it never answers', function () {
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/pulls/7' => Http::response([], 502),
+        'api.github.com/*' => Http::response([]),
+    ]);
+    $job = new AnswerReviewRequestJob($this->repository->id, 7);
+
+    expect(fn () => $job->handle(app(AppService::class), app(StartSecondRound::class)))->toThrow(RequestException::class)
+        ->and($job->tries)->toBeGreaterThan(1);
+
+    $job->failed(new RuntimeException('GitHub returned 502'));
+
+    expect(answersOnPullRequest())->toBe(['No review started: GitHub did not answer. Try `/yak review` again in a few minutes.']);
 });
