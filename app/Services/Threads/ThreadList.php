@@ -77,7 +77,7 @@ class ThreadList
     private const FAILED_LABEL = 'Failed';
 
     /** How long a walkthrough recording may wait for its video before the thread goes to review without it. A render takes two tries of up to 15 minutes. */
-    private const RENDER_GRACE_MINUTES = 60;
+    public const RENDER_GRACE_MINUTES = 60;
 
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files';
 

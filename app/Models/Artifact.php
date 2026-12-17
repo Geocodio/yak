@@ -2,7 +2,10 @@
 
 namespace App\Models;
 
+use App\Jobs\RecheckWalkthroughRenderJob;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\Concerns\RecordsThreadStates;
+use App\Services\Threads\ThreadList;
 use Carbon\CarbonImmutable;
 use Database\Factories\ArtifactFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -86,6 +89,19 @@ class Artifact extends Model
     protected function changesThreadStates(): bool
     {
         return $this->wasRecentlyCreated && in_array($this->role, ['script', 'cut'], true);
+    }
+
+    /**
+     * A new recording also re-checks the thread once the wait for its video has run out, for a render that dies silently.
+     */
+    protected function dispatchThreadStatePasses(): void
+    {
+        $threadId = $this->threadIdForStates();
+        RecordThreadStatesJob::dispatchFor($threadId);
+
+        if ($threadId !== null && $this->role === 'script') {
+            RecheckWalkthroughRenderJob::dispatch($threadId)->delay(now()->addMinutes(ThreadList::RENDER_GRACE_MINUTES + 1));
+        }
     }
 
     /**

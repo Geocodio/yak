@@ -4,6 +4,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
+use App\Jobs\RecheckWalkthroughRenderJob;
 use App\Jobs\RecordThreadStatesJob;
 use App\Models\Artifact;
 use App\Models\Thread;
@@ -185,8 +186,11 @@ it('records the thread states again when a walkthrough is recorded, rendered or 
     Bus::assertNotDispatched(RecordThreadStatesJob::class);
 
     $fresh();
+    Bus::fake([RecordThreadStatesJob::class, RecheckWalkthroughRenderJob::class]);
     Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'script', 'type' => 'file']);
     Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
+    // A render that dies silently saves nothing, so the thread is checked again once the wait for its video ran out.
+    Bus::assertDispatched(RecheckWalkthroughRenderJob::class, fn (RecheckWalkthroughRenderJob $job): bool => $job->threadId === $thread->id && $job->delay !== null);
 
     $fresh();
     Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'cut', 'type' => 'video_cut']);
@@ -195,4 +199,13 @@ it('records the thread states again when a walkthrough is recorded, rendered or 
     $fresh();
     VideoMetric::factory()->create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_FAILED]);
     Bus::assertDispatched(RecordThreadStatesJob::class);
+});
+
+it('queues a state pass when the wait for a walkthrough video has run out', function () {
+    $thread = Thread::factory()->create();
+    Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($thread->id)))->forceRelease();
+
+    (new RecheckWalkthroughRenderJob($thread->id))->handle();
+
+    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
 });
