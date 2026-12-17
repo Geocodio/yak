@@ -40,8 +40,9 @@ class SavedPage
     /**
      * @param  array<int|string, string>  $alsoFetches  addresses that the page fetches as JSON; a string key names the saved answer, for an address with a query
      * @param  int  $status  the status of the response; a page that says a thread is private or missing comes with 403 or 404
+     * @param  array<string, string>  $optionalProps  props the page loads on a click, by name, with the address of the partial reload that loads them
      */
-    public static function matches(string $name, TestResponse $response, array $alsoFetches = [], int $status = 200): void
+    public static function matches(string $name, TestResponse $response, array $alsoFetches = [], int $status = 200, array $optionalProps = []): void
     {
         $response->assertStatus($status);
         $path = base_path("tests/Fixtures/pages/{$name}.json");
@@ -53,6 +54,11 @@ class SavedPage
             $actual['props'][$key] = test()->get($actual['url'], ['X-Inertia' => 'true', 'X-Inertia-Version' => $actual['version'], 'X-Inertia-Partial-Component' => $actual['component'], 'X-Inertia-Partial-Data' => $key])->assertOk()->json("props.{$key}");
         }
         unset($actual['deferredProps']);
+
+        // A prop loaded on a click is part of the saved page too, so the page test can answer the partial reload.
+        foreach ($optionalProps as $key => $address) {
+            $actual['props'][$key] = test()->get($address, ['X-Inertia' => 'true', 'X-Inertia-Version' => $actual['version'], 'X-Inertia-Partial-Component' => $actual['component'], 'X-Inertia-Partial-Data' => $key])->assertOk()->json("props.{$key}");
+        }
 
         // The browser of a page test has no server at the address of the app: an address of the app is a path.
         $origin = rtrim(url('/'), '/');
