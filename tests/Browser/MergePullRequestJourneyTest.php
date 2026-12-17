@@ -49,6 +49,8 @@ test('a person merges a ready pull request from the menu and the thread moves to
     // The state pass is faked for every test; the worker's pass moves the thread to its new sidebar group.
     (new RecordThreadStatesJob($thread->id))->handle(app(ThreadPush::class));
     waitUntilPresent($page, '[data-testid="thread-group-merged"]');
+    // The header follows the page's own reload, which can land after the sidebar's update.
+    waitUntilSeenIn($page, '[data-testid="thread-header-pr-state"]', 'Merged');
 
     $page->assertSeeIn('[data-testid="thread-header-pr-state"]', 'Merged')
         ->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')

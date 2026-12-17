@@ -51,6 +51,18 @@ function waitUntilSeen(mixed $page, string $text): void
 }
 
 /**
+ * Waits until the element holds the text: for one place on the page that a live reload updates after another one did.
+ */
+function waitUntilSeenIn(mixed $page, string $selector, string $text): void
+{
+    $check = sprintf('(document.querySelector(%s)?.innerText ?? "").includes(%s)', json_encode($selector, JSON_THROW_ON_ERROR), json_encode($text, JSON_THROW_ON_ERROR));
+
+    $isSettled = $page->script("(async () => { for (let attempt = 0; attempt < 200 && !({$check}); attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } return {$check}; })()");
+
+    expect($isSettled)->toBeTrue('Expected [' . $selector . '] to show [' . $text . '] within 10 seconds.');
+}
+
+/**
  * Waits until the page got no answer from the server for a second. A request that is still open when the test changes
  * the data is answered after that change, and brings it to the page.
  */
