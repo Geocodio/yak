@@ -41,7 +41,11 @@ class ThreadRepositoryPullRequests
         }
     }
 
-    public function publishChangedRepositories(Thread $thread): void
+    /**
+     * @param  bool  $isRetry  Retries the pushes an earlier publish could not make: a repository GitHub has already is skipped,
+     *                         and a failure counts one attempt for the thread's push.
+     */
+    public function publishChangedRepositories(Thread $thread, bool $isRetry = false): void
     {
         $rows = ThreadRepository::query()
             ->where('thread_id', $thread->id)
@@ -52,15 +56,15 @@ class ThreadRepositoryPullRequests
 
         foreach ($rows as $row) {
             try {
-                $this->publish($thread, $row);
+                $this->publish($thread, $row, $isRetry);
             } catch (\Throwable $exception) {
                 Log::channel('yak')->warning('Publishing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $exception->getMessage()]);
-                $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}");
+                $this->flagUnpushed($thread, "Could not push {$row->repo}: {$exception->getMessage()}", $isRetry);
             }
         }
     }
 
-    private function publish(Thread $thread, ThreadRepository $row): void
+    private function publish(Thread $thread, ThreadRepository $row, bool $isRetry): void
     {
         $repository = Repository::query()->where('slug', $row->repo)->first();
         $defaultBranch = $repository !== null && $repository->default_branch !== '' ? $repository->default_branch : 'main';
@@ -69,8 +73,8 @@ class ThreadRepositoryPullRequests
 
         $ahead = (int) trim($this->git($thread, $row, ['rev-list', '--count', "origin/{$defaultBranch}..HEAD"])->output());
 
-        // GitHub already has the head when it reported it or Yak pushed it, so pushing again would hand the same commit to CI twice.
-        if ($ahead === 0 || ($row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row)) || ($row->hasEnded() && $row->endedWith($this->head($thread, $row)))) {
+        // A retry leaves alone what GitHub has already, so the same commit does not go to CI twice.
+        if ($ahead === 0 || ($row->hasEnded() && $row->endedWith($this->head($thread, $row))) || ($isRetry && $row->last_pushed_sha !== null && $row->last_pushed_sha === $this->head($thread, $row))) {
             return;
         }
 
@@ -91,7 +95,7 @@ class ThreadRepositoryPullRequests
         if ($push->failed()) {
             Log::channel('yak')->warning('Pushing a changes repository failed', ['thread_id' => $thread->id, 'repo' => $row->repo, 'error' => $push->errorOutput()]);
 
-            $this->flagUnpushed($thread, "Could not push {$row->repo}: " . trim($push->errorOutput()));
+            $this->flagUnpushed($thread, "Could not push {$row->repo}: " . trim($push->errorOutput()), $isRetry);
 
             return;
         }
@@ -107,15 +111,20 @@ class ThreadRepositoryPullRequests
     }
 
     /**
-     * Counts one attempt for each push of the thread, however many of its repositories fail in it.
+     * Only the thread's push counts an attempt, once however many repositories fail in it: the publish after a turn is
+     * retried by that push straight away. Work held for the owner keeps its marker, so its release still finds it.
      */
-    private function flagUnpushed(Thread $thread, string $error): void
+    private function flagUnpushed(Thread $thread, string $error, bool $countsAttempt): void
     {
-        $thread->forceFill([
-            'unpushed_commits_attempts' => $thread->unpushed_commits_error === null ? min(255, $thread->unpushed_commits_attempts + 1) : $thread->unpushed_commits_attempts,
-            'unpushed_commits_error' => mb_substr(SecretRedactor::redact($error), 0, 500),
-            'unpushed_commits_at' => now(),
-        ])->save();
+        if ($thread->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE) {
+            return;
+        }
+
+        if ($countsAttempt && $thread->unpushed_commits_error === null) {
+            $thread->unpushed_commits_attempts = min(255, (int) $thread->unpushed_commits_attempts + 1);
+        }
+
+        $thread->forceFill(['unpushed_commits_error' => mb_substr(SecretRedactor::redact($error), 0, 500), 'unpushed_commits_at' => now()])->save();
     }
 
     private function head(Thread $thread, ThreadRepository $row): string

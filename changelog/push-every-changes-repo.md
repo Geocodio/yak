@@ -1,7 +1,4 @@
 ---
-title: "Commits in a second repository always reach GitHub"
+title: "Commits in a second repository of a thread always reach GitHub, and a failed push shows on the thread"
 kind: fix
-icon: git-pull-request
 ---
-- Yak pushes the commits of every repository a thread changes after each turn, even when that repository's setup never finished.
-- When a push to a second repository fails, the thread now says so and Yak keeps retrying, as it already did for the main repository.
