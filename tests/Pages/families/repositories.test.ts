@@ -95,6 +95,22 @@ test('keeps each pull request chip on one line: a long title or repository name 
     }
 });
 
+test('shows the full reference and title of a cut-off pull request chip on hover, and no tooltip when nothing is cut off', async ({ yak, page }) => {
+    const longTitle = 'Typing a team or user ID (digits only, for example 353564) into the command palette or the search box now finds it';
+    await page.setViewportSize({ width: 390, height: 844 });
+    await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
+        const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
+        Object.assign(rows[0], { title: longTitle });
+        Object.assign(rows[1], { title: 'Fix', ci: null });
+    });
+
+    await page.getByTestId('conversation-pr-chip-acme/api').hover();
+    await expect(page.getByRole('tooltip')).toHaveText(`acme/api#412 ${longTitle}`);
+
+    await page.getByTestId('conversation-pr-chip-acme/web').hover();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
 test('says who opened each pull request and offers the starter to connect GitHub when Yak opened it', async ({ yak, page }) => {
     await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
         const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
