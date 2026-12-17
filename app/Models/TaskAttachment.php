@@ -37,6 +37,9 @@ class TaskAttachment extends Model
     /** The picture of a page a note on the running app was pinned on; never a message attachment. */
     public const string CONTEXT_NOTE_SCREENSHOT = 'note_screenshot';
 
+    /** A file a person attached to a pinned note; it becomes a message attachment when the note is sent. */
+    public const string CONTEXT_NOTE = 'note';
+
     /**
      * Formats both a browser and Claude's Read tool render as an image.
      * Everything else is offered as a download, so an uploaded SVG or
@@ -84,15 +87,16 @@ class TaskAttachment extends Model
     protected $guarded = [];
 
     /**
-     * Every file a person or a channel attached to a message: not the pictures of notes on the running app, which hang
-     * off the task only so they go with it. Readers that list, count or number message attachments start here.
+     * Every file a person or a channel attached to a message: not the pictures of notes on the running app, nor the files
+     * of notes not sent yet, which hang off the task only so they go with it. Readers that list, count or number message
+     * attachments start here.
      *
      * @param  Builder<TaskAttachment>  $query
      * @return Builder<TaskAttachment>
      */
     public function scopeOfMessages(Builder $query): Builder
     {
-        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhere('context', '!=', self::CONTEXT_NOTE_SCREENSHOT));
+        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhereNotIn('context', [self::CONTEXT_NOTE_SCREENSHOT, self::CONTEXT_NOTE]));
     }
 
     protected static function booted(): void

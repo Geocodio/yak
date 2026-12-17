@@ -1,6 +1,6 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { ArrowUp, ArrowUpRight, Check, ChevronUp, LoaderCircle, Minus, Pencil, Square, Trash2 } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, ChevronUp, LoaderCircle, Minus, Paperclip, Pencil, Square, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { stop } from '@/routes/threads';
 import type { ThreadNote } from '@/types/thread-notes';
@@ -78,6 +78,12 @@ function NoteRow({ note, index, isLayerOn, canChange, isEditing, isFolding, onSh
                     </span>
                     <span className="flex items-center gap-1 text-[12px] text-muted">
                         <span className="truncate">{pinnedTo(note)}</span>
+                        {note.attachments.length > 0 && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5" title={note.attachments.map((attachment) => attachment.name).join(', ')} data-testid="notes-list-files">
+                                <Paperclip size={12} aria-hidden />
+                                {note.attachments.length}
+                            </span>
+                        )}
                         {onShow !== undefined && <ArrowUpRight size={12} className="notes-row-go shrink-0" aria-hidden />}
                     </span>
                     {note.state === 'done' && note.outcomeSummary !== null && note.outcomeSummary !== '' && (
