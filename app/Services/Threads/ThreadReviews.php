@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\YakCommenterAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -58,7 +59,7 @@ class ThreadReviews
     public function forThread(Thread $thread): array
     {
         $rows = ThreadRepository::query()
-            ->whereIn('thread_id', $thread->idsWithSubThreads())
+            ->where(fn (Builder $holders) => $holders->where('thread_id', $thread->id)->orWhereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->select('id')))
             ->whereNotNull('pull_request_url')
             ->where('role', '!=', RepositoryRole::Context->value)
             ->orderBy('id')

@@ -1,4 +1,5 @@
 import type { BoardRowState, PullRequestLink } from './redesign';
+import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
@@ -61,7 +62,7 @@ export type ThreadListRow = {
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
-    pullRequests: PullRequestLink[];
+    pullRequests: (PullRequestLink & { review?: ReviewGlyph | null })[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
     isFailed: boolean;
     /** How many threads of the same title this row stands for. */

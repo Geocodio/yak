@@ -46,7 +46,8 @@
                             "repo": "acme/app",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -627,7 +628,50 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 42,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/app/pull/42",
+                        "headSha": null,
+                        "title": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/app/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/app/42",
+                    "canRequestReview": false,
+                    "glyph": null
+                }
+            ],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "a752d3a1d971501975a3054b5c202c6f",

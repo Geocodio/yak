@@ -4,6 +4,7 @@ import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadBoard } from '@/types/redesign';
+import type { ThreadReviews } from '@/types/reviews';
 import type { StackData } from '@/types/stack';
 import type { SharedFile, TeleportData, ThreadAppNotes, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
@@ -23,6 +24,8 @@ export type PanelProps = {
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */
     researchReport?: ThreadResearchReport | null;
+    /** The review state of each pull request of the thread and its sub-threads; undefined shows the Reviews group's skeleton. */
+    reviews?: ThreadReviews;
     /** How many archived walkthrough versions sit earlier in the conversation. */
     earlierWalkthroughCount?: number;
     /** Where the request came from and how far it got; undefined shows the group's skeleton. */

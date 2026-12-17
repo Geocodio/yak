@@ -491,7 +491,88 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 412,
+                        "repo": "acme/api",
+                        "url": "https://github.com/acme/widgets/pull/412",
+                        "headSha": null,
+                        "title": "Paginate invoices with a cursor"
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/api/412",
+                    "canRequestReview": false,
+                    "glyph": null
+                },
+                {
+                    "pullRequest": {
+                        "number": 188,
+                        "repo": "acme/web",
+                        "url": "https://github.com/acme/widgets/pull/188",
+                        "headSha": null,
+                        "title": "Load invoices with a cursor"
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/web/188",
+                    "canRequestReview": false,
+                    "glyph": null
+                }
+            ],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "5fb413740a866f654ca5be4f8e61db61",

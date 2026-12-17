@@ -10,6 +10,7 @@ import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
+import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
@@ -40,13 +41,16 @@ function PullRequestNumber({ row }: { row: ThreadListRow }) {
     const { icon: Icon, tone, words } = pullRequestLook(pullRequest);
 
     return (
-        <span
-            className={cn('tnum ml-auto inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', tone)}
-            data-testid={`thread-pull-requests-${row.id}`}
-        >
-            <span className="sr-only">Pull request </span>
-            <Icon size={10} aria-hidden />#{pullRequest.number}
-            <span className="sr-only"> {words}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+            <span
+                className={cn('tnum inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', tone)}
+                data-testid={`thread-pull-requests-${row.id}`}
+            >
+                <span className="sr-only">Pull request </span>
+                <Icon size={10} aria-hidden />#{pullRequest.number}
+                <span className="sr-only"> {words}</span>
+            </span>
+            <ReviewGlyphChip glyph={pullRequest.review} testId={`thread-review-glyph-${row.id}`} />
         </span>
     );
 }

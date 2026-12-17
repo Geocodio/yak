@@ -14,6 +14,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Facades\DB;
@@ -275,7 +276,7 @@ it('gives each open pull request of the list a review glyph', function () {
     reviewsPageFinding($review, ['severity' => 'must_fix']);
     reviewsPageFinding($review, ['severity' => 'must_fix']);
 
-    $row = collect(ThreadList::for($this->viewer)['threads'] ?? [])->firstWhere('id', $this->thread->public_id);
+    $row = collect(ThreadList::for($this->viewer, withSidebarExtras: true)['threads'])->firstWhere('id', $this->thread->public_id);
 
     expect($row)->not->toBeNull()
         ->and($row['pullRequests'][0]['review'])->toBe(['tone' => 'fail', 'mustFix' => 2, 'activity' => null]);
@@ -335,4 +336,36 @@ it('does not bump the page for a review of a pull request no thread holds', func
     PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/500', 'repo' => 'acme/widgets', 'pr_number' => 500]);
 
     expect((int) DB::table('threads')->where('id', $this->thread->id)->value('page_revision'))->toBe($before);
+});
+
+it('says Yak is reviewing in the pull request panel while a review is queued, running or in its deep pass', function (string $state) {
+    match ($state) {
+        'queued' => reviewsPageTask(['status' => TaskStatus::Pending]),
+        'reviewing' => reviewsPageTask(['status' => TaskStatus::Running]),
+        'deep_running' => reviewsPageReview(['deep_review' => ['status' => 'running']]),
+        'reviewed' => reviewsPageReview(),
+        'failed' => reviewsPageTask(['status' => TaskStatus::Failed]),
+    };
+
+    $row = app(ThreadPullRequestsPanel::class)->build($this->thread, $this->viewer)['pullRequests'][0];
+
+    expect($row['yakReview']['status'])->toBe(in_array($state, ['queued', 'reviewing', 'deep_running'], true) ? 'running' : 'none');
+})->with(['queued', 'reviewing', 'deep_running', 'reviewed', 'failed']);
+
+it('keeps the Yak review check out of the checks of the pull request panel', function () {
+    $this->holder->update(['ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'Yak review', 'state' => 'passing']]]);
+
+    $ci = app(ThreadPullRequestsPanel::class)->build($this->thread, $this->viewer)['pullRequests'][0]['ci'];
+
+    expect(array_column($ci['checks'], 'name'))->toBe(['tests'])
+        ->and($ci['totalChecks'])->toBe(1);
+});
+
+it('leaves the review glyph out of the list rows of other readers', function () {
+    reviewsPageFinding(reviewsPageReview(), ['severity' => 'must_fix']);
+
+    $row = collect(ThreadList::for($this->viewer)['threads'])->firstWhere('id', $this->thread->public_id);
+
+    expect($row['pullRequests'][0])->not->toHaveKey('review')
+        ->and(ThreadList::rowFor($this->viewer, $this->thread)['pullRequests'][0])->not->toHaveKey('review');
 });

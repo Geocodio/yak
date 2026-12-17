@@ -29,9 +29,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[ScopedBy(VisibleTaskChildScope::class)]
 class PrReview extends Model
 {
-    /** @use HasFactory<PrReviewFactory> */
     use BumpsPullRequestThreads;
 
+    /** @use HasFactory<PrReviewFactory> */
     use HasFactory;
 
     protected $guarded = [];

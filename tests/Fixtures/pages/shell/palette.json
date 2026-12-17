@@ -46,7 +46,8 @@
                             "repo": "acme/app",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": true,

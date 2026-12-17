@@ -22,9 +22,9 @@ use Illuminate\Database\Eloquent\Model;
  */
 class PrReviewSkip extends Model
 {
-    /** @use HasFactory<PrReviewSkipFactory> */
     use BumpsPullRequestThreads;
 
+    /** @use HasFactory<PrReviewSkipFactory> */
     use HasFactory;
 
     protected $guarded = [];

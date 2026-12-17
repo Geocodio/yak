@@ -14,6 +14,7 @@ use App\Models\YakTask;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadReviews;
 use App\Support\Markdown;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
@@ -22,18 +23,20 @@ use Illuminate\Support\Str;
  * header and the list, and the events of the history for the conversation. Built from the database alone. The array
  * shapes are the source of truth for `ThreadReviews` and its parts in `resources/js/types/reviews.ts`.
  *
- * `state` is one of `off`, `skipped`, `none`, `queued`, `reviewing`, `deep_running`, `deep_held`, `reviewed`, `stale`,
+ * `failure.kind` is `usage_limit`, `timeout`, `sandbox`, `output` or `other`; `tier.level` is `quick` or `careful`; a finding's `severity` is
+ * `must_fix`, `should_fix` or `consider` and its `proof` `reproduced` or `traced`; a teammate's `state` is `approved`,
+ * `changes_requested`, `commented` or `requested`. `state` is one of `off`, `skipped`, `none`, `queued`, `reviewing`, `deep_running`, `deep_held`, `reviewed`, `stale`,
  * `failed` and `deep_failed`; see {@see ThreadReviews}. A `glyph` is the small chip of a pull request button or a list
  * row: `tone` is null until a review exists, and `activity` says what Yak is doing now.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewGlyph array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}
- * @phpstan-type ReviewFindingLine array{id: int, severity: 'must_fix'|'should_fix'|'consider', isQuestion: bool, file: string, line: int, body: string, proof: 'reproduced'|'traced'|null}
+ * @phpstan-type ReviewFindingLine array{id: int, severity: string, isQuestion: bool, file: string, line: int, body: string, proof: ?string}
  * @phpstan-type PullRequestReviewStatus array{
  *     pullRequest: array{number: int, repo: string, url: string, headSha: ?string, title: ?string},
  *     isPrimary: bool,
- *     state: 'off'|'skipped'|'none'|'queued'|'reviewing'|'deep_running'|'deep_held'|'reviewed'|'stale'|'failed'|'deep_failed',
+ *     state: string,
  *     skip: ?array{code: string, reason: string},
  *     round: int,
  *     scope: ?string,
@@ -43,9 +46,9 @@ use Illuminate\Support\Str;
  *     counts: array{mustFix: int, shouldFix: int, questions: int, nits: int},
  *     findings: array{open: int, addressed: int, total: int, notPosted: int},
  *     deep: ?array{state: string, heldUntil: ?string, percent: ?int, done: ?int, total: ?int},
- *     failure: ?array{kind: 'usage_limit'|'timeout'|'sandbox'|'output'|'other', resetsAt: ?string, message: ?string},
- *     tier: ?array{level: 'quick'|'careful', reasons: list<array{code: string, text: string}>},
- *     teammates: list<array{login: string, state: 'approved'|'changes_requested'|'commented'|'requested', openThreads: int}>,
+ *     failure: ?array{kind: string, resetsAt: ?string, message: ?string},
+ *     tier: ?array{level: string, reasons: list<array{code: string, text: string}>},
+ *     teammates: list<array{login: string, state: string, openThreads: int}>,
  *     startedAt: ?string,
  *     settingsUrl: ?string,
  *     runLogUrl: string,
@@ -67,7 +70,7 @@ use Illuminate\Support\Str;
  *     findings: list<ReviewFindingLine>,
  *     added: int,
  *     withdrawn: int,
- *     failure: ?array{kind: 'usage_limit'|'timeout'|'sandbox'|'output'|'other', resetsAt: ?string, message: ?string},
+ *     failure: ?array{kind: string, resetsAt: ?string, message: ?string},
  * }
  */
 final class ThreadReviewsData
@@ -92,7 +95,7 @@ final class ThreadReviewsData
         $findings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
         $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? $thread->pullRequestTask() : null;
-        $canRequestReview = $pullRequestTask !== null && $pullRequestTask->pr_url !== null && TaskDetailData::actions($pullRequestTask, $pullRequestTask, null, false)['canRequestReview'];
+        $requestableUrl = $pullRequestTask !== null && TaskDetailData::actions($pullRequestTask, $pullRequestTask, null, false)['canRequestReview'] ? $pullRequestTask->pr_url : null;
 
         $pullRequests = [];
         $events = [];
@@ -104,7 +107,7 @@ final class ThreadReviewsData
             $urlTasks = $tasks->get($url, new Collection);
             $current = $urlReviews->last();
 
-            $pullRequests[] = self::status($row, $titles->get($url), $repository, $current, $urlTasks->first(), $canRequestReview && $pullRequestTask?->pr_url === $url);
+            $pullRequests[] = self::status($row, $titles->get($url), $repository, $current, $urlTasks->first(), $requestableUrl === $url);
             array_push($events, ...self::events($row, $urlReviews, $findings->get($url, new Collection), $urlTasks->first()));
         }
 
@@ -172,13 +175,13 @@ final class ThreadReviewsData
         $deep = $row['deep'];
 
         if ($deep !== null && $current !== null) {
-            $candidates = collect($current->pipeline['deep']['prove']['candidates'] ?? [])->filter(fn (mixed $candidate): bool => is_array($candidate));
-            $deep = [...$deep, 'done' => $candidates->isEmpty() ? null : $candidates->whereNotNull('outcome')->count(), 'total' => $candidates->isEmpty() ? null : $candidates->count()];
+            $candidates = array_values(array_filter((array) ($current->pipeline['deep']['prove']['candidates'] ?? []), is_array(...)));
+            $deep = [...$deep, 'done' => $candidates === [] ? null : count(array_filter($candidates, fn (array $candidate): bool => ($candidate['outcome'] ?? null) !== null)), 'total' => $candidates === [] ? null : count($candidates)];
         } elseif ($deep !== null) {
             $deep = [...$deep, 'done' => null, 'total' => null];
         }
 
-        $isRunning = $row['state'] === 'reviewing' && $latestTask !== null;
+        $startedAt = $row['state'] === 'reviewing' && $latestTask !== null ? ($latestTask->started_at ?? $latestTask->created_at)?->toIso8601String() : null;
 
         return [
             'pullRequest' => [...$row['pullRequest'], 'title' => $title],
@@ -196,7 +199,7 @@ final class ThreadReviewsData
             'failure' => $row['failure'],
             'tier' => $row['tier'],
             'teammates' => $row['teammates'],
-            'startedAt' => $isRunning ? ($latestTask?->started_at ?? $latestTask?->created_at)?->toIso8601String() : null,
+            'startedAt' => $startedAt,
             'settingsUrl' => $row['state'] === 'off' && $repository !== null ? route('repos.settings.show', ['repository' => $repository, 'section' => 'review']) : null,
             'runLogUrl' => route('pr-reviews.for-pr', ['repoSlug' => $row['pullRequest']['repo'], 'prNumber' => $row['pullRequest']['number']]),
             'canRequestReview' => $canRequestReview,
@@ -253,7 +256,9 @@ final class ThreadReviewsData
         $last = $reviews->last();
 
         if ($row['state'] === 'stale' && $last !== null) {
-            $events[] = self::event($pullRequest, "commits-{$last->id}", 'commits_after_review', (string) (($last->submitted_at ?? $last->created_at)?->addSecond()->toIso8601String()), ['sha' => $last->commit_sha_reviewed]);
+            // The pushes are not dated; the line follows the last thing the review itself did.
+            $lastAt = collect($events)->pluck('at')->max();
+            $events[] = self::event($pullRequest, "commits-{$last->id}", 'commits_after_review', Carbon::parse((string) $lastAt)->addSecond()->toIso8601String(), ['sha' => $last->commit_sha_reviewed]);
         }
 
         if ($row['state'] === 'failed' && $latestTask !== null && $latestTask->status === TaskStatus::Failed) {
@@ -270,7 +275,7 @@ final class ThreadReviewsData
     /**
      * @param  array{number: int, url: string}  $pullRequest
      * @param  'review_posted'|'deep_finished'|'commits_after_review'|'review_stopped'|'deep_stopped'  $kind
-     * @param  array<string, mixed>  $fields
+     * @param  array{sha?: ?string, isFollowUp?: bool, verdict?: ?string, verdictTone?: 'fail'|'warn'|'ok'|null, summaryHtml?: string, githubUrl?: ?string, totalFindings?: int, findings?: list<ReviewFindingLine>, added?: int, withdrawn?: int, failure?: ?array{kind: string, resetsAt: ?string, message: ?string}}  $fields
      * @return ReviewEvent
      */
     private static function event(array $pullRequest, string $key, string $kind, string $at, array $fields): array

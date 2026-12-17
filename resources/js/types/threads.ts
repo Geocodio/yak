@@ -18,6 +18,7 @@ import type {
     ThreadBoard,
     WaitingForPlace,
 } from '@/types/redesign';
+import type { ThreadReviews } from '@/types/reviews';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -412,6 +413,8 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the review state of each pull request of the thread and its sub-threads, and the review events of the conversation. */
+    reviews: ThreadReviews;
     /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
     familyLinearIssues: LinearIssueLinks;
     /** Web only: the linked ticket Yak holds for an answer, or null. */
