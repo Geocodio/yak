@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\ResumeAfterDeployCommand;
 use App\Enums\NotificationType;
 use App\Enums\StopKind;
 use App\Enums\TaskStatus;
@@ -12,6 +13,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -326,3 +328,55 @@ test('leaves a thread task alone while its turn runs on the runner', function ()
     expect($task->refresh()->status)->toBe(TaskStatus::Running)
         ->and($task->interrupted_by_deploy_at)->toBeNull();
 });
+
+test('refreshes the flag while a one-shot task keeps it waiting past the flag lifetime', function () {
+    Queue::fake();
+    Sleep::fake(syncWithCarbon: true);
+
+    $task = YakTask::factory()->running()->create(['thread_id' => null]);
+    TaskLog::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+    $flagHeld = [];
+    Sleep::whenFakingSleep(function () use ($task, &$flagHeld) {
+        $flagHeld[] = Cache::has(PausesDuringDrain::CACHE_KEY);
+        TaskLog::factory()->create(['yak_task_id' => $task->id, 'created_at' => now()]);
+
+        if (count($flagHeld) === 140) {
+            $task->update(['status' => TaskStatus::Success]);
+        }
+    });
+
+    $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 2700, '--poll' => 5])
+        ->assertSuccessful();
+
+    expect($flagHeld)->toHaveCount(140)
+        ->and(array_unique($flagHeld))->toBe([true]);
+});
+
+test('ignores reservations left by workers of a container from before the last resume', function (int $takenSecondsBeforeResume, int $expectedPolls) {
+    $retryAfter = (int) config('queue.connections.redis.retry_after');
+    $resumedAt = now()->subMinutes(5)->getTimestamp();
+    Cache::forever(ResumeAfterDeployCommand::RESUMED_AT_KEY, $resumedAt);
+    $expiry = $resumedAt - $takenSecondsBeforeResume + $retryAfter;
+
+    $redis = Mockery::mock();
+    $redis->shouldReceive('zcount')->andReturnUsing(
+        fn (string $key, string $min): int => $key === 'queues:yak-claude:reserved' && $expiry >= (int) $min ? 1 : 0,
+    );
+    $queue = Mockery::mock(RedisQueue::class);
+    $queue->shouldReceive('getConnection')->andReturn($redis);
+    Queue::partialMock()->shouldReceive('connection')->andReturn($queue);
+
+    Sleep::fake();
+    $polls = 0;
+    Sleep::whenFakingSleep(function () use (&$polls) {
+        $polls++;
+    });
+
+    $this->artisan('yak:drain', ['--wait' => 0, '--max-wait' => 0, '--poll' => 5])
+        ->assertSuccessful();
+
+    expect($polls)->toBe($expectedPolls);
+})->with([
+    'left by the old container' => [60, 0],
+    'held by a worker now' => [-60, 60],
+]);

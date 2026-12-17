@@ -16,6 +16,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -41,13 +42,13 @@ class DrainForDeployCommand extends Command
 
     /**
      * Bounded grace period, after all tasks have settled, for queue
-     * workers to finish the yak-claude jobs they hold: the longest a
-     * job may run (RunYakJob's timeout). A thread's job prepares its
-     * turn in a minute or two; one killed half-way is redelivered only
-     * `retry_after` seconds later (config/queue.php) and then loses its
-     * claim, leaving the turn unwritten.
+     * workers to finish the agent jobs they hold. A thread's job
+     * prepares its turn in a minute or two; one killed half-way is
+     * redelivered only `retry_after` seconds later (config/queue.php)
+     * and then loses its claim, leaving the turn unwritten. Every job
+     * is held meanwhile, so the wait stays short.
      */
-    private const WORKER_EXIT_WAIT_SECONDS = 900;
+    private const WORKER_EXIT_WAIT_SECONDS = 300;
 
     /**
      * The drain refreshes its flag on every poll, so a drain that dies
@@ -243,9 +244,27 @@ class DrainForDeployCommand extends Command
         }
     }
 
+    /**
+     * Counts the jobs workers of this container hold. A worker killed by
+     * an earlier recreate leaves its reservation behind for `retry_after`
+     * seconds; one taken before the last `yak:resume` is such a leftover.
+     */
     private function reservedWorkerCount(): int
     {
-        return array_sum(array_map(fn (string $queue): int => Queue::reservedSize($queue), self::AGENT_QUEUES));
+        $connection = Queue::connection();
+        $resumedAt = Cache::get(ResumeAfterDeployCommand::RESUMED_AT_KEY);
+
+        if (! $connection instanceof RedisQueue || $resumedAt === null) {
+            return array_sum(array_map(fn (string $queue): int => Queue::reservedSize($queue), self::AGENT_QUEUES));
+        }
+
+        // A reservation's score is its expiry: when the worker took the job plus retry_after.
+        $takenSinceResume = (int) $resumedAt + (int) config('queue.connections.redis.retry_after');
+
+        return array_sum(array_map(
+            fn (string $queue): int => (int) $connection->getConnection()->zcount("queues:{$queue}:reserved", (string) $takenSinceResume, '+inf'),
+            self::AGENT_QUEUES,
+        ));
     }
 
     /**

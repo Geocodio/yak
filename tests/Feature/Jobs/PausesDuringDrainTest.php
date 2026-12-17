@@ -100,3 +100,18 @@ test('in the last step of a drain every job waits, a thread job too', function (
     expect($called)->toBeFalse()
         ->and($job->releaseCalls)->toBe(1);
 });
+
+test('a flag set by an older drain holds a thread job too', function () {
+    Cache::put(PausesDuringDrain::CACHE_KEY, true, now()->addMinutes(10));
+
+    $job = makePausesDuringDrainJobDouble();
+    $job->task = YakTask::factory()->create(['thread_id' => Thread::factory()->create()->id]);
+    $called = false;
+
+    (new PausesDuringDrain)->handle($job, function () use (&$called) {
+        $called = true;
+    });
+
+    expect($called)->toBeFalse()
+        ->and($job->releaseCalls)->toBe(1);
+});
