@@ -219,7 +219,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "porro-quaerat-aliquam-eum",
+            "name": "at-quia",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -731,6 +731,13 @@
                     "findings": [
                         {
                             "id": 2,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "must_fix",
                             "isQuestion": false,
                             "file": "routes/web.php",

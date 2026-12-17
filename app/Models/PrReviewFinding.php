@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One finding of one Yak review round, wherever it was placed: an inline comment (linked to its
@@ -102,6 +103,14 @@ class PrReviewFinding extends Model
     public function comment(): BelongsTo
     {
         return $this->belongsTo(PrReviewComment::class, 'pr_review_comment_id');
+    }
+
+    /**
+     * @return HasMany<PrReviewRating, $this>
+     */
+    public function ratings(): HasMany
+    {
+        return $this->hasMany(PrReviewRating::class);
     }
 
     /**

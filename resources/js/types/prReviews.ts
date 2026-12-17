@@ -11,6 +11,8 @@ export type PrReviewCommentRow = {
     category: string;
     thumbsUp: number;
     thumbsDown: number;
+    /** Why people gave a thumbs down in Yak, by label. */
+    downReasons: { label: string; count: number }[];
 };
 
 export type PrReviewCommentPage = {

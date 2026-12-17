@@ -219,7 +219,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "at-quia",
+            "name": "omnis-sed-esse-id",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -705,6 +705,13 @@
                     "findings": [
                         {
                             "id": 1,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "must_fix",
                             "isQuestion": false,
                             "file": "app/Http/Controllers/UsageExportController.php",
@@ -714,6 +721,13 @@
                         },
                         {
                             "id": 2,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "must_fix",
                             "isQuestion": false,
                             "file": "routes/web.php",
@@ -723,6 +737,13 @@
                         },
                         {
                             "id": 3,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "should_fix",
                             "isQuestion": false,
                             "file": "resources/js/pages/Usage/Index.tsx",
@@ -732,6 +753,13 @@
                         },
                         {
                             "id": 4,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "consider",
                             "isQuestion": false,
                             "file": "app/Exports/UsageCsv.php",
@@ -741,6 +769,13 @@
                         },
                         {
                             "id": 5,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "consider",
                             "isQuestion": false,
                             "file": "app/Exports/UsageCsv.php",

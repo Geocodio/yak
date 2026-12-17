@@ -263,6 +263,11 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                                                     <>
                                                         {comment.thumbsUp > 0 && <span className="mr-2">👍 {comment.thumbsUp}</span>}
                                                         {comment.thumbsDown > 0 && <span>👎 {comment.thumbsDown}</span>}
+                                                        {comment.downReasons.length > 0 && (
+                                                            <span className="ml-2 text-[11.5px] text-faint" data-testid={`pr-review-reasons-${comment.id}`}>
+                                                                {comment.downReasons.map((reason) => (reason.count > 1 ? `${reason.label} ×${reason.count}` : reason.label)).join(', ')}
+                                                            </span>
+                                                        )}
                                                     </>
                                                 ) : (
                                                     '—'

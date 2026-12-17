@@ -6,6 +6,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -32,7 +33,10 @@ use Illuminate\Support\Str;
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewGlyph array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}
- * @phpstan-type ReviewFindingLine array{id: int, severity: string, isQuestion: bool, file: string, line: int, body: string, proof: ?string}
+ *
+ * @phpstan-import-type FindingRating from FindingRatingData
+ *
+ * @phpstan-type ReviewFindingLine array{id: int, severity: string, isQuestion: bool, file: string, line: int, body: string, proof: ?string, rating: FindingRating}
  * @phpstan-type PullRequestReviewStatus array{
  *     pullRequest: array{number: int, repo: string, url: string, headSha: ?string, title: ?string},
  *     isPrimary: bool,
@@ -92,7 +96,9 @@ final class ThreadReviewsData
         $titles = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get(['pull_request_url', 'pull_request_title'])->unique('pull_request_url')->pluck('pull_request_title', 'pull_request_url');
         $repositories = Repository::query()->whereIn('slug', array_unique(array_map(fn (array $row): string => $row['pullRequest']['repo'], $rows)))->get()->keyBy('slug');
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
-        $findings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
+        $allFindings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
+        $findings = $allFindings->groupBy('pr_url');
+        $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
         $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? $thread->pullRequestTask() : null;
         $requestableUrl = $pullRequestTask !== null && TaskDetailData::actions($pullRequestTask, $pullRequestTask, null, false)['canRequestReview'] ? $pullRequestTask->pr_url : null;
@@ -109,7 +115,7 @@ final class ThreadReviewsData
             $current = $urlReviews->last();
 
             $pullRequests[] = self::status($row, $titles->get($url), $repository, $current, $urlTasks->first(), $requestableUrl === $url);
-            array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first()));
+            array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
         }
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
@@ -237,9 +243,10 @@ final class ThreadReviewsData
      * @param  Collection<int, PrReview>  $reviews  the rounds that stand, oldest first
      * @param  Collection<int, PrReview>  $allReviews  every round of the pull request, dismissed ones too
      * @param  Collection<int, PrReviewFinding>  $findings
+     * @param  Collection<int, PrReviewRating>  $ratings  the viewer's, by finding id
      * @return list<ReviewEvent>
      */
-    private static function events(array $row, Collection $reviews, Collection $allReviews, Collection $findings, ?YakTask $latestTask): array
+    private static function events(array $row, Collection $reviews, Collection $allReviews, Collection $findings, ?YakTask $latestTask, ?User $viewer, Collection $ratings): array
     {
         $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url']];
         $events = [];
@@ -257,7 +264,7 @@ final class ThreadReviewsData
                 'summaryHtml' => Markdown::toHtml($review->summary),
                 'githubUrl' => $review->github_review_id === null ? null : "{$review->pr_url}#pullrequestreview-{$review->github_review_id}",
                 'totalFindings' => $fast->count(),
-                'findings' => self::lines($fast),
+                'findings' => self::lines($fast, $viewer, $ratings),
             ]);
 
             $deepStatus = $review->deep_review['status'] ?? null;
@@ -270,7 +277,7 @@ final class ThreadReviewsData
                     'added' => $added->count(),
                     'withdrawn' => $own->where('source', PrReviewFinding::SOURCE_FAST)->where('resolution_status', 'withdrawn')->count(),
                     'totalFindings' => $added->count(),
-                    'findings' => self::lines($added),
+                    'findings' => self::lines($added, $viewer, $ratings),
                 ]);
             }
         }
@@ -326,14 +333,18 @@ final class ThreadReviewsData
      * The open findings, the most severe first, each as the one line the conversation shows.
      *
      * @param  Collection<int, PrReviewFinding>  $findings
+     * @param  Collection<int, PrReviewRating>  $ratings
      * @return list<ReviewFindingLine>
      */
-    private static function lines(Collection $findings): array
+    private static function lines(Collection $findings, ?User $viewer, Collection $ratings): array
     {
-        return array_values($findings
+        $open = $findings
             ->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())
-            ->sortBy(fn (PrReviewFinding $finding): array => [$finding->is_question ? 1 : 0, self::SEVERITY_ORDER[$finding->severity] ?? 3, $finding->id])
-            ->map(fn (PrReviewFinding $finding): array => [
+            ->sortBy(fn (PrReviewFinding $finding): array => [$finding->is_question ? 1 : 0, self::SEVERITY_ORDER[$finding->severity] ?? 3, $finding->id]);
+        $lines = [];
+
+        foreach ($open as $finding) {
+            $lines[] = [
                 'id' => $finding->id,
                 'severity' => $finding->severity,
                 'isQuestion' => $finding->is_question,
@@ -341,8 +352,11 @@ final class ThreadReviewsData
                 'line' => $finding->line_number,
                 'body' => self::sentence($finding->body),
                 'proof' => in_array($finding->proof_status, ['reproduced', 'traced'], true) ? $finding->proof_status : null,
-            ])
-            ->all());
+                'rating' => FindingRatingData::for($finding, $viewer, $ratings),
+            ];
+        }
+
+        return $lines;
     }
 
     /**

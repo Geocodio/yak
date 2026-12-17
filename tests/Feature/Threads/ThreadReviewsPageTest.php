@@ -6,7 +6,9 @@ use App\Enums\TaskStatus;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\RecordThreadStatesJob;
 use App\Models\PrReview;
+use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReview;
 use App\Models\Repository;
@@ -393,3 +395,18 @@ it('words the verdict as people read it, and says approved only when Yak approve
     'changes, requested on GitHub' => ['Request changes', 'REQUEST_CHANGES', 'Changes requested'],
     'approve, before events were stored' => ['Approve', null, 'Looks good'],
 ]);
+
+it('shows the viewer their own rating of a finding and whether it posts to GitHub', function () {
+    $review = reviewsPageReview();
+    $comment = PrReviewComment::factory()->create(['pr_review_id' => $review->id]);
+    $inline = reviewsPageFinding($review, ['placement' => 'inline', 'pr_review_comment_id' => $comment->id, 'severity' => 'must_fix']);
+    $nitpick = reviewsPageFinding($review, ['placement' => 'nitpick', 'severity' => 'consider']);
+    PrReviewRating::factory()->down('noise')->create(['pr_review_finding_id' => $inline->id, 'user_id' => $this->viewer->id, 'github_status' => 'failed']);
+    PrReviewRating::factory()->create(['pr_review_finding_id' => $nitpick->id]);
+    $this->viewer->forceFill(['github_access_token' => 'ghu_x'])->save();
+
+    $lines = collect(reviewsPageProps()['events'][0]['findings'])->keyBy('id');
+
+    expect($lines[$inline->id]['rating'])->toBe(['value' => 'down', 'reason' => 'noise', 'note' => null, 'github' => 'failed', 'postsToGitHub' => true])
+        ->and($lines[$nitpick->id]['rating'])->toBe(['value' => null, 'reason' => null, 'note' => null, 'github' => null, 'postsToGitHub' => false]);
+});

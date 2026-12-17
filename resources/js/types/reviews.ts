@@ -43,6 +43,15 @@ export type PullRequestReview = {
     glyph: ReviewGlyph | null;
 };
 
+/** The signed-in person's rating of one finding. `postsToGitHub` is false when a rating can only be saved in Yak. */
+export type FindingRating = {
+    value: 'up' | 'down' | null;
+    reason: string | null;
+    note: string | null;
+    github: 'pending' | 'posted' | 'failed' | 'yak_only' | null;
+    postsToGitHub: boolean;
+};
+
 export type ReviewFindingLine = {
     id: number;
     severity: 'must_fix' | 'should_fix' | 'consider';
@@ -52,6 +61,7 @@ export type ReviewFindingLine = {
     /** One sentence; inline code keeps its backticks. */
     body: string;
     proof: 'reproduced' | 'traced' | null;
+    rating: FindingRating;
 };
 
 export type ReviewEvent = {
