@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -184,7 +185,8 @@ class GitHubUserTokens
             'github_refresh_token_expires_at' => $response->json('refresh_token_expires_in') ? now()->addSeconds((int) $response->json('refresh_token_expires_in')) : null,
         ])->save();
 
-        SpreadPersonGhTokenJob::dispatch($user->id)->afterCommit();
+        // The unique lock is taken at dispatch, so the dispatch waits for the commit to keep its lock row out of the transaction.
+        DB::afterCommit(fn () => rescue(fn () => SpreadPersonGhTokenJob::dispatch($user->id)));
 
         return $accessToken;
     }

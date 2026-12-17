@@ -17,6 +17,12 @@ test.describe('the usage limits of the accounts a person can see', () => {
         await expect(page.getByTestId('live-status')).toHaveText('Live, updated 09:30');
     });
 
+    test('links to the Claude account settings from the header', async ({ yak, page }) => {
+        await yak.open(page_);
+
+        await expect(page.getByTestId('manage-accounts')).toHaveAttribute('href', '/settings/claude-accounts');
+    });
+
     test('gives a plan with a weekly limit only just the weekly meter and a note', async ({ yak, page }) => {
         await yak.open(page_);
         const card = page.getByTestId('usage-card').filter({ hasText: 'Personal' });

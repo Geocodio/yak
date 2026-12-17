@@ -256,7 +256,8 @@ class ThreadPullRequestsPanel
             return ['required' => null, 'optionalFailures' => $failing];
         }
 
-        if ($names === []) {
+        // Only the check-suite webhook stores the per-check list, and it stores an empty one when GitHub does not answer; a row without a list says nothing about each check.
+        if ($names === [] || empty($row->ci_checks)) {
             return ['required' => null, 'optionalFailures' => []];
         }
 
