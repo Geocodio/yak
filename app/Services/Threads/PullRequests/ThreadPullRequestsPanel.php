@@ -110,7 +110,7 @@ class ThreadPullRequestsPanel
                 'authorLogin' => $row->pull_request_author_login,
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
-                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviewStates->get((string) $row->pull_request_url), ['queued', 'reviewing', 'deep_running'], true), $isOpen ? ++$openPosition : null, $runs),
+                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviewStates->get((string) $row->pull_request_url), ['queued', 'reviewing', 'deep_running', 'deep_held'], true), $isOpen ? ++$openPosition : null, $runs),
                 'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? ArmedMergeData::for($armed) : null,
             ];
 
