@@ -10,7 +10,7 @@ function allowAccessExcept(yak: Yak, blocked: string[] = []): void {
 
 async function addRepository(page: Page, slug: string): Promise<void> {
     await page.getByTestId('add-repo').click();
-    await page.locator('[role^="menuitem"]', { hasText: slug }).click();
+    await page.getByRole('option', { name: slug }).click();
 }
 
 test('adds a context repository, shows the note and the count, and the progress after starting', async ({ yak, page }) => {
@@ -48,7 +48,7 @@ test('shows avatar chips, a Repositories label and a primary menu that switches 
     await expect(page.getByText('Repositories', { exact: true })).toBeVisible();
     await expect(page.getByTestId('repo-avatar').first()).toHaveText('A');
     await page.getByTestId('start-thread-repo').click();
-    await page.locator('[role^="menuitem"]', { hasText: 'beta/docs' }).click();
+    await page.getByRole('option', { name: 'beta/docs' }).click();
     await expect(page.getByTestId('repo-chip')).toContainText('beta/docs');
     await expect(page.getByTestId('repo-avatar').first()).toHaveText('B');
     await expect(page.getByRole('button', { name: 'Add repo' })).toBeVisible();
