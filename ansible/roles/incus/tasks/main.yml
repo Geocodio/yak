@@ -497,7 +497,7 @@
       # The Python Agent SDK, pinned: a plugin hook that needs it (the
       # security-guidance commit review) finds it and builds no virtualenv.
       # The Debian typing_extensions has no pip RECORD, so pip installs its own beside it.
-      pip3 install --break-system-packages --ignore-installed typing_extensions claude-agent-sdk==0.2.198
+      pip3 install --break-system-packages --ignore-installed typing_extensions claude-agent-sdk==0.2.199
 
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work
