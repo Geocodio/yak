@@ -1,6 +1,6 @@
 // Yak SDK runner: JSON lines on stdin, one JSON line per SDK message on stdout.
 // stdin:  {type:'start',...} first, then user | interrupt | stop_agent | set_model | set_effort | end | tool_result | answer_question | decline_question.
-// stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines.
+// stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines (and context_usage after each turn and compaction).
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
@@ -155,6 +155,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         trackTurn(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);
+        if (message.type === 'result' || (message.type === 'system' && message.subtype === 'compact_boundary')) reportContextUsage();
       }
     } catch (error) {
       // The CLI exits 1 after an error result; the result line already carried the outcome.
@@ -177,6 +178,22 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         });
       })
       .catch((error) => runnerLine('commands_failed', { error: describe(error) }));
+  }
+
+  // Claude Code knows when it compacts on its own; Yak shows that threshold, so ask after each turn and each compaction.
+  function reportContextUsage() {
+    Promise.resolve(activeQuery.getContextUsage?.({ detail: 'summary' }))
+      .then((usage) => {
+        if (!usage) return;
+        runnerLine('context_usage', {
+          model: usage.model ?? null,
+          totalTokens: usage.totalTokens ?? null,
+          maxTokens: usage.maxTokens ?? null,
+          autoCompactThreshold: usage.autoCompactThreshold ?? null,
+          isAutoCompactEnabled: usage.isAutoCompactEnabled === true,
+        });
+      })
+      .catch((error) => runnerLine('context_usage_failed', { error: describe(error) }));
   }
 
   // Stops one agent or workflow and answers with a runner line, so Yak never waits on a silent runner.

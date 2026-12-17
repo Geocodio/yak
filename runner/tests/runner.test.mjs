@@ -461,6 +461,27 @@ test('it reports the slash commands with their descriptions when the session sta
   await finish(run);
 });
 
+test('it reports the auto-compact threshold after each turn and each compaction', async () => {
+  const contextUsage = { model: 'claude-opus-5-5', totalTokens: 62140, maxTokens: 200000, autoCompactThreshold: 167000, isAutoCompactEnabled: true, categories: [] };
+  const boundary = { type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual', pre_tokens: 49398, post_tokens: 21543 } };
+  const run = createHarness({ messages: [boundary, { type: 'result', subtype: 'success' }], contextUsage });
+  run.send(start());
+  await run.tick();
+  const reported = run.lines().filter((line) => line.event === 'context_usage');
+  assert.equal(reported.length, 2);
+  assert.deepEqual(reported[0], { type: 'runner', event: 'context_usage', model: 'claude-opus-5-5', totalTokens: 62140, maxTokens: 200000, autoCompactThreshold: 167000, isAutoCompactEnabled: true });
+  assert.deepEqual(run.calls.contextUsage[0], { detail: 'summary' });
+  await finish(run);
+});
+
+test('a failed context usage read is reported and leaves the run going', async () => {
+  const run = createHarness({ messages: [{ type: 'result', subtype: 'success' }], contextUsage: new Error('control channel closed') });
+  run.send(start());
+  await run.tick();
+  assert.match(run.lines().find((line) => line.event === 'context_usage_failed').error, /control channel closed/);
+  await finish(run);
+});
+
 test('it offers each start-line connection as its own MCP server next to yak', async () => {
   const run = createHarness();
   run.send(start({ connections: [{ slug: 'analytics', name: 'Analytics', tools: [] }] }));

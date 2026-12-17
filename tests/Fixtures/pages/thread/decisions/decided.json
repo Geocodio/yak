@@ -453,6 +453,7 @@
             "accountName": "consequatur dolor",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,

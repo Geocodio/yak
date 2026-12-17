@@ -2,7 +2,6 @@
 // this folder that calls registerDockPanel (or registerOverviewSection for a
 // group of the Overview rail), and importing it here.
 import './environment';
-import './context';
 import './preview';
 import '@/threads/panels/terminal';
 import './agents';

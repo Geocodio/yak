@@ -6,6 +6,7 @@ use App\Models\ClaudeAccountUsageSample;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../Support/ReplayFixture.php';
@@ -65,4 +66,66 @@ it('keeps the usage readings of a turn on its account', function () {
 
     expect(ClaudeAccountUsageSample::query()->where('claude_account_id', $account->id)->pluck('window')->all())
         ->toContain(UsageWindow::FiveHour, UsageWindow::SevenDay);
+});
+
+it('shows what a compaction left on the meter and reloads the page', function () {
+    $uuid = 'f429399e-374d-5e1e-a7cc-65fce3bd2a28';
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => $uuid, 'prompt' => '/compact']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $uuid]);
+    ThreadTurns::trackUuid($run, $uuid);
+    $session = ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'a46f8256-9427-5ce0-88ae-4d0cc885f796', 'context_usage' => ['input' => 10, 'cacheRead' => 49000, 'cacheCreation' => 388]]);
+    $revision = $thread->refresh()->page_revision;
+
+    replayFixtureThroughConsumer($thread, 'compaction');
+
+    expect($session->refresh()->context_usage)->toBe(['input' => 21543, 'cacheRead' => 0, 'cacheCreation' => 0])
+        ->and($thread->refresh()->page_revision)->toBeGreaterThan($revision);
+});
+
+it('stores when Claude Code compacts on its own and reloads the page only when that changes', function () {
+    $uuid = 'f429399e-374d-5e1e-a7cc-65fce3bd2a28';
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => $uuid, 'prompt' => '/compact']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $uuid]);
+    ThreadTurns::trackUuid($run, $uuid);
+    $session = ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'a46f8256-9427-5ce0-88ae-4d0cc885f796', 'auto_compact' => ['threshold' => 167000, 'enabled' => true, 'model' => 'claude-opus-4-5']]);
+    $revision = $thread->refresh()->page_revision;
+
+    replayFixtureThroughConsumer($thread, 'compaction');
+
+    // Only the boundary bumps it; the threshold read after the turn is unchanged.
+    expect($session->refresh()->auto_compact)->toBe(['threshold' => 167000, 'enabled' => true, 'model' => 'claude-opus-4-5'])
+        ->and($thread->refresh()->page_revision)->toBe($revision + 1);
+
+});
+
+it('reloads the page when the auto-compact threshold is read for the first time', function () {
+    $uuid = 'f429399e-374d-5e1e-a7cc-65fce3bd2a28';
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => $uuid, 'prompt' => '/compact']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $uuid]);
+    ThreadTurns::trackUuid($run, $uuid);
+    $session = ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'a46f8256-9427-5ce0-88ae-4d0cc885f796']);
+    $revision = $thread->refresh()->page_revision;
+
+    replayFixtureThroughConsumer($thread, 'compaction');
+
+    expect($session->refresh()->auto_compact)->toBe(['threshold' => 167000, 'enabled' => true, 'model' => 'claude-opus-4-5'])
+        ->and($thread->refresh()->page_revision)->toBe($revision + 2);
+});
+
+it('stores the compacting state and the compaction boundary as conversation entries', function () {
+    $uuid = 'f429399e-374d-5e1e-a7cc-65fce3bd2a28';
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => $uuid, 'prompt' => '/compact']);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $uuid]);
+    ThreadTurns::trackUuid($run, $uuid);
+
+    replayFixtureThroughConsumer($thread, 'compaction');
+
+    $system = DB::table('thread_events')->where('thread_id', $thread->id)->where('type', 'entry')->orderBy('sequence')->pluck('payload')
+        ->map(fn (string $payload): array => json_decode($payload, true))
+        ->filter(fn (array $entry): bool => $entry['role'] === 'system')->values()->all();
+
+    expect($system)->toBe([
+        ['role' => 'system', 'subtype' => 'compacting'],
+        ['role' => 'system', 'subtype' => 'compact_boundary', 'trigger' => 'manual', 'preTokens' => 49398, 'postTokens' => 21543, 'durationMs' => null],
+    ]);
 });
