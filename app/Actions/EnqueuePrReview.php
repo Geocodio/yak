@@ -4,9 +4,11 @@ namespace App\Actions;
 
 use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\YakPullRequests;
+use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PrReview;
+use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\TaskJobResolver;
@@ -36,6 +38,8 @@ class EnqueuePrReview
 
         $title = (string) ($prPayload['title'] ?? '');
         $description = "Review PR #{$prPayload['number']}" . ($title !== '' ? ": {$title}" : '');
+
+        PrReviewSkip::query()->where('pr_url', $prUrl)->delete();
 
         return YakTask::create([
             'mode' => TaskMode::Review,
@@ -68,23 +72,31 @@ class EnqueuePrReview
      */
     public function skipReason(Repository $repository, array $pr): ?string
     {
+        return $this->skipCode($repository, $pr)?->message();
+    }
+
+    /**
+     * @param  array<string, mixed>  $pr
+     */
+    public function skipCode(Repository $repository, array $pr): ?ReviewSkipCode
+    {
         if (! $repository->is_active) {
-            return 'repo not registered or inactive';
+            return ReviewSkipCode::RepositoryInactive;
         }
 
         if (! $repository->settings()->reviewEnabled()) {
-            return 'pr review disabled on repo';
+            return ReviewSkipCode::ReviewDisabled;
         }
 
         if ((bool) ($pr['draft'] ?? false)) {
-            return 'draft PR';
+            return ReviewSkipCode::Draft;
         }
 
         if (! config('yak.pr_review.self_review_enabled') && YakPullRequests::isYaks($repository->github_full_name, (int) ($pr['number'] ?? 0), (string) ($pr['user']['login'] ?? ''))) {
-            return 'yak-authored PR';
+            return ReviewSkipCode::YakAuthoredSelfReviewOff;
         }
 
-        return $this->originSkipReason($repository, $pr);
+        return $this->originSkipCode($repository, $pr);
     }
 
     /**
@@ -95,8 +107,16 @@ class EnqueuePrReview
      */
     public function originSkipReason(Repository $repository, array $pr): ?string
     {
+        return $this->originSkipCode($repository, $pr)?->message();
+    }
+
+    /**
+     * @param  array<string, mixed>  $pr
+     */
+    public function originSkipCode(Repository $repository, array $pr): ?ReviewSkipCode
+    {
         if ($repository->opensFromFork($pr)) {
-            return 'pull requests from forks are not reviewed';
+            return ReviewSkipCode::Fork;
         }
 
         $author = (array) ($pr['user'] ?? []);
@@ -104,14 +124,38 @@ class EnqueuePrReview
         $isBot = ($author['type'] ?? null) === 'Bot' || str_ends_with($login, '[bot]');
 
         if ($isBot && $repository->isPublicOnGitHub()) {
-            return 'a bot pull request in a public repo is not reviewed';
+            return ReviewSkipCode::BotInPublicRepository;
         }
 
         if (! $isBot && ! app(AllowedPeople::class)->permits($repository->github_full_name, $author)) {
-            return 'the author is not a linked Yak user and has no write access';
+            return ReviewSkipCode::AuthorNotAllowed;
         }
 
         return null;
+    }
+
+    /**
+     * Records that a pull request was left unreviewed and why, so the thread that holds it can say so. A later
+     * review of the same pull request clears the record.
+     *
+     * @param  array<string, mixed>  $pr
+     */
+    public function recordSkip(Repository $repository, array $pr, ReviewSkipCode $code): void
+    {
+        $prUrl = (string) ($pr['html_url'] ?? '');
+
+        if ($prUrl === '') {
+            return;
+        }
+
+        PrReviewSkip::query()->updateOrCreate(['pr_url' => $prUrl], [
+            'repo' => $repository->slug,
+            'pr_number' => (int) ($pr['number'] ?? 0),
+            'head_sha' => isset($pr['head']['sha']) ? (string) $pr['head']['sha'] : null,
+            'code' => $code->value,
+            'reason' => $code->label(),
+            'skipped_at' => now(),
+        ]);
     }
 
     /**

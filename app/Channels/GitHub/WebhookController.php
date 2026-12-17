@@ -23,6 +23,7 @@ use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
@@ -84,6 +85,7 @@ class WebhookController extends Controller
     private function route(Request $request, AppService $github, string $event): JsonResponse
     {
         $this->recordPullRequestActivity($request, $event);
+        $this->queueReviewThreadSync($request, $event);
 
         if ($event === 'check_suite') {
             return $this->handleCheckSuite($request, $github);
@@ -226,6 +228,33 @@ class WebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'skipped' => "unhandled action: {$action}"]);
+    }
+
+    /**
+     * A review, review comment or review thread event on a pull request a thread holds queues a fetch of the
+     * pull request's review threads. The fetch calls GitHub, so only the queued job makes it. Yak's own events
+     * are left out, and the other handlers run as before.
+     */
+    private function queueReviewThreadSync(Request $request, string $event): void
+    {
+        if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
+            return;
+        }
+
+        $repoFullName = (string) $request->input('repository.full_name');
+        $number = (int) $request->input('pull_request.number');
+
+        try {
+            $sender = strtolower((string) $request->input('sender.login', ''));
+            $botLogin = strtolower(app(AppService::class)->knownAppBotLogin());
+            $isYak = $sender !== '' && ($sender === $botLogin || $sender . '[bot]' === $botLogin);
+
+            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->isNotEmpty()) {
+                SyncPullRequestReviewThreadsJob::dispatch($repoFullName, $number);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Queueing the review thread sync failed', ['error' => $exception->getMessage(), 'repository' => $repoFullName, 'pullRequestNumber' => $number]);
+        }
     }
 
     /**
@@ -1620,10 +1649,12 @@ class WebhookController extends Controller
         }
 
         $enqueue = app(EnqueuePrReview::class);
-        $skipReason = $enqueue->skipReason($repo, $pr);
+        $skipCode = $enqueue->skipCode($repo, $pr);
 
-        if ($skipReason !== null) {
-            return response()->json(['ok' => true, 'skipped' => $skipReason]);
+        if ($skipCode !== null) {
+            $enqueue->recordSkip($repo, $pr, $skipCode);
+
+            return response()->json(['ok' => true, 'skipped' => $skipCode->message()]);
         }
 
         $task = $action === 'review_requested'

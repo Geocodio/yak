@@ -67,6 +67,14 @@ class PrReview extends Model
     }
 
     /**
+     * @return HasMany<PrReviewFinding, $this>
+     */
+    public function findings(): HasMany
+    {
+        return $this->hasMany(PrReviewFinding::class);
+    }
+
+    /**
      * @return HasMany<PrReviewCandidate, $this>
      */
     public function candidates(): HasMany

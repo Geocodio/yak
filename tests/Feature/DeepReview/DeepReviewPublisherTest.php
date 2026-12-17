@@ -11,10 +11,12 @@ use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\TelemetryEvent;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use Illuminate\Support\Facades\Bus;
@@ -975,4 +977,92 @@ it('stores no graphics for a labels deep review', function () {
 
     expect($review->fresh()->graphics)->toBeNull()->and($this->posted[0][3])->not->toContain('| File | Findings |');
     Queue::assertNotPushed(AddReviewGraphicsJob::class);
+});
+
+it('stores each deep finding as a row with its placement, proof and candidate', function () {
+    $review = publisherReview($this->task);
+    $result = publisherResult([
+        publisherCandidate(['severity' => 'must_fix', 'claim' => 'Inline one.']),
+        publisherCandidate(['severity' => 'should_fix', 'claim' => 'Outside the diff.', 'line' => 400]),
+        publisherCandidate(['severity' => 'consider', 'claim' => 'A nit outside the diff.', 'line' => 401, 'outcome' => 'traced']),
+        publisherCandidate(['claim' => 'Refuted one.', 'outcome' => 'refuted', 'line' => 90]),
+        publisherCandidate(['claim' => 'Is this safe?', 'outcome' => 'unproven', 'line' => 402, 'question' => 'Is this safe?', 'proof_command' => null, 'proof_output' => null]),
+    ]);
+
+    ($this->publish)($review, $result);
+
+    $findings = $review->findings()->orderBy('id')->get();
+    $inline = $findings->firstWhere('placement', 'inline');
+
+    expect($findings)->toHaveCount(4)
+        ->and($findings->pluck('source')->unique()->all())->toBe(['deep'])
+        ->and($findings->pluck('body')->all())->toBe(['Inline one.', 'Outside the diff.', 'A nit outside the diff.', 'Is this safe?'])
+        ->and($findings->pluck('placement')->all())->toBe(['inline', 'body', 'nitpick', 'body'])
+        ->and($findings->pluck('proof_status')->all())->toBe(['reproduced', 'reproduced', 'traced', 'unproven'])
+        ->and($findings->pluck('is_question')->all())->toBe([false, false, false, true])
+        ->and($findings->last()->severity)->toBe('consider')
+        ->and($inline->pr_review_comment_id)->toBe(PrReviewComment::where('github_comment_id', 5000)->sole()->id)
+        ->and($inline->pr_review_candidate_id)->toBe($review->candidates()->where('claim', 'Inline one.')->sole()->id)
+        ->and($findings->pluck('round')->unique()->all())->toBe([1]);
+});
+
+it('stores a finding the cap cut as capped, never posted', function () {
+    config()->set('yak.pr_review.max_findings_per_review', 1);
+    $review = publisherReview($this->task);
+
+    ($this->publish)($review, publisherResult([
+        publisherCandidate(['claim' => 'Kept.']),
+        publisherCandidate(['claim' => 'Cut.', 'line' => 86]),
+    ]));
+
+    $capped = $review->findings()->where('placement', 'capped')->sole();
+    expect($capped->body)->toBe('Cut.')->and($capped->pr_review_comment_id)->toBeNull()
+        ->and($this->posted[0][5])->toHaveCount(1);
+});
+
+it('withdraws the finding rows of a refuted first-review finding, folded into the body or inline', function () {
+    $review = publisherReview($this->task);
+    $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1), publisherFastFinding($review, 2, null)], 'summary' => 'x', 'decision' => []]]]);
+    $inlineFinding = PrReviewFinding::factory()->for($review, 'review')->create(['pr_url' => $review->pr_url, 'finding_number' => 1, 'source' => 'fast', 'pr_review_comment_id' => PrReviewComment::where('github_comment_id', 900)->value('id')]);
+    $bodyFinding = PrReviewFinding::factory()->for($review, 'review')->create(['pr_url' => $review->pr_url, 'finding_number' => 2, 'source' => 'fast', 'placement' => 'body']);
+    $this->github->shouldReceive('replyToReviewComment')->andReturn(['id' => 778]);
+
+    ($this->publish)($review->fresh(), publisherResult([
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null]),
+        publisherCandidate(['source' => 'fast', 'fast_finding' => 2, 'outcome' => 'refuted', 'evidence' => 'Also guarded.', 'proof_command' => null, 'proof_output' => null]),
+    ]));
+
+    expect($inlineFinding->fresh()->resolution_status)->toBe('withdrawn')
+        ->and($bodyFinding->fresh()->resolution_status)->toBe('withdrawn')
+        ->and($review->findings()->where('source', 'deep')->count())->toBe(0);
+});
+
+it('does not duplicate the finding rows on a second publish', function () {
+    $review = publisherReview($this->task);
+    $result = publisherResult([publisherCandidate()]);
+
+    ($this->publish)($review, $result);
+    ($this->publish)($review->fresh(), $result);
+
+    expect($review->findings()->count())->toBe(1);
+});
+
+it('keeps the deep review recorded as done when its findings cannot be stored', function () {
+    $review = publisherReview($this->task);
+    $recorder = mock(ReviewFindingRecorder::class);
+    $recorder->shouldReceive('recordDeep')->andThrow(new RuntimeException('disk full'));
+    app()->instance(ReviewFindingRecorder::class, $recorder);
+
+    ($this->publish)($review, publisherResult([publisherCandidate()]));
+
+    expect($review->fresh()->deep_review['status'])->toBe('done');
+});
+
+it('keeps the risk of the first review when the deep review rewrites the assessment', function () {
+    $review = publisherReview($this->task);
+    $review->update(['risk_assessment' => [...$review->risk_assessment, 'risk' => 'low']]);
+
+    ($this->publish)($review->fresh(), publisherResult([publisherCandidate()]));
+
+    expect($review->fresh()->risk_assessment['risk'])->toBe('low');
 });

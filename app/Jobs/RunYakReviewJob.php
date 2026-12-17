@@ -14,6 +14,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ReviewFailureKind;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -41,6 +42,7 @@ use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\ReviewGraphics\FindingsTable;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
@@ -102,6 +104,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * @var array<int, ReviewFinding>
      */
     private array $postedFindings = [];
+
+    /** Set when the failure is known before the error reaches handleError(). */
+    private ?ReviewFailureKind $failureKind = null;
 
     /**
      * Releases from PausesDuringDrain and from a busy Claude account
@@ -192,7 +197,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $failure = isset($review->deep_review['held'])
                 ? 'The Claude account stayed near its 5-hour limit, so the deep review never started.'
                 : 'The review job stopped before the deep review finished.';
-            $review->update(['deep_review' => [...$review->deep_review, 'status' => 'failed', 'failure' => $failure]]);
+            $review->update(['deep_review' => [
+                ...$review->deep_review,
+                'status' => 'failed',
+                'failure' => $failure,
+                'failure_kind' => (isset($review->deep_review['held']) ? ReviewFailureKind::UsageLimit : ReviewFailureKind::Other)->value,
+                'resets_at' => $review->deep_review['held']['until'] ?? null,
+            ]]);
             app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
         } catch (\Throwable $e) {
             Log::warning('Could not mark the unfinished deep review as failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
@@ -323,6 +334,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ]);
 
                 $recorder->failed($e, 'review_parse');
+                $this->failureKind = ReviewFailureKind::Output;
 
                 throw $e;
             }
@@ -931,6 +943,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'risk_assessment' => $decision + [
                 'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
                 'findings_count' => count($parsed->findings),
+                'risk' => $unfiltered->risk,
             ],
             'submitted_at' => now(),
             'pipeline' => [
@@ -1091,6 +1104,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         $records = ReviewLineComments::record($review, $placed, $returnedComments);
+
+        try {
+            app(ReviewFindingRecorder::class)->recordFast($review, $parsed->findings, count($findings), $placed, $records);
+        } catch (\Throwable $e) {
+            TaskLogger::warning($this->task, 'Could not store the findings of the review', ['error' => $e->getMessage()]);
+        }
 
         if ($plan->shouldRun) {
             $this->storeFastCommentIds($review, $placed, $records);
@@ -1397,6 +1416,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'status' => TaskStatus::Failed,
             'error_log' => $message,
             'completed_at' => now(),
+            'failure_kind' => $this->failureKind ?? ReviewFailureKind::classify($message, $stop),
+            'resets_at' => $stop !== null && TaskStop::isUsageLimitStop($stop) ? $stop->resetsAt : null,
         ]);
 
         // A usage limit is a condition of the shared Claude account, not a fault to report.

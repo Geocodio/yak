@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\DataTransferObjects\TaskStop;
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\ReviewFailureKind;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -44,6 +45,8 @@ use Illuminate\Support\Str;
  * @property TaskMode $mode
  * @property StopKind|null $stop_kind
  * @property string|null $stop_summary
+ * @property ReviewFailureKind|null $failure_kind why a review task failed
+ * @property CarbonImmutable|null $resets_at when the usage limit that stopped a review task lifts
  * @property string|null $title
  * @property bool $targets_external_pr
  * @property bool $answer_only
@@ -162,6 +165,8 @@ class YakTask extends Model
             'pr_opened_at' => 'datetime',
             'pr_state_checked_at' => 'datetime',
             'resume_after_setup_at' => 'datetime',
+            'failure_kind' => ReviewFailureKind::class,
+            'resets_at' => 'datetime',
         ];
     }
 
@@ -192,6 +197,8 @@ class YakTask extends Model
             if ($task->isDirty('status') && ! in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired], true)) {
                 $task->stop_kind = null;
                 $task->stop_summary = null;
+                $task->failure_kind = null;
+                $task->resets_at = null;
             }
         });
 

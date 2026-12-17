@@ -1,0 +1,146 @@
+<?php
+
+namespace App\Models;
+
+use App\Services\ReviewFindings\ReferencedLines;
+use Carbon\CarbonImmutable;
+use Database\Factories\PrReviewFindingFactory;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * One finding of one Yak review round, wherever it was placed: an inline comment (linked to its
+ * `pr_review_comments` row), the review body, the nitpicks block, or cut by the cap and never posted.
+ *
+ * @property int $id
+ * @property int $pr_review_id
+ * @property int|null $pr_review_comment_id
+ * @property int|null $pr_review_candidate_id
+ * @property string $repo
+ * @property int $pr_number
+ * @property string $pr_url
+ * @property int $round
+ * @property string $review_scope full or incremental
+ * @property string $source fast or deep
+ * @property int|null $finding_number the number in the first review's list, when the finding was counted
+ * @property string $file_path
+ * @property int|null $start_line
+ * @property int $line_number
+ * @property string $severity must_fix, should_fix or consider
+ * @property string $category
+ * @property string $body
+ * @property bool $is_suggestion
+ * @property bool $is_question
+ * @property string $placement inline, body, nitpick or capped
+ * @property string|null $resolution_status
+ * @property string|null $lines_hash
+ * @property string|null $proof_status
+ * @property CarbonImmutable|null $created_at
+ */
+class PrReviewFinding extends Model
+{
+    /** @use HasFactory<PrReviewFindingFactory> */
+    use HasFactory;
+
+    public const PLACEMENT_INLINE = 'inline';
+
+    public const PLACEMENT_BODY = 'body';
+
+    public const PLACEMENT_NITPICK = 'nitpick';
+
+    /** Cut by `max_findings_per_review`: stored, never posted. */
+    public const PLACEMENT_CAPPED = 'capped';
+
+    public const SOURCE_FAST = 'fast';
+
+    public const SOURCE_DEEP = 'deep';
+
+    public const STATUS_WONT_FIX = 'wont_fix';
+
+    /** A person decided not to act on the finding; Yak's gates count it as closed. */
+    public const CLOSED_STATUSES = ['fixed', 'withdrawn', self::STATUS_WONT_FIX];
+
+    protected $guarded = [];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_suggestion' => 'boolean',
+            'is_question' => 'boolean',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<PrReview, $this>
+     */
+    public function review(): BelongsTo
+    {
+        return $this->belongsTo(PrReview::class, 'pr_review_id');
+    }
+
+    /**
+     * @return BelongsTo<PrReviewComment, $this>
+     */
+    public function comment(): BelongsTo
+    {
+        return $this->belongsTo(PrReviewComment::class, 'pr_review_comment_id');
+    }
+
+    /**
+     * @return BelongsTo<PrReviewCandidate, $this>
+     */
+    public function candidate(): BelongsTo
+    {
+        return $this->belongsTo(PrReviewCandidate::class, 'pr_review_candidate_id');
+    }
+
+    /**
+     * Findings nobody has settled: not fixed, withdrawn or answered with "don't fix".
+     *
+     * @param  Builder<PrReviewFinding>  $query
+     * @return Builder<PrReviewFinding>
+     */
+    public function scopeOpen(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $open) => $open->whereNull('resolution_status')->orWhereNotIn('resolution_status', self::CLOSED_STATUSES));
+    }
+
+    public function isOpen(): bool
+    {
+        return ! in_array($this->resolution_status, self::CLOSED_STATUSES, true);
+    }
+
+    /**
+     * Records a "don't fix" answer. The hash of the referenced lines lets later reviews skip the finding until those
+     * lines change; the linked comment row, which the existing reads use, follows.
+     *
+     * @param  string  $fileContent  the file at the commit the answer was given on
+     */
+    public function markWontFix(string $fileContent): void
+    {
+        $this->update([
+            'resolution_status' => self::STATUS_WONT_FIX,
+            'lines_hash' => ReferencedLines::hash($fileContent, $this->start_line ?? $this->line_number, $this->line_number),
+        ]);
+
+        $this->comment?->update(['resolution_status' => self::STATUS_WONT_FIX]);
+    }
+
+    /**
+     * Whether a won't-fix finding still points at the lines it was answered on, so a review need not raise it again.
+     * A finding with no recorded lines never suppresses.
+     *
+     * @param  string  $fileContent  the file at the commit under review
+     */
+    public function isStillCoveredByWontFix(string $fileContent): bool
+    {
+        return $this->resolution_status === self::STATUS_WONT_FIX
+            && $this->lines_hash !== null
+            && hash_equals($this->lines_hash, ReferencedLines::hash($fileContent, $this->start_line ?? $this->line_number, $this->line_number));
+    }
+}

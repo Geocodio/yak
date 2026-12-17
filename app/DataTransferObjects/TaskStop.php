@@ -21,6 +21,7 @@ final readonly class TaskStop
         public string $detail,
         public ?string $ask = null,
         public bool $canContinueAsIs = false,
+        public ?CarbonImmutable $resetsAt = null,
     ) {}
 
     /** A person pressed Stop and left it there. Yak waits for them and starts nothing by itself. */
@@ -119,6 +120,7 @@ final readonly class TaskStop
                 ? "Claude rejected Yak's account, so Yak stopped before finishing."
                 : self::USAGE_LIMIT . ", so Yak stopped before finishing.{$resets}",
             $detail,
+            resetsAt: $rejected ? null : $resetsAt,
         );
     }
 

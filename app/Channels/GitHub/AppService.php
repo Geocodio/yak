@@ -2192,6 +2192,104 @@ GRAPHQL;
     }
 
     /**
+     * Every review thread of a pull request with its comments, for storing what reviewers said. Throws when GitHub
+     * cannot answer, so an outage is never stored as a pull request without feedback.
+     *
+     * @return list<array{id: string, isResolved: bool, isOutdated: bool, resolvedBy: ?string, path: ?string, line: ?int, comments: list<array{id: int, author: string, body: string, url: ?string, diffHunk: ?string, createdAt: ?string, reviewId: ?int, reviewState: ?string}>}>
+     */
+    public function listReviewThreadsWithComments(int $installationId, string $repoSlug, int $prNumber): array
+    {
+        [$owner, $name] = explode('/', $repoSlug, 2);
+
+        $query = <<<'GRAPHQL'
+    query($owner: String!, $name: String!, $number: Int!, $after: String) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 50, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id
+              isResolved
+              isOutdated
+              path
+              line
+              originalLine
+              resolvedBy { login }
+              comments(first: 50) {
+                nodes {
+                  databaseId
+                  body
+                  url
+                  diffHunk
+                  createdAt
+                  author { login }
+                  pullRequestReview { databaseId state }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    GRAPHQL;
+
+        $threads = [];
+        $after = null;
+
+        for ($page = 0; $page < 10; $page++) {
+            $response = $this->installationClient($installationId)->post('https://api.github.com/graphql', [
+                'query' => $query,
+                'variables' => ['owner' => $owner, 'name' => $name, 'number' => $prNumber, 'after' => $after],
+            ]);
+
+            if (! $response->successful()) {
+                throw new \RuntimeException(sprintf('GitHub GraphQL request failed (status %d): %s', $response->status(), (string) $response->body()));
+            }
+
+            $json = (array) $response->json();
+
+            if (isset($json['errors']) && is_array($json['errors']) && $json['errors'] !== []) {
+                throw new \RuntimeException('GitHub GraphQL returned errors: ' . ($json['errors'][0]['message'] ?? 'unknown'));
+            }
+
+            $connection = $json['data']['repository']['pullRequest']['reviewThreads'] ?? null;
+
+            if (! is_array($connection)) {
+                throw new \RuntimeException("GitHub returned no review threads for {$repoSlug}#{$prNumber}");
+            }
+
+            foreach ($connection['nodes'] ?? [] as $node) {
+                $threads[] = [
+                    'id' => (string) $node['id'],
+                    'isResolved' => (bool) $node['isResolved'],
+                    'isOutdated' => (bool) ($node['isOutdated'] ?? false),
+                    'resolvedBy' => isset($node['resolvedBy']['login']) ? (string) $node['resolvedBy']['login'] : null,
+                    'path' => isset($node['path']) ? (string) $node['path'] : null,
+                    'line' => isset($node['line']) ? (int) $node['line'] : (isset($node['originalLine']) ? (int) $node['originalLine'] : null),
+                    'comments' => array_values(array_map(fn (array $comment): array => [
+                        'id' => (int) $comment['databaseId'],
+                        'author' => (string) ($comment['author']['login'] ?? 'ghost'),
+                        'body' => (string) ($comment['body'] ?? ''),
+                        'url' => isset($comment['url']) ? (string) $comment['url'] : null,
+                        'diffHunk' => isset($comment['diffHunk']) ? (string) $comment['diffHunk'] : null,
+                        'createdAt' => isset($comment['createdAt']) ? (string) $comment['createdAt'] : null,
+                        'reviewId' => isset($comment['pullRequestReview']['databaseId']) ? (int) $comment['pullRequestReview']['databaseId'] : null,
+                        'reviewState' => isset($comment['pullRequestReview']['state']) ? strtolower((string) $comment['pullRequestReview']['state']) : null,
+                    ], $node['comments']['nodes'] ?? [])),
+                ];
+            }
+
+            if (! ($connection['pageInfo']['hasNextPage'] ?? false)) {
+                return $threads;
+            }
+
+            $after = (string) ($connection['pageInfo']['endCursor'] ?? '');
+        }
+
+        throw new \RuntimeException("{$repoSlug}#{$prNumber} has more review threads than Yak stores");
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function replyToReviewComment(

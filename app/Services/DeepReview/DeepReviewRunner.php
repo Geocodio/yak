@@ -8,6 +8,7 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ReviewFailureKind;
 use App\Enums\TaskRunKind;
 use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
@@ -108,12 +109,14 @@ class DeepReviewRunner
                 if (TaskStop::isUsageLimitStop($result->stop())) {
                     TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
-                    throw DeepReviewFailed::usageLimit();
+                    throw DeepReviewFailed::usageLimit($result->stop()->resetsAt);
                 }
 
                 TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
-                throw new DeepReviewFailed(str_contains($result->resultSummary, 'timed out') ? 'The agent run timed out.' : 'The agent run failed.');
+                throw str_contains($result->resultSummary, 'timed out')
+                    ? DeepReviewFailed::of(ReviewFailureKind::Timeout, 'The agent run timed out.')
+                    : DeepReviewFailed::of(ReviewFailureKind::classify($result->failureMessage(), $result->stop()), 'The agent run failed.');
             }
 
             $deepResult = $this->readResult($result->resultSummary, $task);
@@ -214,7 +217,7 @@ class DeepReviewRunner
         );
 
         if ($reset->exitCode() !== 0 || $diff->exitCode() !== 0) {
-            throw new DeepReviewFailed('The sandbox could not be prepared.');
+            throw DeepReviewFailed::of(ReviewFailureKind::Sandbox, 'The sandbox could not be prepared.');
         }
     }
 
@@ -228,7 +231,7 @@ class DeepReviewRunner
         } catch (InvalidDeepReviewResult $exception) {
             TaskLogger::error($task, 'Deep review result is invalid', ['error' => $exception->getMessage()]);
 
-            throw new DeepReviewFailed('The deep review did not return a valid result.', previous: $exception);
+            throw DeepReviewFailed::of(ReviewFailureKind::Output, 'The deep review did not return a valid result.', $exception);
         }
     }
 
@@ -277,7 +280,15 @@ class DeepReviewRunner
         $progress?->finish('failed', $reason, $costUsd);
 
         try {
-            $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
+            $kind = $exception instanceof DeepReviewFailed && $exception->kind !== null
+                ? $exception->kind
+                : ReviewFailureKind::classify($exception->getMessage());
+            $this->setPlanState($review, [
+                'status' => 'failed',
+                'failure' => $reason,
+                'failure_kind' => $kind->value,
+                'resets_at' => $exception instanceof DeepReviewFailed ? $exception->resetsAt?->toIso8601String() : null,
+            ]);
         } catch (\Throwable $stateException) {
             TaskLogger::warning($task, 'Could not store the deep review failure', ['error' => $stateException->getMessage()]);
         }
