@@ -4,12 +4,20 @@ export type RequestPosition = { top: number; bottom: number };
 /** How far below the top edge a request still counts as the one being read: about the height of the pinned card. */
 export const READING_LINE_PIXELS = 80;
 
+/** A conversation shorter than this, such as a phone with its keyboard open, has no room to give up to the card. */
+export const MIN_VIEW_PIXELS = 240;
+
 /**
  * The request whose answer the reader is looking at, when it has scrolled out of view: the last request that starts
- * above the reading line, once all of it is above the top edge. Null while that request is still partly visible, or
- * when the reader is above the first request. Positions come in thread order.
+ * above the reading line, once all of it is above the top edge. Null while that request is still partly visible, when
+ * the reader is above the first request, or when the visible part of the conversation is too short to cover. Positions
+ * come in thread order.
  */
-export function pinnedRequest(positions: RequestPosition[]): number | null {
+export function pinnedRequest(positions: RequestPosition[], viewHeight: number = Infinity): number | null {
+    if (viewHeight < MIN_VIEW_PIXELS) {
+        return null;
+    }
+
     let index: number | null = null;
 
     positions.forEach((position, at) => {

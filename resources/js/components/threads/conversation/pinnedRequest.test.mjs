@@ -33,6 +33,11 @@ test('the latest request above the edge wins over earlier ones', () => {
     assert.equal(pinnedRequest([{ top: -2000, bottom: -1900 }, { top: -700, bottom: -600 }, { top: 400, bottom: 500 }]), 1);
 });
 
+test('a short conversation, such as one above a phone keyboard, pins nothing', () => {
+    assert.equal(pinnedRequest([{ top: -300, bottom: -200 }, { top: 600, bottom: 700 }], 200), null);
+    assert.equal(pinnedRequest([{ top: -300, bottom: -200 }, { top: 600, bottom: 700 }], 500), 0);
+});
+
 test('no request at all pins nothing', () => {
     assert.equal(pinnedRequest([]), null);
 });

@@ -42,7 +42,7 @@ export function PinnedRequest({ scroller, requests }: { scroller: RefObject<HTML
                 const rect = element.getBoundingClientRect();
 
                 return { top: rect.top - edge, bottom: rect.bottom - edge };
-            }));
+            }), box.clientHeight);
 
             setPinnedId(index === null ? null : present[index].id);
         };
