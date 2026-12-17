@@ -106,12 +106,14 @@ export type PullRequestRow = {
     number: number | null;
     url: string;
     title: string;
+    titleHtml: string;
     state: 'open' | 'merged' | 'closed';
     closedAt: string | null;
     ci: { status: string; passedChecks: number; totalChecks: number; checks: PullRequestCheck[] } | null;
     hasUnansweredChecks: boolean;
     mergeAfter: { repo: string; number: number | null; reason: string | null } | null;
     siblingBlock: string | null;
+    siblingBlockHtml: string | null;
     canAskToFix: boolean;
     authorLogin: string | null;
     authorIsYak: boolean;

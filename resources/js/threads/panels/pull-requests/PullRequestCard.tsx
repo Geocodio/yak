@@ -54,7 +54,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                             )}
                             <Badge tone={row.state === 'merged' ? 'accent' : row.state === 'open' ? 'ok' : 'neutral'}>{STATE_LABEL[row.state]}</Badge>
                         </div>
-                        <p className="mt-0.5 text-[13px] text-body">{row.title}</p>
+                        <p className="mt-0.5 text-[13px] text-body [&_code]:rounded [&_code]:bg-panel-2 [&_code]:px-1 [&_code]:font-mono [&_code]:text-[12px]" dangerouslySetInnerHTML={{ __html: row.titleHtml }} />
                     </div>
                     {canDrive && !isEnded && (
                         <div className="flex shrink-0 gap-1">
@@ -108,7 +108,7 @@ export function PullRequestCard({ row, position, isFirst, isLast, canDrive, isBu
                     </div>
                 )}
 
-                {row.siblingBlock && <SiblingBlockPreview text={row.siblingBlock} testId={`sibling-block-${testKey}`} />}
+                {row.siblingBlockHtml && <SiblingBlockPreview html={row.siblingBlockHtml} testId={`sibling-block-${testKey}`} />}
             </div>
         </li>
     );
