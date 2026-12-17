@@ -18,6 +18,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
@@ -484,8 +485,8 @@ class ThreadSandbox
     }
 
     /**
-     * A sandbox without a container is cloned from the repository template. A stale template is
-     * never cloned: the thread waits for the setup that rebuilds it.
+     * A sandbox without a container is cloned from the repository template. A stale or missing template is
+     * never cloned: the thread waits for the setup that builds it, or shows the setup that failed.
      */
     private function mustWaitForRepository(Thread $thread): bool
     {
@@ -499,7 +500,7 @@ class ThreadSandbox
             return false;
         }
 
-        $thread->update(['blocked_reason' => ThreadBlockReason::WaitingForRepository, 'blocked_at' => $thread->blocked_at ?? now()]);
+        $thread->update(['blocked_reason' => RepositorySetupProgress::blockReason($repository), 'blocked_at' => $thread->blocked_at ?? now()]);
 
         return true;
     }

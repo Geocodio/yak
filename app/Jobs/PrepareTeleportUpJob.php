@@ -5,8 +5,10 @@ namespace App\Jobs;
 use App\Enums\RepositoryRole;
 use App\Enums\TeleportState;
 use App\Enums\TeleportStep;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\TeleportError;
+use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -19,6 +21,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\EnvironmentNote;
 use App\Services\Threads\RefreshTriggers;
+use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
@@ -149,6 +152,15 @@ class PrepareTeleportUpJob implements ShouldQueue
 
         $teleport->progressStep(TeleportStep::Restore, 'running');
         $wake = $sandbox->ensureAwake($thread);
+        $waitsForRepository = $wake->restoring && in_array($thread->refresh()->blocked_reason, [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true);
+
+        // The repository has no template yet: a failed setup, or one that outlasts the slot wait, hands the thread over waiting.
+        // It restores by itself once setup has run.
+        if ($waitsForRepository && ($thread->blocked_reason === ThreadBlockReason::RepositorySetupFailed || $this->slotWaitExpired($teleport))) {
+            $teleport->progressStep(TeleportStep::Restore, 'waiting', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo));
+
+            return 'waiting_for_repository';
+        }
 
         if ($wake->waitingForSlot || $wake->restoring) {
             $teleport->touchCall();
