@@ -123,7 +123,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     public function __construct(public YakTask $task)
     {
         $this->queuedAt = CarbonImmutable::now();
-        $this->onQueue('yak-claude');
+        $this->onQueue('yak-one-shots');
     }
 
     /**
@@ -236,7 +236,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $startedAt = time();
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
-        $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt);
+        $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
         TaskLogger::info($this->task, 'Picked up review task', ['pr' => $this->task->pr_url]);
         app(ReviewCheck::class)->start($this->task, $repository, $metadata);

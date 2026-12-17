@@ -36,7 +36,8 @@ class DrainForDeployCommand extends Command
      */
     private const SILENCE_MINUTES = 15;
 
-    private const CLAUDE_QUEUE = 'yak-claude';
+    /** @var list<string> */
+    private const AGENT_QUEUES = ['yak-claude', 'yak-one-shots'];
 
     /**
      * Bounded grace period, after all tasks have settled, for queue
@@ -224,7 +225,7 @@ class DrainForDeployCommand extends Command
             }
 
             $this->components->info(
-                "Waiting for {$reserved} reserved " . self::CLAUDE_QUEUE . ' job(s) to release... ' .
+                "Waiting for {$reserved} reserved " . 'agent job(s) to release... ' .
                 "({$elapsed}s / " . self::WORKER_EXIT_WAIT_SECONDS . 's)'
             );
 
@@ -236,7 +237,7 @@ class DrainForDeployCommand extends Command
 
         if ($remaining > 0) {
             $this->components->warn(
-                "{$remaining} reserved " . self::CLAUDE_QUEUE . ' job(s) still outstanding after ' .
+                "{$remaining} reserved " . 'agent job(s) still outstanding after ' .
                 self::WORKER_EXIT_WAIT_SECONDS . 's — proceeding with the recreate anyway.'
             );
         }
@@ -244,7 +245,7 @@ class DrainForDeployCommand extends Command
 
     private function reservedWorkerCount(): int
     {
-        return Queue::reservedSize(self::CLAUDE_QUEUE);
+        return array_sum(array_map(fn (string $queue): int => Queue::reservedSize($queue), self::AGENT_QUEUES));
     }
 
     /**
