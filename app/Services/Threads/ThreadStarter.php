@@ -25,6 +25,7 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -92,13 +93,14 @@ class ThreadStarter
             throw new ThreadAccountUnavailable('That Claude account is not available to you. Pick one of your own or a shared account.');
         }
 
-        $setupStatus = Repository::query()->where('slug', $repo)->value('setup_status');
+        $repository = Repository::query()->where('slug', $repo)->first();
 
-        if ($setupStatus === 'failed') {
-            throw ValidationException::withMessages(['repo' => "Setup failed for {$repo}. Open the repository and re-run setup first."]);
+        // A failed setup does not refuse the thread: a fresh setup is queued and the thread waits for it.
+        if ($repository?->setup_status === 'failed') {
+            app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, 'new thread after a failed setup');
         }
 
-        $isRepositorySettingUp = in_array($setupStatus, ['pending', 'running'], true);
+        $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
         $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork): YakTask {

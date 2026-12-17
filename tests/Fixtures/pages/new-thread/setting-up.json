@@ -147,6 +147,7 @@
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "pending",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             }
