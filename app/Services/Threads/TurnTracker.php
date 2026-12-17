@@ -124,6 +124,7 @@ class TurnTracker
 
         $moved = [];
         $costDelta = 0.0;
+        $modelUsage = [];
         $failure = null;
         $ends = false;
         $type = $line['type'] ?? null;
@@ -165,6 +166,7 @@ class TurnTracker
                 $sessionId = (string) ($line['session_id'] ?? '');
                 $recorded = $this->sessionTotals[$sessionId] ?? 0.0;
                 $costDelta = TurnCost::deltaUsd($line, $recorded);
+                $modelUsage = TurnCost::modelUsage($line);
                 $this->sessionTotals[$sessionId] = TurnCost::sessionTotalUsd($line, $recorded);
                 $this->costUsd += $costDelta;
                 $classified = (new AccountFailureClassifier)->classify($line);
@@ -196,6 +198,7 @@ class TurnTracker
             resultCount: $this->resultCount,
             failure: $failure,
             costDeltaUsd: $costDelta,
+            modelUsage: $modelUsage,
             waitingOnBackgroundTask: ! $ends && $this->isWaitingOnBackgroundTask($at),
         );
     }

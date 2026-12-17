@@ -714,6 +714,10 @@ class ThreadDriver
         $run->setAttribute('tracker_state', json_encode($tracker->state(), JSON_THROW_ON_ERROR));
         $run->setAttribute('recorded_cost_usd', round((float) $run->getAttribute('recorded_cost_usd') + $change->costDeltaUsd, 4));
 
+        if ($change->modelUsage !== []) {
+            $run->model_usage = TurnCost::addModelUsage($run->model_usage, $change->modelUsage);
+        }
+
         foreach ($change->uuidStates as $uuid => $state) {
             $this->moveMessage($run, (string) $uuid, $state);
 

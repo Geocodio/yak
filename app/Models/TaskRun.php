@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property array<string, int>|null $stages
  * @property bool $warm_sandbox_adopted
  * @property array<string, array<string, int|float>>|null $model_usage
+ * @property array<string, array<string, array{input: int, output: int, cache_read: int, cache_creation: int}>>|null $part_usage
  * @property string|null $effort
  * @property array<string, array{calls: int, errors: int, ms: int}>|null $tool_breakdown
  * @property array<string, int>|null $api_retry_breakdown
@@ -83,6 +84,7 @@ class TaskRun extends Model
             'finished_at' => 'datetime',
             'stages' => 'json',
             'model_usage' => 'json',
+            'part_usage' => 'json',
             'tool_breakdown' => 'json',
             'api_retry_breakdown' => 'json',
             'last_result_event' => 'array',

@@ -70,9 +70,9 @@ func readUntil(t *testing.T, client *testClient, want string) string {
 }
 
 func TestSSHArgsAreFixed(t *testing.T) {
-	args := strings.Join(SSHArgs("/k", "/h/known_hosts", "127.16.0.9"), " ")
+	args := strings.Join(SSHArgs("/k", "/h/known_hosts", "dev42", "127.16.0.9"), " ")
 	for _, want := range []string{"-tt", "-p 22", "-i /k", "IdentitiesOnly=yes", "BatchMode=yes", "StrictHostKeyChecking=accept-new",
-		"UserKnownHostsFile=/h/known_hosts", "ServerAliveInterval=15", "ConnectTimeout=30", "LogLevel=ERROR", "dev@127.16.0.9"} {
+		"UserKnownHostsFile=/h/known_hosts", "ServerAliveInterval=15", "ConnectTimeout=30", "LogLevel=ERROR", "dev42@127.16.0.9"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("missing %q in %q", want, args)
 		}

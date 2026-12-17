@@ -19,6 +19,7 @@ use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Services\VoiceoverGenerator;
 use App\Services\WalkthroughPrSection;
+use App\Support\Tasks\VideoRenderStatus;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -355,6 +356,30 @@ it('notifies and marks the PR when the job finally fails', function (): void {
 
     expect($captured->body)->toContain(WalkthroughPrSection::unavailable())
         ->and($captured->body)->not->toContain('boom');
+});
+
+it('reads as failed when a killed worker used up its tries', function (): void {
+    Bus::fake();
+
+    $task = walkthroughTaskFixture();
+    fakeGitHubPrBody();
+
+    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException('App\\Jobs\\RenderWalkthroughJob has been attempted too many times.'));
+
+    expect(VideoRenderStatus::for($task)->state)->toBe(VideoRenderStatus::Failed)
+        ->and(VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_FAILED)->count())->toBe(1);
+});
+
+it('writes no second failed metric when the last attempt recorded its error', function (): void {
+    Bus::fake();
+
+    $task = walkthroughTaskFixture();
+    fakeGitHubPrBody();
+    VideoMetric::create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_FAILED, 'render_ms' => 10, 'error' => 'remotion exited 1']);
+
+    (new RenderWalkthroughJob($task->id))->failed(new RuntimeException('remotion exited 1'));
+
+    expect(VideoMetric::query()->where('yak_task_id', $task->id)->where('status', VideoMetric::STATUS_FAILED)->count())->toBe(1);
 });
 
 it('generates voiceover before rendering when the task has none', function (): void {

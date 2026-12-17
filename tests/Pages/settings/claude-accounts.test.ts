@@ -33,6 +33,12 @@ test.describe('the Claude accounts of a person', () => {
         await expect(page.getByTestId('add-yak-account')).toHaveCount(1);
     });
 
+    test('links to the Usage page to see each account against its limits', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts');
+
+        await expect(page.getByTestId('usage-link')).toHaveAttribute('href', '/usage');
+    });
+
     test('connects a pasted token that has a line break and shows the connected state', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts-member');
         yak.answer('POST', accountsUrl, () => {

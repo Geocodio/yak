@@ -16,7 +16,7 @@ beforeEach(function () {
     config()->set('inertia.testing.ensure_pages_exist', false);
     config()->set('app.url', 'https://yak.example.test');
     config()->set('yak.ssh.jump_host', null);
-    $this->user = User::factory()->create(['github_id' => 77, 'github_login' => 'dana-whitfield']);
+    $this->user = User::factory()->create(['github_id' => 77, 'github_login' => 'dana-whitfield', 'email' => 'dana@acme.test']);
     $this->actingAs($this->user);
 });
 
@@ -42,7 +42,7 @@ it('shows keys, the github account and the config snippet', function () {
             ->where('github.isStale', false)
             ->where('config.command', 'yak ssh --config <thread id>')
             ->where('config.jumpHost', 'ssh.yak.example.test:2222')
-            ->where('config.snippet', fn (string $snippet) => str_contains($snippet, 'Host *.yak.example.test') && str_contains($snippet, "\n  User dev\n") && str_contains($snippet, 'ProxyJump yak-jump@ssh.yak.example.test:2222'))
+            ->where('config.snippet', fn (string $snippet) => str_contains($snippet, 'Host *.yak.example.test') && str_contains($snippet, "\n  User dana\n") && str_contains($snippet, 'ProxyJump yak-jump@ssh.yak.example.test:2222'))
             ->etc());
 });
 

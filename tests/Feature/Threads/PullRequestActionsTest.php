@@ -158,6 +158,19 @@ it('does not bypass when GitHub says the person cannot, even when asked', functi
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
 });
 
+it('never offers or makes a bypass past conflicts or a draft, which no role can merge', function (array $overrides) {
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest(['viewerCanMergeAsAdmin' => true, ...$overrides], 'ADMIN', [failedCheck('tests', true)]))]);
+
+    $result = runMerge($world, bypass: true)->result;
+
+    expect($result)->toMatchArray(['outcome' => 'blocked', 'canBypass' => false, 'bypassRole' => null]);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
+})->with([
+    'conflicts' => [['mergeStateStatus' => 'DIRTY']],
+    'draft' => [['mergeStateStatus' => 'DRAFT', 'isDraft' => true]],
+]);
+
 it('does not bypass when the pull request is clean and bypass is asked for: it just merges', function () {
     $world = mergeWorld();
     Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/*' => Http::response(['merged' => true])]);
@@ -482,6 +495,18 @@ it('shows the menu props from stored facts without calling GitHub', function () 
     expect($response->json('connectGitHubUrl'))->toContain('return=%2Fthreads%2F');
     Http::assertNothingSent();
 });
+
+it('leaves the required count out when the row has no per-check details', function (?array $checks) {
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    RemoteRead::put(RepositoryRemoteReads::key($repository, 'required-checks'), ['present' => true, 'names' => ['tests', 'lint']]);
+    $world = mergeWorld(['ci_checks' => $checks, 'ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'base_has_required_checks' => true]);
+    Queue::fake();
+
+    $this->actingAs($world['user'])->getJson(route('threads.pull-requests.show', $world['thread']))
+        ->assertOk()
+        ->assertJsonPath('pullRequests.0.requiredChecks', null)
+        ->assertJsonPath('pullRequests.0.ci.status', 'passing');
+})->with(['no list' => [null], 'an empty list' => [[]]]);
 
 it('opens the pull request when only optional checks fail on a row without one', function () {
     config()->set('yak.channels.github.installation_id', 99);

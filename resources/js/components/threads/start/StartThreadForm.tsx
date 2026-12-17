@@ -19,7 +19,7 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
-import { readPromptDraft, savePromptDraft } from './promptDraft';
+import { EMPTY_DRAFT, draftOfForm, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -49,6 +49,7 @@ export function StartThreadForm({
     repos,
     picker,
     defaultRepo,
+    initialRepository,
     onStarted,
     autoFocus,
     onRepoChange,
@@ -64,6 +65,8 @@ export function StartThreadForm({
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
     isEmbedded?: boolean;
+    /** The repository the form was opened for, e.g. from a pull request link; it wins over the saved draft's repository. */
+    initialRepository?: string;
     /** Called with the selected repository, so a wrapper can show that repository's setup state. */
     onRepoChange?: (slug: string) => void;
     /** The selected repository is still being set up: the thread is created now and starts when setup is done. */
@@ -81,18 +84,44 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
+    const [savedDraft] = useState(readStartDraft);
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
-        repo: defaultRepo ?? '',
-        mode: 'fix',
-        description: initialDescription || readPromptDraft(),
-        claude_account_id: '',
-        model: null,
-        effort: null,
+        ...restoreStartDraft(savedDraft, {
+            repos: repos.map((repo) => repo.slug),
+            accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
+            defaultRepo,
+            initialRepository,
+            noRepository: NO_REPOSITORY,
+        }),
+        description: initialDescription || savedDraft.description,
         attachments: [],
         attachment_refs: [],
-        repositories: [],
     });
     const [isBlocked, setIsBlocked] = useState(false);
+    /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
+    const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
+    useEffect(() => {
+        const restored = form.data.repositories;
+        if (restored.length === 0) {
+            return;
+        }
+        let isCurrent = true;
+        void Promise.all(restored.map((extra) => checkRepositoryAccess(extra.repo).catch(() => ({ ...extra, blocked: `Could not check access to ${extra.repo}.` }))))
+            .then((checked) => {
+                if (!isCurrent) {
+                    return;
+                }
+                const blockedBy = new Map(checked.flatMap((extra) => (extra.blocked === undefined ? [] : [[extra.repo, extra.blocked] as const])));
+                form.setData((data) => ({ ...data, repositories: data.repositories.map((extra) => (blockedBy.has(extra.repo) ? { ...extra, blocked: blockedBy.get(extra.repo) } : extra)) }));
+            })
+            .finally(() => isCurrent && setIsCheckingRestored(false));
+
+        return () => {
+            isCurrent = false;
+        };
+        // Only the repositories the form started with are checked again; later picks are checked when they are added.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
     const [isStartingAnyway, setIsStartingAnyway] = useState(false);
@@ -128,7 +157,7 @@ export function StartThreadForm({
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
     const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked && !hasSeveralPublic;
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !isRepoBlocked && !hasSeveralPublic;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
@@ -137,11 +166,12 @@ export function StartThreadForm({
     const isStarting = form.processing || startedThreadId !== null;
     /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
     const [hasSent, setHasSent] = useState(false);
+    const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent) {
-            savePromptDraft(form.data.description);
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [form.data.description, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
@@ -318,7 +348,7 @@ export function StartThreadForm({
         form.post(store.url(), {
             onSuccess: (page) => {
                 setHasSent(true);
-                savePromptDraft('');
+                saveStartDraft(EMPTY_DRAFT);
                 field?.erupt();
                 const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
                 if (startedId) {

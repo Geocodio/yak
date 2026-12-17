@@ -98,3 +98,15 @@ test('--dry-run reports both v2 and v3 counts', function () {
 
     Queue::assertNothingPushed();
 });
+
+test('renders a legacy storyboard task only with the legacy job', function () {
+    $task = YakTask::factory()->success()->create();
+    rawVideoWithStoryboard($task, '2026-08-20 10:00:00');
+    // The persister gives storyboard.json the role `manifest`, the same as a walkthrough's manifest.json.
+    Artifact::factory()->for($task, 'task')->create(['type' => 'file', 'role' => 'manifest', 'filename' => 'storyboard.json', 'disk_path' => "{$task->id}/storyboard.json", 'created_at' => '2026-08-20 10:00:00']);
+
+    $this->artisan('yak:video:rerender')->assertSuccessful();
+
+    Queue::assertPushed(RenderVideoJob::class, 1);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+});

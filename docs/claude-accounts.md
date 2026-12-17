@@ -2,7 +2,7 @@
 
 A Claude account is the credential Yak uses to talk to Claude. Every thread runs on exactly one account, for its whole life. Add your own account so your work counts against your plan, and read this page when a thread shows "Usage limit reached" or "Token problem".
 
-Yak opens pull requests for human review and serves previews. It never merges and never deploys, whichever account it runs on.
+Yak opens pull requests for human review and serves previews. It never merges on its own and never deploys, whichever account it runs on.
 
 ## Your accounts and Yak accounts
 

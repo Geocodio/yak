@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Internal;
 
 use App\Exceptions\ShellNotReady;
 use App\Http\Controllers\Controller;
+use App\Jobs\PlaceShellGitHubTokenJob;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ssh\InvalidSshKey;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\SshPublicKey;
@@ -59,9 +61,12 @@ class SshTerminalRedeemController extends Controller
             return $this->denied();
         }
 
+        PlaceShellGitHubTokenJob::dispatch($thread->id, $user->id);
+
         return response()->json([
             'thread_id' => $thread->id,
             'user_id' => $user->id,
+            'user' => SandboxShellUser::nameFor($user),
             'address' => SandboxSshAddress::for($thread),
             'container' => $result->container,
             'ttl' => $ttl,

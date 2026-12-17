@@ -31,7 +31,7 @@ it('refuses merges and deletes', function (array $arguments) {
 
     expect($exitCode)->toBe(2)
         ->and($output)->toBe('')
-        ->and($error)->toBe('Yak does not merge or delete on GitHub. A person merges from the pull request menu.');
+        ->and($error)->toBe('Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu.');
 })->with([
     'pr merge' => [['pr', 'merge', '1']],
     'repo delete' => [['repo', 'delete', 'o/r']],
@@ -95,4 +95,13 @@ it('passes arguments with spaces and quotes through unchanged', function () {
     } finally {
         unlink($realGh);
     }
+});
+
+it('gives a person\'s own shell user their placed token and no refusals, and the agent neither', function () {
+    $script = IncusSandboxManager::ghWrapperScript();
+    $personBranch = "if id -nG 2>/dev/null | tr ' ' '\\n' | grep -qx yakshell; then\n    token=\"\$(cat \"\$HOME/.config/yak/gh-token\" 2>/dev/null)\"";
+
+    expect($script)->toContain($personBranch)
+        ->and(strpos($script, $personBranch))->toBeLessThan(strpos($script, 'refuse() {'))
+        ->and($script)->toContain('GH_TOKEN="$(cat /home/yak/.config/yak/gh-token 2>/dev/null)" exec');
 });

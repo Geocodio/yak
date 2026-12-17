@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -265,7 +265,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "03f56957-2b05-43ff-918a-f85c93ac91eb",
+                "uuid": "da2be513-0ba6-4ef2-b48f-da9e96014480",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -306,7 +306,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "05206ebe-0c90-4ca8-9233-97ec7031113a",
+                "uuid": "39b68742-8b95-4e12-8b16-8981dd830c44",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -327,10 +327,10 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "2c308952-9345-4d90-acbf-c3cc92b9bd58",
+                "sendKey": "6bfb2878-70d9-41aa-ad95-cd936cf00e84",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": null,
+                "readAfterSequence": 29,
                 "bodyHtml": "<p>Group the board by stage</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -345,7 +345,7 @@
                     "id": 1,
                     "role": "request"
                 },
-                "uuid": "2e4b84e5-0f66-4ffb-ac9f-1674e429a7a5",
+                "uuid": "2b9879af-e252-44ce-bd0d-1e00ed836dce",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -366,7 +366,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "4194785f-597d-4a31-a866-4a9b619eec42",
+                "sendKey": "748e1bf7-ada8-49a9-a5e4-8b05ff7163d4",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -553,7 +553,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-03f56957-2b05-43ff-918a-f85c93ac91eb"
+            "task0001": "message-da2be513-0ba6-4ef2-b48f-da9e96014480"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -661,7 +661,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -708,7 +708,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "03f56957-2b05-43ff-918a-f85c93ac91eb",
+                        "uuid": "da2be513-0ba6-4ef2-b48f-da9e96014480",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -730,6 +730,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "da2be513-0ba6-4ef2-b48f-da9e96014480",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -743,7 +761,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -753,24 +771,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "03f56957-2b05-43ff-918a-f85c93ac91eb",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -899,7 +899,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "05206ebe-0c90-4ca8-9233-97ec7031113a",
+                        "uuid": "39b68742-8b95-4e12-8b16-8981dd830c44",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

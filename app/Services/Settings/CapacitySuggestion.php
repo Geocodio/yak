@@ -10,6 +10,9 @@ use Illuminate\Support\Collection;
  * Reads the last seven days of capacity samples and suggests a new limit for awake sandboxes.
  *
  * Only samples taken at the limit say anything about how the server copes with that many sandboxes.
+ * It reads the samples taken under one limit: the current one when it was reached, otherwise the most
+ * recent limit that was. Their peaks are projected from that limit onto the current one, so a limit
+ * change does not scale old measurements by the new number.
  *
  * @phpstan-type Suggestion array{
  *     state: 'up'|'down'|'fits'|'wait',
@@ -24,6 +27,7 @@ use Illuminate\Support\Collection;
  *     cores: int,
  *     evictions: int,
  *     highestAwake: int,
+ *     measuredCap: int,
  *     from: string,
  *     to: string,
  *     series: list<array{at: string, awake: int, memory: float}>
@@ -48,20 +52,25 @@ class CapacitySuggestion
 
         /** @var Collection<int, CapacitySample> $samples */
         $samples = CapacitySample::query()->where('recorded_at', '>=', $from)->orderBy('recorded_at')->get();
-        $atLimit = $samples->filter(fn (CapacitySample $sample): bool => $sample->awake_count >= $sample->awake_cap);
+        $reached = $samples->filter(fn (CapacitySample $sample): bool => $sample->awake_count >= $sample->awake_cap);
+        $measuredCap = $reached->contains('awake_cap', $cap) ? $cap : (int) $reached->last()?->awake_cap;
+        $atLimit = $reached->where('awake_cap', $measuredCap);
         $evictions = (int) $samples->sum('memory_floor_evictions');
 
         $memoryRatio = fn (CapacitySample $sample): float => $sample->memory_total_bytes > 0 ? $sample->memory_used_bytes / $sample->memory_total_bytes : 0.0;
         $memoryPeak = (float) $atLimit->map($memoryRatio)->max();
         $cpuPeak = (float) $atLimit->max('cpu_used_ratio');
         $peakSample = $atLimit->sortByDesc($memoryRatio)->first();
-        $highestPeak = max($memoryPeak, $cpuPeak);
+        $peakPerSandbox = max($memoryPeak, $cpuPeak) / max(1, $measuredCap);
+        $projectedPeak = $peakPerSandbox * $cap;
+        // The epsilon keeps an exact ratio such as 0.7 / 0.05 from flooring to 13.
+        $fittingCap = (int) floor(self::TARGET_RATIO / max($peakPerSandbox, 0.0001) + 1e-9);
         $latest = $samples->last();
 
         [$state, $suggested] = match (true) {
             $atLimit->isEmpty() && $evictions === 0 => ['wait', null],
-            $highestPeak > 0.9 || $evictions > 0 => ['down', max(1, min($cap - 1, (int) floor($cap * self::TARGET_RATIO / max($highestPeak, 0.01))))],
-            $memoryPeak < 0.5 && $cpuPeak < 0.5 => ['up', max($cap + 1, min($cap * 2, (int) floor($cap * self::TARGET_RATIO / max($highestPeak, 0.01))))],
+            $projectedPeak > 0.9 || $evictions > 0 => ['down', max(1, min($cap - 1, $fittingCap))],
+            $projectedPeak < 0.5 => ['up', max($cap + 1, min($cap * 2, $fittingCap))],
             default => ['fits', null],
         };
 
@@ -78,6 +87,7 @@ class CapacitySuggestion
             'cores' => $this->sandboxes->cpuCores(),
             'evictions' => $evictions,
             'highestAwake' => (int) $samples->max('awake_count'),
+            'measuredCap' => $measuredCap,
             'from' => $from->toIso8601String(),
             'to' => $to->toIso8601String(),
             'series' => $this->series($samples, $memoryRatio),

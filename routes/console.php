@@ -9,6 +9,7 @@ use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
+use App\Jobs\SweepShellGitHubTokensJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\ActionRun;
 use App\Models\CiJobFailure;
@@ -29,6 +30,7 @@ Artisan::command('inspire', function () {
 // holds the command back for minutes instead of the 24-hour default.
 Schedule::command('yak:cleanup')->hourly();
 Schedule::command('yak:video:prune')->daily();
+Schedule::command('yak:video:sweep-lost-renders')->everyTenMinutes()->withoutOverlapping(30);
 Schedule::command('yak:refresh-claude-models')->daily();
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
@@ -52,6 +54,7 @@ Schedule::command('yak:telemetry:prune')->daily();
 Schedule::command('telemetry:flush')->everyMinute()->withoutOverlapping(5);
 Schedule::command('yak:reconcile-pr-state')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:poll-drone-ci')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:armed-merges:check')->everyMinute()->withoutOverlapping(15);
 Schedule::job(PollPullRequestReactionsJob::class)->hourly()->name('poll-pr-reactions');
 Schedule::job(HibernateIdleDeploymentsJob::class)->everyMinute()->name('deployments:hibernate-idle')->withoutOverlapping(15);
 Schedule::job(SweepExpiredDeploymentsJob::class)->hourly()->name('deployments:sweep-expired')->withoutOverlapping(120);
@@ -82,6 +85,7 @@ Schedule::command('yak:expire-teleports')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:dataset-updates')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:dataset-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:ssh-sweep')->hourly()->withoutOverlapping(120);
+Schedule::job(new SweepShellGitHubTokensJob)->everyMinute()->name('ssh:sweep-shell-github-tokens')->withoutOverlapping(15);
 Schedule::command('yak:sync-repository-visibility')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:sync-repository-visibility --unknown')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => SyncSentryAlertsJob::dispatchForAll())->hourly()->name('sentry:sync-alerts')->withoutOverlapping(120);

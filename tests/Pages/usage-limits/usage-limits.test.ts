@@ -17,6 +17,12 @@ test.describe('the usage limits of the accounts a person can see', () => {
         await expect(page.getByTestId('live-status')).toHaveText('Live, updated 09:30');
     });
 
+    test('links to the Claude account settings from the header', async ({ yak, page }) => {
+        await yak.open(page_);
+
+        await expect(page.getByTestId('manage-accounts')).toHaveAttribute('href', '/settings/claude-accounts');
+    });
+
     test('gives a plan with a weekly limit only just the weekly meter and a note', async ({ yak, page }) => {
         await yak.open(page_);
         const card = page.getByTestId('usage-card').filter({ hasText: 'Personal' });
@@ -207,5 +213,42 @@ test.describe('on a phone', () => {
         await page.getByTestId('comparison-row').filter({ hasText: 'Work' }).click();
         await expect(page.getByTestId('chart-title')).toHaveText('Work, last 5 weeks');
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    });
+});
+
+test.describe('where the usage of an account goes', () => {
+    test('splits the account into the four kinds of work with their shares', async ({ yak, page }) => {
+        await yak.open(page_);
+        const section = page.getByTestId('usage-breakdown');
+
+        await expect(section.getByTestId('breakdown-total')).toHaveText('$83.00');
+        await expect(section.getByTestId('breakdown-row')).toHaveText([/Deep reviews\s*12\s*\$4\.25\s*\$51\.00\s*61%/, /Fast reviews\s*30/, /Thread work\s*25/, /Setup\s*4/]);
+        await section.getByRole('button', { name: 'Work', exact: true }).click();
+        await expect(section.getByTestId('breakdown-total')).toHaveText('$9.00');
+        await expect(section.getByRole('button', { name: 'Deep reviews' })).toBeDisabled();
+    });
+
+    test('opens deep reviews in place with their parts, models and pull requests, ten at a time', async ({ yak, page }) => {
+        await yak.open(page_);
+        const section = page.getByTestId('usage-breakdown');
+
+        await section.getByRole('button', { name: 'Deep reviews' }).click();
+        const sent = await yak.waitForSent('GET', '/usage');
+        expect(sent.query).toMatchObject({ 'detail[group]': 'deep', 'detail[days]': '14', 'detail[limit]': '10' });
+
+        const detail = section.getByTestId('usage-detail');
+        await expect(detail).toContainText('By part');
+        await expect(detail).toContainText('Proving findings');
+        await expect(detail).toContainText('Opus 5.5');
+        await expect(detail.getByTestId('usage-item')).toHaveCount(10);
+        await expect(detail.getByTestId('usage-item').first()).toContainText('Pull request 12');
+        await expect(detail.getByRole('link', { name: 'Pull request 12' })).toHaveAttribute('href', /^\/pr-reviews\/for\/acme\/api\/812/);
+        await expect(detail).toContainText('Showing 10 of 12, most usage first');
+
+        await detail.getByTestId('usage-more').click();
+        expect((await yak.waitForSent('GET', '/usage', 2)).query).toMatchObject({ 'detail[limit]': '20' });
+
+        await section.getByRole('button', { name: 'Deep reviews' }).click();
+        await expect(detail).toHaveCount(0);
     });
 });

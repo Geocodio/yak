@@ -23,6 +23,7 @@
                 "isReviewedByYou": false,
                 "requestedReviewers": []
             },
+            "armedMerge": null,
             "authorIsYak": false,
             "authorLogin": null,
             "branch": "yak/retry-failed-uploads",
@@ -63,8 +64,10 @@
             "role": "primary",
             "rowId": "<volatile:int>",
             "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. example/api#41 Retry failed uploads (this pull request)\n2. example/web#12 Retry failed uploads\n   Merge after example/api#41\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+            "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>example/api#41 Retry failed uploads (this pull request)</li>\n<li>example/web#12 Retry failed uploads<br>\nMerge after example/api#41</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
             "state": "open",
             "title": "Retry failed uploads",
+            "titleHtml": "Retry failed uploads",
             "url": "https://github.com/example/api/pull/41",
             "yakReview": {
                 "status": "none"
@@ -79,6 +82,7 @@
                 "isReviewedByYou": false,
                 "requestedReviewers": []
             },
+            "armedMerge": null,
             "authorIsYak": false,
             "authorLogin": null,
             "branch": "yak/retry-failed-uploads",
@@ -123,8 +127,10 @@
             "role": "changes",
             "rowId": "<volatile:int>",
             "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. example/api#41 Retry failed uploads\n2. example/web#12 Retry failed uploads (this pull request)\n   Merge after example/api#41\n\nMerge order is a suggestion. Yak does not merge pull requests.",
+            "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>example/api#41 Retry failed uploads</li>\n<li>example/web#12 Retry failed uploads (this pull request)<br>\nMerge after example/api#41</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
             "state": "open",
             "title": "Retry failed uploads",
+            "titleHtml": "Retry failed uploads",
             "url": "https://github.com/example/web/pull/12",
             "yakReview": {
                 "status": "none"

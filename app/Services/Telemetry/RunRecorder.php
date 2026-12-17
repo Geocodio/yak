@@ -205,6 +205,14 @@ final class RunRecorder
     }
 
     /**
+     * @param  array<string, array<string, array{input: int, output: int, cache_read: int, cache_creation: int}>>  $partUsage
+     */
+    public function partUsage(array $partUsage): void
+    {
+        $this->pending['part_usage'] = $partUsage === [] ? null : $partUsage;
+    }
+
+    /**
      * Sets the outcome the run ends with from what the agent returned.
      */
     public function recordOutcome(AgentRunResult $result): void

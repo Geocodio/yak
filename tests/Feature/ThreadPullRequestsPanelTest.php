@@ -100,3 +100,19 @@ it('offers the people with a linked GitHub account as reviewers, without the vie
         ['login' => 'bea', 'name' => 'Bea', 'avatarUrl' => 'https://example.test/bea.png'],
     ]);
 });
+
+it('renders the related pull requests text and the title from their Markdown, without the heading', function () {
+    $thread = Thread::factory()->create();
+    ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['repo' => 'acme/api', 'merge_position' => 1, 'pull_request_title' => 'Look up `353564` by ID']);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(2)->create(['repo' => 'acme/web', 'merge_position' => 2, 'pull_request_title' => 'Update __init__.py with [docs](https://example.com)']);
+
+    $rows = panelFor($thread)['pullRequests'];
+
+    expect($rows[0]['titleHtml'])->toBe('Look up <code>353564</code> by ID')
+        ->and($rows[1]['titleHtml'])->toBe('Update __init__.py with [docs](https://example.com)')
+        ->and($rows[0]['siblingBlock'])->toStartWith('### Related pull requests')
+        ->and($rows[0]['siblingBlockHtml'])->not->toContain('Related pull requests')
+        ->not->toContain('###')
+        ->toContain('<ol>')
+        ->toContain('<br>' . "\n" . 'Merge after');
+});

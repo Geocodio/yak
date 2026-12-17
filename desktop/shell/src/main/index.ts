@@ -75,7 +75,6 @@ if (!app.requestSingleInstanceLock()) {
         let updates: AutoUpdates | null = null;
         const builtShell = buildShell({ startHidden: marker === 'after-update', startQuick, restartToUpdate: () => updates?.restartToUpdate() });
         shell = builtShell;
-        installMenu(builtShell);
 
         builtShell.restore(loadPersistedWindow());
         for (const url of pendingDeepLinks.splice(0)) void builtShell.openDeepLink(url);
@@ -84,6 +83,7 @@ if (!app.requestSingleInstanceLock()) {
             // The update installs when the app quits (Yak Quick starts again after), when the person clicks "Restart to update", or after a day hidden and ten idle minutes.
             updates = startAutoUpdates(buildSettings.updateFeedUrl, (version) => builtShell.announceUpdateReady(version), undefined, { onStaged: () => builtShell.announceUpdateStaged() });
         }
+        installMenu(builtShell, updates);
     });
 }
 

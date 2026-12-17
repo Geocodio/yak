@@ -297,6 +297,7 @@ it('stores the lead and its specialists on the pipeline while the deep run strea
             $lines[] = $line;
         }
     }
+    $lines[] = ['type' => 'assistant', 'message' => ['id' => 'm-merge', 'model' => 'claude-opus-5-5', 'usage' => ['input_tokens' => 1, 'output_tokens' => 9], 'content' => [['type' => 'text', 'text' => 'Merging.']]]];
     $setup = deepJobSetup(['deepStreamLines' => $lines]);
 
     deepJobRun($setup);
@@ -304,11 +305,14 @@ it('stores the lead and its specialists on the pipeline while the deep run strea
     $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
     $deep = $review->pipeline['deep'];
 
+    expect(TaskRun::where('yak_task_id', $setup['task']->id)->where('kind', TaskRunKind::ReviewDeep)->sole()->part_usage)
+        ->toBe(['merge' => ['claude-opus-5-5' => ['input' => 1, 'output' => 9, 'cache_read' => 0, 'cache_creation' => 0]]]);
+
     expect($deep['state'])->toBe('done')
         ->and($deep['finished_at'])->not->toBeNull()
         ->and($deep['cost_usd'])->toBe(0.25)
         ->and($deep['lead']['model'])->toBe(config('yak.pr_review.deep.lead_model'))
-        ->and($deep['lead']['steps'])->toBe(4)
+        ->and($deep['lead']['steps'])->toBe(5)
         ->and(array_column($deep['agents'], 'state', 'id'))->toBe(['toolu_logic_1' => 'done', 'toolu_logic_2' => 'failed', 'toolu_tests_1' => 'done'])
         ->and($review->pipeline['first'])->not->toBeNull();
 });

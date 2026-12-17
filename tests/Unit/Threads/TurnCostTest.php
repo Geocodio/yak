@@ -72,3 +72,16 @@ it('sums per-result deltas to the final session total on recorded fixtures', fun
     ['background-bash-wake-result', false],
     ['background-bash-wake-result', true],
 ]);
+
+it('reads model usage since the last result and adds it to what a turn recorded', function () {
+    $result = ['model_usage_since_last_result' => [
+        'claude-opus-5-5' => ['inputTokens' => 3, 'outputTokens' => 40, 'cacheReadInputTokens' => 900, 'cacheCreationInputTokens' => 50, 'costUSD' => 0.25, 'contextWindow' => 1000000],
+    ]];
+
+    $delta = TurnCost::modelUsage($result);
+
+    expect($delta)->toBe(['claude-opus-5-5' => ['input' => 3, 'output' => 40, 'cache_read' => 900, 'cache_creation' => 50, 'cost_usd' => 0.25]])
+        ->and(TurnCost::modelUsage(['total_cost_usd' => 1.0]))->toBe([])
+        ->and(TurnCost::addModelUsage(null, $delta))->toBe($delta)
+        ->and(TurnCost::addModelUsage($delta, $delta)['claude-opus-5-5'])->toBe(['input' => 6, 'output' => 80, 'cache_read' => 1800, 'cache_creation' => 100, 'cost_usd' => 0.5]);
+});

@@ -28,6 +28,52 @@ final class TurnCost
     }
 
     /**
+     * The tokens and cost per model since the last result, from the runner's
+     * `model_usage_since_last_result`; empty when the runner did not send it.
+     *
+     * @param  array<string, mixed>  $result
+     * @return array<string, array{input: int, output: int, cache_read: int, cache_creation: int, cost_usd: float}>
+     */
+    public static function modelUsage(array $result): array
+    {
+        $models = [];
+
+        foreach ((array) ($result['model_usage_since_last_result'] ?? []) as $model => $usage) {
+            if (! is_string($model) || ! is_array($usage)) {
+                continue;
+            }
+
+            $models[$model] = [
+                'input' => (int) ($usage['inputTokens'] ?? 0),
+                'output' => (int) ($usage['outputTokens'] ?? 0),
+                'cache_read' => (int) ($usage['cacheReadInputTokens'] ?? 0),
+                'cache_creation' => (int) ($usage['cacheCreationInputTokens'] ?? 0),
+                'cost_usd' => (float) ($usage['costUSD'] ?? 0),
+            ];
+        }
+
+        return $models;
+    }
+
+    /**
+     * Adds one result's model usage to what a turn has recorded so far.
+     *
+     * @param  array<string, array<string, int|float>>|null  $recorded
+     * @param  array<string, array{input: int, output: int, cache_read: int, cache_creation: int, cost_usd: float}>  $delta
+     * @return array<string, array<string, int|float>>|null
+     */
+    public static function addModelUsage(?array $recorded, array $delta): ?array
+    {
+        foreach ($delta as $model => $usage) {
+            foreach ($usage as $key => $value) {
+                $recorded[$model][$key] = ($recorded[$model][$key] ?? 0) + $value;
+            }
+        }
+
+        return $recorded;
+    }
+
+    /**
      * @param  array<string, mixed>  $result
      */
     public static function sessionTotalUsd(array $result, float $recorded): float

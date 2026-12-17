@@ -42,6 +42,12 @@ class DeepReviewProgress
 
     private bool $hasLoggedFailure = false;
 
+    /** @var array<string, array<string, array{input: int, output: int, cache_read: int, cache_creation: int}>> */
+    private array $partUsage = [];
+
+    /** @var array<string, true> */
+    private array $seenMessageIds = [];
+
     public function __construct(
         private readonly PrReview $review,
         string $leadModel,
@@ -69,6 +75,17 @@ class DeepReviewProgress
     public function state(): array
     {
         return $this->deep;
+    }
+
+    /**
+     * Tokens per part of the review (a specialist's name, or the lead's
+     * `planning`, `merge` or `proving` phase), then per model.
+     *
+     * @return array<string, array<string, array{input: int, output: int, cache_read: int, cache_creation: int}>>
+     */
+    public function partUsage(): array
+    {
+        return $this->partUsage;
     }
 
     /**
@@ -148,6 +165,7 @@ class DeepReviewProgress
             $usage = is_array($line['usage'] ?? null) ? $line['usage'] : [];
             $this->endAgent($line['tool_use_id'] ?? null, ($line['status'] ?? null) === 'completed' ? 'done' : 'failed', $usage['tool_uses'] ?? null);
         } elseif ($type === 'assistant' && $isLeadLine) {
+            $this->addUsage($line, $this->deep['prove']['state'] !== 'waiting' ? 'proving' : ($this->deep['agents'] !== [] ? 'merge' : 'planning'));
             $this->deep['lead']['steps'] = min(self::MAX_COUNT, $this->deep['lead']['steps'] + 1);
             $this->isDirty = true;
 
@@ -164,6 +182,7 @@ class DeepReviewProgress
             $index = $this->indexOf($line['parent_tool_use_id']);
 
             if ($index !== null) {
+                $this->addUsage($line, $this->deep['agents'][$index]['name']);
                 $this->deep['agents'][$index]['steps'] = min(self::MAX_COUNT, $this->deep['agents'][$index]['steps'] + 1);
                 $this->isDirty = true;
             }
@@ -174,6 +193,33 @@ class DeepReviewProgress
                 }
             }
         }
+    }
+
+    /**
+     * The CLI repeats a message's usage on every content block it streams,
+     * so a message counts once, by its id.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function addUsage(array $line, string $part): void
+    {
+        $message = is_array($line['message'] ?? null) ? $line['message'] : [];
+        $id = $message['id'] ?? null;
+        $model = $message['model'] ?? null;
+        $usage = $message['usage'] ?? null;
+
+        if (! is_string($id) || isset($this->seenMessageIds[$id]) || ! is_string($model) || preg_match('/^[a-z0-9.-]{1,80}$/', $model) !== 1 || ! is_array($usage)) {
+            return;
+        }
+
+        $this->seenMessageIds[$id] = true;
+        $tokens = $this->partUsage[$part][$model] ?? ['input' => 0, 'output' => 0, 'cache_read' => 0, 'cache_creation' => 0];
+
+        foreach (['input' => 'input_tokens', 'output' => 'output_tokens', 'cache_read' => 'cache_read_input_tokens', 'cache_creation' => 'cache_creation_input_tokens'] as $key => $field) {
+            $tokens[$key] += is_int($usage[$field] ?? null) ? max(0, $usage[$field]) : 0;
+        }
+
+        $this->partUsage[$part][$model] = $tokens;
     }
 
     /**

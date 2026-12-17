@@ -99,6 +99,7 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewHeartbeatController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
+use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
 use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
@@ -735,6 +736,15 @@ Route::middleware(['auth'])->group(function () {
         ->whereNumber('row');
     Route::post('threads/{thread}/pull-requests/{row}/request-review', [PullRequestActionsController::class, 'requestReview'])
         ->name('threads.pull-requests.request-review')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/armed-merge', [ArmedMergeController::class, 'store'])
+        ->name('threads.pull-requests.armed-merge.store')
+        ->whereNumber('row');
+    Route::delete('threads/{thread}/pull-requests/{row}/armed-merge', [ArmedMergeController::class, 'destroy'])
+        ->name('threads.pull-requests.armed-merge.destroy')
+        ->whereNumber('row');
+    Route::post('threads/{thread}/pull-requests/{row}/armed-merge/address', [ArmedMergeController::class, 'address'])
+        ->name('threads.pull-requests.armed-merge.address')
         ->whereNumber('row');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.

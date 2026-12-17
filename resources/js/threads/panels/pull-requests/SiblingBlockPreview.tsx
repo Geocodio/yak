@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
+import { Prose } from '@/components/Prose';
 
-/** The "Related pull requests" text written into this pull request's body. */
-export function SiblingBlockPreview({ text, testId }: { text: string; testId: string }) {
+/** The "Related pull requests" text written into this pull request's body, rendered from its Markdown. */
+export function SiblingBlockPreview({ html, testId }: { html: string; testId: string }) {
     const [isOpen, setIsOpen] = useState(false);
 
     return (
@@ -11,7 +12,7 @@ export function SiblingBlockPreview({ text, testId }: { text: string; testId: st
                 <ChevronRight size={12} aria-hidden className={isOpen ? 'rotate-90' : ''} />
                 What this PR says about the others
             </button>
-            {isOpen && <pre className="mx-3 mb-3 whitespace-pre-wrap rounded-chip bg-panel-2 p-2.5 font-sans text-[12px] text-body">{text}</pre>}
+            {isOpen && <Prose html={html} className="mx-3 mb-3 rounded-chip bg-panel-2 p-2.5 text-[12px] [&>:first-child]:mt-0 [&>:last-child]:mb-0" />}
         </div>
     );
 }

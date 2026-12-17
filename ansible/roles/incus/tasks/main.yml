@@ -494,6 +494,10 @@
       curl -fsSL "https://github.com/astral-sh/uv/releases/download/0.13.14/uv-$(uname -m)-unknown-linux-gnu.tar.gz" \
         | tar -xz --no-same-owner -C /usr/local/bin --strip-components=1
 
+      # The Python Agent SDK, pinned: a plugin hook that needs it (the
+      # security-guidance commit review) finds it and builds no virtualenv.
+      pip3 install --break-system-packages claude-agent-sdk==0.2.198
+
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work
       # in every repository. COMPOSER_HOME sits outside /root so the
@@ -548,15 +552,16 @@
       mkdir -p /workspace /results /home/yak/.claude
       chown yak:yak /workspace /results /home/yak/.claude
 
-      # Shells of people (the web terminal and `yak ssh`) run as `dev`: no sudo, no docker group, and no way into the
-      # sign-ins of the agent under /home/yak/.config/yak. ACLs let dev and yak edit the files of each other in the workspace,
-      # and dev only passes through /home/yak. Yak repeats this on every sandbox it opens a shell in.
+      # Shells of people (the web terminal and `yak ssh`) run as a user of each person, made by Yak in the group
+      # `yakshell`: no sudo, no docker group, and no way into the sign-ins of the agent under /home/yak/.config/yak.
+      # ACLs let the group and yak edit the files of each other in the workspace, and the group only passes through
+      # /home/yak. Yak repeats this on every sandbox it opens a shell in.
       apt-get install -y acl
-      useradd -m -u 1002 -s /bin/bash dev
+      groupadd -f yakshell
       chmod o-w /home/yak
-      setfacl -m u:dev:--x /home/yak
-      setfacl -R -m u:dev:rwX,u:yak:rwX /workspace
-      setfacl -R -d -m u:dev:rwX,u:yak:rwX /workspace
+      setfacl -m g:yakshell:--x /home/yak
+      setfacl -R -m g:yakshell:rwX,u:yak:rwX /workspace
+      setfacl -R -d -m g:yakshell:rwX,u:yak:rwX /workspace
 
       # Enable and start Docker
       systemctl enable docker

@@ -1,7 +1,8 @@
-import { Head, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { Button, EmptyState, PageHeader } from '@geocodio/console-ui';
-import { Gauge, Info, Plus } from 'lucide-react';
+import { Gauge, Info, Plus, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { UsageBreakdown } from '@/components/usageLimits/UsageBreakdown';
 import { UsageCard } from '@/components/usageLimits/UsageCard';
 import { ChartCard, ComparisonTable, ThresholdPicker, WeeksTable } from '@/components/usageLimits/UsageHistory';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -28,8 +29,8 @@ function useNow(): number {
     return now;
 }
 
-export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount, coverAccountIds }: Props) {
-    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds'] });
+export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount, coverAccountIds, breakdown, usageDetail }: Props) {
+    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds', 'breakdown'] });
 
     const now = useNow();
     const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -43,7 +44,12 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
     return (
         <>
             <Head title="Usage" />
-            <PageHeader crumbs={['Usage']} actions={<span className="flex items-center gap-1.5 text-[12px] text-muted" data-testid="live-status"><span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />Live, updated {clockTime(Date.parse(serverNow))}</span>} />
+            <PageHeader crumbs={['Usage']} actions={(
+                <div className="flex items-center gap-4">
+                    <span className="flex items-center gap-1.5 text-[12px] text-muted" data-testid="live-status"><span className="size-1.5 rounded-full bg-ok" aria-hidden="true" />Live, updated {clockTime(Date.parse(serverNow))}</span>
+                    <Link href={claudeAccounts.url()} className="flex items-center gap-1.5 rounded-[3px] text-[12px] text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" data-testid="manage-accounts"><Settings size={13} aria-hidden="true" />Manage accounts</Link>
+                </div>
+            )} />
 
             <div className="min-h-0 flex-1 overflow-auto" tabIndex={0} role="region" aria-label="Usage">
                 <div className="mx-auto flex max-w-[1120px] flex-col gap-9 px-4 pb-14 pt-6 sm:px-8">
@@ -71,6 +77,8 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                                     </div>
                                 )}
                             </section>
+
+                            <UsageBreakdown accounts={accounts} periods={breakdown} detail={usageDetail} />
 
                             <section aria-labelledby="history-heading" className="flex flex-col gap-3">
                                 <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

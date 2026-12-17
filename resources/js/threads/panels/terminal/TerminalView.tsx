@@ -62,6 +62,10 @@ export default function TerminalView({ onInput, onResize, subscribe, controls, l
 
         let debounce: ReturnType<typeof setTimeout> | null = null;
         const refit = () => {
+            // A hidden tab or a Terminal view parked outside the dock has no size; fitting it would shrink the shell and reflow its scrollback.
+            if (element.clientWidth === 0 || element.clientHeight === 0) {
+                return;
+            }
             try {
                 fit.fit();
             } catch {

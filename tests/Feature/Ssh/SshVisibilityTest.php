@@ -4,6 +4,7 @@ use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Ssh\SandboxShellUser;
 
 beforeEach(function () {
     shellsReadyForNewThreads();
@@ -58,7 +59,7 @@ it('tells the CLI to connect as the dev user, never as yak', function () {
 
     $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/ssh", cliHeaders($token))
         ->assertOk()
-        ->assertJsonPath('target.user', 'dev');
+        ->assertJsonPath('target.user', SandboxShellUser::nameFor($this->owner));
 });
 
 it('answers a missing thread with the same status as a hidden one', function (string $surface) {
