@@ -62,13 +62,15 @@ it('marks steers delivered then absorbed', function () {
 });
 
 it('adds cost per result and counts assistant turns', function () {
-    bindTrackerChanges([new TurnTrackerChange(costDeltaUsd: 0.5), new TurnTrackerChange(costDeltaUsd: 0.25)]);
+    $opus = fn (float $cost): array => ['claude-opus-5-5' => ['input' => 1, 'output' => 10, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost]];
+    bindTrackerChanges([new TurnTrackerChange(costDeltaUsd: 0.5, modelUsage: $opus(0.5)), new TurnTrackerChange(costDeltaUsd: 0.25, modelUsage: $opus(0.25))]);
     [$thread, $run] = runningTurnFor();
 
     pushRunnerLine($thread, 1, ['type' => 'assistant', 'message' => ['content' => []]]);
     pushRunnerLine($thread, 2, ['type' => 'assistant', 'message' => ['content' => []]]);
 
     expect((float) $run->refresh()->recorded_cost_usd)->toBe(0.75)
+        ->and($run->model_usage)->toBe(['claude-opus-5-5' => ['input' => 2, 'output' => 20, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => 0.75]])
         ->and($run->assistant_turns)->toBe(2)
         ->and($run->turn_state)->toBe(TurnState::Running);
 });
