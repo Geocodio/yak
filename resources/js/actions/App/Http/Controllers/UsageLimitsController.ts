@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:14
+* @see app/Http/Controllers/UsageLimitsController.php:17
 * @route '/usage'
 */
 const UsageLimitsController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ UsageLimitsController.definition = {
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:14
+* @see app/Http/Controllers/UsageLimitsController.php:17
 * @route '/usage'
 */
 UsageLimitsController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ UsageLimitsController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:14
+* @see app/Http/Controllers/UsageLimitsController.php:17
 * @route '/usage'
 */
 UsageLimitsController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ UsageLimitsController.get = (options?: RouteQueryOptions): RouteDefinition<'get'
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:14
+* @see app/Http/Controllers/UsageLimitsController.php:17
 * @route '/usage'
 */
 UsageLimitsController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

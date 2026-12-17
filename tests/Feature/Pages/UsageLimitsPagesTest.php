@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use Carbon\CarbonImmutable;
 use Tests\Support\SavedPage;
 
@@ -96,7 +100,23 @@ it('saves the usage limits of a shared account near its limit, an own account an
     saveUsageHistory($personal, ['weekEnd' => '2026-03-04 18:00:00', 'targets' => [35, 52, 28, 47, 22], 'intensity' => [0.38, 0.5, 0.32, 0.45, 0.3], 'hasFiveHour' => false, 'lastReadMinutesAgo' => 102]);
     ClaudeAccountUsageSample::factory()->for($shared)->at(CarbonImmutable::now()->subMinute())->create(['window' => 'fable', 'utilisation' => 0.64, 'resets_at' => '2026-03-05 09:00:00']);
 
-    SavedPage::matches('usage-limits/index', $this->get(route('usage')));
+    $deepReview = fn (string $title, int $number, float $cost, int $daysAgo): TaskRun => TaskRun::factory()->create([
+        'yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/api', 'pr_number' => $number, 'title' => $title, 'thread_id' => null]),
+        'claude_account_id' => $shared->id, 'kind' => TaskRunKind::ReviewDeep, 'started_at' => now()->subDays($daysAgo), 'cost_usd' => $cost, 'recorded_cost_usd' => 0,
+        'model_usage' => ['claude-opus-5-5' => ['input' => 0, 'output' => 600, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.6], 'claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0, 'cost_usd' => $cost * 0.4]],
+        'part_usage' => ['logic' => ['claude-fable-5-2' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]], 'proving' => ['claude-opus-5-5' => ['input' => 0, 'output' => 400, 'cache_read' => 0, 'cache_creation' => 0]], 'planning' => ['claude-opus-5-5' => ['input' => 0, 'output' => 200, 'cache_read' => 0, 'cache_creation' => 0]]],
+    ]);
+    foreach (range(1, 12) as $index) {
+        $deepReview("Pull request {$index}", 800 + $index, 1.0 + $index / 2, $index % 10);
+    }
+    foreach ([[TaskRunKind::Review, 0.48, 30], [TaskRunKind::Initial, 0.64, 25], [TaskRunKind::Setup, 0.4, 4]] as [$kind, $cost, $count]) {
+        TaskRun::factory()->count($count)->create(['claude_account_id' => $shared->id, 'kind' => $kind, 'started_at' => now()->subDays(3), 'cost_usd' => $cost, 'recorded_cost_usd' => 0]);
+    }
+    TaskRun::factory()->count(6)->create(['claude_account_id' => $work->id, 'kind' => TaskRunKind::FollowUp, 'started_at' => now()->subDays(2), 'cost_usd' => 0, 'recorded_cost_usd' => 1.5]);
+
+    SavedPage::matches('usage-limits/index', $this->get(route('usage')), optionalProps: [
+        'usageDetail' => route('usage', ['detail' => ['account' => $shared->id, 'group' => 'deep', 'days' => 14, 'limit' => 10]]),
+    ]);
 });
 
 it('saves the usage limits of a person who only has the shared account and a short history', function (): void {
