@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Services\ReviewFindings\ReferencedLines;
+use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFindingFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,6 +64,18 @@ class PrReviewFinding extends Model
     public const CLOSED_STATUSES = ['fixed', 'withdrawn', self::STATUS_WONT_FIX];
 
     protected $guarded = [];
+
+    /**
+     * A finding that is settled changes the counts a thread page shows.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (self $finding): void {
+            if ($finding->wasChanged('resolution_status')) {
+                ThreadPageRevision::bumpForPullRequest($finding->pr_url);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>

@@ -5,6 +5,8 @@ import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
 import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
+import { placeByTime } from '@/components/threads/reviews/reviewWords';
+import type { ReviewEvent } from '@/types/reviews';
 import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { visibleOutbox } from '@/embed/outboxSource';
@@ -59,6 +61,9 @@ import { runOfReply } from './runOfReply';
 import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
+import { DeepReviewCard } from './DeepReviewCard';
+import { ReviewEventLine } from './ReviewEventLine';
+import { ReviewResultCard } from './ReviewResultCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
 import { switchPosition } from './switchPosition';
 import { ThreadNotice } from './ThreadNotice';
@@ -228,7 +233,7 @@ function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView
     );
 }
 
-export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
+export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
     const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
@@ -452,6 +457,20 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
+    // Each review event stands where its time puts it: after the last entry at or before it.
+    const reviewsAfter = new Map<number, ReviewEvent[]>();
+    const leadingReviews: ReviewEvent[] = [];
+    reviewEvents.forEach((event) => {
+        const index = placeByTime(entries, (entry) => { const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt; return at === undefined ? null : Date.parse(at); }, event.at);
+
+        if (index === -1) {
+            leadingReviews.push(event);
+        } else {
+            reviewsAfter.set(index, [...(reviewsAfter.get(index) ?? []), event]);
+        }
+    });
+    const renderReviewEvents = (events: ReviewEvent[]) => events.map((event) => (event.kind === 'review_posted' ? <ReviewResultCard key={event.key} event={event} /> : event.kind === 'deep_finished' ? <DeepReviewCard key={event.key} event={event} /> : <ReviewEventLine key={event.key} event={event} />));
+
     const decisionRows: DecisionRows = {
         canAnswer: canAnswerDecisions && !readonly,
         isShared: isLayerOn,
@@ -501,10 +520,11 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
+                {renderReviewEvents(leadingReviews)}
                 {entries.map((entry, index) => {
                     // The pick or the mix a decision sent to Claude stands behind its outcome line.
                     if (entry.type === 'person' && (entry.message.decision?.role === 'pick' || entry.message.decision?.role === 'mix')) {
-                        return null;
+                        return <Fragment key={entry.message.uuid ?? entry.message.id}>{renderReviewEvents(reviewsAfter.get(index) ?? [])}</Fragment>;
                     }
 
                     const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt;
@@ -549,6 +569,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 ))}
                                 {(updatesAfter.get(index) ?? []).map(renderUpdate)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
+                                {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
                         );
                     }
@@ -558,6 +579,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                             <Fragment key={entry.message.id}>
                                 {before}
                                 <SandboxMemoryNotice notice={entry.message.sandboxMemory} />
+                                {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
                         );
                     }
@@ -580,6 +602,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 }}
                             />
                             {entry === firstPerson && setupBand}
+                            {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                         </Fragment>
                     );
                 })}

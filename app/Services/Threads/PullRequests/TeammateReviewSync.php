@@ -7,6 +7,7 @@ use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
+use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 
 /**
@@ -47,6 +48,8 @@ class TeammateReviewSync
 
         $this->storeReviews($slug, $prNumber, $prUrl, $reviews, $botLogin);
         $this->storeThreads($slug, $prNumber, $prUrl, $threads, $botLogin);
+
+        ThreadPageRevision::bumpForPullRequest($prUrl);
     }
 
     /**

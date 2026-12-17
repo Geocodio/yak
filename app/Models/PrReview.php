@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BumpsPullRequestThreads;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFactory;
@@ -28,6 +29,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[ScopedBy(VisibleTaskChildScope::class)]
 class PrReview extends Model
 {
+    use BumpsPullRequestThreads;
+
     /** @use HasFactory<PrReviewFactory> */
     use HasFactory;
 

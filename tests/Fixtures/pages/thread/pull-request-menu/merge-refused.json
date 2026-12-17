@@ -46,7 +46,8 @@
                             "repo": "acme/api",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -649,7 +650,50 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 418,
+                        "repo": "acme/api",
+                        "url": "https://github.com/acme/widgets/pull/418",
+                        "headSha": "418418418418418418418418abcdef01",
+                        "title": "Change number 418"
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/api/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/api/418",
+                    "canRequestReview": false,
+                    "glyph": null
+                }
+            ],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "518288e6b8124fcf8b7cf2f25aae803c",

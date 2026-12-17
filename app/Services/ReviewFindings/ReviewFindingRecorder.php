@@ -10,6 +10,7 @@ use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
+use App\Services\Threads\ThreadPageRevision;
 
 /**
  * Stores every finding of a review round as a row, whatever became of it on GitHub: an inline comment, a line in the
@@ -58,6 +59,8 @@ class ReviewFindingRecorder
                 'placement' => $placement,
             ]);
         }
+
+        ThreadPageRevision::bumpForPullRequest($review->pr_url);
     }
 
     /**
@@ -109,6 +112,8 @@ class ReviewFindingRecorder
                 ->whereIn('finding_number', $withdrawnFastNumbers)
                 ->update(['resolution_status' => 'withdrawn']);
         }
+
+        ThreadPageRevision::bumpForPullRequest($review->pr_url);
     }
 
     /**

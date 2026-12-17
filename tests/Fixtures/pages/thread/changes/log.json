@@ -561,6 +561,10 @@
         "openLog": {
             "runId": "1",
             "entryId": 2
+        },
+        "reviews": {
+            "pullRequests": [],
+            "events": []
         }
     },
     "url": "/threads/thread01?log=2",

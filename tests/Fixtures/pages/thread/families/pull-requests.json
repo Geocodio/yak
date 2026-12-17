@@ -45,7 +45,8 @@
                             "repo": "acme/app",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         },
                         {
                             "number": 12,
@@ -55,7 +56,8 @@
                             "repo": "acme/website",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -101,7 +103,8 @@
                                     "repo": "acme/app",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -158,7 +161,8 @@
                                     "repo": "acme/website",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -839,7 +843,88 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 7,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/widgets/pull/7",
+                        "headSha": null,
+                        "title": null
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/app/7",
+                    "canRequestReview": false,
+                    "glyph": null
+                },
+                {
+                    "pullRequest": {
+                        "number": 12,
+                        "repo": "acme/website",
+                        "url": "https://github.com/acme/widgets/pull/12",
+                        "headSha": null,
+                        "title": null
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/website/12",
+                    "canRequestReview": false,
+                    "glyph": null
+                }
+            ],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "5fb413740a866f654ca5be4f8e61db61",
@@ -1078,7 +1163,8 @@
                             "repo": "acme/app",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         },
                         {
                             "number": 12,
@@ -1088,7 +1174,8 @@
                             "repo": "acme/website",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -1134,7 +1221,8 @@
                                     "repo": "acme/app",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -1191,7 +1279,8 @@
                                     "repo": "acme/website",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
