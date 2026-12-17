@@ -77,7 +77,9 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], clas
             open={isOpenMenu}
             onOpenChange={(open) => {
                 flow.setOpenMenu(open ? testId : null);
-                open && setIsBlocked(false);
+                if (open) {
+                    setIsBlocked(false);
+                }
             }}
         >
             <Popover.Trigger

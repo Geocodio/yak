@@ -51,6 +51,8 @@ router.on('httpException', (event) => {
 
         return false;
     }
+
+    return undefined;
 });
 
 // Inertia drops a reload in the background that meets a new version of Yak, so the page would stop updating live.

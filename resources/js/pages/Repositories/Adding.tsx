@@ -80,7 +80,7 @@ export default function Adding({ repositories }: Props) {
         }
 
         return stop;
-    }, [isSettled]);
+    }, [isSettled, start, stop]);
 
     return (
         <>

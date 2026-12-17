@@ -1,6 +1,6 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import { Badge, Button, ConfirmDialog, PageHeader, cn, toast } from '@geocodio/console-ui';
-import { AlertTriangle, Clock, GitCompare, RotateCcw, Save } from 'lucide-react';
+import { AlertTriangle, Clock, GitCompare, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
 import { CodeEditor } from '@/components/editor/CodeEditor';

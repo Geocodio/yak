@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { pickResponse, previewTab, showFromList } from './helpers.ts';
+import { previewTab, showFromList } from './helpers.ts';
 
 
 /* A note on an API response. The server is the saved page `thread/api-requests`. */

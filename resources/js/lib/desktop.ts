@@ -25,6 +25,8 @@ export function viewerStateInList(list: ThreadListData | null, threadId: string)
                 return found;
             }
         }
+
+        return undefined;
     };
     const rows = find([...(list?.starred ?? []), ...(list?.needsYou ?? []), ...(list?.threads ?? []), ...(list?.merged ?? [])]);
 

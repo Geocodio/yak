@@ -27,6 +27,7 @@ export function OpenPullRequests({ repository, data, repositoryHolds, level }: {
         fastPoll.start();
 
         return fastPoll.stop;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- usePoll returns a new object every render; its start and stop are stable
     }, [isPolling]);
 
     // Reviews take minutes, so a reviewing row polls slower than a pending check.
@@ -38,6 +39,7 @@ export function OpenPullRequests({ repository, data, repositoryHolds, level }: {
         slowPoll.start();
 
         return slowPoll.stop;
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- usePoll returns a new object every render; its start and stop are stable
     }, [isWaitingOnReview]);
 
     const requestReview = (row: { number: number; reviewNowUrl: string }) => {

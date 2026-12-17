@@ -129,6 +129,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
 
     const mention = isComment ? mentionQuery(form.data.message, caret) : null;
     const mentionPeople = useMentionPeople(thread.id, isComment);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the query string; mention is a new object every render
     const mentionMatches = useMemo(() => (mention === null || mentionPeople.people === null ? [] : matchPeople(mentionPeople.people, mention.query)), [mention?.query, mentionPeople.people]);
     const isMentionMenuOpen = mention !== null && !isMentionDismissed && (mentionPeople.failed || mentionPeople.people !== null);
     const activePerson = isMentionMenuOpen ? (mentionMatches.find((person) => person.id === highlightedPersonId) ?? mentionMatches[0] ?? null) : null;

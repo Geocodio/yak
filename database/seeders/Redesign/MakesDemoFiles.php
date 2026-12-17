@@ -18,6 +18,9 @@ trait MakesDemoFiles
 {
     /**
      * A flat picture with a title, as PNG bytes.
+     *
+     * @param  int<1, max>  $width
+     * @param  int<1, max>  $height
      */
     private function picture(string $title, int $width = 480, int $height = 270): string
     {
@@ -67,7 +70,7 @@ trait MakesDemoFiles
             'yak_task_id' => $task->id, 'disk_path' => "{$directory}/walkthrough.mp4", 'width' => 320, 'height' => 180, 'size_bytes' => $isClipMade ? (int) filesize($clipPath) : 0,
         ]);
         $chapters = Artifact::factory()->create(['yak_task_id' => $task->id, 'type' => 'chapters', 'role' => 'chapters', 'filename' => 'chapters.json', 'disk_path' => "{$directory}/chapters.json"]);
-        Storage::disk('artifacts')->put($chapters->disk_path, json_encode([['title' => 'Open the invite dialog', 'startSeconds' => 0], ['title' => 'Send an invite', 'startSeconds' => 1.5]]));
+        Storage::disk('artifacts')->put($chapters->disk_path, json_encode([['title' => 'Open the invite dialog', 'startSeconds' => 0], ['title' => 'Send an invite', 'startSeconds' => 1.5]], JSON_THROW_ON_ERROR));
         VideoMetric::factory()->create(['yak_task_id' => $task->id, 'artifact_id' => $cut->id, 'duration_seconds' => 3.0]);
         Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id, 'caption' => 'The invite dialog', 'filename' => 'dialog.png', 'disk_path' => "{$directory}/dialog.png"]);
         Storage::disk('artifacts')->put("{$directory}/dialog.png", $this->picture('Invite dialog'));

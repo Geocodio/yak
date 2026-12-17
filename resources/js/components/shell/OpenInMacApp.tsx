@@ -56,6 +56,7 @@ export function OpenInMacApp() {
         }
 
         setState(offer);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- acts once per page load
     }, []);
 
     if (state === 'ask') {
