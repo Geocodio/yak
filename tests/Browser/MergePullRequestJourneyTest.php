@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../Helpers/BrowserHelpers.php';
 
-test('a person merges a ready pull request from the menu and the thread moves to Merged', function () {
+test('a person merges a ready pull request from the menu, the next thread opens and the merged one moves to Merged', function () {
     // GitHub is asked again after a merge; that refresh has its own tests.
     Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class]);
     Http::fake([
@@ -35,6 +35,7 @@ test('a person merges a ready pull request from the menu and the thread moves to
     RemoteRead::put(RepositoryRemoteReads::key($repository, 'required-checks'), ['present' => false, 'names' => []]);
     RemoteRead::put('merge-settings:acme/api', ['squash' => true, 'merge' => true, 'rebase' => false, 'deletesBranchOnMerge' => true]);
     $thread = Thread::factory()->create(['owner_user_id' => $person->id, 'created_by_user_id' => $person->id, 'repo' => 'acme/api']);
+    $next = Thread::factory()->create(['owner_user_id' => $person->id, 'created_by_user_id' => $person->id, 'repo' => 'acme/api', 'title' => 'Fix the export']);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api']);
     ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create([
         'repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def', 'pull_request_mergeable_state' => 'clean', 'ci_status' => 'passing',
@@ -44,13 +45,16 @@ test('a person merges a ready pull request from the menu and the thread moves to
     $page = visit(route('threads.show', $thread));
     clickWhenReady($page, '[data-testid="view-pull-request-menu"]');
     clickWhenReady($page, '[data-testid="merge-button"]');
-    waitUntilSeen($page, 'Merged by you');
+    // A merge that closes the thread opens the next thread in the sidebar at once.
+    $nextPath = json_encode(route('threads.show', $next, false), JSON_THROW_ON_ERROR);
+    $page->script("(async () => { for (let attempt = 0; attempt < 200 && window.location.pathname !== {$nextPath}; attempt++) { await new Promise((resolve) => setTimeout(resolve, 50)); } })()");
+    $page->assertPathIs(route('threads.show', $next, false))
+        ->assertSeeIn('[data-testid="thread-title"]', 'Fix the export');
 
-    // The state pass is faked for every test; the worker's pass moves the thread to its new sidebar group.
+    // The state pass is faked for every test; the worker's pass moves the merged thread to its new sidebar group.
     (new RecordThreadStatesJob($thread->id))->handle(app(ThreadPush::class));
     waitUntilPresent($page, '[data-testid="thread-group-merged"]');
 
-    $page->assertSeeIn('[data-testid="thread-header-pr-state"]', 'Merged')
-        ->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')
+    $page->assertSeeIn('[data-testid="thread-group-merged"] [data-testid="thread-group-count"]', '1')
         ->assertNoJavaScriptErrors();
 });
