@@ -232,7 +232,7 @@ test.describe('the review entries of the conversation', () => {
         await expect(page.getByTestId('deep-review-card')).toContainText('added 1 finding, withdrew 1 finding');
         await expect(page.getByTestId('deep-review-card').getByRole('listitem')).toHaveCount(1);
         await expect(page.getByTestId('review-commits-line')).toContainText("New commits were pushed to #214 after Yak's review.");
-        await expect(page.getByTestId('review-commits-line').getByRole('button')).toHaveCount(0);
+        await expect(page.getByTestId('review-commits-line').getByRole('button')).toHaveText('View changes');
     });
 
     test('says in one muted line that a review stopped, and why', async ({ yak, page }) => {

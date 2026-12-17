@@ -1,4 +1,5 @@
 import { CircleAlert, GitCommitHorizontal } from 'lucide-react';
+import { ViewChangesButton } from '@/components/threads/reviews/ViewChangesButton';
 import { clockTime, stoppedSentence } from '@/components/threads/reviews/reviewWords';
 import type { ReviewEvent } from '@/types/reviews';
 
@@ -10,7 +11,8 @@ export function ReviewEventLine({ event }: { event: ReviewEvent }) {
         return (
             <p className="m-0 ml-9 flex items-center gap-2 text-[12.5px] text-muted" data-testid="review-commits-line" data-pull-request={number}>
                 <GitCommitHorizontal size={14} aria-hidden className="shrink-0" />
-                New commits were pushed to #{number} after Yak's review.
+                <span>New commits were pushed to #{number} after Yak's review.</span>
+                <ViewChangesButton pullRequest={event.pullRequest} testId="review-commits-view" />
             </p>
         );
     }

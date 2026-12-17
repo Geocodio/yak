@@ -4,14 +4,19 @@ use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PrReview;
+use App\Models\PrReviewCandidate;
+use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadDiff;
+use App\Models\ThreadDiffFile;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use Tests\Support\SavedPage;
 
 /*
@@ -138,4 +143,52 @@ it('saves a thread with three pull requests in different states', function (): v
     YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/website', 'pr_url' => 'https://github.com/acme/website/pull/77', 'status' => TaskStatus::Running, 'started_at' => now()->subMinutes(3)]);
 
     SavedPage::thread('thread/reviews/several', $this->thread);
+});
+
+/** A patch of `lines` context lines with `new` replacing `old` at the middle: old line `$at` is the one that changes. */
+function reviewCodePatch(int $at, string $old, string $new): string
+{
+    return implode("\n", ['@@ -' . ($at - 2) . ',5 +' . ($at - 2) . ',5 @@', ' // before one', ' // before two', "-{$old}", "+{$new}", ' // after one', ' // after two', '']);
+}
+
+it('saves a thread whose review findings sit in code, with the diff, the findings and the commits since the review', function (): void {
+    config()->set('yak.channels.github.installation_id', 99999);
+    $head = '9f3c1d0000000000000000000000000000000000';
+    $reviewed = 'a41c9e2000000000000000000000000000000000';
+    reviewedPullRequest($this->thread, 214, ['pull_request_head_sha' => $head]);
+    $review = reviewOfPullRequest(214, ['deep_review' => ['status' => 'done'], 'pipeline' => ['decision' => ['ran' => true], 'deep' => ['finished_at' => now()->addMinutes(4)->toIso8601String()]]]);
+    $comment = PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => 5101, 'thumbs_up' => 1]);
+    findingOfReview($review, 'must_fix', 'app/Http/Controllers/UsageExportController.php', 41, "**Memory.** Export loads every `usage_days` row into memory.\n\n```suggestion\nforeach (\$query->lazy() as \$row) {\n```", ['proof_status' => 'traced', 'pr_review_comment_id' => $comment->id, 'placement' => 'inline']);
+    $candidate = PrReviewCandidate::factory()->reproduced()->create(['pr_review_id' => $review->id, 'evidence' => 'The route skips the team policy.', 'proof_script_path' => 'tests/Proof/ExportPolicyTest.php', 'suggestion' => "```original\nRoute::get('/export', ExportController::class);\n```\n\n```suggestion\nRoute::get('/export', ExportController::class)->can('view', 'team');\n```"]);
+    findingOfReview($review, 'must_fix', 'routes/web.php', 212, 'The route has no `can:view,team` check.', ['source' => 'deep', 'proof_status' => 'reproduced', 'pr_review_candidate_id' => $candidate->id]);
+    findingOfReview($review, 'should_fix', 'resources/js/pages/Usage/Index.tsx', 88, 'Export stays enabled while the download runs.');
+    findingOfReview($review, 'consider', 'app/Exports/UsageCsv.php', 19, 'Name the file after the team and the date range.');
+    PrTeammateReviewThread::factory()->create(['pr_url' => 'https://github.com/acme/app/pull/214', 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'file_path' => 'routes/web.php', 'line_number' => 212, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'body' => 'Can we gate this on the team policy?', 'url' => null, 'createdAt' => now()->toIso8601String()]]]);
+
+    $diff = ThreadDiff::factory()->for($this->thread)->create(['files_count' => 3, 'additions' => 3, 'deletions' => 3]);
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'app/Http/Controllers/UsageExportController.php', 'additions' => 1, 'deletions' => 1, 'patch' => reviewCodePatch(41, '$rows = UsageDay::all();', '$rows = UsageDay::query();')]);
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'routes/web.php', 'additions' => 1, 'deletions' => 1, 'patch' => reviewCodePatch(212, "Route::get('/export', ExportController::class);", "Route::get('/export', ExportController::class)->name('export');")]);
+    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'resources/js/pages/Usage/Index.tsx', 'additions' => 1, 'deletions' => 1, 'patch' => reviewCodePatch(10, 'const a = 1;', 'const a = 2;')]);
+    $patches = $diff->files()->get()->map(fn (ThreadDiffFile $file): string => route('threads.diff.files.show', [$this->thread, $file]))->all();
+
+    RemoteRead::put("review-range:acme/app:{$reviewed}:{$head}", [
+        'from' => $reviewed,
+        'to' => $head,
+        'commits' => [
+            ['sha' => 'c3d4e5f000000000000000000000000000000000', 'message' => 'Stream the export instead of loading it', 'author' => 'jane', 'at' => now()->subHour()->toIso8601String()],
+            ['sha' => $head, 'message' => 'Name the export route', 'author' => 'jane', 'at' => now()->subMinutes(20)->toIso8601String()],
+        ],
+        'files' => [
+            ['path' => 'app/Http/Controllers/UsageExportController.php', 'oldPath' => null, 'status' => 'modified', 'additions' => 1, 'deletions' => 1, 'patch' => reviewCodePatch(41, '$rows = UsageDay::all();', '$rows = UsageDay::query();')],
+            ['path' => 'routes/web.php', 'oldPath' => null, 'status' => 'modified', 'additions' => 1, 'deletions' => 1, 'patch' => reviewCodePatch(20, 'Route::get(\'/a\');', 'Route::get(\'/b\');')],
+            ['path' => 'app/Exports/StreamedUsageCsv.php', 'oldPath' => null, 'status' => 'added', 'additions' => 2, 'deletions' => 0, 'patch' => "@@ -0,0 +1,2 @@\n+<?php\n+class StreamedUsageCsv {}\n"],
+        ],
+        'isTruncated' => false,
+    ]);
+
+    SavedPage::thread('thread/reviews/code-context', $this->thread, [
+        ...$patches,
+        '/threads/thread01/reviews/214/findings' => route('threads.reviews.findings', [$this->thread, 214, 'repo' => 'acme/app']),
+        '/threads/thread01/reviews/214/range' => route('threads.reviews.range', [$this->thread, 214, 'repo' => 'acme/app']),
+    ]);
 });

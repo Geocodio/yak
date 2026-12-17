@@ -59,7 +59,7 @@ use Illuminate\Support\Str;
  *     key: string,
  *     kind: 'review_posted'|'deep_finished'|'commits_after_review'|'review_stopped'|'deep_stopped',
  *     at: string,
- *     pullRequest: array{number: int, url: string},
+ *     pullRequest: array{number: int, url: string, repo: string},
  *     sha: ?string,
  *     isFollowUp: bool,
  *     verdict: ?string,
@@ -241,7 +241,7 @@ final class ThreadReviewsData
      */
     private static function events(array $row, Collection $reviews, Collection $allReviews, Collection $findings, ?YakTask $latestTask): array
     {
-        $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url']];
+        $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url'], 'repo' => $row['pullRequest']['repo']];
         $events = [];
 
         foreach ($reviews as $review) {
@@ -295,7 +295,7 @@ final class ThreadReviewsData
     }
 
     /**
-     * @param  array{number: int, url: string}  $pullRequest
+     * @param  array{number: int, url: string, repo: string}  $pullRequest
      * @param  'review_posted'|'deep_finished'|'commits_after_review'|'review_stopped'|'deep_stopped'  $kind
      * @param  array{sha?: ?string, isFollowUp?: bool, verdict?: ?string, verdictTone?: 'fail'|'warn'|'ok'|null, summaryHtml?: string, githubUrl?: ?string, totalFindings?: int, findings?: list<ReviewFindingLine>, added?: int, withdrawn?: int, failure?: ?array{kind: string, resetsAt: ?string, message: ?string}}  $fields
      * @return ReviewEvent

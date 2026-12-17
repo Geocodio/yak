@@ -16,6 +16,10 @@ import { ChangesSkeleton } from './ChangesSkeleton';
 import { compareDiffs, type FileMark } from './compareDiffs';
 import { ContextRepoCallout } from './ContextRepoCallout';
 import { FileCard } from './FileCard';
+import type { InlineMarker } from './DiffViewer';
+import { FindingBox, FindingMarker } from '../review/FindingBox';
+import type { ReviewPullRequestRef } from '../review/reviewFocus';
+import { useReviewFindings } from '../review/useReviewCode';
 import { FileTree } from './FileTree';
 import { FilterInput } from './FilterInput';
 import { OpenPullRequestButton } from './OpenPullRequestButton';
@@ -54,7 +58,7 @@ function writeViewed(key: string, viewed: Set<string>): void {
 }
 
 /** The Changed side of the Files view: every changed file as a card with its diff, a file tree beside them, and the review bar below. */
-export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack = null, focusRequest = null, changesOf = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean; isShown?: boolean }) {
+export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack = null, focusRequest = null, changesOf = null, reviewFocus = null, modeSwitch, onOpenFile, onSelectView, notes, onPersonNavigate }: PanelProps & { isNarrow: boolean; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const { publishWarning, pullRequest, publicRepoLimits } = usePage<ThreadPageData & Record<string, unknown>>().props;
     const isPublicRepo = publicRepoLimits !== undefined;
@@ -90,6 +94,21 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
         }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- follows each changesOf request once, keyed on its id
     }, [changesOf?.id]);
+
+    // A review link opens the files at one pull request's findings; the findings are read once a link has asked for them.
+    const [reviewPullRequest, setReviewPullRequest] = useState<ReviewPullRequestRef | null>(null);
+    const [focusedFindingId, setFocusedFindingId] = useState<number | null>(null);
+    const { findings } = useReviewFindings(thread.id, reviewPullRequest);
+    useEffect(() => {
+        if (reviewFocus?.view !== 'finding') {
+            return;
+        }
+        setReviewPullRequest(reviewFocus.pullRequest);
+        setFocusedFindingId(reviewFocus.findingId);
+        setChildId(null);
+        setSelectedRepo(null);
+        setFilter('');
+    }, [reviewFocus]);
 
     // A fresh diff marks the files it added or changed since the one on screen; switching to another thread's diff starts over.
     useEffect(() => {
@@ -145,12 +164,14 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     };
 
     /** Expands a file, scrolls its card to the top of the pane and marks it. */
-    const reveal = useCallback((key: string) => {
+    const reveal = useCallback((key: string, shouldScroll = true) => {
         setExpanded((current) => ({ ...current, [key]: true }));
         setActiveKey(key);
-        window.requestAnimationFrame(() => {
-            pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        });
+        if (shouldScroll) {
+            window.requestAnimationFrame(() => {
+                pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+        }
     }, []);
 
     useEffect(() => {
@@ -163,6 +184,41 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
             reveal(fileKey(match, diff.repositories[0]?.repo ?? ''));
         }
     }, [focusRequest, diff, reveal]);
+
+    const focusedFinding = findings?.find((finding) => finding.id === focusedFindingId);
+    const focusedIndex = focusedFinding === undefined || findings === null ? -1 : findings.indexOf(focusedFinding);
+    const fileOfFinding = useCallback((finding: { file: string }): ThreadDiffFile | undefined => allFiles.find((file) => file.repo === reviewPullRequest?.repo && file.path === finding.file), [allFiles, reviewPullRequest?.repo]);
+    const findingCounts = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const finding of findings ?? []) {
+            const file = fileOfFinding(finding);
+            if (file !== undefined) {
+                counts.set(keyOf(file), (counts.get(keyOf(file)) ?? 0) + 1);
+            }
+        }
+        return counts;
+    }, [findings, fileOfFinding, keyOf]);
+
+    // Stepping to a finding opens its file; the finding's box scrolls itself into view once the diff is there.
+    const focusedFile = focusedFinding === undefined ? undefined : fileOfFinding(focusedFinding);
+    const focusedFileKey = focusedFile === undefined ? null : keyOf(focusedFile);
+    useEffect(() => {
+        if (focusedFileKey !== null) {
+            reveal(focusedFileKey, false);
+        }
+    }, [focusedFileKey, focusedFindingId, reveal]);
+
+    const stepFinding = (delta: -1 | 1) => {
+        if (findings !== null && findings.length > 0) {
+            setFocusedFindingId(findings[(focusedIndex + delta + findings.length) % findings.length].id);
+        }
+    };
+    const findingBox = (finding: NonNullable<typeof focusedFinding>, note: string | null) => <FindingBox key={finding.id} finding={finding} position={focusedIndex + 1} total={findings?.length ?? 0} onStep={stepFinding} onClose={() => setFocusedFindingId(null)} note={note} />;
+    const markersOf = (file: ThreadDiffFile): InlineMarker[] =>
+        (findings ?? [])
+            .filter((finding) => finding.file === file.path && file.repo === reviewPullRequest?.repo)
+            .map((finding) => ({ id: `finding-${finding.id}`, side: 'new', line: finding.line, node: finding.id === focusedFindingId ? findingBox(finding, null) : <FindingMarker finding={finding} onOpen={() => setFocusedFindingId(finding.id)} /> }));
+    const detachedFinding = focusedFinding !== undefined && fileOfFinding(focusedFinding) === undefined ? findingBox(focusedFinding, "Not in this thread's changes: this is the file and line Yak reviewed.") : null;
 
     const toggleViewed = (key: string) => {
         const next = new Set(viewed);
@@ -204,6 +260,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
             <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" data-testid="changes-panel">
                 {modeSwitch !== undefined && <div className="w-[250px]">{modeSwitch}</div>}
                 {diffSwitch}
+                {detachedFinding !== null && <div className="overflow-hidden rounded-card border border-hair">{detachedFinding}</div>}
                 <div className="flex flex-1 items-center justify-center p-6">
                     {diff === null && error !== null ? (
                         <div className="flex max-w-[380px] flex-col items-center gap-1.5 text-center" data-testid="changes-error">
@@ -359,17 +416,24 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
                                             reveal(key);
                                         }}
                                         onReview={setSelectedRepo}
+                                        findingCounts={findingCounts}
                                     />
                                 ))}
                             </div>
                         ) : (
-                            <FileTree nodes={tree} viewed={viewed} onOpen={(key) => { onPersonNavigate?.(); reveal(key); }} marks={marks} />
+                            <FileTree nodes={tree} viewed={viewed} onOpen={(key) => { onPersonNavigate?.(); reveal(key); }} marks={marks} findingCounts={findingCounts} />
                         )}
                     </nav>
                 )}
 
                 <div ref={pane} className="min-w-0 flex-1 overflow-auto bg-app" data-testid="changes-pane">
                     <div className="flex flex-col gap-3.5 p-3.5 max-lg:p-2.5">
+                        {detachedFinding !== null && <div className="overflow-hidden rounded-card border border-hair">{detachedFinding}</div>}
+                        {findings !== null && focusedFindingId !== null && focusedFinding === undefined && (
+                            <p className="rounded-card bg-panel-2 px-3 py-2 text-[12.5px] text-muted" data-testid="review-finding-gone">
+                                That finding is not open any more.
+                            </p>
+                        )}
                         {visibleFiles.length === 0 && <p className="text-[13px] text-muted">No files match the filter.</p>}
                         {visibleFiles.map((file, index) => {
                             const key = keyOf(file);
@@ -394,6 +458,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
                                     isNarrow={isNarrow}
                                     onToggleCollapsed={() => setExpanded((current) => ({ ...current, [key]: isCollapsed(file, index) }))}
                                     onToggleViewed={() => toggleViewed(key)}
+                                    inline={childId === null ? markersOf(file) : undefined}
                                     onEditFile={childId === null && file.repo === thread.repo && file.status !== 'deleted' && onOpenFile !== undefined ? () => onOpenFile(file.path) : undefined}
                                 />
                             );

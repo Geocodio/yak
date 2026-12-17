@@ -92,6 +92,51 @@ class ThreadReviews
     }
 
     /**
+     * The row of one pull request of the thread, or null when the thread holds no such pull request. Pull request
+     * numbers repeat across repositories, so `$repo` picks one when given.
+     *
+     * @return ReviewRow|null
+     */
+    public function rowFor(Thread $thread, int $number, ?string $repo = null): ?array
+    {
+        foreach ($this->forThread($thread) as $row) {
+            if ($row['pullRequest']['number'] === $number && ($repo === null || $row['pullRequest']['repo'] === $repo)) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The findings of a pull request that nobody has settled, oldest first: the same set the row counts as open.
+     *
+     * @return Collection<int, PrReviewFinding>
+     */
+    public function openFindings(string $prUrl): Collection
+    {
+        $reviews = PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->orderBy('id')->get();
+        $findings = PrReviewFinding::query()->where('pr_url', $prUrl)->orderBy('id')->get();
+
+        return self::liveFindings($reviews, $findings)->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->values();
+    }
+
+    /**
+     * The findings that count for a pull request: the latest standing round's and the earlier ones it carried forward.
+     *
+     * @param  Collection<int, PrReview>  $reviews  oldest first
+     * @param  Collection<int, PrReviewFinding>  $findings
+     * @return Collection<int, PrReviewFinding>
+     */
+    private static function liveFindings(Collection $reviews, Collection $findings): Collection
+    {
+        $current = $reviews->whereNull('dismissed_at')->last();
+
+        return $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null
+            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $reviews->contains(fn (PrReview $review): bool => $review->id === $finding->pr_review_id && $review->dismissed_at === null))));
+    }
+
+    /**
      * @param  Collection<int, ThreadRepository>  $rows
      * @param  callable(ThreadRepository): bool  $isPrimary
      * @return list<ReviewRow>
@@ -136,8 +181,7 @@ class ThreadReviews
         $reviewedSha = $current?->commit_sha_reviewed;
         $isBehindHead = $reviewedSha !== null && $head !== null && $reviewedSha !== $head;
 
-        $liveFindings = $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null
-            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $reviews->contains(fn (PrReview $review): bool => $review->id === $finding->pr_review_id && $review->dismissed_at === null))));
+        $liveFindings = self::liveFindings($reviews, $findings);
         $open = $liveFindings->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen());
         $teammates = $this->teammates($row, $openThreads, $teammateReviews);
         $hasChangesRequested = collect($teammates)->contains(fn (array $teammate): bool => $teammate['state'] === 'changes_requested');

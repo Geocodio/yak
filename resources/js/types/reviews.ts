@@ -59,7 +59,7 @@ export type ReviewEvent = {
     kind: 'review_posted' | 'deep_finished' | 'commits_after_review' | 'review_stopped' | 'deep_stopped';
     /** When it happened; the conversation places the entry by it. */
     at: string;
-    pullRequest: { number: number; url: string };
+    pullRequest: { number: number; url: string; repo: string };
     sha: string | null;
     isFollowUp: boolean;
     verdict: string | null;
@@ -76,4 +76,38 @@ export type ReviewEvent = {
 export type ThreadReviews = {
     pullRequests: PullRequestReview[];
     events: ReviewEvent[];
+};
+
+/** One open finding as the Files panel shows it under its line. Mirrors `ReviewFindingDetail` in `ThreadReviewFindingsData`. */
+export type ReviewFindingDetail = {
+    id: number;
+    severity: ReviewFindingLine['severity'];
+    isQuestion: boolean;
+    source: 'fast' | 'deep';
+    proof: 'reproduced' | 'traced' | null;
+    file: string;
+    line: number;
+    startLine: number | null;
+    bodyHtml: string;
+    /** `capped` findings were cut by the review's limit and never posted. */
+    placement: 'inline' | 'body' | 'nitpick' | 'capped';
+    evidence: string | null;
+    proofRun: { command: string | null; output: string | null; scriptPath: string | null } | null;
+    /** The proposed replacement; `original` is empty when the finding only says what to write. */
+    change: { original: string[]; replacement: string[] } | null;
+    githubUrl: string | null;
+    discussion: {
+        thumbsUp: number | null;
+        thumbsDown: number | null;
+        threads: { login: string; isResolved: boolean; url: string | null; comments: { author: string; bodyHtml: string; createdAt: string | null }[] }[];
+    };
+};
+
+/** Body of `threads.reviews.range`: what was pushed since Yak's review. Mirrors `ReviewRange` in `ThreadReviewRangeData`. */
+export type ReviewRange = {
+    from: string;
+    to: string;
+    commits: { sha: string; message: string; author: string; at: string | null }[];
+    files: { path: string; oldPath: string | null; status: string; additions: number; deletions: number; patch: string | null }[];
+    isTruncated: boolean;
 };
