@@ -178,7 +178,7 @@ class PullRequestMerger
      * @param  array{checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>
      */
-    private function failingChecks(array $state): array
+    public function failingChecks(array $state): array
     {
         $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
 

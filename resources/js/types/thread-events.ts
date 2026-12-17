@@ -1,6 +1,7 @@
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
 import type { ThreadDecision } from '@/types/thread-decisions';
+import type { ArmedMerge } from '@/types/thread-pull-requests';
 
 export type CutReason = 'stopped' | 'restarted';
 
@@ -175,7 +176,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -222,6 +223,8 @@ export type ThreadEventDataMap = {
     public_limit: { source: string; needed: string };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
+    /** A merge that waits for checks, whole: each change of state republishes it and the client replaces it by id. */
+    armed_merge: ArmedMerge;
     /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). `at` is when, to the millisecond; older events have only the envelope's time. */
     setup: { step: SetupStep; branch: string | null; at?: string };
 };
@@ -262,6 +265,8 @@ export type ThreadEventState = {
     comments: { sequence: number; at: string; data: ThreadEventDataMap['comment'] }[];
     /** Every decision, in the order its first event arrived, with the latest record and the sequences at which its variants and its pick first showed. */
     decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
+    /** Every armed merge, in the order its first event arrived, with its latest record. */
+    armedMerges: { sequence: number; at: string; data: ArmedMerge }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
     /** Every step of the first setup that began, in order, with the time it began. */

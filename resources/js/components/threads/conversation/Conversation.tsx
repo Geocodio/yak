@@ -13,6 +13,7 @@ import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
 import { CommentMessage } from './CommentMessage';
+import { ArmedMergeCard } from './ArmedMergeCard';
 import { PublicLimitCard } from './PublicLimitCard';
 import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
 import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/threads/decisions/decisionsApi';
@@ -111,6 +112,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
         }
 
         return <DecisionOutcomeRow decision={decision} isShared={decisions.isShared} onView={(variant) => decisions.viewVariant(decision, variant)} />;
+    }
+
+    if (item.kind === 'armedMerge') {
+        return item.armedMerge ? <ArmedMergeCard armed={item.armedMerge} threadId={threadId} canAct={canDrive} /> : null;
     }
 
     if (item.kind === 'publicLimit') {

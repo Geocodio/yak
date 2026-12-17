@@ -52,6 +52,7 @@ Schedule::command('yak:telemetry:prune')->daily();
 Schedule::command('telemetry:flush')->everyMinute()->withoutOverlapping(5);
 Schedule::command('yak:reconcile-pr-state')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:poll-drone-ci')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:armed-merges:check')->everyMinute()->withoutOverlapping(15);
 Schedule::job(PollPullRequestReactionsJob::class)->hourly()->name('poll-pr-reactions');
 Schedule::job(HibernateIdleDeploymentsJob::class)->everyMinute()->name('deployments:hibernate-idle')->withoutOverlapping(15);
 Schedule::job(SweepExpiredDeploymentsJob::class)->hourly()->name('deployments:sweep-expired')->withoutOverlapping(120);

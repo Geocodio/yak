@@ -31,7 +31,7 @@ it('refuses merges and deletes', function (array $arguments) {
 
     expect($exitCode)->toBe(2)
         ->and($output)->toBe('')
-        ->and($error)->toBe('Yak does not merge or delete on GitHub. A person merges from the pull request menu.');
+        ->and($error)->toBe('Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu.');
 })->with([
     'pr merge' => [['pr', 'merge', '1']],
     'repo delete' => [['repo', 'delete', 'o/r']],

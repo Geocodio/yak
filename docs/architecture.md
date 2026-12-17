@@ -96,7 +96,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 **One catalog, two ways in.** The tools are classes in `app/Mcp/Tools`, listed in `YakToolCatalog`. A thread gets them through the runner (the list arrives in `start.yakTools`, and `YakToolRouter` runs the call). Claude Code on a computer gets the same tools from `yak mcp`, which relays JSON-RPC to `/api/cli/v1/mcp` (`YakServer`) with the device token. Threads of a public repository do not get the cross-thread tools.
 
-**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool merges, pushes the default branch or deploys, and none waits on an outside API. Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
+**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool pushes the default branch or deploys, and none waits on an outside API. The one tool that leads to a merge, `merge_pull_request`, only arms it: a queued job merges with the asking person's own GitHub token once the checks pass (see [Armed merges](#armed-merges)). Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
 
 **Waiting.** `wait_for_thread` holds a call for up to 90 seconds in a thread, because the runner keeps the call open through a pending answer. From a computer a call lasts at most 10 seconds and then answers "Still running. Call wait_for_thread again", so no web worker is held for long.
 
@@ -176,6 +176,12 @@ There are two preview mechanisms.
 
 Both serve previews only. Merging a PR deploys nothing. See [Previews](previews.md).
 
+## Armed merges
+
+A merge that waits for checks is one `armed_merges` row: the thread, the pull request row, the person who armed it, the pinned head commit (or, with `after_push`, the head it waits to move from), the method and the state. `ArmedMerges` arms, cancels and moves it, and publishes the whole record to the thread as an `armed_merge` event on every change, so the conversation card and the pull request menu show the same state. A stop goes to the person who armed it through `ArmedMergeNotice`.
+
+`CheckArmedMergeJob` makes every decision. It reads the pull request with the person's own token (`GitHubAsPerson`, which also returns the latest comments and reviews), then in order: cancels a closed or merged pull request and a merge older than 24 hours; pins a merge that waits for a push once the head moved; pauses on a comment or review newer than the arming, or on a head other than the pinned one; holds on a failing check, requested changes, conflicts, a branch behind its base or a draft; waits while checks run; and otherwise merges through `PullRequestMerger`, the code behind the Merge button, with the pinned commit. The GitHub webhook queues the job for every comment, review, check result and push on the pull request, and `yak:armed-merges:check` queues it every minute for a merge not checked in the last two minutes. The `gh` wrapper in the sandbox still refuses `gh pr merge`: Claude merges only through `merge_pull_request`. See [Merge a pull request](threads.md#merge-a-pull-request).
+
 ## PR review engine
 
 `RunYakReviewJob` runs a read-only review prompt scoped to a PR's diff as a one-shot run, parses the output (`ReviewOutputParser`) and posts the findings as a GitHub review through the installation token. It has its own state in `pr_reviews`, `pr_review_comments` and `pr_review_comment_reactions`, separate from the task state machine. `PollPullRequestReactionsJob` reads thumbs reactions hourly. See [PR review](pr-review.md).
@@ -242,7 +248,7 @@ Per-account usage limits are Claude's own and are covered in [Claude accounts](c
 
 ## What Yak is not
 
-- **Not a merge bot.** It opens PRs for review and has no merge authority.
+- **Not a merge bot.** It opens PRs for review and never merges on its own. It merges only when a person asks, with that person's GitHub account, once the checks pass.
 - **Not a production deploy tool.** It serves previews. Your own pipeline deploys.
 - **Not a monitoring tool.** It reacts to Sentry alerts by opening PRs.
 - **Not multi-host.** One server runs the app, broker and sandboxes. The pieces talk over Redis and the Incus socket, but Yak does not scale across hosts.

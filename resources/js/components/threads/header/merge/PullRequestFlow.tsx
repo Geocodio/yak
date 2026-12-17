@@ -8,6 +8,7 @@ import { useJson } from '@/threads/panels/useJson';
 import type { ActionRun } from '@/types/async';
 import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
 import type { ThreadData } from '@/types/threads';
+import { armMerge } from './armedMergeRequests';
 import { MergeDialogs } from './MergeDialogs';
 import { dialogFor, earlierOpen, intentKey, isResumable, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
 
@@ -51,6 +52,9 @@ export type PullRequestFlow = {
     markReviewed: (row: PullRequestRow) => void;
     isAsked: (row: PullRequestRow) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
+    /** "Merge when checks pass": arms a merge of the commit the menu shows, or asks for a token first. */
+    armMerge: (row: PullRequestRow, method: MergeMethod | null) => void;
+    isArming: (row: PullRequestRow) => boolean;
 };
 
 const FlowContext = createContext<PullRequestFlow | null>(null);
@@ -112,6 +116,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
     const [started, setStarted] = useState<Started[]>([]);
     const [dialog, setDialog] = useState<OpenDialog | null>(null);
     const [asked, setAsked] = useState<number[]>([]);
+    const [arming, setArming] = useState<number[]>([]);
     const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
     const hasPending = started.some((entry) => !entry.isHandled);
     const isEnabled = openMenu !== null || dialog !== null || hasPending || resume !== null;
@@ -215,6 +220,25 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             fail('Could not ask Yak to fix it')(caught);
         });
     }, [thread.id, reload]);
+
+    const arm = useCallback((row: PullRequestRow, method: MergeMethod | null) => {
+        if (row.headSha === null || data === null) {
+            return;
+        }
+
+        if (!data.hasGitHubToken) {
+            setOpenMenu(null);
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method, baseline: null, action: 'merge' });
+
+            return;
+        }
+
+        setArming((previous) => [...previous, row.rowId]);
+        armMerge(thread.id, row.rowId, row.headSha, method)
+            .then(() => reload())
+            .catch(fail('Could not arm the merge'))
+            .finally(() => setArming((previous) => previous.filter((id) => id !== row.rowId)));
+    }, [data, thread.id, reload]);
 
     const markRowReviewed = useCallback((row: PullRequestRow) => {
         if (row.number === null) {
@@ -373,8 +397,10 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             markReviewed: markRowReviewed,
             isAsked: (row) => asked.includes(row.rowId),
             continueWithGitHub,
+            armMerge: arm,
+            isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub],
+        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, arming, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
     );
 
     return (

@@ -342,7 +342,7 @@ class IncusSandboxManager implements SandboxShell
         return <<<'SH'
 #!/bin/sh
 refuse() {
-    echo "Yak does not merge or delete on GitHub. A person merges from the pull request menu." >&2
+    echo "Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu." >&2
     exit 2
 }
 case "$1 $2" in

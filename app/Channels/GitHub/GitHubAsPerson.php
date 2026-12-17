@@ -28,7 +28,9 @@ use Illuminate\Support\Facades\Http;
  *     approvals: list<string>,
  *     changesRequestedBy: list<string>,
  *     checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>,
+ *     activity: list<Activity>,
  * }
+ * @phpstan-type Activity array{kind: 'comment'|'review', author: string, at: string, url: string|null, excerpt: string, reviewState: string|null}
  * @phpstan-type Outcome array{ok: bool, status: int, message: string|null}
  */
 class GitHubAsPerson
@@ -49,6 +51,8 @@ query($owner: String!, $name: String!, $number: Int!) {
       viewerCanMergeAsAdmin
       baseRef { branchProtectionRule { requiredApprovingReviewCount } }
       latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
+      comments(last: 10) { nodes { createdAt url bodyText author { login } } }
+      reviews(last: 10) { nodes { submittedAt state url bodyText author { login } } }
       commits(last: 1) {
         nodes {
           commit {
@@ -127,7 +131,43 @@ GRAPHQL;
             'approvals' => $this->loginsWithState($reviews, 'APPROVED'),
             'changesRequestedBy' => $this->loginsWithState($reviews, 'CHANGES_REQUESTED'),
             'checks' => $checks,
+            'activity' => $this->activity($pullRequest),
         ];
+    }
+
+    /**
+     * The latest conversation comments and submitted reviews (a review comment or a reply arrives as a review), oldest
+     * first. A pending review has no submit time and is left out.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     * @return list<Activity>
+     */
+    private function activity(array $pullRequest): array
+    {
+        $activity = [];
+
+        foreach ((array) data_get($pullRequest, 'comments.nodes', []) as $comment) {
+            if (is_string($comment['createdAt'] ?? null)) {
+                $activity[] = ['kind' => 'comment', 'author' => (string) data_get($comment, 'author.login', 'someone'), 'at' => $comment['createdAt'], 'url' => $comment['url'] ?? null, 'excerpt' => self::excerpt((string) ($comment['bodyText'] ?? '')), 'reviewState' => null];
+            }
+        }
+
+        foreach ((array) data_get($pullRequest, 'reviews.nodes', []) as $review) {
+            if (is_string($review['submittedAt'] ?? null)) {
+                $activity[] = ['kind' => 'review', 'author' => (string) data_get($review, 'author.login', 'someone'), 'at' => $review['submittedAt'], 'url' => $review['url'] ?? null, 'excerpt' => self::excerpt((string) ($review['bodyText'] ?? '')), 'reviewState' => is_string($review['state'] ?? null) ? $review['state'] : null];
+            }
+        }
+
+        usort($activity, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
+
+        return $activity;
+    }
+
+    private static function excerpt(string $text): string
+    {
+        $line = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        return mb_strlen($line) > 280 ? mb_substr($line, 0, 279) . '…' : $line;
     }
 
     /**
