@@ -13,10 +13,19 @@ use RuntimeException;
  * Every plugin's install folder becomes a top-level folder of the archive. The hash covers each plugin's
  * `name@marketplace` and install path, which carries the version, so it changes when a plugin is
  * enabled, disabled or updated and the archive is rebuilt only then.
+ *
+ * Claude Code gives hook commands no credential, so every command hook in the bundle is prefixed to read
+ * the thread placeholder from YAK_PLUGIN_AUTH_TOKEN as ANTHROPIC_AUTH_TOKEN, which the auth proxy swaps.
+ * Setting that variable for the agent itself would sign it in with the token instead of the claude.ai login.
  */
 class SandboxPluginBundle
 {
     public const SANDBOX_DIRECTORY = '/opt/yak-plugins';
+
+    public const HOOK_CREDENTIAL_PREFIX = 'ANTHROPIC_AUTH_TOKEN="$YAK_PLUGIN_AUTH_TOKEN" ';
+
+    /** Changes the hash, and with it every sandbox's bundle, when the way the archive is built changes. */
+    private const FORMAT = 'hook-credentials-1';
 
     public function __construct(private readonly SkillManager $skills) {}
 
@@ -28,7 +37,7 @@ class SandboxPluginBundle
             return null;
         }
 
-        return hash('sha256', implode("\n", array_map(fn (InstalledPlugin $plugin): string => $plugin->key() . ' ' . $plugin->installPath, $folders)));
+        return hash('sha256', self::FORMAT . "\n" . implode("\n", array_map(fn (InstalledPlugin $plugin): string => $plugin->key() . ' ' . $plugin->installPath, $folders)));
     }
 
     /**
@@ -112,6 +121,8 @@ class SandboxPluginBundle
                 if ($copy->failed()) {
                     throw new RuntimeException('Copying a plugin for the sandbox bundle failed: ' . trim($copy->errorOutput()));
                 }
+
+                $this->scopeHookCredentials("{$staging}/{$folder}");
             }
 
             $temporary = "{$archive}." . uniqid() . '.tmp';
@@ -131,5 +142,68 @@ class SandboxPluginBundle
         } finally {
             File::deleteDirectory($staging);
         }
+    }
+
+    /**
+     * Prefixes the command hooks of a copied plugin: those in hooks/hooks.json and in the files or inline
+     * object its plugin.json names. Only regular files inside the plugin are rewritten, never a symlink.
+     */
+    private function scopeHookCredentials(string $plugin): void
+    {
+        $manifestPath = "{$plugin}/.claude-plugin/plugin.json";
+        $manifest = $this->readJson($manifestPath);
+        $declared = $manifest['hooks'] ?? null;
+        $files = ['hooks/hooks.json', ...(is_string($declared) ? [$declared] : (is_array($declared) && array_is_list($declared) ? $declared : []))];
+
+        foreach (array_unique(array_filter($files, 'is_string')) as $file) {
+            $path = $plugin . '/' . ltrim($file, './');
+            $hooks = str_contains($file, '..') ? null : $this->readJson($path);
+
+            if (is_array($hooks)) {
+                $hooks['hooks'] = $this->prefixCommands($hooks['hooks'] ?? []);
+                file_put_contents($path, json_encode($hooks, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            }
+        }
+
+        if (is_array($manifest) && is_array($declared) && ! array_is_list($declared)) {
+            $manifest['hooks'] = isset($declared['hooks']) ? [...$declared, 'hooks' => $this->prefixCommands($declared['hooks'])] : $this->prefixCommands($declared);
+            file_put_contents($manifestPath, json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        }
+    }
+
+    /**
+     * @return array<mixed>|null
+     */
+    private function readJson(string $path): ?array
+    {
+        if (! is_file($path) || is_link($path)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * @param  mixed  $events  event name => list of matcher groups, each with a list of hooks
+     */
+    private function prefixCommands(mixed $events): mixed
+    {
+        if (! is_array($events)) {
+            return $events;
+        }
+
+        foreach ($events as $event => $groups) {
+            foreach (is_array($groups) ? $groups : [] as $index => $group) {
+                foreach (is_array($group['hooks'] ?? null) ? $group['hooks'] : [] as $position => $hook) {
+                    if (is_array($hook) && ($hook['type'] ?? null) === 'command' && is_string($hook['command'] ?? null) && ! str_starts_with($hook['command'], self::HOOK_CREDENTIAL_PREFIX)) {
+                        $events[$event][$index]['hooks'][$position]['command'] = self::HOOK_CREDENTIAL_PREFIX . $hook['command'];
+                    }
+                }
+            }
+        }
+
+        return $events;
     }
 }

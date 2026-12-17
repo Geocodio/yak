@@ -83,6 +83,38 @@ it('keeps a symlink inside a plugin as a link, never copying what it points at',
         ->and(Process::run(['tar', '-xzOf', $archive])->output())->not->toContain('APP_KEY=secret');
 });
 
+it('hands every command hook the placeholder in the bundle only, never touching the install or a symlink', function () {
+    ($this->install)('guard@acme');
+    $path = $this->installs['guard@acme'][0]['installPath'];
+    $hook = fn (string $command): array => ['type' => 'command', 'command' => $command];
+    $original = json_encode(['hooks' => ['PostToolUse' => [['matcher' => 'Edit', 'hooks' => [$hook('bash run.sh'), ['type' => 'prompt', 'prompt' => 'p']]]]]]);
+    file_put_contents("{$path}/hooks/hooks.json", $original);
+    file_put_contents("{$path}/hooks/extra.json", json_encode(['hooks' => ['Stop' => [['hooks' => [$hook('python3 stop.py')]]]]]));
+    file_put_contents($this->root . '/outside.json', json_encode(['hooks' => ['Stop' => [['hooks' => [$hook('outside')]]]]]));
+    symlink($this->root . '/outside.json', "{$path}/hooks/linked.json");
+    File::ensureDirectoryExists("{$path}/.claude-plugin");
+    file_put_contents("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/linked.json', '../outside.json']]));
+
+    ($this->install)('inline@acme');
+    $inlinePath = $this->installs['inline@acme'][0]['installPath'];
+    File::ensureDirectoryExists("{$inlinePath}/.claude-plugin");
+    file_put_contents("{$inlinePath}/.claude-plugin/plugin.json", json_encode(['name' => 'inline', 'hooks' => ['SessionStart' => [['hooks' => [$hook('start.sh')]]]]]));
+
+    $archive = app(SandboxPluginBundle::class)->archivePath();
+    $extracted = $this->root . '/extracted';
+    File::ensureDirectoryExists($extracted);
+    Process::run(['tar', '-xzf', $archive, '-C', $extracted])->throw();
+    $read = fn (string $file): array => json_decode((string) file_get_contents("{$extracted}/{$file}"), true);
+    $prefix = SandboxPluginBundle::HOOK_CREDENTIAL_PREFIX;
+
+    expect($read('guard/hooks/hooks.json')['hooks']['PostToolUse'][0]['hooks'])->toBe([$hook($prefix . 'bash run.sh'), ['type' => 'prompt', 'prompt' => 'p']])
+        ->and($read('guard/hooks/extra.json')['hooks']['Stop'][0]['hooks'][0]['command'])->toBe($prefix . 'python3 stop.py')
+        ->and(is_link("{$extracted}/guard/hooks/linked.json"))->toBeTrue()
+        ->and(file_get_contents($this->root . '/outside.json'))->not->toContain('YAK_PLUGIN_AUTH_TOKEN')
+        ->and($read('inline/.claude-plugin/plugin.json')['hooks']['SessionStart'][0]['hooks'][0]['command'])->toBe($prefix . 'start.sh')
+        ->and(file_get_contents("{$path}/hooks/hooks.json"))->toBe($original);
+});
+
 it('keeps the hash stable and changes it with a version', function () {
     ($this->install)('a@acme');
     $first = app(SandboxPluginBundle::class)->hash();
