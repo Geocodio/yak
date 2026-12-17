@@ -3,6 +3,7 @@
 @import '@geocodio/console-ui/strict-palette.css';
 @import '@geocodio/console-ui/styles.css';
 @import './start.css';
+@import './black-hole.css';
 @import './terrain.css';
 @import './board.css';
 @plugin '@tailwindcss/typography';
