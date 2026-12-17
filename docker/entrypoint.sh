@@ -99,4 +99,11 @@ php artisan yak:sync-repository-visibility --unknown --no-interaction || true
 php artisan route:cache --no-interaction
 php artisan view:cache --no-interaction
 
+# Workers start only with supervisord. Before they do, jobs that workers of
+# the previous container never finished go back to their queues; any other
+# command run from this image must leave them alone, since workers may be live.
+if [ "$1" = "supervisord" ]; then
+    php artisan yak:queue:requeue-orphans --no-interaction || true
+fi
+
 exec "$@"
