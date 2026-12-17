@@ -102,9 +102,9 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
 
     if (flow.isMerging(row)) {
         return (
-            <ActionButton variant="go" disabled className="w-full opacity-85" data-testid="merge-running">
+            <ActionButton variant={flow.isChecking(row) ? 'default' : 'go'} disabled className="w-full opacity-85" data-testid="merge-running">
                 <Spinner />
-                Merging #{row.number}…
+                {flow.isChecking(row) ? `Checking #${row.number}…` : `Merging #${row.number}…`}
             </ActionButton>
         );
     }
@@ -262,9 +262,9 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRep
                     {row.isDraft ? (
                         <ReadyButton row={row} flow={flow} variant="default" className="h-6 rounded-[5px] px-2 text-[11.5px]" />
                     ) : isMerging ? (
-                        <ActionButton variant="go" size="sm" disabled data-testid={`merge-running-${row.number}`}>
+                        <ActionButton variant={flow.isChecking(row) ? 'default' : 'go'} size="sm" disabled data-testid={`merge-running-${row.number}`}>
                             <Spinner size={12} />
-                            Merging…
+                            {flow.isChecking(row) ? 'Checking…' : 'Merging…'}
                         </ActionButton>
                     ) : (
                         <ActionButton variant={isFirstMergeable ? 'go' : 'default'} size="sm" onClick={(event) => flow.requestMerge(row, { method, trigger: event.currentTarget })} data-testid={`merge-row-${row.number}`}>

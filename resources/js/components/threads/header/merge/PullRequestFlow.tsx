@@ -20,7 +20,7 @@ const CONNECT_WAIT_MILLISECONDS = 30_000;
 export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; baseline: PullRequestRow | null; action?: PullRequestActionKind | 'merge-all' };
 
 type Started =
-    | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; isHandled: boolean }
+    | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; isCheck: boolean; isHandled: boolean }
     | { runId: number; type: 'merge-all'; origin: ConfettiOrigin | null; isHandled: boolean }
     | { runId: number; type: 'change'; rowId: number; action: Exclude<PullRequestActionKind, 'merge'>; isHandled: boolean };
 
@@ -39,6 +39,8 @@ export type PullRequestFlow = {
     closeDialog: () => void;
     /** A merge that has been sent or is running for this pull request, by anyone. */
     isMerging: (row: PullRequestRow) => boolean;
+    /** The merge this browser sent for a pull request that already showed blockers: it only asks GitHub, and most likely ends in the dialog. */
+    isChecking: (row: PullRequestRow) => boolean;
     isChanging: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>) => boolean;
     isMergingAll: boolean;
     /** Click on Merge: asks for a token or the order first when it must, then sends the merge. */
@@ -149,8 +151,9 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
         }
 
         const origin = originOf(trigger);
+        const isCheck = !row.merge.isMergeable && !bypass && !force;
         post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: row.headSha, ...(method === null ? {} : { method }), ...(bypass ? { bypass: true } : {}), ...(force ? { force: true } : {}) })
-            .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin, chain, method, isHandled: false }))
+            .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin, chain, method, isCheck, isHandled: false }))
             .catch(fail('Could not start the merge'));
         setDialog(null);
     }, [thread.id, track]);
@@ -266,7 +269,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
 
         if (resume.action === 'merge') {
             post(merge.url({ thread: thread.id, row: row.rowId }), { head_sha: resume.headSha, ...(resume.method === null ? {} : { method: resume.method }) })
-                .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin: null, chain: [], method: resume.method, isHandled: false }))
+                .then((run) => track({ runId: run.id, type: 'merge', rowId: row.rowId, origin: null, chain: [], method: resume.method, isCheck: !row.merge.isMergeable, isHandled: false }))
                 .catch(fail('Could not start the merge'));
         } else {
             change(row, resume.action, resume.action === 'update-branch' ? { head_sha: resume.headSha } : {});
@@ -366,6 +369,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             dialog,
             closeDialog: () => setDialog(null),
             isMerging: (row) => runOf(row, 'merge')?.status === 'pending' || started.some((entry) => entry.type === 'merge' && entry.rowId === row.rowId && !entry.isHandled),
+            isChecking: (row) => started.some((entry) => entry.type === 'merge' && entry.rowId === row.rowId && entry.isCheck && !entry.isHandled),
             isChanging: (row, action) => runOf(row, action)?.status === 'pending' || started.some((entry) => entry.type === 'change' && entry.rowId === row.rowId && entry.action === action && !entry.isHandled),
             isMergingAll: data?.mergeAllRun?.status === 'pending' || started.some((entry) => entry.type === 'merge-all' && !entry.isHandled),
             requestMerge,

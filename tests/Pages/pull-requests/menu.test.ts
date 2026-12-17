@@ -102,6 +102,16 @@ test.describe('one pull request', () => {
         await shot(page, 'menu-blocked');
     });
 
+    test('a merge sent past blockers says it is checking, not merging', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-blocked');
+        answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 90, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
+        await openMenu(page);
+        await page.getByTestId('merge-blocked').click();
+
+        await yak.waitForSent('POST', /\/pull-requests\/\d+\/merge$/);
+        await expect(page.getByTestId('merge-running')).toHaveText('Checking #418…');
+    });
+
     test('a running merge shows the spinner, whoever started it', async ({ yak, page }) => {
         await yak.open('thread/pull-request-menu/merge-running');
         await openMenu(page);
