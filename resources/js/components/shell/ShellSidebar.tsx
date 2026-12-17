@@ -5,7 +5,7 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { IconRail } from '@/components/shell/IconRail';
 import { SectionPanel } from '@/components/shell/SectionPanel';
-import { isAutomationsUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
+import { railPageForUrl, sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { RestartToUpdate, VersionLine } from '@/components/shell/VersionLine';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -32,7 +32,7 @@ function writeCollapsed(isCollapsed: boolean): void {
     }
 }
 
-/** Icon rail plus the panel of the active section, which Automations has none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
+/** Icon rail plus the panel of the active section, which Automations and Observations have none of; hidden below `lg`. An open thread panel keeps the list from 1440 px and folds it below that. */
 export function ShellSidebar() {
     const { url } = usePage();
     const [picked, setPicked] = useState<RailSection | null>(null);
@@ -42,9 +42,9 @@ export function ShellSidebar() {
     // A thread panel that leaves no room folds the list until the person asks for it with the rail.
     const [isOpenedOverDock, setIsOpenedOverDock] = useState(false);
     const active = picked ?? sectionForUrl(url);
-    // Automations is one page with its own rail entry, so it opens without a section panel.
-    const isAutomations = picked === null && isAutomationsUrl(url);
-    const isPanelHidden = isAutomations || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
+    // Automations and Observations are single pages with their own rail entries, so they open without a section panel.
+    const railPage = picked === null ? railPageForUrl(url) : null;
+    const isPanelHidden = railPage !== null || isCollapsed || (isDocked && !isListBesidePanel && !isOpenedOverDock);
 
     useMarkThreadSeen(url);
 
@@ -82,7 +82,7 @@ export function ShellSidebar() {
     const showThreads = () => select('threads');
 
     const togglePanel = () => {
-        if (isAutomations) {
+        if (railPage !== null) {
             showThreads();
         } else if (isPanelHidden) {
             open();
@@ -101,7 +101,7 @@ export function ShellSidebar() {
 
     return (
         <aside className="hidden shrink-0 border-r border-hair bg-sidebar lg:flex" data-testid="sidebar">
-            <IconRail active={isAutomations ? null : active} isAutomations={isAutomations} onSelect={select} onShowThreads={isPanelHidden && !isAutomations ? open : undefined} />
+            <IconRail active={railPage === null ? active : null} railPage={railPage} onSelect={select} onShowThreads={isPanelHidden && railPage === null ? open : undefined} />
             <div
                 className={cn('min-h-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none', isPanelHidden ? 'w-0' : 'w-[300px]')}
                 aria-hidden={isPanelHidden || undefined}

@@ -1,7 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { PanelLeftClose } from 'lucide-react';
 import { IconButton, cn } from '@geocodio/console-ui';
-import { ADMIN_ONLY_URLS, SECTION_COPY, isAutomationsUrl } from '@/components/shell/sections';
+import { ADMIN_ONLY_URLS, SECTION_COPY, railPageForUrl } from '@/components/shell/sections';
 import type { RailSection } from '@/components/shell/sections';
 import { isActive } from '@/components/Sidebar';
 import { formatCount } from '@/lib/format';
@@ -34,8 +34,8 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
     const isAdmin = props.auth.user?.isAdmin ?? false;
     const navGroups = (groups ?? [{ title: '', items: items ?? [] }]).map((group) => ({
         ...group,
-        // The desktop rail has its own entry for Automations; the phone's drawer lists it here.
-        items: group.items.filter((item) => (isAdmin || !ADMIN_ONLY_URLS.includes(item.url)) && (touch || !isAutomationsUrl(item.url))),
+        // The desktop rail has its own entries for Automations and Observations; the phone's drawer lists them here.
+        items: group.items.filter((item) => (isAdmin || !ADMIN_ONLY_URLS.includes(item.url)) && (touch || railPageForUrl(item.url) === null)),
     }));
 
     return (

@@ -113,7 +113,7 @@ wake.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\SshTerminalRedeemController::__invoke
-* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:21
+* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:22
 * @route '/internal/ssh/terminal/redeem'
 */
 export const terminalRedeem = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -128,7 +128,7 @@ terminalRedeem.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\SshTerminalRedeemController::__invoke
-* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:21
+* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:22
 * @route '/internal/ssh/terminal/redeem'
 */
 terminalRedeem.url = (options?: RouteQueryOptions) => {
@@ -137,7 +137,7 @@ terminalRedeem.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\SshTerminalRedeemController::__invoke
-* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:21
+* @see app/Http/Controllers/Internal/SshTerminalRedeemController.php:22
 * @route '/internal/ssh/terminal/redeem'
 */
 terminalRedeem.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
