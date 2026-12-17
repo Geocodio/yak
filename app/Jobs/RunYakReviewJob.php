@@ -35,6 +35,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
+use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
@@ -959,7 +960,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'skip' => $plan->skipReason,
                     'reasons' => array_column($plan->reasons, 'text'),
                     'changed_lines' => $plan->changedLines,
-                    'large_change_lines' => (int) config('yak.pr_review.deep.large_change_lines'),
+                    'large_change_lines' => app(DeepReviewSettings::class)->resolve($repository)['large_change_lines'],
                 ],
                 'posted_first_at' => now()->toIso8601String(),
                 'first_tally' => ReviewWording::tally(array_column($parsed->findings, 'severity')),

@@ -157,7 +157,7 @@ class DeepReviewRunner
             ->latest('recorded_at')
             ->first();
 
-        $limit = (float) config('yak.pr_review.deep.max_account_usage');
+        $limit = app(DeepReviewSettings::class)->global()['max_account_usage'];
         if ($account === null || $reading === null || $reading->resets_at->isPast() || $reading->utilisation < $limit) {
             return;
         }

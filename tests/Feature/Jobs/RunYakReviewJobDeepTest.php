@@ -28,6 +28,7 @@ use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
@@ -1665,4 +1666,37 @@ it('records a deep review that never started because the account stayed near its
     (new RunYakReviewJob($setup['task']))->failed(new RuntimeException('retry window over'));
 
     expect($review->fresh()->deep_review)->toMatchArray(['status' => 'failed', 'failure_kind' => 'usage_limit', 'resets_at' => $until]);
+});
+
+it('holds the deep run at the account cap an admin saved, not the config one', function () {
+    $this->freezeTime();
+    app(DeepReviewSettings::class)->storeGlobal(['max_account_usage' => 0.5]);
+    deepJobAccountAt(0.6, CarbonImmutable::now()->addHours(2));
+    $setup = deepJobSetup();
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['held']['percent'])->toBe(60);
+});
+
+it('runs the deep pass at an account level the config would hold when the saved cap is higher', function () {
+    app(DeepReviewSettings::class)->storeGlobal(['max_account_usage' => 0.95]);
+    deepJobAccountAt(0.86);
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done');
+});
+
+it('records the large change threshold the repository runs with', function () {
+    $setup = deepJobSetup(['findings' => [], 'queueDeep' => false]);
+    app(DeepReviewSettings::class)->storeGlobal(['large_change_lines' => 700]);
+    Repository::where('slug', 'acme/widgets')->sole()->update(['pr_review_deep_overrides' => ['large_change_lines' => 1500]]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->pipeline['decision']['large_change_lines'])->toBe(1500);
 });

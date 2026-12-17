@@ -85,6 +85,7 @@ use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\SharedFileController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SystemController;
@@ -294,6 +295,10 @@ Route::middleware(['auth'])->group(function () {
         ->name('repos.settings.show')
         ->where('repository', '.+')
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+    Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
+        ->name('repos.review-deep.update')
+        ->middleware('can:manageRepositories')
+        ->where('repository', '.+');
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
         ->middleware('can:manageRepositories')
