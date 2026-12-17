@@ -70,16 +70,14 @@ class MergeOrder
             ->orderBy('id')
             ->get();
 
-        // Only a sub-thread's row without a pull request can be left out; the root always opens its own.
-        if (! $rows->contains(fn (ThreadRepository $row): bool => $row->pull_request_url === null && $row->thread_id !== $rootId)) {
+        // The root thread's rows always stay, so the family is read only when a sub-thread has a row without a pull request.
+        if ($rows->doesntContain(fn (ThreadRepository $row): bool => $row->pull_request_url === null && $row->thread_id !== $rootId)) {
             return $rows;
         }
 
         $family = $threads->get(['id', 'parent_thread_id', 'repo', 'opens_pull_request'])->keyBy('id');
 
-        return $rows
-            ->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $this->opensOwnPullRequest($family->get($row->thread_id), $family))
-            ->values();
+        return $rows->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null || $this->opensOwnPullRequest($family->get($row->thread_id), $family))->values();
     }
 
     /**
