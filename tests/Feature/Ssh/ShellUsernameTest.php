@@ -1,7 +1,13 @@
 <?php
 
+use App\Enums\ThreadSandboxState;
+use App\Models\SshKey;
+use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SandboxShellUser;
+use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Support\Facades\Process;
 
 it('names a person\'s sandbox user after their email before the @, even when GitHub is linked', function () {
     $user = User::factory()->withGitHub(10)->create(['github_login' => 'Mathias-Hansen-Long-Login', 'email' => 'mathias@acme.test']);
@@ -64,6 +70,49 @@ it('skips the keys of a name the sandbox has for something else, or one that is 
     $script = SandboxShellUser::keysScript();
 
     expect($script)->toContain('case "$name" in *[!a-z0-9_-]* | root | yak | dev) continue ;; esac')
-        ->toContain('id -nG "$name" | tr \' \' \'\n\' | grep -qx yakshell || continue')
-        ->toContain('useradd -m -s /bin/bash -G yakshell "$name" || continue');
+        ->toContain('id -nG "$name" | tr \' \' \'\n\' | grep -qx yakshell || { echo "taken $name"; continue; }')
+        ->toContain('useradd -m -s /bin/bash -G yakshell "$name" || { echo "taken $name"; continue; }');
+});
+
+it('moves a person off a name a sandbox already has for a user of its own, counting on from it', function () {
+    $user = User::factory()->create(['github_id' => null, 'email' => 'deploy-team@acme.test']);
+    $user->forceFill(['shell_username' => 'app'])->save();
+    User::factory()->create(['github_id' => null, 'email' => 'x@acme.test'])->forceFill(['shell_username' => 'app-2'])->save();
+
+    expect(SandboxShellUser::moveOffTakenName('app')?->id)->toBe($user->id)
+        ->and($user->fresh()->shell_username)->toBe('app-3');
+
+    SandboxShellUser::moveOffTakenName('app-3');
+    expect($user->fresh()->shell_username)->toBe('app-4')
+        ->and(SandboxShellUser::moveOffTakenName('nobody-has-this'))->toBeNull();
+});
+
+it('writes the keys again under the new name when the sandbox reports a name it already has', function () {
+    $user = User::factory()->create(['github_id' => null, 'email' => 'deploy@acme.test']);
+    $key = SshKey::factory()->forUser($user)->create();
+    $thread = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    app(SandboxManager::class)->queueExecResult(Process::result("taken deploy\n"));
+
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    $writes = array_values(array_filter(app(SandboxManager::class)->calls, fn (array $call): bool => $call['operation'] === 'exec'));
+    expect($writes)->toHaveCount(2)
+        ->and($writes[0]['arguments']['stdin'])->toContain("deploy restrict,pty,agent-forwarding {$key->public_key}")
+        ->and($writes[1]['arguments']['stdin'])->toContain("deploy-2 restrict,pty,agent-forwarding {$key->public_key}")
+        ->and($user->fresh()->shell_username)->toBe('deploy-2')
+        ->and(SandboxShellUser::keysScript())->toContain('|| { echo "taken $name"; continue; }');
+});
+
+it('gives up renaming after a few rounds and tries again at the next sync', function () {
+    $user = User::factory()->create(['github_id' => null, 'email' => 'deploy@acme.test']);
+    SshKey::factory()->forUser($user)->create();
+    $thread = Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    foreach (['deploy', 'deploy-2', 'deploy-3', 'deploy-4'] as $name) {
+        app(SandboxManager::class)->queueExecResult(Process::result("taken {$name}\n"));
+    }
+
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(array_filter(app(SandboxManager::class)->calls, fn (array $call): bool => $call['operation'] === 'exec'))->toHaveCount(4)
+        ->and($user->fresh()->shell_username)->toBe('deploy-4');
 });

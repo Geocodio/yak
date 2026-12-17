@@ -77,12 +77,40 @@ HOSTS;
             return $user->shell_username;
         }
 
-        $base = self::baseNameFor($user);
+        return self::claimFreeName($user, self::baseNameFor($user), null, 1);
+    }
 
-        for ($number = 1; ; $number++) {
+    /**
+     * Moves a person off a name that a sandbox already has for a user of its own (the keys script reports it), to the
+     * next free number, so their key reaches a user of theirs. Returns the person whose name changed, if any.
+     */
+    public static function moveOffTakenName(string $name): ?User
+    {
+        $user = User::query()->where('shell_username', $name)->first();
+
+        if ($user === null) {
+            return null;
+        }
+
+        // Counting goes on from the taken name (`app-2` moves to `app-3`), so a sandbox that has both never sends anyone back.
+        [$base, $number] = preg_match('/^(.*)-(\d+)$/', $name, $parts) === 1 ? [$parts[1], (int) $parts[2]] : [$name, 1];
+        self::claimFreeName($user, $base, $name, $number + 1);
+
+        return $user;
+    }
+
+    /**
+     * Stores the first free name from `$base-$from` on (`$base` itself for 1): not reserved, not another person's, and
+     * not `$current`. Only a person whose stored name is still `$current` gets it, so two requests at once agree on one.
+     */
+    private static function claimFreeName(User $user, string $base, ?string $current, int $from): string
+    {
+        $base = rtrim(substr($base, 0, self::BASE_LENGTH), '-');
+
+        for ($number = $from; ; $number++) {
             $candidate = $number === 1 ? $base : "{$base}-{$number}";
 
-            if (in_array($candidate, self::RESERVED_NAMES, true)) {
+            if ($candidate === $current || in_array($candidate, self::RESERVED_NAMES, true)) {
                 continue;
             }
 
@@ -91,8 +119,7 @@ HOSTS;
             }
 
             try {
-                // Only a person without a name yet gets one, so two requests at once agree on the first that was stored.
-                User::query()->whereKey($user->id)->whereNull('shell_username')->update(['shell_username' => $candidate]);
+                User::query()->whereKey($user->id)->where('shell_username', $current)->update(['shell_username' => $candidate]);
             } catch (UniqueConstraintViolationException) {
                 continue;
             }
@@ -166,8 +193,9 @@ HOSTS;
     /**
      * Replaces the keys of people. Each stdin line is `<user> <authorized_keys line>`; the script makes the user of a
      * person the first time it sees them, writes one root-owned file per user (a temporary file renamed into place, so
-     * an open never sees half a file) and removes the file of every user who is no longer on the list. Fails with
-     * {@see NOT_READY} when the setup has not run.
+     * an open never sees half a file) and removes the file of every user who is no longer on the list. It prints
+     * `taken <user>` for a name the sandbox already has outside the group `yakshell`. Fails with {@see NOT_READY} when
+     * the setup has not run.
      *
      * @return list<string>
      */
@@ -201,10 +229,10 @@ for file in "\$staging"/*; do
     [ -e "\$file" ] || continue
     name=\${file##*/}
     if id "\$name" >/dev/null 2>&1; then
-        # A user the sandbox already had for something else never takes a person's key.
-        id -nG "\$name" | tr ' ' '\\n' | grep -qx {$group} || continue
+        # A user the sandbox already had for something else never takes a person's key; Yak moves the person to another name.
+        id -nG "\$name" | tr ' ' '\\n' | grep -qx {$group} || { echo "taken \$name"; continue; }
     else
-        useradd -m -s /bin/bash -G {$group} "\$name" || continue
+        useradd -m -s /bin/bash -G {$group} "\$name" || { echo "taken \$name"; continue; }
         passwd -l "\$name" >/dev/null 2>&1 || true
         chmod 700 "/home/\$name"
         setpriv --reuid="\$name" --regid="\$name" --init-groups env HOME="/home/\$name" sh -c {$newUser}

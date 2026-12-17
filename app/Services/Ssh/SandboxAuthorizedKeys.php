@@ -30,10 +30,35 @@ class SandboxAuthorizedKeys
         private SshKeyDirectory $directory,
     ) {}
 
+    /** How many times a sync moves people off names the sandbox already has before it gives up until the next sync. */
+    private const RENAME_ROUNDS = 3;
+
     /**
+     * Writes the keys. When the sandbox already has a user of its own by a person's name, that person moves to the
+     * next free name (`app` to `app-2`) and the keys are written again, so their key still reaches a user of theirs.
+     *
      * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>|null  $entries  the terminal keys to grant; the stored ones when null
      */
     public function sync(Thread $thread, ?array $entries = null): void
+    {
+        for ($round = 1; ; $round++) {
+            $taken = $this->write($thread, $entries);
+
+            if ($taken === [] || $round > self::RENAME_ROUNDS) {
+                return;
+            }
+
+            foreach ($taken as $name) {
+                SandboxShellUser::moveOffTakenName($name);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>|null  $entries
+     * @return list<string> the names the sandbox already has for users of its own
+     */
+    private function write(Thread $thread, ?array $entries): array
     {
         $lines = [];
 
@@ -66,6 +91,10 @@ class SandboxAuthorizedKeys
         }
 
         Cache::put(SandboxShellUser::readyCacheKey($thread), true, SandboxShellUser::READY_SECONDS);
+
+        preg_match_all('/^taken ([a-z][a-z0-9_-]{0,31})$/m', $result->output(), $matches);
+
+        return array_values(array_unique($matches[1]));
     }
 
     /**
