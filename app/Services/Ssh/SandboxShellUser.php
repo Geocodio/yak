@@ -5,11 +5,13 @@ namespace App\Services\Ssh;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * The Unix users that people's shells run as (`yak ssh`, scp, the web terminal): one per person, named `dev<user id>`
+ * The Unix users that people's shells run as (`yak ssh`, scp, the web terminal): one per person, named after them
  * (see {@see nameFor()}), all in the group `yakshell`. None has sudo or the docker group (the docker group is
  * root-equivalent, so Docker stays agent-only), and none can read the folder where the agent keeps its GitHub sign-ins.
  * Each person's home is owner-only, so the GitHub token a shell of theirs holds (see {@see ShellGitHubCredentials}) is
@@ -23,8 +25,20 @@ use RuntimeException;
  */
 class SandboxShellUser
 {
-    /** The prefix of the user each person's shells log in as. */
-    public const PREFIX = 'dev';
+    /** A name a person's user may have: what `useradd` accepts on Debian and Ubuntu, and what the keys script and the terminal bridge allow. */
+    public const NAME_PATTERN = '/^[a-z][a-z0-9_-]{0,31}$/';
+
+    /** Users and groups a sandbox already has or that would read as someone else; a person whose name is one of these gets a suffix. */
+    private const RESERVED_NAMES = [
+        'root', 'daemon', 'bin', 'sys', 'sync', 'games', 'man', 'lp', 'mail', 'news', 'uucp', 'proxy', 'www-data',
+        'backup', 'list', 'irc', 'gnats', 'nobody', 'nogroup', 'messagebus', 'sshd', 'syslog', 'uuidd', 'tcpdump',
+        'ubuntu', 'admin', 'adm', 'sudo', 'wheel', 'staff', 'users', 'docker', 'lxd', 'incus', 'git', 'yak', 'yakshell',
+        'dev', 'dialout', 'disk', 'tty', 'kmem', 'shadow', 'utmp', 'video', 'audio', 'plugdev', 'netdev', 'input',
+        'render', 'kvm', 'crontab', 'operator', 'postgres', 'mysql', 'redis', 'node', 'claude', 'guest', 'test',
+    ];
+
+    /** The longest base name, leaving room for a suffix such as `-12`. */
+    private const BASE_LENGTH = 28;
 
     /** The group of every person's shell user. */
     public const GROUP = 'yakshell';
@@ -50,10 +64,56 @@ HOSTS;
 
     private const LOCK = '/run/yak-shell-user.lock';
 
-    /** The Unix user a person's shells run as. */
+    /**
+     * The Unix user a person's shells run as: their GitHub login when GitHub is linked, else the part of their email
+     * before the @, made safe for `useradd`. Chosen once and stored, so a later GitHub rename never moves anyone's home.
+     * A name taken by another person, or one a sandbox already uses, gets a number.
+     */
     public static function nameFor(User|int $user): string
     {
-        return self::PREFIX . ($user instanceof User ? $user->id : $user);
+        $user = $user instanceof User ? $user : User::query()->findOrFail($user);
+
+        if ($user->shell_username !== null) {
+            return $user->shell_username;
+        }
+
+        $base = self::baseNameFor($user);
+
+        for ($number = 1; ; $number++) {
+            $candidate = $number === 1 ? $base : "{$base}-{$number}";
+
+            if (in_array($candidate, self::RESERVED_NAMES, true)) {
+                continue;
+            }
+
+            if (User::query()->where('shell_username', $candidate)->exists()) {
+                continue;
+            }
+
+            try {
+                // Only a person without a name yet gets one, so two requests at once agree on the first that was stored.
+                User::query()->whereKey($user->id)->whereNull('shell_username')->update(['shell_username' => $candidate]);
+            } catch (UniqueConstraintViolationException) {
+                continue;
+            }
+
+            $stored = (string) User::query()->whereKey($user->id)->value('shell_username');
+            $user->shell_username = $stored;
+            $user->syncOriginalAttribute('shell_username');
+
+            return $stored;
+        }
+    }
+
+    /** The person's GitHub login, or their email before the @, lower case, with anything `useradd` refuses made a dash. */
+    private static function baseNameFor(User $user): string
+    {
+        $source = $user->hasLinkedGitHub() && $user->github_login !== null ? $user->github_login : Str::before((string) $user->email, '@');
+        $name = preg_replace('/[^a-z0-9_-]+/', '-', Str::lower(Str::ascii($source))) ?? '';
+        $name = trim(ltrim($name, '0123456789_-'), '-');
+        $name = rtrim(substr($name, 0, self::BASE_LENGTH), '-');
+
+        return $name === '' ? 'person' : $name;
     }
 
     /**
@@ -112,7 +172,6 @@ HOSTS;
         $marker = self::MARKER;
         $directory = self::KEYS_DIRECTORY;
         $group = self::GROUP;
-        $prefix = self::PREFIX;
         $newUser = escapeshellarg(self::newUserScript());
 
         return <<<SH
@@ -123,15 +182,20 @@ install -d -o root -g root -m 755 {$directory}
 staging=\$(mktemp -d /etc/yak/ssh/.keys.XXXXXX)
 trap 'rm -rf "\$staging"' EXIT
 while read -r name line; do
-    case "\$name" in {$prefix} | {$prefix}*[!0-9]*) continue ;; {$prefix}[0-9]*) ;; *) continue ;; esac
+    case "\$name" in [a-z]*) ;; *) continue ;; esac
+    case "\$name" in *[!a-z0-9_-]* | root | yak | dev) continue ;; esac
+    [ "\${#name}" -le 32 ] || continue
     printf '%s\\n' "\$line" >> "\$staging/\$name"
 done
 kept=' '
-for file in "\$staging"/{$prefix}*; do
+for file in "\$staging"/*; do
     [ -e "\$file" ] || continue
     name=\${file##*/}
-    if ! id "\$name" >/dev/null 2>&1; then
-        useradd -m -s /bin/bash -G {$group} "\$name"
+    if id "\$name" >/dev/null 2>&1; then
+        # A user the sandbox already had for something else never takes a person's key.
+        id -nG "\$name" | tr ' ' '\\n' | grep -qx {$group} || continue
+    else
+        useradd -m -s /bin/bash -G {$group} "\$name" || continue
         passwd -l "\$name" >/dev/null 2>&1 || true
         chmod 700 "/home/\$name"
         setpriv --reuid="\$name" --regid="\$name" --init-groups env HOME="/home/\$name" sh -c {$newUser}

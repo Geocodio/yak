@@ -101,14 +101,15 @@ func (c *YakClient) Redeem(ctx context.Context, token, publicKey, origin string)
 	}, nil
 }
 
-// shellUser keeps only a name of the form dev<digits>, so the ssh argument never carries anything else; a Yak that
-// sends none gets the old shared user, which the sandbox refuses with a message.
+// shellUser keeps only a name a person's sandbox user can have (a lower-case letter, then up to 31 lower-case letters,
+// digits, dashes or underscores), so the ssh argument never carries anything else. A Yak that sends none, or one that
+// names root or the agent, gets the old shared user, which the sandbox refuses with a message.
 func shellUser(name string) string {
-	if len(name) <= 3 || !strings.HasPrefix(name, "dev") {
+	if len(name) == 0 || len(name) > 32 || name[0] < 'a' || name[0] > 'z' || name == "root" || name == "yak" {
 		return "dev"
 	}
-	for _, r := range name[3:] {
-		if r < '0' || r > '9' {
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-' || r == '_') {
 			return "dev"
 		}
 	}

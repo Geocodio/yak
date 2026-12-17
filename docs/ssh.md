@@ -35,7 +35,7 @@ Install and sign in first ([teleport.md](teleport.md#install)). Then use the thr
 yak ssh k7m2x9qd
 ```
 
-The command asks Yak for the connection details and runs `ssh` through the jump host as your own user in the sandbox (`dev<id>`, see [Who you are in the shell](#who-you-are-in-the-shell)). Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
+The command asks Yak for the connection details and runs `ssh` through the jump host as your own user in the sandbox (named after you, see [Who you are in the shell](#who-you-are-in-the-shell)). Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
 
 ### Config for scp and editors
 
@@ -49,7 +49,7 @@ prints an entry to paste into `~/.ssh/config`:
 # Yak thread 42
 Host fix-checkout-bug-a1b2c3
   HostName 127.18.4.17
-  User dev7
+  User jane-cooper
   ProxyJump yak-jump@yak.example.com:2222
   HostKeyAlias fix-checkout-bug-a1b2c3
   StrictHostKeyChecking accept-new
@@ -71,7 +71,7 @@ Yak prints `Host key fingerprints Yak expects for <alias>: ...` when it knows th
 
 ### Who you are in the shell
 
-Every shell, from the Terminal panel and from `yak ssh`, runs as a user of your own: `dev` followed by your Yak user id, such as `dev7`. Yak makes it the first time you connect to a sandbox. It has no `sudo` and no Docker access, and it cannot read the folder where Yak keeps its GitHub sign-ins. Your home folder is yours alone, so a teammate with a shell in the same sandbox cannot read your files or your token. Every person's user can read and write the code under `/workspace`, and the files you create stay writable by teammates and by Claude, which runs as the user `yak` and keeps `sudo`. Docker is agent-only, because access to Docker is root access.
+Every shell, from the Terminal panel and from `yak ssh`, runs as a user of your own, named after you: your GitHub login when you linked GitHub in Yak, otherwise the part of your email before the @, such as `jane-cooper`. Yak picks the name once and keeps it, so renaming your GitHub account later does not change it. If another person already has the name, or a sandbox uses it for something else (such as `root` or `docker`), Yak adds a number (`jane-cooper-2`). Yak makes the user the first time you connect to a sandbox. It has no `sudo` and no Docker access, and it cannot read the folder where Yak keeps its GitHub sign-ins. Your home folder is yours alone, so a teammate with a shell in the same sandbox cannot read your files or your token. Every person's user can read and write the code under `/workspace`, and the files you create stay writable by teammates and by Claude, which runs as the user `yak` and keeps `sudo`. Docker is agent-only, because access to Docker is root access.
 
 An SSH config you saved earlier that still says `User yak` or `User dev` is refused with a message. Run `yak ssh --config <thread>` again. `yak ssh` itself always uses the right user.
 

@@ -5,6 +5,7 @@ use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\ThreadShare;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -36,7 +37,7 @@ it('answers the contract body for a driver with a key, with their own shell user
     sshLookup($thread->id)->assertOk()->assertExactJson([
         'jump_host' => ['host' => 'ssh.example.test', 'port' => 2222, 'user' => 'yak-jump'],
         'alias' => $thread->name,
-        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => 'dev' . $this->user->id],
+        'target' => ['host' => SandboxSshAddress::for($thread), 'port' => 22, 'user' => SandboxShellUser::nameFor($this->user)],
         'host_key_fingerprints' => [],
     ]);
     Queue::assertPushed(PlaceShellGitHubTokenJob::class, fn (PlaceShellGitHubTokenJob $job): bool => $job->threadId === $thread->id && $job->userId === $this->user->id);
@@ -61,7 +62,7 @@ it('lets a person a private thread is shared with look it up, like a driver, and
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->user->id]);
     SshKey::factory()->forUser($this->user)->create();
 
-    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', 'dev' . $this->user->id);
+    sshLookup($thread->id)->assertOk()->assertJsonPath('target.user', SandboxShellUser::nameFor($this->user));
     sshLookup($stranger->id)->assertNotFound();
 });
 

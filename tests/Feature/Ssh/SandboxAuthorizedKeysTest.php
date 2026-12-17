@@ -46,7 +46,7 @@ it('writes only the keys of people who may drive the thread', function () {
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
     $content = writtenContent($thread);
-    expect($content)->toContain("dev{$owner->id} restrict,pty,agent-forwarding {$ownerKey->public_key}\n")
+    expect($content)->toContain(SandboxShellUser::nameFor($owner) . " restrict,pty,agent-forwarding {$ownerKey->public_key}\n")
         ->and($content)->not->toContain($strangerKey->public_key);
 });
 
@@ -57,8 +57,8 @@ it('writes every keyed user for a team thread', function () {
 
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
-    expect(writtenContent($thread))->toContain("dev{$first->user_id} restrict,pty,agent-forwarding {$first->public_key}")
-        ->toContain("dev{$second->user_id} restrict,pty,agent-forwarding {$second->public_key}");
+    expect(writtenContent($thread))->toContain(SandboxShellUser::nameFor($first->user_id) . " restrict,pty,agent-forwarding {$first->public_key}")
+        ->toContain(SandboxShellUser::nameFor($second->user_id) . " restrict,pty,agent-forwarding {$second->public_key}");
 });
 
 it('writes each person\'s keys into a root-owned file of their own and never inside a folder a user owns', function () {

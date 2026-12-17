@@ -58,7 +58,7 @@ it('writes the person\'s token on stdin as their own shell user, with their GitH
     expect($write['stdin'])->toBe('ghu_dana')
         ->and($write['command'][2])->toContain(base64_encode($script))
         ->and(implode(' ', $write['command']))->not->toContain('ghu_dana')
-        ->and($script)->toContain("exec setpriv --reuid=dev{$this->person->id} --regid=dev{$this->person->id} --init-groups env HOME=/home/dev{$this->person->id}")
+        ->and($script)->toContain('exec setpriv --reuid=dana --regid=dana --init-groups env HOME=/home/dana')
         ->toContain("'Dana Whitfield' '4242+dana@users.noreply.github.com'")
         ->toContain('umask 077')
         ->toContain('chmod 700 "$HOME/.config" "$HOME/.config/yak"')
@@ -118,7 +118,7 @@ it('keeps the token while the person has a shell open', function () {
     app(ShellGitHubCredentials::class)->sweep();
 
     expect(shellExecs()[0]['command'][2])->toContain(base64_encode(ShellGitHubCredentials::checkScript($this->person)))
-        ->and(ShellGitHubCredentials::checkScript($this->person))->toContain("pgrep -u dev{$this->person->id} -f '^sshd(-session)?: dev{$this->person->id}@'")
+        ->and(ShellGitHubCredentials::checkScript($this->person))->toContain("pgrep -u dana -f '^sshd(-session)?: dana@'")
         ->and(app(ShellGitHubCredentials::class)->threadsHoldingTokenOf($this->person->id))->toBe([$this->thread->id]);
     Queue::assertNotPushed(PlaceShellGitHubTokenJob::class);
 });
@@ -142,7 +142,7 @@ it('removes the token and ends it at GitHub once the person\'s last shell has cl
     $this->travel(5)->minutes();
     app(ShellGitHubCredentials::class)->sweep();
 
-    expect(ShellGitHubCredentials::checkScript($this->person))->toContain("setpriv --reuid=dev{$this->person->id} --regid=dev{$this->person->id} --init-groups rm -f /home/dev{$this->person->id}/.config/yak/gh-token")
+    expect(ShellGitHubCredentials::checkScript($this->person))->toContain('setpriv --reuid=dana --regid=dana --init-groups rm -f /home/dana/.config/yak/gh-token')
         ->and($this->person->fresh()->github_access_token)->toBe('ghu_next')
         ->and(app(ShellGitHubCredentials::class)->threadsHoldingTokenOf($this->person->id))->toBe([]);
     Http::assertSent(fn ($request): bool => $request->url() === 'https://github.com/login/oauth/access_token');
@@ -206,7 +206,7 @@ it('makes the person\'s shell user with a key sync and places the token when it 
     $execs = shellExecs();
     expect($execs)->toHaveCount(3)
         ->and($execs[1]['command'])->toBe(SandboxShellUser::keysCommand())
-        ->and($execs[1]['stdin'])->toContain("dev{$this->person->id} restrict,pty,agent-forwarding")
+        ->and($execs[1]['stdin'])->toContain('dana restrict,pty,agent-forwarding')
         ->and($execs[2]['stdin'])->toBe('ghu_dana');
 });
 

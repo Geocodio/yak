@@ -20,7 +20,7 @@ func sshRig(t *testing.T) (*harness, *fakeyak.Server) {
 var sshBody = map[string]any{
 	"jump_host":             map[string]any{"host": "ssh.yak.test", "port": 2222, "user": "yak-jump"},
 	"alias":                 "fix-cache-42",
-	"target":                map[string]any{"host": "127.18.4.17", "port": 22, "user": "dev7"},
+	"target":                map[string]any{"host": "127.18.4.17", "port": 22, "user": "jane-cooper"},
 	"host_key_fingerprints": []string{},
 }
 
@@ -55,7 +55,7 @@ func TestSSHBuildsJumpCommandFromContractBody(t *testing.T) {
 	if code := Run(h.ctx, []string{"ssh", "42"}); code != 0 {
 		t.Fatalf("%d %s", code, h.errb)
 	}
-	want := "ssh -J yak-jump@ssh.yak.test:2222 -o HostKeyAlias=fix-cache-42 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -l dev7 127.18.4.17"
+	want := "ssh -J yak-jump@ssh.yak.test:2222 -o HostKeyAlias=fix-cache-42 -o StrictHostKeyChecking=accept-new -o ConnectTimeout=60 -l jane-cooper 127.18.4.17"
 	if strings.Join(got, " ") != want {
 		t.Fatalf("got %v", got)
 	}
@@ -69,7 +69,7 @@ func TestSSHForwardsTheAgentOnlyWhenAsked(t *testing.T) {
 	if code := Run(h.ctx, []string{"ssh", "-A", "42"}); code != 0 {
 		t.Fatalf("%d %s", code, h.errb)
 	}
-	if want := "-l dev7 -A 127.18.4.17"; !strings.HasSuffix(strings.Join(got, " "), want) {
+	if want := "-l jane-cooper -A 127.18.4.17"; !strings.HasSuffix(strings.Join(got, " "), want) {
 		t.Fatalf("got %v", got)
 	}
 
@@ -112,7 +112,7 @@ func TestSSHConfigSnippet(t *testing.T) {
 	if code := Run(h.ctx, []string{"ssh", "--config", "42"}); code != 0 {
 		t.Fatal(code)
 	}
-	for _, want := range []string{"Host fix-cache-42", "ProxyJump yak-jump@ssh.yak.test:2222", "User dev7", "HostName 127.18.4.17", "StrictHostKeyChecking accept-new", "ServerAliveInterval 15", "# Yak thread 42"} {
+	for _, want := range []string{"Host fix-cache-42", "ProxyJump yak-jump@ssh.yak.test:2222", "User jane-cooper", "HostName 127.18.4.17", "StrictHostKeyChecking accept-new", "ServerAliveInterval 15", "# Yak thread 42"} {
 		if !strings.Contains(h.out.String(), want) {
 			t.Fatalf("missing %q in %s", want, h.out)
 		}

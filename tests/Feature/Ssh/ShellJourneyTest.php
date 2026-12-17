@@ -75,7 +75,7 @@ it('walks shell access from key upload to revocation', function () {
         'public_key' => $ephemeral,
         'origin' => $origin,
     ])->assertOk()->assertJsonPath('address', $address);
-    expect(journeyLastInstalledKeys())->toContain("dev{$owner->id} restrict,pty {$ephemeral}");
+    expect(journeyLastInstalledKeys())->toContain(SandboxShellUser::nameFor($owner) . " restrict,pty {$ephemeral}");
 
     $this->travel(901)->seconds();
     app(SandboxAuthorizedKeys::class)->sweep();

@@ -12,6 +12,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\TerminalTokens;
@@ -147,11 +148,11 @@ it('redeems a token once, installs the key for the person\'s own shell user and 
         'address' => SandboxSshAddress::for($thread),
         'container' => $thread->sandbox_container,
         'ttl' => 900,
-        'user' => "dev{$driver->id}",
+        'user' => SandboxShellUser::nameFor($driver),
     ]);
 
     $installed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last()['arguments']['stdin'];
-    expect($installed)->toContain("dev{$driver->id} restrict,pty {$line}");
+    expect($installed)->toContain(SandboxShellUser::nameFor($driver) . " restrict,pty {$line}");
     Queue::assertPushed(PlaceShellGitHubTokenJob::class, fn (PlaceShellGitHubTokenJob $job): bool => $job->threadId === $thread->id && $job->userId === $driver->id);
 
     redeemTerminal($token)->assertForbidden();
