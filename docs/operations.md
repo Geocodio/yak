@@ -50,7 +50,8 @@ All queues use Redis. The workers run inside the container under Supervisor.
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn, setup and PR review runs. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
+| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
