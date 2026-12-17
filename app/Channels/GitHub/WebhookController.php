@@ -1176,6 +1176,31 @@ class WebhookController extends Controller
         return response()->json(['ok' => true, 'second_round' => $started]);
     }
 
+    /**
+     * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
+     */
+    private function answerReviewRequest(Request $request, AppService $github, int $prNumber): JsonResponse
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null) {
+            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
+        }
+
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $pullRequest = $github->getPullRequestOrFail($installationId, $repository->github_full_name, $prNumber);
+
+        $refusal = $pullRequest === null
+            ? 'No review started: GitHub did not return this pull request. Try `/yak review` again in a minute.'
+            : app(StartSecondRound::class)->forComment($repository, $pullRequest);
+
+        if ($refusal !== null) {
+            $github->commentOnPullRequest($installationId, $repository->github_full_name, $prNumber, $refusal);
+        }
+
+        return response()->json(['ok' => true, 'review_started' => $refusal === null]);
+    }
+
     private function handleIssueComment(Request $request, AppService $github): JsonResponse
     {
         if ($request->input('action') !== 'created') {
@@ -1208,7 +1233,7 @@ class WebhookController extends Controller
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }
 
-            return $this->startSecondRound($request, $github, (int) $request->input('issue.number'), 'comment');
+            return $this->answerReviewRequest($request, $github, (int) $request->input('issue.number'));
         }
 
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;
