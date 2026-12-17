@@ -16,6 +16,7 @@ use App\Mcp\Tools\LinkLinearIssue;
 use App\Mcp\Tools\ListAutomations;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
+use App\Mcp\Tools\MergePullRequest;
 use App\Mcp\Tools\OfferChoice;
 use App\Mcp\Tools\ProposeAutomation;
 use App\Mcp\Tools\ProposePlan;
@@ -63,7 +64,7 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class,
+        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
     ];
 
     /** @var list<class-string<YakTool>>|null */

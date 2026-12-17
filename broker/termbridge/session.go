@@ -31,9 +31,9 @@ type Session struct {
 	DoneCloseCode func() int
 }
 
-// SSHArgs is the ssh argument vector for a terminal session. The key is the ephemeral
-// key; host keys are remembered only for the life of one session.
-func SSHArgs(keyPath, knownHostsPath, address string) []string {
+// SSHArgs is the ssh argument vector for a terminal session, logging in as the person's own shell user. The key is
+// the ephemeral key; host keys are remembered only for the life of one session.
+func SSHArgs(keyPath, knownHostsPath, user, address string) []string {
 	return []string{
 		"-tt", "-p", "22",
 		"-i", keyPath,
@@ -44,7 +44,7 @@ func SSHArgs(keyPath, knownHostsPath, address string) []string {
 		"-o", "ServerAliveInterval=15",
 		"-o", "ConnectTimeout=30",
 		"-o", "LogLevel=ERROR",
-		"dev@" + address,
+		user + "@" + address,
 	}
 }
 
@@ -73,7 +73,7 @@ func (s *Session) Run(done <-chan struct{}, conn *Conn, grant Grant, keyPath str
 		path = os.Getenv("PATH")
 	}
 
-	cmd := exec.Command(bin, SSHArgs(keyPath, filepath.Join(home, "known_hosts"), grant.Address)...)
+	cmd := exec.Command(bin, SSHArgs(keyPath, filepath.Join(home, "known_hosts"), grant.User, grant.Address)...)
 	cmd.Env = []string{"PATH=" + path, "HOME=" + home, "TERM=xterm-256color"}
 
 	master, err := StartWithPTY(cmd, cols, rows)

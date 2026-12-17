@@ -24,6 +24,7 @@ export function initialEventState(): ThreadEventState {
         actions: [],
         comments: [],
         decisions: [],
+        armedMerges: [],
         limitCards: [],
         setup: [],
         repositories: {},
@@ -187,6 +188,12 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             };
 
             return { ...next, decisions: known === undefined ? [...state.decisions, record] : state.decisions.map((decision) => (decision.data.id === data.id ? record : decision)) };
+        }
+        case 'armed_merge': {
+            const data = event.data as ThreadEventEnvelope<'armed_merge'>['data'];
+            const known = state.armedMerges.find((armed) => armed.data.id === data.id);
+
+            return { ...next, armedMerges: known === undefined ? [...state.armedMerges, { sequence: event.sequence, at: event.createdAt, data }] : state.armedMerges.map((armed) => (armed.data.id === data.id ? { ...armed, data } : armed)) };
         }
         case 'public_limit': {
             const data = event.data as ThreadEventEnvelope<'public_limit'>['data'];

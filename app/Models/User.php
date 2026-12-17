@@ -36,6 +36,7 @@ use Throwable;
  * @property string|null $github_refresh_token
  * @property Carbon|null $github_access_token_expires_at
  * @property Carbon|null $github_refresh_token_expires_at
+ * @property string|null $shell_username the Unix user this person's shells run as in a sandbox, chosen once (see SandboxShellUser::nameFor)
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]

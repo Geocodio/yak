@@ -11,6 +11,7 @@ use App\Enums\TaskStatus;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
+use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
@@ -42,6 +43,7 @@ use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigCheck;
 use App\Services\TaskLogger;
+use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\CiCheckDetails;
 use App\Services\Threads\PullRequests\CommitChecks;
 use App\Services\Threads\PullRequests\PullRequestFacts;
@@ -250,7 +252,9 @@ class WebhookController extends Controller
                     $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $action === 'review_requested');
                 }
 
-                $facts->touchThreads($facts->rowsFor($repoFullName, $number));
+                $rows = $facts->rowsFor($repoFullName, $number);
+                $facts->touchThreads($rows);
+                app(ArmedMerges::class)->nudge($rows);
 
                 return;
             }
@@ -280,6 +284,7 @@ class WebhookController extends Controller
 
             $rows = $facts->rowsForEvent($repoFullName, array_values(array_filter($numbers)), $headSha)->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo());
             $facts->touchThreads($rows);
+            app(ArmedMerges::class)->nudge($rows);
 
             if ($isResult) {
                 foreach ($rows->pluck('pull_request_number')->filter()->unique() as $number) {
@@ -1176,6 +1181,22 @@ class WebhookController extends Controller
         return response()->json(['ok' => true, 'second_round' => $started]);
     }
 
+    /**
+     * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
+     */
+    private function answerReviewRequest(Request $request, int $prNumber): JsonResponse
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null) {
+            return response()->json(['ok' => true, 'skipped' => 'repo not found']);
+        }
+
+        AnswerReviewRequestJob::dispatch($repository->id, $prNumber);
+
+        return response()->json(['ok' => true, 'review_requested' => true]);
+    }
+
     private function handleIssueComment(Request $request, AppService $github): JsonResponse
     {
         if ($request->input('action') !== 'created') {
@@ -1208,7 +1229,7 @@ class WebhookController extends Controller
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }
 
-            return $this->startSecondRound($request, $github, (int) $request->input('issue.number'), 'comment');
+            return $this->answerReviewRequest($request, (int) $request->input('issue.number'));
         }
 
         $root = $prUrl !== '' ? YakTask::followUpRootForPr($prUrl) : null;

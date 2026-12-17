@@ -40,6 +40,11 @@ class PullRequestMerger
     /** GitHub's verdicts that let a pull request merge. `unstable` is checked for required failures below. */
     private const MERGEABLE = ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'];
 
+    /** The labels of the blockers that pass by themselves. */
+    public const string STILL_WORKING_OUT = 'GitHub is still working out the merge state';
+
+    public const string CHECKS_RUNNING = 'Required checks are running';
+
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
 
@@ -80,7 +85,7 @@ class PullRequestMerger
         }
 
         if ($state['mergeStateStatus'] === 'UNKNOWN') {
-            return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => 'GitHub is still working out the merge state', 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
+            return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => self::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
         $blockers = $this->blockers($state);
@@ -144,7 +149,7 @@ class PullRequestMerger
         }
 
         if ($running !== []) {
-            $blockers[] = ['kind' => 'other', 'label' => 'Required checks are running', 'detail' => implode(', ', array_column($running, 'name')), 'fix' => null];
+            $blockers[] = ['kind' => 'other', 'label' => self::CHECKS_RUNNING, 'detail' => implode(', ', array_column($running, 'name')), 'fix' => null];
         }
 
         if ($status === 'DIRTY') {
@@ -178,7 +183,7 @@ class PullRequestMerger
      * @param  array{checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>
      */
-    private function failingChecks(array $state): array
+    public function failingChecks(array $state): array
     {
         $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
 

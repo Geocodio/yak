@@ -4,7 +4,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
@@ -284,6 +284,11 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         if (pickSequence !== null && data.pick !== null) {
             items.push({ kind: 'decisionOutcome', key: `decision-outcome:${data.id}`, sequence: pickSequence, role: 'assistant', at, decision: data });
         }
+    });
+
+    // A merge that a newer one replaced ("Merge anyway", "Ask Yak to address it") lives on in the newer card.
+    (state.armedMerges ?? []).filter(({ data }) => !(data.state === 'cancelled' && data.reason === 'replaced')).forEach(({ sequence, at, data }) => {
+        items.push({ kind: 'armedMerge', key: `armed-merge:${data.id}`, sequence, role: 'assistant', at, armedMerge: data });
     });
 
     (state.limitCards ?? []).forEach(({ sequence, at, data }, index, cards) => {

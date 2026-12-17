@@ -335,14 +335,20 @@ class IncusSandboxManager implements SandboxShell
 
     /**
      * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals and
-     * deletes. The refusal only guards against honest mistakes, because the token file is readable.
+     * deletes. The refusal only guards against honest mistakes, because the token file is readable. A person's own
+     * shell user gets the token Yak placed in their home (see ShellGitHubCredentials) and no refusal: they act as themselves.
      */
     public static function ghWrapperScript(): string
     {
         return <<<'SH'
 #!/bin/sh
+if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx yakshell; then
+    token="$(cat "$HOME/.config/yak/gh-token" 2>/dev/null)"
+    [ -z "$token" ] || export GH_TOKEN="$token"
+    exec "${YAK_REAL_GH:-/usr/bin/gh}" "$@"
+fi
 refuse() {
-    echo "Yak does not merge or delete on GitHub. A person merges from the pull request menu." >&2
+    echo "Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu." >&2
     exit 2
 }
 case "$1 $2" in
