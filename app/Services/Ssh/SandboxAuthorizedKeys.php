@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 /**
- * Keeps the `dev` user's ~/.ssh/authorized_keys equal to the drivers' keys plus the short-lived terminal keys (see
- * {@see SandboxShellUser}). The file is the only way into the sandbox, so it never holds a key of someone who cannot drive the thread.
+ * Keeps each person's key file in the sandbox equal to their keys plus their short-lived terminal keys, under the
+ * person's own shell user (see {@see SandboxShellUser}). The files are the only way into the sandbox, so they never
+ * hold a key of someone who cannot drive the thread. A person's own keys may forward their SSH agent (`yak ssh -A`);
+ * the terminal keys, held by Yak's bridge, never do.
  */
 class SandboxAuthorizedKeys
 {
@@ -37,12 +39,12 @@ class SandboxAuthorizedKeys
 
         foreach ($this->access->drivers($thread) as $driver) {
             foreach ($this->directory->keysFor($driver) as $key) {
-                $lines[] = 'restrict,pty ' . $key->line();
+                $lines[] = SandboxShellUser::nameFor($driver) . ' restrict,pty,agent-forwarding ' . $key->line();
             }
         }
 
-        foreach ($this->liveEphemeral($thread, $entries ?? $this->entries($thread)) as $line) {
-            $lines[] = 'restrict,pty ' . $line;
+        foreach ($this->liveEphemeral($thread, $entries ?? $this->entries($thread)) as [$userId, $line]) {
+            $lines[] = SandboxShellUser::nameFor($userId) . ' restrict,pty ' . $line;
         }
 
         $result = $this->sandboxes->exec(
@@ -52,7 +54,7 @@ class SandboxAuthorizedKeys
         );
 
         if ($result->exitCode() === SandboxShellUser::NOT_READY) {
-            // A sandbox that was running before shells moved to `dev`: the job prepares it (and removes any key it holds), and the next open works.
+            // A sandbox that was running before shells moved to a user per person: the job prepares it (and removes any key it holds), and the next open works.
             Cache::forget(SandboxShellUser::readyCacheKey($thread));
             PrepareShellUserJob::dispatch($thread->id);
 
@@ -68,9 +70,9 @@ class SandboxAuthorizedKeys
 
     /**
      * Stores a short-lived key with the id of the person it was issued to. A sync keeps the key only while that
-     * person can still drive the thread. A key stored without a user id is kept until it expires.
+     * person can still drive the thread, and writes it for that person's shell user.
      */
-    public function addEphemeral(Thread $thread, SshPublicKey $key, int $ttlSeconds, ?int $userId = null): void
+    public function addEphemeral(Thread $thread, SshPublicKey $key, int $ttlSeconds, int $userId): void
     {
         $entries = $this->entries($thread);
         $entries[$key->fingerprint] = ['line' => $key->line(), 'expires_at' => now()->getTimestamp() + $ttlSeconds, 'user_id' => $userId];
@@ -128,26 +130,29 @@ class SandboxAuthorizedKeys
     }
 
     /**
+     * The live terminal keys with the person each belongs to. A key stored without a person has no shell user to go to.
+     *
      * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>  $entries
-     * @return list<string>
+     * @return list<array{0: int, 1: string}>
      */
     private function liveEphemeral(Thread $thread, array $entries): array
     {
         $drivers = [];
+        $live = [];
 
-        return array_values(array_map(
-            fn (array $entry): string => $entry['line'],
-            array_filter($entries, function (array $entry) use ($thread, &$drivers): bool {
-                if ($entry['expires_at'] <= now()->getTimestamp()) {
-                    return false;
-                }
+        foreach ($entries as $entry) {
+            $userId = $entry['user_id'] ?? null;
 
-                $userId = $entry['user_id'] ?? null;
+            if ($userId === null || $entry['expires_at'] <= now()->getTimestamp()) {
+                continue;
+            }
 
-                return $userId === null
-                    || ($drivers[$userId] ??= $this->canStillDrive((int) $userId, $thread));
-            }),
-        ));
+            if ($drivers[$userId] ??= $this->canStillDrive($userId, $thread)) {
+                $live[] = [$userId, $entry['line']];
+            }
+        }
+
+        return $live;
     }
 
     private function canStillDrive(int $userId, Thread $thread): bool

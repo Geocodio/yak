@@ -16,6 +16,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
 function sharedKeyThread(): array
@@ -163,14 +164,14 @@ it("the owner's short-lived key survives a sharing change", function () {
     expect(lastWrittenKeys())->toContain($key->line());
 });
 
-it('keeps a short-lived key that has no user until it expires', function () {
+it('drops a short-lived key stored without a person, since it has no shell user to go to', function () {
     [, , $thread] = sharedKeyThread();
     $key = shortLivedKey();
-    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900);
+    Cache::put("ssh:ephemeral:{$thread->id}", [$key->fingerprint => ['line' => $key->line(), 'expires_at' => now()->addMinutes(15)->getTimestamp(), 'user_id' => null]], 3600);
 
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
-    expect(lastWrittenKeys())->toContain($key->line());
+    expect(lastWrittenKeys())->not->toContain($key->line());
 });
 
 it("refuses a removed person's unredeemed terminal token", function () {

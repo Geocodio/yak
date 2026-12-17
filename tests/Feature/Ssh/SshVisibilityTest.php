@@ -58,7 +58,7 @@ it('tells the CLI to connect as the dev user, never as yak', function () {
 
     $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/ssh", cliHeaders($token))
         ->assertOk()
-        ->assertJsonPath('target.user', 'dev');
+        ->assertJsonPath('target.user', 'dev' . $this->owner->id);
 });
 
 it('answers a missing thread with the same status as a hidden one', function (string $surface) {

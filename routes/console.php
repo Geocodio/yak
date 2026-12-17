@@ -9,6 +9,7 @@ use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
+use App\Jobs\SweepShellGitHubTokensJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\ActionRun;
 use App\Models\CiJobFailure;
@@ -82,6 +83,7 @@ Schedule::command('yak:expire-teleports')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:dataset-updates')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:dataset-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:ssh-sweep')->hourly()->withoutOverlapping(120);
+Schedule::job(new SweepShellGitHubTokensJob)->everyMinute()->name('ssh:sweep-shell-github-tokens')->withoutOverlapping(15);
 Schedule::command('yak:sync-repository-visibility')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:sync-repository-visibility --unknown')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => SyncSentryAlertsJob::dispatchForAll())->hourly()->name('sentry:sync-alerts')->withoutOverlapping(120);

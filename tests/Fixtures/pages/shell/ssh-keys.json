@@ -152,7 +152,7 @@
             "checkedAt": null
         },
         "config": {
-            "snippet": "Host *.localhost\n  User dev\n  ProxyJump yak-jump@ssh.localhost:2222\n  IdentityFile ~/.ssh/id_ed25519",
+            "snippet": "Host *.localhost\n  User dev1\n  ProxyJump yak-jump@ssh.localhost:2222\n  IdentityFile ~/.ssh/id_ed25519",
             "command": "yak ssh --config <thread id>",
             "docsUrl": "https://geocodio.github.io/yak/ssh/",
             "jumpHost": "ssh.localhost:2222"
