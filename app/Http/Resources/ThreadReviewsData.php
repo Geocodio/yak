@@ -91,7 +91,7 @@ final class ThreadReviewsData
         $urls = array_map(fn (array $row): string => $row['pullRequest']['url'], $rows);
         $titles = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get(['pull_request_url', 'pull_request_title'])->unique('pull_request_url')->pluck('pull_request_title', 'pull_request_url');
         $repositories = Repository::query()->whereIn('slug', array_unique(array_map(fn (array $row): string => $row['pullRequest']['repo'], $rows)))->get()->keyBy('slug');
-        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->whereNull('dismissed_at')->orderBy('id')->get()->groupBy('pr_url');
+        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $findings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
         $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? $thread->pullRequestTask() : null;
@@ -103,12 +103,13 @@ final class ThreadReviewsData
         foreach ($rows as $row) {
             $url = $row['pullRequest']['url'];
             $repository = $repositories->get($row['pullRequest']['repo']);
-            $urlReviews = $reviews->get($url, new Collection)->values();
+            $allReviews = $reviews->get($url, new Collection);
+            $urlReviews = $allReviews->whereNull('dismissed_at')->values();
             $urlTasks = $tasks->get($url, new Collection);
             $current = $urlReviews->last();
 
             $pullRequests[] = self::status($row, $titles->get($url), $repository, $current, $urlTasks->first(), $requestableUrl === $url);
-            array_push($events, ...self::events($row, $urlReviews, $findings->get($url, new Collection), $urlTasks->first()));
+            array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first()));
         }
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
@@ -213,10 +214,11 @@ final class ThreadReviewsData
      *
      * @param  ReviewRow  $row
      * @param  Collection<int, PrReview>  $reviews  the rounds that stand, oldest first
+     * @param  Collection<int, PrReview>  $allReviews  every round of the pull request, dismissed ones too
      * @param  Collection<int, PrReviewFinding>  $findings
      * @return list<ReviewEvent>
      */
-    private static function events(array $row, Collection $reviews, Collection $findings, ?YakTask $latestTask): array
+    private static function events(array $row, Collection $reviews, Collection $allReviews, Collection $findings, ?YakTask $latestTask): array
     {
         $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url']];
         $events = [];
@@ -224,12 +226,11 @@ final class ThreadReviewsData
         foreach ($reviews as $review) {
             $own = $findings->where('pr_review_id', $review->id);
             $postedAt = $review->pipeline['posted_first_at'] ?? ($review->submitted_at ?? $review->created_at)?->toIso8601String();
-            $round = $reviews->search(fn (PrReview $candidate): bool => $candidate->id === $review->id);
             $fast = $own->where('source', PrReviewFinding::SOURCE_FAST)->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED);
 
             $events[] = self::event($pullRequest, "review-{$review->id}", 'review_posted', (string) $postedAt, [
                 'sha' => $review->commit_sha_reviewed,
-                'isFollowUp' => $round !== 0,
+                'isFollowUp' => $allReviews->contains(fn (PrReview $earlier): bool => $earlier->id < $review->id),
                 'verdict' => $review->verdict,
                 'verdictTone' => self::verdictTone($review->verdict, $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count(), $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'should_fix')->count()),
                 'summaryHtml' => Markdown::toHtml($review->summary),

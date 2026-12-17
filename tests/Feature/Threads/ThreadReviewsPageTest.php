@@ -262,6 +262,13 @@ it('marks a second round as a follow-up', function () {
     expect(array_column(array_filter(reviewsPageProps()['events'], fn (array $event): bool => $event['kind'] === 'review_posted'), 'isFollowUp'))->toBe([false, true]);
 });
 
+it('marks a full-scope round after a dismissed one as a follow-up', function () {
+    reviewsPageReview(['commit_sha_reviewed' => 'head-1', 'dismissed_at' => now()]);
+    reviewsPageReview(['review_scope' => 'full']);
+
+    expect(array_column(array_filter(reviewsPageProps()['events'], fn (array $event): bool => $event['kind'] === 'review_posted'), 'isFollowUp'))->toBe([true]);
+});
+
 it('offers a review request only for the pull request task of the thread, to a signed-in viewer', function () {
     $this->thread->forceFill(['repo' => 'acme/widgets'])->save();
     YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/widgets', 'pr_url' => REVIEWS_PAGE_PR_URL]);
@@ -343,14 +350,15 @@ it('says Yak is reviewing in the pull request panel while a review is queued, ru
         'queued' => reviewsPageTask(['status' => TaskStatus::Pending]),
         'reviewing' => reviewsPageTask(['status' => TaskStatus::Running]),
         'deep_running' => reviewsPageReview(['deep_review' => ['status' => 'running']]),
+        'deep_held' => reviewsPageReview(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]),
         'reviewed' => reviewsPageReview(),
         'failed' => reviewsPageTask(['status' => TaskStatus::Failed]),
     };
 
     $row = app(ThreadPullRequestsPanel::class)->build($this->thread, $this->viewer)['pullRequests'][0];
 
-    expect($row['yakReview']['status'])->toBe(in_array($state, ['queued', 'reviewing', 'deep_running'], true) ? 'running' : 'none');
-})->with(['queued', 'reviewing', 'deep_running', 'reviewed', 'failed']);
+    expect($row['yakReview']['status'])->toBe(in_array($state, ['queued', 'reviewing', 'deep_running', 'deep_held'], true) ? 'running' : 'none');
+})->with(['queued', 'reviewing', 'deep_running', 'deep_held', 'reviewed', 'failed']);
 
 it('keeps the Yak review check out of the checks of the pull request panel', function () {
     $this->holder->update(['ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing'], ['name' => 'Yak review', 'state' => 'passing']]]);
