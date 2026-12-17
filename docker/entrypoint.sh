@@ -54,6 +54,8 @@ fi
 # Pre-create log files so supervisor doesn't create them as root
 touch /app/storage/logs/yak-claude-worker.log \
       /app/storage/logs/yak-claude-worker-error.log \
+      /app/storage/logs/yak-thread-worker.log \
+      /app/storage/logs/yak-thread-worker-error.log \
       /app/storage/logs/default-worker.log \
       /app/storage/logs/scheduler.log \
       /app/storage/logs/yak.log
@@ -98,5 +100,12 @@ php artisan migrate --force --no-interaction
 php artisan yak:sync-repository-visibility --unknown --no-interaction || true
 php artisan route:cache --no-interaction
 php artisan view:cache --no-interaction
+
+# Workers start only with supervisord. Before they do, jobs that workers of
+# the previous container never finished go back to their queues; any other
+# command run from this image must leave them alone, since workers may be live.
+if [ "$1" = "supervisord" ]; then
+    php artisan yak:queue:requeue-orphans --no-interaction || true
+fi
 
 exec "$@"

@@ -24,7 +24,7 @@ test('a public repo next to a private one shows the mixed strip and the fixed Co
     yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
 
     await page.getByTestId('add-repo').click();
-    await page.getByRole('menuitem', { name: 'acme/cli' }).click();
+    await page.getByRole('option', { name: 'acme/cli' }).click();
 
     await expect(strip(page)).toHaveText('Public repo. The acme/cli part runs in its own sub-thread with limited access. The rest of this thread works as usual.');
     const chip = page.getByTestId('repo-chip').filter({ hasText: 'acme/cli' });
@@ -42,7 +42,7 @@ test('two public repos block Start and say why', async ({ yak, page }) => {
     await page.getByTestId('start-thread-description').fill('Retry failed uploads');
     await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
     await page.getByTestId('add-repo').click();
-    await page.getByRole('menuitem', { name: 'acme/sdk' }).click();
+    await page.getByRole('option', { name: 'acme/sdk' }).click();
 
     await expect(page.getByTestId('public-repos-refusal')).toHaveText('Start one thread for each public repo.');
     await expect(strip(page)).toHaveCount(0);
@@ -71,7 +71,7 @@ test('the badge in a row keeps its name for a screen reader when only the globe 
 
     await page.getByTestId('start-thread-repo').click();
 
-    await expect(page.getByRole('menuitemcheckbox', { name: /acme\/cli/ }).getByRole('img', { name: 'Public repo' })).toBeVisible();
+    await expect(page.getByRole('option', { name: /acme\/cli/ }).getByRole('img', { name: 'Public repo' })).toBeVisible();
 });
 
 test.describe('on a phone', () => {
@@ -106,7 +106,7 @@ test('Start is enabled for a public repo with text, and says why when two public
     await expect(page.getByTestId('start-thread-submit')).not.toHaveCSS('cursor', 'not-allowed');
 
     await page.getByTestId('add-repo').click();
-    await page.getByRole('menuitem', { name: 'acme/sdk' }).click();
+    await page.getByRole('option', { name: 'acme/sdk' }).click();
 
     await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
     await expect(page.getByTestId('start-thread-submit')).toHaveAccessibleDescription('Start one thread for each public repo.');
@@ -117,9 +117,9 @@ test('the names in the repo picker line up with and without the globe', async ({
 
     await page.getByTestId('start-thread-repo').click();
     // The rows are measured once the popup has finished its open animation.
-    await page.getByRole('menu').evaluate((menu) => Promise.all(menu.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    await page.getByTestId('repo-search-menu').evaluate((menu) => Promise.all(menu.getAnimations({ subtree: true }).map((animation) => animation.finished)));
 
-    const left = async (name: RegExp) => (await page.getByRole('menuitemcheckbox', { name }).locator('span.truncate').boundingBox())!.x;
+    const left = async (name: RegExp) => (await page.getByRole('option', { name }).locator('span.truncate').boundingBox())!.x;
     expect(await left(/acme\/cli/)).toBeCloseTo(await left(/^acme\/app/), 0);
     expect(await left(/acme\/sdk/)).toBeCloseTo(await left(/acme\/cli/), 0);
 });

@@ -125,6 +125,14 @@ test.describe('the scroll position while a reply streams', () => {
         await expect.poll(() => gapToBottom(page)).toBeGreaterThan(100);
         stream(yak, reply.repeat(2));
         await expect(page.getByTestId('thread-jump-to-newest')).toBeVisible();
+        // The pill sits above the messages it floats over, so a click lands on it.
+        expect(
+            await page.getByTestId('thread-jump-to-newest').evaluate((pill) => {
+                const box = pill.getBoundingClientRect();
+
+                return pill.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+            }),
+        ).toBe(true);
 
         await page.getByTestId('thread-jump-to-newest').click();
 

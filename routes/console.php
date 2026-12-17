@@ -29,6 +29,7 @@ Artisan::command('inspire', function () {
 // holds the command back for minutes instead of the 24-hour default.
 Schedule::command('yak:cleanup')->hourly();
 Schedule::command('yak:video:prune')->daily();
+Schedule::command('yak:video:sweep-lost-renders')->everyTenMinutes()->withoutOverlapping(30);
 Schedule::command('yak:refresh-claude-models')->daily();
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();

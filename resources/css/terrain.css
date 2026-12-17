@@ -81,6 +81,42 @@
     opacity: 0;
 }
 
+/*
+ * Inside the conversation the band's terrain spreads over the whole pane (TerrainField): the start screen's rings,
+ * centred on the band's mark. The band itself keeps only the rising step rings, unclipped so their ripples run out.
+ * Once the wait is over the field folds into the small mark the band settles into, with a slight twist, and fades.
+ */
+.terrain-band.is-filled {
+    overflow: visible;
+}
+
+.terrain-band.is-filled .terrain-svg {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+}
+
+.terrain-field {
+    z-index: auto;
+    transform-origin: center;
+    animation: terrain-field-in 0.9s ease-out backwards;
+    transition:
+        transform 1.1s cubic-bezier(0.6, 0, 0.75, 0.3),
+        opacity 1.1s cubic-bezier(0.4, 0, 0.9, 0.6);
+}
+
+.terrain-field.is-leaving {
+    transform: translate(-52px, -52px) rotate(-28deg) scale(0.08);
+    opacity: 0;
+}
+
+@keyframes terrain-field-in {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+}
+
 .terrain-labels {
     position: absolute;
     inset: 0 24px 0 150px;
@@ -180,6 +216,21 @@
     .terrain-band,
     .terrain-band *,
     .terrain-mark {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    /* The field simply fades out where it stands. */
+    .terrain-field {
+        animation: none !important;
+        transition: opacity 0.4s ease-out !important;
+    }
+
+    .terrain-field.is-leaving {
+        transform: none;
+    }
+
+    .terrain-field * {
         animation: none !important;
         transition: none !important;
     }

@@ -5,10 +5,8 @@ namespace App\Console\Commands;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
-use App\Enums\TurnState;
 use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\Repository;
-use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\IncusSandboxManager;
@@ -18,6 +16,7 @@ use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
+use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -38,23 +37,37 @@ class DrainForDeployCommand extends Command
      */
     private const SILENCE_MINUTES = 15;
 
-    private const CLAUDE_QUEUE = 'yak-claude';
+    /** @var list<string> */
+    private const AGENT_QUEUES = ['yak-claude', 'yak-one-shots'];
 
     /**
-     * Bounded grace period, after all tasks have settled, for straggler
-     * queue workers to release their reserved job row. A row that
-     * survives the container recreate is redelivered `retry_after`
-     * seconds later (config/queue.php) against a task that may have
-     * moved on in the meantime. Change 0's atomic claim makes that
-     * non-destructive, but not hitting it at all is better.
+     * Bounded grace period, after all tasks have settled, for queue
+     * workers to finish the agent jobs they hold. A thread's job
+     * prepares its turn in a minute or two; one killed half-way is
+     * redelivered only `retry_after` seconds later (config/queue.php)
+     * and then loses its claim, leaving the turn unwritten. Every job
+     * is held meanwhile, so the wait stays short.
      */
-    private const WORKER_EXIT_WAIT_SECONDS = 30;
+    private const WORKER_EXIT_WAIT_SECONDS = 300;
+
+    /**
+     * The drain refreshes its flag on every poll, so a drain that dies
+     * (a cancelled or timed-out deploy) stops holding jobs within this
+     * long. After the drain it covers the recreate until `yak:resume`.
+     */
+    private const FLAG_SECONDS = 600;
 
     /**
      * Called by Ansible before a container recreate. Sets the drain
      * cache flag (read by PausesDuringDrain middleware) so queue
-     * workers stop picking up new agent jobs, then polls for in-flight
-     * tasks to finish.
+     * workers stop picking up new one-shot jobs, then polls for
+     * in-flight one-shot tasks to finish. Last, it holds every job and
+     * waits for the workers to finish the jobs they hold.
+     *
+     * Thread tasks are never in flight here: a thread's turn runs on
+     * its sandbox runner under `yak-broker`, outside this container,
+     * and outlives the recreate. Waiting on one would hold new work for
+     * as long as the turn runs, and failing one would stop a live turn.
      *
      * "In-flight" is `Running` **or** `Retrying` — a task set back to
      * Retrying by ProcessCIResultJob is running a full agent session
@@ -77,24 +90,16 @@ class DrainForDeployCommand extends Command
         $maxWaitSeconds = (int) $this->option('max-wait');
         $pollSeconds = max(1, (int) $this->option('poll'));
 
-        // TTL is derived from --max-wait, not --wait: the ceiling is the
-        // longest this command can legitimately still be waiting, so the
-        // flag must outlast it. Deriving it from --wait would let the
-        // flag expire mid-drain (e.g. wait+600=900s against a 2700s
-        // ceiling), letting workers resume pickups into a container
-        // that's about to be recreated.
-        Cache::put(PausesDuringDrain::CACHE_KEY, true, now()->addSeconds($maxWaitSeconds + 600));
-
         $this->components->info(
-            "Drain flag set — workers will pause new pickups. Waiting up to {$maxWaitSeconds}s total " .
+            "Drain flag set — workers will pause new one-shot pickups. Waiting up to {$maxWaitSeconds}s total " .
             "(minimum {$waitSeconds}s patience for a silent task, " . self::SILENCE_MINUTES . ' min silence window).'
         );
 
         $elapsed = 0;
         while (true) {
-            $inFlight = YakTask::whereIn('status', [TaskStatus::Running, TaskStatus::Retrying])->get()
-                ->reject(fn (YakTask $task): bool => $this->isWaitingToContinue($task))
-                ->values();
+            $this->holdJobs(PausesDuringDrain::ONE_SHOTS);
+
+            $inFlight = YakTask::whereIn('status', [TaskStatus::Running, TaskStatus::Retrying])->whereNull('thread_id')->get();
 
             if ($inFlight->isEmpty()) {
                 $this->components->info('No in-flight tasks — drain complete.');
@@ -117,25 +122,16 @@ class DrainForDeployCommand extends Command
             $elapsed += $pollSeconds;
         }
 
+        $this->holdJobs(PausesDuringDrain::ALL);
         $this->waitForStragglerWorkers($pollSeconds);
+        $this->holdJobs(PausesDuringDrain::ALL);
 
         return self::SUCCESS;
     }
 
-    /**
-     * A thread task keeps its Running status after the runaway guard stops its turn, so that
-     * Continue can start the next turn on it. No job or turn runs for it, so it is not in flight:
-     * failing it would make yak:resume-interrupted-tasks restart a turn the guard stopped.
-     */
-    private function isWaitingToContinue(YakTask $task): bool
+    private function holdJobs(string $phase): void
     {
-        if ($task->thread_id === null) {
-            return false;
-        }
-
-        $latestTurn = TaskRun::query()->where('thread_id', $task->thread_id)->latest('id')->first();
-
-        return $latestTurn?->turn_state === TurnState::StoppedByGuard;
+        Cache::put(PausesDuringDrain::CACHE_KEY, $phase, now()->addSeconds(self::FLAG_SECONDS));
     }
 
     /**
@@ -222,6 +218,7 @@ class DrainForDeployCommand extends Command
         $elapsed = 0;
 
         while ($elapsed < self::WORKER_EXIT_WAIT_SECONDS) {
+            $this->holdJobs(PausesDuringDrain::ALL);
             $reserved = $this->reservedWorkerCount();
 
             if ($reserved === 0) {
@@ -229,7 +226,7 @@ class DrainForDeployCommand extends Command
             }
 
             $this->components->info(
-                "Waiting for {$reserved} reserved " . self::CLAUDE_QUEUE . ' job(s) to release... ' .
+                "Waiting for {$reserved} reserved " . 'agent job(s) to release... ' .
                 "({$elapsed}s / " . self::WORKER_EXIT_WAIT_SECONDS . 's)'
             );
 
@@ -241,15 +238,33 @@ class DrainForDeployCommand extends Command
 
         if ($remaining > 0) {
             $this->components->warn(
-                "{$remaining} reserved " . self::CLAUDE_QUEUE . ' job(s) still outstanding after ' .
+                "{$remaining} reserved " . 'agent job(s) still outstanding after ' .
                 self::WORKER_EXIT_WAIT_SECONDS . 's — proceeding with the recreate anyway.'
             );
         }
     }
 
+    /**
+     * Counts the jobs workers of this container hold. A worker killed by
+     * an earlier recreate leaves its reservation behind for `retry_after`
+     * seconds; one taken before the last `yak:resume` is such a leftover.
+     */
     private function reservedWorkerCount(): int
     {
-        return Queue::reservedSize(self::CLAUDE_QUEUE);
+        $connection = Queue::connection();
+        $resumedAt = Cache::get(ResumeAfterDeployCommand::RESUMED_AT_KEY);
+
+        if (! $connection instanceof RedisQueue || $resumedAt === null) {
+            return array_sum(array_map(fn (string $queue): int => Queue::reservedSize($queue), self::AGENT_QUEUES));
+        }
+
+        // A reservation's score is its expiry: when the worker took the job plus retry_after.
+        $takenSinceResume = (int) $resumedAt + (int) config('queue.connections.redis.retry_after');
+
+        return array_sum(array_map(
+            fn (string $queue): int => (int) $connection->getConnection()->zcount("queues:{$queue}:reserved", (string) $takenSinceResume, '+inf'),
+            self::AGENT_QUEUES,
+        ));
     }
 
     /**

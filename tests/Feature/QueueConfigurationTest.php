@@ -8,6 +8,7 @@ use App\Jobs\ProcessWebhookJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RetryYakJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Settings\RunSkillActionJob;
 use App\Jobs\SetupYakJob;
@@ -43,12 +44,21 @@ test('yak-claude jobs dispatch to yak-claude queue', function () {
         new RunYakJob(YakTask::factory()->pending()->make()),
         new RetryYakJob(YakTask::factory()->retrying()->make()),
         new ResearchYakJob(YakTask::factory()->pending()->make()),
-        new SetupYakJob(YakTask::factory()->pending()->make()),
     ];
 
     foreach ($jobs as $job) {
         expect($job->queue)->toBe('yak-claude');
     }
+});
+
+test('one-shot agent jobs dispatch to their own queue, so they never take every worker a thread needs', function () {
+    expect((new SetupYakJob(YakTask::factory()->pending()->make()))->queue)->toBe('yak-one-shots')
+        ->and((new RunYakReviewJob(YakTask::factory()->pending()->make()))->queue)->toBe('yak-one-shots');
+
+    $config = file_get_contents(base_path('docker/supervisord.conf'));
+
+    expect($config)->toContain('--queue=yak-claude,yak-one-shots ')
+        ->and($config)->toMatch('/\[program:yak-thread-worker\]\n(?:.*\n)*?command=[^\n]*--queue=yak-claude --/');
 });
 
 test('the before-turn job has a short timeout and the agent jobs share 3600 seconds', function () {
