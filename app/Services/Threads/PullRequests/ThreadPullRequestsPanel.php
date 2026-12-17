@@ -86,7 +86,7 @@ class ThreadPullRequestsPanel
                 'number' => $row->pull_request_number,
                 'url' => (string) $row->pull_request_url,
                 'title' => (string) $row->pull_request_title,
-                'titleHtml' => Markdown::toInlineHtml($row->pull_request_title),
+                'titleHtml' => Markdown::titleToHtml($row->pull_request_title),
                 'state' => $row->pull_request_state === 'merged' || $row->pull_request_state === 'closed' ? $row->pull_request_state : 'open',
                 'closedAt' => $row->pull_request_closed_at?->toIso8601String(),
                 'ci' => $this->ci($row),

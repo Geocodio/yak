@@ -100,4 +100,4 @@ While `state` is `loading`, repository access answers `allowed: false` with a re
 
 #### Formatted pull request text (2026-12-17)
 
-New fields on `GET threads/{thread}/pull-requests` rows, so the protocol stays 1: `titleHtml`, the title rendered from its Markdown as inline HTML, and `siblingBlockHtml`, the `siblingBlock` text rendered to HTML without its "Related pull requests" heading (null when `siblingBlock` is null). `title` and `siblingBlock` keep their raw text.
+New fields on `GET threads/{thread}/pull-requests` rows, so the protocol stays 1: `titleHtml`, the title as HTML with its code spans as `<code>` and every other character escaped (no links), and `siblingBlockHtml`, the `siblingBlock` text rendered to HTML without its "Related pull requests" heading (null when `siblingBlock` is null). `title` and `siblingBlock` keep their raw text.
