@@ -82,6 +82,9 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
     // Filmed at twice the viewport so the cut can zoom without going soft.
     const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', join(artifactsDir, second.clip)], { encoding: 'utf8' }).trim();
     assert.strictEqual(size, '1800,1400');
+    // ...with the page filling the frame, not padded into its top-left quarter with gray.
+    const corner = execFileSync('ffmpeg', ['-v', 'error', '-sseof', '-0.3', '-i', join(artifactsDir, second.clip), '-frames:v', '1', '-vf', 'crop=2:2:1790:1390', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.ok(Math.abs(corner[0] - 128) + Math.abs(corner[1] - 128) + Math.abs(corner[2] - 128) > 30, `corner is ${[...corner]}, the recorder's gray padding`);
 
     const written = JSON.parse(readFileSync(join(artifactsDir, 'manifest.json'), 'utf8'));
     assert.deepStrictEqual(written.shots.map((s: { id: string }) => s.id), ['target', 'second']);

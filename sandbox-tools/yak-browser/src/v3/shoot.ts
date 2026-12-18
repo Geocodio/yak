@@ -140,7 +140,7 @@ async function shootOnce(
   const statePath = join(opts.artifactsDir, STORAGE_STATE_FILE);
   const context: BrowserContext = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
-    deviceScaleFactor: 2,
+    deviceScaleFactor: FILM_SCALE,
     recordVideo: { dir: videoDir, size: { width: opts.width * FILM_SCALE, height: opts.height * FILM_SCALE } },
     ...(existsSync(statePath) ? { storageState: statePath } : {}),
   });
@@ -367,7 +367,7 @@ export async function shoot(opts: ShootOptions): Promise<Manifest> {
   const targets = selectTargets(opts);
   if (isPartialRun) primeFromEarlierShots(opts, targets[0], ctx);
 
-  const browser = await launchChromium();
+  const browser = await launchChromium(FILM_SCALE);
   const entries: ManifestShot[] = [];
   const capturedScreenshots: ManifestScreenshot[] = [];
   let carry: CarryOver | null = null;

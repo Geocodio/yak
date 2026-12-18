@@ -7,8 +7,8 @@ export type Camera = { scale: number; x: number; y: number };
 export const MAX_ZOOM = 1.9;
 /** Room kept around the focus once zoomed. */
 export const FOCUS_PADDING = 40;
-const FILL_WIDTH = 0.72;
-const FILL_HEIGHT = 0.62;
+const FILL_WIDTH = 0.9;
+const FILL_HEIGHT = 0.66;
 /** The focus settles a little above centre, leaving the lower third to the caption. */
 const ANCHOR_Y = 0.44;
 
