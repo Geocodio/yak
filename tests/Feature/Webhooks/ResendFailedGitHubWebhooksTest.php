@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -47,11 +48,17 @@ function startResending(): void
 {
     test()->failed = [];
     Http::fake([
-        'api.github.com/app/hook/deliveries/*/attempts' => Http::response([], 202),
+        'api.github.com/app/hook/deliveries/*/attempts' => fn (Request $request) => answerResend($request),
         'api.github.com/app/hook/deliveries?*' => fn () => Http::response(test()->failed),
     ]);
     test()->artisan(RESEND_COMMAND)->assertSuccessful();
     test()->travel(1)->minutes();
+}
+
+/** Answers like GitHub, which accepts only an object as the body. */
+function answerResend(Request $request): PromiseInterface
+{
+    return $request->body() === '{}' ? Http::response([], 202) : Http::response(['message' => "Invalid request.\n\n[] is not an object or null."], 422);
 }
 
 /** @return list<string> the ids of the deliveries GitHub was asked to send again, in order */
@@ -109,7 +116,7 @@ it('asks GitHub for each failed delivery once, oldest first, and leaves out time
 
 it('reads every page of the list', function (): void {
     Http::fake([
-        'api.github.com/app/hook/deliveries/*/attempts' => Http::response([], 202),
+        'api.github.com/app/hook/deliveries/*/attempts' => fn (Request $request) => answerResend($request),
         'api.github.com/app/hook/deliveries?*' => fn (Request $request) => str_contains($request->url(), 'cursor=v1_p9')
             ? Http::response([failedDelivery(1, 'a')])
             : Http::response([failedDelivery(2, 'b')], headers: ['Link' => '<https://api.github.com/app/hook/deliveries?per_page=100&cursor=v1_p9>; rel="next"']),
@@ -132,6 +139,13 @@ it('stops after three requests and logs the event it lost', function (): void {
 
     expect(resentIds())->toHaveCount(3);
     Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context['count'] === 1 && $context['deliveries'][0]['event'] === 'pull_request');
+});
+
+it('sends GitHub an object as the body of the request', function (): void {
+    startResending();
+    $this->failed = [failedDelivery(1, 'g1')];
+
+    $this->artisan(RESEND_COMMAND)->expectsOutputToContain('Asked GitHub for 1 failed deliveries again')->assertSuccessful();
 });
 
 it('does not ask again for a delivery that arrived', function (): void {
