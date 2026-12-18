@@ -190,7 +190,7 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                 {isSystem && (
                     <div className="flex gap-2.5 rounded-card bg-warn-soft px-3.5 py-3 text-[12.5px] leading-relaxed" data-testid="account-system-note">
                         <span className="mt-1.5 size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
-                        <span>Use a Claude seat that belongs to the team, not your personal one. Everyone&apos;s unattended work spends its limits.</span>
+                        <span>Use a Claude seat that belongs to the team, not your personal one. Reviews and other team work spend its limits.</span>
                     </div>
                 )}
 

@@ -39,7 +39,7 @@ it('posts the request as the person\'s message with its chip, and a second press
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success');
 
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => 'x', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
 
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success', 'Yak is already addressing the review feedback.');
 });

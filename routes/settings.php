@@ -3,6 +3,7 @@
 use App\Http\Controllers\Settings\AccountController;
 use App\Http\Controllers\Settings\AgentsMdController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
+use App\Http\Controllers\Settings\ClaudeAccountRouteController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
 use App\Http\Controllers\Settings\EmailAddressController;
@@ -25,6 +26,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('settings/profile/direct-messages', [ProfileController::class, 'updateDirectMessages'])->name('profile.direct-messages.update');
+    Route::patch('settings/profile/default-thread-visibility', [ProfileController::class, 'updateDefaultThreadVisibility'])->name('profile.default-thread-visibility.update');
     Route::post('settings/profile/resend-verification', [ProfileController::class, 'resendVerification'])->name('verification.resend');
 
     Route::post('settings/profile/email-addresses', [EmailAddressController::class, 'store'])->middleware('not.desktop')->name('profile.email-addresses.store');
@@ -62,6 +64,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
+    Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
+    Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
+    Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');
+    Route::post('settings/claude-accounts/{account}/stopped-reviews', [ClaudeAccountRouteController::class, 'runStoppedReviews'])->name('settings.claude-accounts.stopped-reviews.run');
     Route::post('settings/claude-accounts', [ClaudeAccountController::class, 'store'])->name('settings.claude-accounts.store');
     Route::post('settings/claude-accounts/{account}/rotate', [ClaudeAccountController::class, 'rotate'])->name('settings.claude-accounts.rotate');
     Route::patch('settings/claude-accounts/{account}', [ClaudeAccountController::class, 'update'])->name('settings.claude-accounts.update');

@@ -1,13 +1,13 @@
 import { router, useForm } from '@inertiajs/react';
 import { Button, Menu, Tooltip, cn, toast } from '@geocodio/console-ui';
-import { Layers, Plus } from 'lucide-react';
+import { ChevronUp, Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { focusAfterPaletteCloses } from '@/commandPalette/focusAfterPaletteCloses';
 import { THREAD_GROUP, composerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { canContinueTurn } from '@/components/threads/conversation/GuardStopCard';
-import { QueuedMessages, latestEditable, type QueuedRow } from '@/components/shared/QueuedMessages';
+import { QueuedMessages, STEERING_MODES, latestEditable, type QueuedRow } from '@/components/shared/QueuedMessages';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
@@ -25,6 +25,7 @@ import { stop } from '@/routes/threads';
 import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/queue';
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import type { PersonRef } from '@/types/people';
+import type { SteeringMode } from '@/types/tasks';
 import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadQueue, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
@@ -60,6 +61,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const [mode, setMode] = useState<ComposerMode>('ask');
+    const [steeringMode, setSteeringMode] = useState<SteeringMode>('steer');
     const isPhone = useMediaQuery('(max-width: 639px)');
     // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
     // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
@@ -119,6 +121,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const messageCommand = isComment ? null : startsWithCommand(form.data.message, slashCommands.commands);
     // A Claude command runs as its own turn, so while Claude works it waits for the next one instead of steering.
     const isQueuedCommand = working && messageCommand !== null && messageCommand.kind !== 'yak';
+    // While Yak works, the person picks whether the message steers the turn or waits as the next one.
+    const canPickDelivery = working && !isComment && !isQueuedCommand;
+    const steeringOption = STEERING_MODES.find((option) => option.mode === steeringMode) ?? STEERING_MODES[1];
 
     const completeCommand = (command: SlashCommand) => {
         form.setData('message', `/${command.name} `);
@@ -218,7 +223,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             outbox.enqueue(thread.id, form.data.message, null, null, [], [], 'comment');
             setMode('ask');
         } else {
-            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs);
+            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs, 'ask', canPickDelivery ? (steeringMode === 'queue' ? 'after_turn' : 'steer') : undefined);
         }
 
         form.clearErrors();
@@ -318,16 +323,43 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
 
                     return stopLines === null ? stopButton : <Tooltip label={stopLines.join('\n')} className="whitespace-pre-line" data-testid="thread-stop-hint">{stopButton}</Tooltip>;
                 })()}
-                <Button
-                    variant="primary"
-                    className="h-7 max-sm:h-11"
-                    onClick={submit}
-                    pending={form.processing}
-                    disabled={disabled || empty}
-                    data-testid="thread-send"
-                >
-                    {isComment ? 'Comment' : waitsForRepository ? 'Queue' : 'Send'}
-                </Button>
+                <div className="flex shrink-0">
+                    <Button
+                        variant="primary"
+                        className={cn('h-7 max-sm:h-11', canPickDelivery && 'rounded-r-none')}
+                        onClick={submit}
+                        pending={form.processing}
+                        disabled={disabled || empty}
+                        data-testid="thread-send"
+                    >
+                        {isComment ? 'Comment' : waitsForRepository ? 'Queue' : canPickDelivery ? steeringOption.label : 'Send'}
+                    </Button>
+                    {canPickDelivery && (
+                        <Menu
+                            trigger={<ChevronUp size={13} aria-hidden />}
+                            aria-label="When Yak reads it"
+                            className="h-7 justify-center rounded-r-control border-l border-accent-ink/20 bg-accent px-1.5 text-accent-ink shadow-card hover:opacity-90 max-sm:h-11"
+                            // Menu rows are a fixed single line; let these grow to fit the hint under each label.
+                            popupClassName="[&_[role^=menuitem]]:h-auto [&_[role^=menuitem]]:py-1.5"
+                            align="end"
+                            items={STEERING_MODES.map(({ mode: option, label, hint, icon: Icon }) => ({
+                                key: option,
+                                // Menu types labels as strings but renders whatever it is given.
+                                label: (
+                                    <span className="flex flex-col">
+                                        <span>{label}</span>
+                                        <span className="text-[11.5px] text-muted">{hint}</span>
+                                    </span>
+                                ) as unknown as string,
+                                icon: <Icon size={13} />,
+                                checked: steeringMode === option,
+                                onSelect: () => setSteeringMode(option),
+                                testId: `composer-mode-${option}`,
+                            }))}
+                            data-testid="composer-mode"
+                        />
+                    )}
+                </div>
             </div>
     );
 

@@ -17,6 +17,7 @@ use App\Http\Resources\PrReviewPipelineData;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
@@ -24,6 +25,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
@@ -523,9 +525,24 @@ it('logs a deep run stopped by the Claude usage limit as info, not as an error',
     deepJobRun($setup);
 
     $levels = TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'like', 'Deep review%failed')->pluck('level')->unique()->all();
-    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The Claude account reached its usage limit.')
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing.")
         ->and($levels)->toBe(['info']);
 });
+
+it('says on the pull request check that an account stopped the review', function (bool $isDeep) {
+    $stop = AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, '', now()->addHours(2)->toImmutable()), 'usage_limit');
+    $setup = deepJobSetup(['deepAgent' => $stop]);
+
+    if (! $isDeep) {
+        $setup['agent'] = (new FakeAgentRunner)->queueResult($stop);
+    }
+
+    deepJobRun($setup);
+
+    $last = end($setup['state']->checkUpdates);
+    expect($last[3]['conclusion'])->toBe('neutral')
+        ->and($last[3]['output']['title'])->toStartWith('Stopped at a usage limit, resets ');
+})->with(['deep review' => true, 'first review' => false]);
 
 it('marks the plan failed when the deep reply holds no result', function () {
     $setup = deepJobSetup(['reply' => 'I could not finish.']);
@@ -630,6 +647,51 @@ it('holds the deep run until the 5-hour window resets when the account is near i
         ->toContain('Deep review waits: Claude account Shared is at 86% of its 5-hour limit')
         ->and(PrReviewPipelineData::for($task->fresh(), $review)['lead']['held'])->toBe($held);
     $job->assertReleased((int) ceil(now()->diffInSeconds(CarbonImmutable::parse($held['until']))));
+});
+
+it('keeps the name and the usage of a routed personal account out of the review page and the log', function () {
+    $personal = ClaudeAccount::factory()->for(User::factory()->create(['name' => 'Jane Cooper']), 'owner')->create(['name' => 'Secret side project']);
+    ClaudeAccountUsageSample::factory()->for($personal)->fiveHour()->create(['utilisation' => 0.86, 'resets_at' => now()->addHours(2)]);
+    ClaudeAccountRoute::factory()->create(['claude_account_id' => $personal->id]);
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $log = TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'like', 'Deep review waits%')->sole();
+    expect($review->deep_review['held'])->toMatchArray(['account' => "Jane's account", 'percent' => null])
+        ->and($log->message)->toContain("Claude account Jane's account is near its 5-hour limit")
+        ->and(json_encode([$review->deep_review, $log->toArray()]))->not->toContain('Secret side project')->not->toContain('0.86')->not->toContain('86%');
+});
+
+it('reads the usage of the account that covers the shared one', function () {
+    $shared = deepJobAccountAt(0.99);
+    $personal = ClaudeAccount::factory()->for(User::factory(), 'owner')->create();
+    $shared->forceFill(['covered_by_account_id' => $personal->id, 'covered_until' => now()->addHour(), 'usage_limit_resets_at' => now()->addHour()])->save();
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done');
+});
+
+it('waits without a sandbox when the account runs its full number of deep reviews', function () {
+    $account = ClaudeAccount::factory()->system()->create(['is_default' => true, 'max_concurrent_deep_reviews' => 1]);
+    TaskRun::factory()->create(['kind' => TaskRunKind::ReviewDeep, 'claude_account_id' => $account->id, 'account_slot_held_at' => now()]);
+    $setup = deepJobSetup(['queueDeep' => false]);
+    PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'commit_sha_reviewed' => json_decode($setup['task']->context, true)['head_sha'], 'deep_review' => ['status' => 'pending'],
+    ]);
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($setup['agent']->calls)->toBe([])
+        ->and($setup['state']->destroyed ?? false)->toBeFalse();
+    $job->assertReleased(30);
 });
 
 it('runs the held deep pass once a person resumed it, past the usage cap and only that', function () {
@@ -1557,6 +1619,12 @@ it('leaves a labels deep review that died with the job as it is', function () {
 
     expect($review->fresh()->deep_review['status'])->toBe('running')
         ->and($setup['state']->statusEdits)->toBe([]);
+});
+
+it('lets a deep review wait longer than a burst of reviews on one account takes', function () {
+    $this->freezeTime();
+
+    expect((new RunYakReviewJob(YakTask::factory()->create()))->retryUntil()->getTimestamp())->toBe(now()->addDay()->getTimestamp());
 });
 
 it('stores every finding of the first review whatever its placement, with the capped one never posted', function () {

@@ -6,12 +6,14 @@ use App\Enums\ClaudeAccountStatus;
 use App\Enums\TaskMode;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
-use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\StoppedReviews;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\IncusSandboxManager;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -162,13 +164,25 @@ it('starts the runner without Yak tools, because nothing answers them in a run w
     expect(($this->sentTo)($this->channel)[0]['start']['yakTools'])->toBeFalse();
 });
 
-it('returns a failure for a usage limit', function () {
+it('returns a failure for a usage limit and tells the owner of the account', function () {
     ($this->feed)('usage-limit');
+    $this->mock(UsageLimitNotice::class)->shouldReceive('send')->once()->withArgs(fn (ClaudeAccount $account): bool => $account->is($this->account));
 
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 
     expect($result->isError)->toBeTrue()
-        ->and($result->resultSummary)->toContain('usage limit');
+        ->and($result->resultSummary)->toContain('usage limit')
+        ->and($this->account->fresh()->usage_limit_resets_at)->not->toBeNull();
+});
+
+it('keeps what a run used when it dies at a usage limit', function () {
+    ($this->feed)('usage-limit', fn (array $line): array => ($line['type'] ?? null) === 'result' ? [...$line, 'total_cost_usd' => 6.34] : $line);
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->failureCategory())->toBe('usage_limit')
+        ->and($result->costUsd)->toBe(6.34);
 });
 
 it('names the reset time the account last reported when the run brings none', function () {
@@ -237,7 +251,7 @@ it('writes kill when the run times out', function () {
 
 it('uses the repository unattended account before the global account', function () {
     $unattended = ClaudeAccount::factory()->system()->create(['is_default' => false]);
-    Repository::factory()->create(['slug' => 'acme/widgets', 'unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $unattended->id]);
     ($this->feed)('natural-turn-end');
 
     $request = ($this->makeRequest)();
@@ -252,7 +266,7 @@ it('runs on the account that covers the shared account while the cover lasts', f
     $unattended = ClaudeAccount::factory()->system()->create(['is_default' => false]);
     $cover = ClaudeAccount::factory()->create();
     $unattended->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
-    Repository::factory()->create(['slug' => 'acme/widgets', 'unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $unattended->id]);
     ($this->feed)('natural-turn-end');
 
     $request = ($this->makeRequest)();
@@ -261,6 +275,32 @@ it('runs on the account that covers the shared account while the cover lasts', f
     app(BrokerAgentRunner::class)->run($request);
 
     expect($this->run->fresh()->claude_account_id)->toBe($cover->id);
+});
+
+it('stops and records the account when the routed account needs a new secret', function () {
+    ClaudeAccount::factory()->system()->default()->create();
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'account' => null]);
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->failureCategory())->toBe('auth_failed')
+        ->and($this->run->fresh()->claude_account_id)->toBe($broken->id)
+        ->and(($this->sentTo)($this->channel))->toBe([]);
+});
+
+it('keeps the run an account stopped for the accounts page, also with telemetry off', function () {
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
+    $this->task->update(['external_id' => 'https://github.com/acme/widgets/pull/7', 'context' => json_encode(['pr_number' => 7])]);
+    $this->run->delete();
+    RunContext::set(null);
+
+    app(BrokerAgentRunner::class)->run(new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'account' => null]));
+
+    expect(app(StoppedReviews::class)->on($broken))->toBe([['repo' => 'acme/widgets', 'number' => 7]]);
 });
 
 it('fails cleanly when no account is available', function () {

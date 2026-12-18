@@ -23,7 +23,8 @@ class ClaudeAccountPolicy
         return $account->isSystem() ? $user->isAdmin() : $account->owner_user_id === $user->id;
     }
 
-    public function useAsUnattended(User $user): bool
+    /** Reviews, observations and setup are work of the whole team. */
+    public function routeTeamWork(User $user): bool
     {
         return $user->isAdmin();
     }

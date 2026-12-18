@@ -156,6 +156,8 @@ class Repository extends Model
         });
 
         static::deleted(function (self $repository): void {
+            ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+
             $dataset = $repository->dataset;
 
             if ($dataset !== null) {
@@ -525,16 +527,6 @@ class Repository extends Model
     public function defaultResponsibleUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'default_responsible_user_id');
-    }
-
-    /**
-     * The Yak system account unattended work on this repository runs on.
-     *
-     * @return BelongsTo<ClaudeAccount, $this>
-     */
-    public function unattendedClaudeAccount(): BelongsTo
-    {
-        return $this->belongsTo(ClaudeAccount::class, 'unattended_claude_account_id');
     }
 
     /**

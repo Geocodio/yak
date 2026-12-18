@@ -38,6 +38,9 @@ export function mergeConfettiShots(origin: ConfettiOrigin | null, viewportHeight
 }
 
 /** The canvas of the confetti in flight: a second merge adds to it instead of starting another. */
+/** The pull requests this page celebrated already. */
+const celebrated = new Set<string>();
+
 let live: { cannon: confetti.CreateTypes; canvas: HTMLCanvasElement; flights: number } | null = null;
 
 /**
@@ -45,7 +48,16 @@ let live: { cannon: confetti.CreateTypes; canvas: HTMLCanvasElement; flights: nu
  * last piece. It is drawn in a worker where the browser can (an offscreen canvas), so the page that opens underneath
  * does not slow it down. Nothing is drawn, and no canvas is made, when the system asks for reduced motion.
  */
-export function fireMergeConfetti(origin: ConfettiOrigin | null): void {
+export function fireMergeConfetti(origin: ConfettiOrigin | null, urls: (string | null | undefined)[] = []): void {
+    const known = urls.filter((url): url is string => typeof url === 'string');
+
+    // A merge made in Yak and the page hearing of it are one celebration, whichever comes first.
+    if (known.length > 0 && known.every((url) => celebrated.has(url))) {
+        return;
+    }
+
+    known.forEach((url) => celebrated.add(url));
+
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         return;
     }

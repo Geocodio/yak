@@ -171,9 +171,9 @@
             ],
             "defaultsByRepo": {
                 "acme/app": {
-                    "accountId": null,
+                    "accountId": 1,
                     "brokenDefaultAccountId": null,
-                    "model": "opus",
+                    "model": "sonnet",
                     "effort": null
                 }
             },
@@ -245,6 +245,8 @@
             ]
         },
         "defaultRepo": "acme/app",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,
@@ -254,7 +256,7 @@
         "follows": null
     },
     "url": "/threads/new",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "f7a64b55f5828c84c4b3324597186bcd",
     "sharedProps": [
         "errors",
         "userActionRuns",

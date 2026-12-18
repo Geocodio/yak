@@ -25,14 +25,15 @@ final class PullRequestThreadHoldData
     {
         $holder = ThreadRepository::query()->where('repo', $repoSlug)->where('pull_request_number', $number)->where('role', '!=', RepositoryRole::Context->value)->latest('id')->value('thread_id');
 
-        if ($holder === null) {
+        $root = $holder === null ? null : Thread::query()->withoutGlobalScopes()->whereKey($holder)->first()?->rootThread();
+        $visible = $root === null ? null : Thread::query()->visibleTo($viewer)->whereKey($root->id)->value('public_id');
+
+        // A thread the viewer may not see answers like no thread at all, so the page does not tell that it exists.
+        if ($visible === null) {
             return ['isHeld' => false, 'threadUrl' => null, 'startUrl' => route('threads.new', ['address' => "{$repoSlug}#{$number}"])];
         }
 
-        $root = Thread::query()->withoutGlobalScopes()->whereKey($holder)->first()?->rootThread();
-        $visible = $root === null ? null : Thread::query()->visibleTo($viewer)->whereKey($root->id)->value('public_id');
-
-        return ['isHeld' => true, 'threadUrl' => $visible === null ? null : route('threads.show', $visible), 'startUrl' => null];
+        return ['isHeld' => true, 'threadUrl' => route('threads.show', $visible), 'startUrl' => null];
     }
 
     /**

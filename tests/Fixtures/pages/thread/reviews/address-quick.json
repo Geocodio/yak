@@ -340,7 +340,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "apply-1",
+                "uuid": "3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2102",
                 "text": "Apply 2 review fixes on #214.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -453,6 +453,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -936,7 +937,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
     "sharedProps": [
         "errors",
         "userActionRuns",

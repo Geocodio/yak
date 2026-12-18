@@ -30,6 +30,7 @@ class RenameRepositorySlug
         'review_address_items',
         'review_address_rounds',
         'user_repository_settings',
+        'claude_account_routes',
         'task_runs',
         'telemetry_events',
         'observations',

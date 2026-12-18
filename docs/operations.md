@@ -79,6 +79,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:expire-teleports` | every minute | Expire teleports with no activity. |
 | `yak:poll-drone-ci` | every minute | Poll Drone for CI results. |
 | `telemetry:flush` | every minute | Flush buffered telemetry to telemetryd. |
+| `yak:resend-failed-github-webhooks` | every minute | Ask GitHub to send failed webhook deliveries again, at most 3 times each. GitHub never retries by itself. |
 | `deployments:hibernate-idle` | every minute | Hibernate idle branch deployments. |
 | `yak:reap-orphaned-tasks` | every 5 minutes | Finish tasks stuck in Running or Retrying whose worker crashed. |
 | `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |
@@ -152,6 +153,7 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 | Setting | Default | Env var | Config key |
 |---|---|---|---|
 | Concurrent turns per Claude account | 16 (set per account, 1 to 64) | Settings > Claude accounts | none |
+| Deep reviews at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | Runaway guard: assistant steps in one turn | 300 | `YAK_MAX_TURNS` | `max_turns` |
 | Runaway guard: wall clock per turn, minutes | 240 | `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` | `threads.turn_wall_clock_minutes` |
 | Daily spend ceiling in USD for new work | 50 | `YAK_DAILY_BUDGET_USD` | `daily_budget_usd` |
