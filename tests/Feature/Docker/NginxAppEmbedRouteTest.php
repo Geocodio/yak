@@ -25,5 +25,5 @@ it('never serves dotfiles', function () {
 });
 
 it('runs php-fpm without permission to run its pool as root', function () {
-    expect(file_get_contents(base_path('docker/cbox-init/yak.yaml')))->toContain('command: ["php-fpm", "-F"]')->not->toContain('"-R"');
+    expect(containerProcesses('web')['php-fpm']['command'])->toBe(['php-fpm', '-F']);
 });

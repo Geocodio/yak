@@ -685,34 +685,11 @@ function shellsReadyForNewThreads(): void
 }
 
 /**
- * The processes cbox-init starts in a container of the given role: docker/entrypoint.sh sets the
- * role's switches, docker/cbox-init/yak.yaml defines the processes and expands them.
+ * The processes cbox-init starts in a container of the given role (docker/cbox-init/{role}.yaml).
  *
  * @return array<string, array<string, mixed>>
  */
 function containerProcesses(string $role = 'all'): array
 {
-    $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
-
-    if (preg_match('/^\s*' . preg_quote($role, '/') . '\) export ([^;]+);;/m', $entrypoint, $match) !== 1) {
-        throw new RuntimeException("docker/entrypoint.sh starts no processes for the {$role} role");
-    }
-
-    $environment = [];
-
-    foreach (preg_split('/\s+/', trim($match[1])) ?: [] as $assignment) {
-        [$name, $value] = explode('=', $assignment, 2);
-        $environment[$name] = $value;
-    }
-
-    $graph = (string) preg_replace_callback(
-        '/\$\{([^}:]+)(?::-([^}]*))?\}/',
-        fn (array $reference): string => $environment[$reference[1]] ?? ($reference[2] ?? ''),
-        (string) file_get_contents(base_path('docker/cbox-init/yak.yaml')),
-    );
-
-    return array_filter(
-        Yaml::parse($graph)['processes'],
-        fn (array $process): bool => ($process['enabled'] ?? true) === true,
-    );
+    return Yaml::parseFile(base_path("docker/cbox-init/{$role}.yaml"))['processes'];
 }

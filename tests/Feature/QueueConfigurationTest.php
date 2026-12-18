@@ -183,7 +183,7 @@ test('retry_after exceeds default job timeout', function () {
 | Container processes
 |--------------------------------------------------------------------------
 |
-| docker/cbox-init/yak.yaml is what cbox-init runs in the production
+| docker/cbox-init/{all,web,worker}.yaml is what cbox-init runs in the production
 | container; containerProcesses() reads it the way the entrypoint selects it.
 |
 */

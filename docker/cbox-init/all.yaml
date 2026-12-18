@@ -1,21 +1,15 @@
-# Every process of the Yak container, supervised by cbox-init (the process manager of the cbox base
-# image, https://github.com/cboxdk/php-baseimages). docker/entrypoint.sh picks the role from the
-# container command and turns one half off:
-#
-#   all (default)  YAK_WEB_PROCESSES=true   YAK_WORKER_PROCESSES=true
-#   web            YAK_WEB_PROCESSES=true   YAK_WORKER_PROCESSES=false
-#   worker         YAK_WEB_PROCESSES=false  YAK_WORKER_PROCESSES=true
-#
-# One file for every role, so the all-in-one container is always exactly web plus worker.
-# cbox-init expands ${VAR:-default} anywhere in this file when it loads it, so no command may
-# contain a literal "${".
+# The `all` role of the Yak container: web.yaml plus worker.yaml in one container, while production
+# still runs a single container. Remove it once web and workers run as separate containers.
+# ContainerRolesTest checks that it holds exactly the processes of web.yaml and worker.yaml.
 #
 # Every artisan process starts through /usr/local/bin/run-logged (docker/run-logged.sh), which runs
 # it as www-data with www-data's supplementary groups: /data, /app/storage and the shared
 # CLAUDE_CONFIG_DIR are www-data's, and a root-owned file there locks the workers out. No process
 # sets cbox-init's `user:`, which would drop those groups. run-logged also writes each program's
-# output to the same per-program files under /app/storage/logs as before; nginx and php-fpm write
-# to the container's own output.
+# output to the same per-program files under /app/storage/logs; nginx and php-fpm write to the
+# container's own output.
+# cbox-init expands ${VAR:-default} anywhere in this file when it loads it, so no command may
+# contain a literal "${".
 version: "1.0"
 
 global:
@@ -39,7 +33,6 @@ processes:
   # ── web ─────────────────────────────────────────────────────────────────────────────────────
 
   php-fpm:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["php-fpm", "-F"]
     restart: always
     # FPM listens on a unix socket, so there is no port for a tcp check. This is the base image's
@@ -57,7 +50,6 @@ processes:
       timeout: 30
 
   nginx:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["nginx", "-g", "daemon off;"]
     restart: always
     depends_on: [php-fpm]
@@ -79,7 +71,6 @@ processes:
   # around OAuth token refresh), every www-data refresh would then block on it, and every task 401s
   # once the access token expires.
   scheduler:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "scheduler.log", "-", "bash", "-c", "while true; do php /app/artisan schedule:run --no-interaction; sleep 60; done"]
     working_dir: /app
     restart: always
@@ -87,7 +78,6 @@ processes:
       timeout: 60
 
   yak-thread-drivers:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "yak-thread-drivers.log", "yak-thread-drivers-error.log", "php", "/app/artisan", "yak:thread-drivers"]
     working_dir: /app
     restart: always
@@ -96,7 +86,6 @@ processes:
 
   # The socket directory is fixed by entrypoint.sh as root before this starts; see CredentialSocketServer.
   yak-credential-socket:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "yak-credential-socket.log", "yak-credential-socket-error.log", "php", "/app/artisan", "yak:credential-socket"]
     working_dir: /app
     restart: always
@@ -104,7 +93,6 @@ processes:
       timeout: 30
 
   reverb:
-    enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "reverb.log", "reverb-error.log", "php", "/app/artisan", "reverb:start", "--host=127.0.0.1", "--port=8080"]
     working_dir: /app
     restart: always
@@ -122,7 +110,6 @@ processes:
   # --timeout, except the two 3600 s workers, which cbox-init's 3600 s cap stops exactly at it.
 
   yak-claude-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-claude-worker.log", "yak-claude-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude,yak-one-shots", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
     scale: 4
     working_dir: /app
@@ -135,7 +122,6 @@ processes:
 
   # Serves thread work only, so reviews and repository setup on yak-one-shots never take every worker a thread needs.
   yak-thread-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-thread-worker.log", "yak-thread-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
     scale: 2
     working_dir: /app
@@ -147,7 +133,6 @@ processes:
       kill_timeout: 5
 
   default-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "default-worker.log", "-", "php", "/app/artisan", "queue:work", "redis", "--queue=default", "--timeout=30", "--memory=256", "--tries=3", "--sleep=3"]
     scale: 3
     working_dir: /app
@@ -159,7 +144,6 @@ processes:
       kill_timeout: 5
 
   yak-render-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-render-worker.log", "yak-render-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-render", "--timeout=900", "--memory=2048", "--tries=2", "--sleep=3"]
     scale: 1
     working_dir: /app
@@ -171,7 +155,6 @@ processes:
       kill_timeout: 5
 
   yak-deployments-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-deployments-worker.log", "yak-deployments-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-deployments", "--timeout=900", "--memory=512", "--tries=3", "--sleep=3"]
     scale: 2
     working_dir: /app
@@ -183,7 +166,6 @@ processes:
       kill_timeout: 5
 
   yak-interactive-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-interactive-worker.log", "yak-interactive-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-interactive", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
     scale: 4
     working_dir: /app
@@ -195,7 +177,6 @@ processes:
       kill_timeout: 5
 
   yak-poll-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-poll-worker.log", "yak-poll-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-poll", "--timeout=600", "--memory=512", "--tries=1", "--sleep=3"]
     scale: 1
     working_dir: /app
@@ -207,7 +188,6 @@ processes:
       kill_timeout: 5
 
   yak-api-requests-worker:
-    enabled: ${YAK_WORKER_PROCESSES:-true}
     command: ["run-logged", "--worker", "yak-api-requests-worker.log", "yak-api-requests-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-api-requests", "--timeout=360", "--memory=256", "--tries=1", "--sleep=1"]
     scale: 4
     working_dir: /app

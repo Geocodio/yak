@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Root setup for every container of this image, then the role the command names:
 #
-#   all, supervisord or none  every process (docker/cbox-init/yak.yaml), after migrating
+#   all, supervisord or none  every process (docker/cbox-init/all.yaml), after migrating
 #   web                       nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket
 #   worker                    every queue worker
 #   migrate                   php artisan migrate, then exit
@@ -131,12 +131,10 @@ if [ "$role" = all ] || [ "$role" = worker ]; then
     php artisan yak:queue:requeue-orphans --no-interaction || true
 fi
 
-case "$role" in
-    all) export YAK_WEB_PROCESSES=true YAK_WORKER_PROCESSES=true ;;
-    web) export YAK_WEB_PROCESSES=true YAK_WORKER_PROCESSES=false ;;
-    worker) export YAK_WEB_PROCESSES=false YAK_WORKER_PROCESSES=true ;;
-    command) exec "$@" ;;
-esac
+if [ "$role" = command ]; then
+    exec "$@"
+fi
 
-export CBOX_INIT_CONFIG=/etc/cbox-init/yak.yaml
+# One cbox-init process graph per role: docker/cbox-init/{all,web,worker}.yaml.
+export CBOX_INIT_CONFIG="/etc/cbox-init/yak/$role.yaml"
 exec /usr/local/bin/docker-entrypoint.sh cbox-init

@@ -46,7 +46,7 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 
 ## Queues and Workers
 
-All queues use Redis. The workers run inside the container under cbox-init, the process manager of the [cbox base image](https://github.com/cboxdk/php-baseimages), defined in `docker/cbox-init/yak.yaml`.
+All queues use Redis. The workers run inside the container under cbox-init, the process manager of the [cbox base image](https://github.com/cboxdk/php-baseimages), defined per container role in `docker/cbox-init/` (`web.yaml`, `worker.yaml`, and `all.yaml` for both in one container).
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|

@@ -154,7 +154,7 @@ COPY docker/php.ini /usr/local/etc/php/conf.d/zzz-yak.ini
 # line has to go rather than be overridden.
 RUN sed -i '/^php_admin_value\[disable_functions\]/d' /usr/local/etc/php-fpm.d/zz-custom.conf
 
-COPY docker/cbox-init/yak.yaml /etc/cbox-init/yak.yaml
+COPY docker/cbox-init /etc/cbox-init/yak
 COPY --chmod=0755 docker/run-logged.sh /usr/local/bin/run-logged
 COPY --chmod=0755 docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
@@ -184,7 +184,7 @@ VOLUME ["/data", "/home/yak/.claude"]
 HEALTHCHECK NONE
 
 # cbox-init treats SIGTERM and the base image's SIGQUIT alike: every process gets its own stop signal
-# and stop window (docker/cbox-init/yak.yaml). Give `docker stop` a timeout that covers the longest.
+# and stop window (docker/cbox-init/*.yaml). Give `docker stop` a timeout that covers the longest.
 STOPSIGNAL SIGTERM
 
 ENTRYPOINT ["entrypoint.sh"]
