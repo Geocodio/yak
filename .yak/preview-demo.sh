@@ -24,6 +24,9 @@ set_env YAK_PR_REVIEW_THREAD_REVIEWS true
 set_env SESSION_SAME_SITE none
 set_env SESSION_SECURE_COOKIE true
 set_env SESSION_PARTITIONED_COOKIE true
+# Yak's preview proxy strips any cookie named yak-session before it reaches a sandbox, so it can't leak the
+# dashboard's session. This app is Yak too, so its own session cookie needs another name or it never comes back.
+set_env SESSION_COOKIE yak-preview-app-session
 # The "View changes" range of a review is read from a cache the seeder fills; the page only needs an installation to be set.
 grep -Eq '^YAK_GITHUB_INSTALLATION_ID=[^[:space:]]+' .env || set_env YAK_GITHUB_INSTALLATION_ID 1
 
