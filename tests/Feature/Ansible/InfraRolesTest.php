@@ -563,3 +563,21 @@ it('renders one environment line for each dataset login and none when there are 
         ->and($env)->toContain("{% for name, value in (yak_dataset_secrets | default({})).items() %}\nYAK_DATASET_SECRET_{{ name }}={{ value }}\n{% endfor %}")
         ->and(file_get_contents(base_path('ansible/playbook.yml')))->toContain('yak_dataset_secrets');
 });
+
+it('keeps container env secrets out of the logs', function () {
+    $withNestedTasks = function (mixed $task) use (&$withNestedTasks): array {
+        if (! is_array($task)) {
+            return [];
+        }
+
+        return [$task, ...collect(['block', 'rescue', 'always'])->flatMap(fn (string $key): array => collect($task[$key] ?? [])->flatMap($withNestedTasks)->all())->all()];
+    };
+
+    $tasks = collect(glob(base_path('ansible/roles/*/tasks/*.yml')))
+        ->flatMap(fn (string $path): array => Yaml::parseFile($path) ?? [])
+        ->flatMap($withNestedTasks)
+        ->filter(fn (mixed $task): bool => is_array($task) && isset($task['community.docker.docker_container']['env']));
+
+    expect($tasks)->not->toBeEmpty()
+        ->and($tasks->reject(fn (array $task): bool => ($task['no_log'] ?? false) === true)->pluck('name')->all())->toBe([]);
+});
