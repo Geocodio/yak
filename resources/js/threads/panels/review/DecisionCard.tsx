@@ -1,16 +1,32 @@
 import { router } from '@inertiajs/react';
 import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { ArrowRight, Check, FileText, RefreshCw, Sparkles } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Prose } from '@/components/Prose';
 import { recommendedAnswers } from '@/components/threads/reviews/reviewAddress';
 import { csrfToken } from '@/lib/csrfToken';
-import { answer as answerRoute, draft as draftRoute, send as sendRoute } from '@/routes/threads/review-questions';
+import { draft as draftRoute, send as sendRoute } from '@/routes/threads/review-questions';
 import type { AddressQuestions, AddressStep } from '@/types/reviews';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
 import { CodeExcerpt, ErrorLine, failureOptions, HelpTip } from './ReviewParts';
 
-type Answers = Record<string, { choices: string[]; other: string | null }>;
+type Draft = { choices: string[]; other: string };
+
+/**
+ * What this browser holds of the person's drafts, by card and step, so the bar and the Review tab show the same pick
+ * and note the moment either changes. The server keeps the draft; this only spans the two places on one page.
+ */
+let localDrafts: Record<string, Draft> = {};
+const draftListeners = new Set<() => void>();
+const subscribeToDrafts = (listener: () => void) => {
+    draftListeners.add(listener);
+
+    return () => void draftListeners.delete(listener);
+};
+const setLocalDraft = (key: string, draft: Draft) => {
+    localDrafts = { ...localDrafts, [key]: draft };
+    draftListeners.forEach((listener) => listener());
+};
 
 /** How long typing pauses before the note is kept as the person's draft. */
 const DRAFT_DELAY_MS = 600;
@@ -28,7 +44,7 @@ function shortFile(path: string): string {
  * A decision Yak asks about a review item, readable without the review: what Yak found, why it matters, where in the code,
  * what each option would do, and Yak's recommendation with its reason. Under the options a note can add information, ask
  * a question or propose another way; it is sent with the answer, with or without a picked option. The card lives on the
- * server, so the bar and the Review tab show the same picks: each pick and note is saved at once.
+ * server, so the bar and the Review tab show the same picks. A pick and a note are the person's private draft, saved as they go, until Send turns them into the answers everyone sees.
  *
  * In the bar it steps through every open decision; in the tab it shows the one the queue selected.
  */
@@ -36,14 +52,15 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
     const pending = pendingSteps(questions);
     const [chosenId, setChosenId] = useState<string | null>(null);
     const step = pending.find((candidate) => candidate.id === (onlyStepId ?? chosenId)) ?? pending.find((candidate) => candidate.answer === null) ?? pending[0];
-    const [picks, setPicks] = useState<Record<string, string[]>>({});
-    const [notes, setNotes] = useState<Record<string, string>>({});
+    const local = useSyncExternalStore(subscribeToDrafts, () => localDrafts);
     const [isCodeOpen, setIsCodeOpen] = useState(where === 'tab');
     const [isSending, setIsSending] = useState(false);
     const [failure, setFailure] = useState<{ kind: 'save' | 'send'; title: string; text: string } | null>(null);
     // What the person saw first, so options Yak adds while they answer are marked new.
     const [seen] = useState(() => ({ version: questions.version, options: Object.fromEntries(questions.steps.map((entry) => [entry.id, entry.options.map((option) => option.label)])) }));
     const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // Draft saves go one after another, so a Send never overtakes the pick or note before it.
+    const saves = useRef<Promise<unknown>>(Promise.resolve());
     const canAnswer = questions.canAnswer;
 
     useEffect(() => setIsCodeOpen(where === 'tab'), [step?.id, where]);
@@ -53,43 +70,45 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
         return null;
     }
 
-    const choicesOf = (target: AddressStep) => picks[target.id] ?? target.draft?.choices ?? target.answer?.choices ?? [];
-    const noteOf = (target: AddressStep) => notes[target.id] ?? target.draft?.other ?? target.answer?.other ?? '';
-    const keepDraft = (target: AddressStep, choices: string[], other: string) => {
-        void fetch(draftRoute.url([threadId, questions.id]), { method: 'PUT', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() }, body: JSON.stringify({ step: target.id, choices, other: other.trim() === '' ? null : other }) }).catch(() => undefined);
-    };
-    const save = (answers: Answers, onSuccess?: () => void) => {
+    const localOf = (target: AddressStep) => local[`${questions.id}:${target.id}`];
+    const choicesOf = (target: AddressStep) => localOf(target)?.choices ?? target.draft?.choices ?? target.answer?.choices ?? [];
+    const noteOf = (target: AddressStep) => localOf(target)?.other ?? target.draft?.other ?? target.answer?.other ?? '';
+    const keepDraft = (stepId: string, choices: string[], other: string): Promise<void> => {
+        setLocalDraft(`${questions.id}:${stepId}`, { choices, other });
         setFailure(null);
-        router.post(answerRoute.url([threadId, questions.id]), { answers }, { preserveScroll: true, preserveState: true, onSuccess: () => onSuccess?.(), ...failureOptions((reason) => {
-            setFailure({ kind: 'save', ...reason });
+        const request = () => fetch(draftRoute.url([threadId, questions.id]), { method: 'PUT', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() }, body: JSON.stringify({ step: stepId, choices, other: other.trim() === '' ? null : other }) }).then((response) => {
+            if (!response.ok) {
+                throw new Error('The draft was not saved.');
+            }
+        });
+        const saved = saves.current.then(request);
+        saves.current = saved.catch(() => undefined);
+
+        return saved.catch(() => {
+            setFailure({ kind: 'save', title: 'Not saved', text: 'The server could not keep your draft.' });
             setIsSending(false);
-        }) });
+
+            throw new Error('The draft was not saved.');
+        });
     };
     const pick = (label: string) => {
         const choices = choicesOf(step);
         const has = choices.includes(label);
         const next = step.multiSelect ? (has ? choices.filter((choice) => choice !== label) : [...choices, label]) : has ? [] : [label];
-        setPicks({ ...picks, [step.id]: next });
-        keepDraft(step, next, noteOf(step));
-        save({ [step.id]: { choices: next, other: noteOf(step).trim() === '' ? null : noteOf(step) } });
+        keepDraft(step.id, next, noteOf(step)).catch(() => undefined);
     };
     const write = (note: string) => {
-        setNotes({ ...notes, [step.id]: note });
+        setLocalDraft(`${questions.id}:${step.id}`, { choices: choicesOf(step), other: note });
         if (draftTimer.current !== null) {
             clearTimeout(draftTimer.current);
         }
-        draftTimer.current = setTimeout(() => keepDraft(step, choicesOf(step), note), DRAFT_DELAY_MS);
+        draftTimer.current = setTimeout(() => keepDraft(step.id, choicesOf(step), note).catch(() => undefined), DRAFT_DELAY_MS);
     };
     const saveNote = (then?: () => void) => {
-        const note = noteOf(step);
-        const choices = choicesOf(step);
-
-        if (note === (step.answer?.other ?? '') && choices.join('\n') === (step.answer?.choices ?? []).join('\n')) {
-            then?.();
-
-            return;
+        if (draftTimer.current !== null) {
+            clearTimeout(draftTimer.current);
         }
-        save({ [step.id]: { choices, other: note.trim() === '' ? null : note } }, then);
+        keepDraft(step.id, choicesOf(step), noteOf(step)).then(() => then?.(), () => undefined);
     };
     const isAnswered = (target: AddressStep) => choicesOf(target).length > 0 || noteOf(target).trim() !== '';
     const seenLabels: string[] | undefined = seen.options[step.id];
@@ -241,7 +260,7 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
             {canAnswer && (
                 <div className="flex flex-wrap items-center justify-end gap-2 px-3.5 pt-2.5 pb-3">
                     {recommendations.count > 1 && (
-                        <Button variant="secondary" onClick={() => { setPicks({}); save(recommendations.answers); }} data-testid={`${where}-take-all`}>
+                        <Button variant="secondary" onClick={() => Object.entries(recommendations.answers).forEach(([id, answer]) => keepDraft(id, answer.choices, answer.other ?? '').catch(() => undefined))} data-testid={`${where}-take-all`}>
                             Take all recommendations
                         </Button>
                     )}

@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadReviews;
+use Illuminate\Testing\TestResponse;
 
 require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
 
@@ -60,49 +61,52 @@ it('keeps answers when steps are added or removed, and refuses an answer to a re
         ->toThrow(ThreadActionRefused::class, 'That question is no longer asked: Deep review withdrew this finding.');
 });
 
+/** @param array<string, mixed> $body */
+function putReviewDraft(User $person, array $body): TestResponse
+{
+    $card = test()->cards->open(test()->thread);
+
+    return test()->actingAs($person)->putJson(route('threads.review-questions.draft', [test()->thread, $card]), $body);
+}
+
 it('lets anyone who can drive the thread answer, and records who did', function (): void {
     $this->thread->update(['visibility' => ThreadVisibility::Team]);
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     $this->cards->ask($this->thread, null, [reviewStep('Export')]);
     $card = $this->cards->open($this->thread);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', 'u', null));
 
-    $this->actingAs($priya)
-        ->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['Leave it'], 'other' => 'Only for now.']]])
-        ->assertRedirect()
-        ->assertSessionHasNoErrors();
+    putReviewDraft($priya, ['step' => 's1', 'choices' => ['Leave it'], 'other' => 'Only for now.'])->assertOk();
+    $this->actingAs($priya)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 1])->assertSessionHasNoErrors();
 
-    expect($card->refresh()->steps[0]['answer'])->toMatchArray(['choices' => ['Leave it'], 'other' => 'Only for now.', 'byName' => 'Priya Shah', 'byUserId' => $priya->id]);
+    expect($card->refresh()->steps[0]['answer'])->toMatchArray(['choices' => ['Leave it'], 'other' => 'Only for now.', 'byName' => 'Priya Shah', 'byUserId' => $priya->id])
+        ->and($card->drafts)->toBe([]);
 });
 
 it('keeps a long option label short enough to be picked', function (): void {
     $long = str_repeat('Stream the rows ', 8);
     $this->cards->ask($this->thread, null, [[...reviewStep('Export'), 'options' => [['label' => $long, 'description' => ''], ['label' => 'Leave it', 'description' => '']]]]);
-    $card = $this->cards->open($this->thread);
-    $label = $card->steps[0]['options'][0]['label'];
+    $label = $this->cards->open($this->thread)->steps[0]['options'][0]['label'];
 
-    $this->actingAs($this->jane)
-        ->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => [$label]]]])
-        ->assertSessionHasNoErrors();
+    putReviewDraft($this->jane, ['step' => 's1', 'choices' => [$label]])->assertOk();
 
-    expect(mb_strlen($label))->toBeLessThanOrEqual(80);
+    expect(mb_strlen($label))->toBeLessThanOrEqual(80)
+        ->and($this->cards->open($this->thread)->drafts[(string) $this->jane->id]['s1']['choices'])->toBe([$label]);
 });
 
 it('refuses people who cannot drive the thread', function (): void {
     $this->thread->update(['visibility' => ThreadVisibility::Private]);
     $this->cards->ask($this->thread, null, [reviewStep('Export')]);
-    $card = $this->cards->open($this->thread);
     $stranger = User::factory()->create();
 
-    $response = $this->actingAs($stranger)->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['Leave it']]]]);
-
-    expect($response->status())->toBeIn([403, 404]);
-    expect($card->refresh()->steps[0]['answer'])->toBeNull();
+    expect(putReviewDraft($stranger, ['step' => 's1', 'choices' => ['Leave it']])->status())->toBeIn([403, 404]);
+    expect($this->cards->open($this->thread)->drafts)->toBeNull();
 });
 
 it('sends the answers into the thread, and only once the sender saw the current version', function (): void {
     $this->cards->ask($this->thread, null, [reviewStep('Export')]);
     $card = $this->cards->open($this->thread);
-    $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it']]]);
+    putReviewDraft($this->jane, ['step' => 's1', 'choices' => ['Stream it']])->assertOk();
     $this->cards->ask($this->thread, null, [reviewStep('Header', 'thread:3')]);
 
     $this->mock(ThreadMessageSender::class, function ($mock): void {
@@ -120,29 +124,40 @@ it('sends the answers into the thread, and only once the sender saw the current 
     expect($card->refresh()->state)->toBe('sent')->and($card->sent_by_user_id)->toBe($this->jane->id);
 });
 
-it('keeps each person their own unsent pick and note until the answer is saved', function (): void {
+it('keeps each person their own private draft, and only a send makes it the answer', function (): void {
     $this->thread->update(['visibility' => ThreadVisibility::Team]);
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     $this->cards->ask($this->thread, null, [reviewStep('Export')]);
     $card = $this->cards->open($this->thread);
 
-    $this->actingAs($this->jane)
-        ->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => ['Stream it', 'Not an option'], 'other' => ' Use the team’s short name. '])
-        ->assertOk();
-    $this->actingAs($priya)->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => ['Leave it'], 'other' => null])->assertOk();
+    putReviewDraft($this->jane, ['step' => 's1', 'choices' => ['Stream it', 'Not an option'], 'other' => ' Use the team’s short name. '])->assertOk();
+    putReviewDraft($priya, ['step' => 's1', 'choices' => ['Leave it'], 'other' => null])->assertOk();
 
     $steps = fn (User $viewer): array => ThreadReviewAddressData::for($this->thread, $viewer, app(ThreadReviews::class)->forThread($this->thread))['questions']['steps'];
     expect($steps($this->jane)[0]['draft'])->toBe(['choices' => ['Stream it'], 'other' => 'Use the team’s short name.'])
         ->and($steps($priya)[0]['draft'])->toBe(['choices' => ['Leave it'], 'other' => null])
-        ->and($steps($this->jane)[0]['answer'])->toBeNull();
+        ->and($steps($this->jane)[0]['answer'])->toBeNull()
+        ->and($steps($priya)[0]['answer'])->toBeNull();
 
-    $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it'], 'other' => 'Use the team’s short name.']]);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => str_contains($input->text, '→ Leave it (answered by Priya Shah)'))->andReturn(new ThreadMessageResult('sent', 'u', null));
+    $this->cards->send($this->thread, $card, $priya, 1);
 
-    expect($steps($this->jane)[0]['draft'])->toBeNull()
-        ->and($steps($priya)[0]['draft'])->toBe(['choices' => ['Leave it'], 'other' => null]);
+    expect($card->refresh()->steps[0]['answer'])->toMatchArray(['choices' => ['Leave it'], 'byName' => 'Priya Shah'])
+        ->and($card->drafts)->toHaveKey((string) $this->jane->id)->not->toHaveKey((string) $priya->id);
 
-    $card->refresh()->update(['state' => 'sent']);
-    $this->actingAs($priya)->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => [], 'other' => 'Late.'])
-        ->assertUnprocessable()
-        ->assertJson(['message' => 'These questions were already answered.']);
+    expect(fn () => $this->cards->saveDraft($card, $priya, 's1', ['other' => 'Late.']))->toThrow(ThreadActionRefused::class, 'These questions were already answered.');
+});
+
+it('puts the draft back when the answers could not be sent', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('Export')]);
+    $card = $this->cards->open($this->thread);
+    putReviewDraft($this->jane, ['step' => 's1', 'choices' => ['Stream it']])->assertOk();
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andThrow(new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'Busy.', [], 422));
+
+    expect(fn () => $this->cards->send($this->thread, $card, $this->jane, 1))->toThrow(ThreadActionRefused::class);
+
+    $card->refresh();
+    expect($card->state)->toBe('open')
+        ->and($card->steps[0]['answer'])->toBeNull()
+        ->and($card->drafts[(string) $this->jane->id]['s1']['choices'])->toBe(['Stream it']);
 });

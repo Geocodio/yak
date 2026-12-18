@@ -99,7 +99,8 @@ class ReviewQuestionCards
     }
 
     /**
-     * Stores one or more answers. A step that was withdrawn is refused with its reason; the others are kept.
+     * Turns answers into the card's answers, who gave them and when, and clears that person's draft of them. Only a send
+     * does this: until then a pick and a note are the person's private draft. A withdrawn step is refused with its reason.
      *
      * @param  array<string, array{choices?: mixed, other?: mixed}>  $answers  by step id
      *
@@ -147,7 +148,7 @@ class ReviewQuestionCards
 
     /**
      * Keeps one person's unsent pick and note for a step, so a reload, another device or a failed send does not lose
-     * them. Saving the answer clears it. Nobody else sees a draft, so the page is not told to reload.
+     * them. Sending turns it into the answer. Nobody else sees a draft, so the page is not told to reload.
      *
      * @param  array{choices?: mixed, other?: mixed}  $given
      *
@@ -188,14 +189,15 @@ class ReviewQuestionCards
     }
 
     /**
-     * Sends the answers into the thread: into the running turn, or as the start of the next one. The person must have
+     * Sends the person's draft as the card's answers into the thread: into the running turn, or as the start of the next one. The person must have
      * seen the card's current version, so a step Yak added a moment ago is never sent unseen.
      *
      * @throws ThreadActionRefused
      */
     public function send(Thread $thread, ReviewQuestionCard $card, User $person, int $seenVersion): void
     {
-        $card = DB::transaction(function () use ($card, $seenVersion, $person): ReviewQuestionCard {
+        $before = [];
+        $card = DB::transaction(function () use ($card, $seenVersion, $person, &$before): ReviewQuestionCard {
             $card = ReviewQuestionCard::query()->lockForUpdate()->findOrFail($card->id);
 
             if ($card->state !== 'open') {
@@ -206,6 +208,9 @@ class ReviewQuestionCards
                 throw self::refused('Yak changed the questions. Look at the new ones, then send.');
             }
 
+            $mine = array_intersect_key($card->drafts[(string) $person->id] ?? [], array_column(array_filter($card->steps, fn (array $step): bool => $step['removedReason'] === null), null, 'id'));
+            $before = ['steps' => $card->steps, 'drafts' => $card->drafts ?? []];
+            $card = $this->answer($card, $person, $mine);
             $card->forceFill(['state' => 'sent', 'sent_at' => now(), 'sent_by_user_id' => $person->id])->save();
 
             return $card;
@@ -228,7 +233,7 @@ class ReviewQuestionCards
                 answeredQuestions: ThreadBuilder::answeredQuestions($round),
             ));
         } catch (ThreadActionRefused $refusal) {
-            $card->forceFill(['state' => 'open', 'sent_at' => null, 'sent_by_user_id' => null])->save();
+            $card->forceFill([...$before, 'state' => 'open', 'sent_at' => null, 'sent_by_user_id' => null])->save();
 
             throw $refusal;
         }
