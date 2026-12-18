@@ -117,6 +117,31 @@ test('changing the thumb takes the old reaction back first', function () {
     expect($rating->refresh())->github_reaction_id->toBe(9002)->github_reaction_content->toBe('-1');
 });
 
+test('a thumb flipped while the reaction is posted ends with the new thumb on GitHub', function () {
+    $finding = findingWithComment();
+    $user = linkedUser();
+    $rating = app(ReviewRatings::class)->record($user, $finding, 'up', null, null);
+    $posted = 0;
+    Http::fake([
+        'api.github.com/repos/acme/api/pulls/comments/555/reactions/9001' => Http::response(null, 204),
+        'api.github.com/repos/acme/api/pulls/comments/555/reactions' => function () use ($rating, &$posted) {
+            if (++$posted === 1) {
+                PrReviewRating::query()->whereKey($rating->id)->update(['value' => 'down']);
+            }
+
+            return Http::response(['id' => 9000 + $posted], 201);
+        },
+    ]);
+    $run = ActionRun::factory()->create(['subject_type' => $rating->getMorphClass(), 'subject_id' => $rating->id, 'kind' => PostFindingReactionJob::kindFor($rating->id)]);
+
+    (new PostFindingReactionJob($run->id, $rating->id))->handle();
+
+    Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_ends_with($request->url(), '/reactions/9001'));
+    $rating->refresh();
+    expect($rating->getAttribute('value'))->toBe('down');
+    expect($rating)->github_reaction_id->toBe(9002)->github_reaction_content->toBe('-1')->github_status->toBe('posted');
+});
+
 test('a person who rated in Yak and reacted on GitHub counts once', function () {
     $finding = findingWithComment();
     $user = linkedUser('amorgan');

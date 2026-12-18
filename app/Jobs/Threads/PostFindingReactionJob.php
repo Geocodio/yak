@@ -37,7 +37,6 @@ class PostFindingReactionJob extends ThreadActionJob
         $finding = $rating->finding;
         $user = $rating->user;
         $comment = $finding?->comment;
-        $content = $rating->value === 'up' ? '+1' : '-1';
 
         if ($finding === null || $comment === null || $user === null) {
             $this->settle($rating, 'yak_only');
@@ -51,27 +50,41 @@ class PostFindingReactionJob extends ThreadActionJob
 
         $run->heartbeat('Asking GitHub');
 
-        try {
-            // The person changed their mind: take the other thumb back first, so GitHub shows one.
-            if ($rating->github_reaction_id !== null && $rating->github_reaction_content !== $content) {
-                $github->removeReviewCommentReaction($user, $repoName, $commentId, $rating->github_reaction_id);
-                $rating->forceFill(['github_reaction_id' => null, 'github_reaction_content' => null])->save();
+        // A rating flipped while GitHub was asked joins this run, so the thumb is set again until it matches.
+        for ($round = 0; $round < 3; $round++) {
+            $content = $rating->value === 'up' ? '+1' : '-1';
+
+            try {
+                // The person changed their mind: take the other thumb back first, so GitHub shows one.
+                if ($rating->github_reaction_id !== null && $rating->github_reaction_content !== $content) {
+                    $github->removeReviewCommentReaction($user, $repoName, $commentId, $rating->github_reaction_id);
+                    $rating->forceFill(['github_reaction_id' => null, 'github_reaction_content' => null])->save();
+                }
+
+                $outcome = $github->reactToReviewComment($user, $repoName, $commentId, $content);
+            } catch (GitHubNeedsToken) {
+                $this->settle($rating, 'yak_only');
+                $run->succeed(['outcome' => 'needs_token']);
+
+                return;
+            } catch (\Throwable $failure) {
+                $this->settle($rating, 'failed');
+
+                throw $failure;
             }
 
-            $outcome = $github->reactToReviewComment($user, $repoName, $commentId, $content);
-        } catch (GitHubNeedsToken) {
-            $this->settle($rating, 'yak_only');
-            $run->succeed(['outcome' => 'needs_token']);
+            if ($outcome['ok']) {
+                $rating->forceFill(['github_reaction_id' => $outcome['id'], 'github_reaction_content' => $content])->save();
+            }
 
-            return;
-        } catch (\Throwable $failure) {
-            $this->settle($rating, 'failed');
+            $latest = PrReviewRating::query()->whereKey($rating->id)->value('value');
 
-            throw $failure;
-        }
+            if (! $outcome['ok'] || $latest === null || $latest === $rating->value) {
+                break;
+            }
 
-        if ($outcome['ok']) {
-            $rating->forceFill(['github_reaction_id' => $outcome['id'], 'github_reaction_content' => $content]);
+            $rating->value = $latest;
+            $rating->syncOriginalAttribute('value');
         }
 
         $this->settle($rating, $outcome['ok'] ? 'posted' : 'failed');
