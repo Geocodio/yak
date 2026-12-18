@@ -3,6 +3,6 @@ title: Address review feedback from the thread
 kind: feature
 icon: list-checks
 ---
-- Press Address on a pull request's review and Yak fixes what the code and the review settle, shows its plan with a reason for each item, and asks only what it cannot decide.
-- Anyone who works in the thread can answer Yak's review questions, and replies to teammates wait for one click before they post.
-- On a quick review, tick the findings you want and press Apply; Yak applies them and asks the reviewers to look again.
+- A review bar above the message box carries the one next step: Address the review, answer Yak's decisions, apply a quick review's fixes, or merge once it is ready.
+- Each decision says what Yak found, why it matters and what each option would do, and a note under the options goes to Yak with your answer.
+- Yak may leave a nit as it is with its reason, and Fix it anyway or Don't fix sends Yak your call from the Review tab.
