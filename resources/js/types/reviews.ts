@@ -86,7 +86,7 @@ export type ReviewEvent = {
 export type ThreadReviews = {
     pullRequests: PullRequestReview[];
     events: ReviewEvent[];
-    /** Addressing review feedback from the thread; only while thread reviews are on. */
+    /** Addressing review feedback from the thread; absent while the thread holds no pull request. */
     address?: ReviewAddress;
 };
 

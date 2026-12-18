@@ -22,7 +22,6 @@ use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadPageRevision;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\RedirectResponse;
 
@@ -117,7 +116,7 @@ class ThreadReviewAddressController extends Controller
 
     private function guard(Thread $thread, int $ownerThreadId): void
     {
-        abort_unless(ThreadReviewFlow::enabled() && $ownerThreadId === $thread->id, 404);
+        abort_unless($ownerThreadId === $thread->id, 404);
     }
 
     private function person(): User

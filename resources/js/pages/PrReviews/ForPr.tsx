@@ -32,7 +32,7 @@ type Props = PageProps<{
     modelLabels: Record<string, string>;
     /** The latest re-run of the review, while pending or just finished. */
     actionRun: ActionRun | null;
-    /** Whether a thread holds the pull request; only while thread reviews are on. */
+    /** Whether a thread holds the pull request. */
     threadHold?: PullRequestThreadHold | null;
 }>;
 

@@ -32,15 +32,10 @@ function reviewTool(Thread $thread, string $tool, array $input = []): YakToolRes
     return app(YakToolRouter::class)->handle($thread, new YakToolCall('c1', $tool, $input));
 }
 
-it('lists the tools of the address turn only while thread reviews are on', function (): void {
-    $names = fn (): array => array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
+it('lists the tools of the address turn', function (): void {
+    $names = array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
 
-    expect($names())->toContain('review_items', 'mark_review_item', 'queue_review_reply', 'ask_review_questions', 'update_review_questions', 'request_follow_up_review');
-
-    config()->set('yak.pr_review.thread_reviews', false);
-
-    expect($names())->not->toContain('review_items')
-        ->and(reviewTool($this->thread, 'review_items')->content)->toContain('not available');
+    expect($names)->toContain('review_items', 'mark_review_item', 'queue_review_reply', 'ask_review_questions', 'update_review_questions', 'request_follow_up_review');
 });
 
 it('lists every open finding, also capped ones, and the threads of teammates who may start Yak, and puts them on the plan', function (): void {

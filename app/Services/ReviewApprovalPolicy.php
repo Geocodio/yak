@@ -12,7 +12,6 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Support\ApprovalFloor;
 use App\Support\PathMatcher;
 use Illuminate\Support\Carbon;
@@ -93,7 +92,7 @@ class ReviewApprovalPolicy
         $liveAuthor = (string) ($live['user']['login'] ?? '');
         $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
-            ?? (YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor) && ! ThreadReviewFlow::enabled() ? null : $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null));
+            ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null);
         if ($hold !== null) {
             return [$hold];
         }
@@ -290,8 +289,8 @@ class ReviewApprovalPolicy
             }
         }
 
-        // With thread reviews on, a person who asked for Yak's commits does not change that: Yak never approves its own work.
-        if ($yakCommitTimes !== [] && (ThreadReviewFlow::enabled() || ! YakPullRequests::isPersonDriven($repository->github_full_name, $prNumber, $yakCommitTimes))) {
+        // A person who asked for Yak's commits does not change that: Yak never approves its own work.
+        if ($yakCommitTimes !== []) {
             return 'Yak wrote commits on this pull request.';
         }
 
@@ -528,8 +527,8 @@ class ReviewApprovalPolicy
             }
         }
 
-        // With thread reviews on, a finding a person answered with "don't fix" is closed for the gate.
-        $storedClosed = ThreadReviewFlow::enabled() ? [...$closedStatuses, PrReviewFinding::STATUS_WONT_FIX] : $closedStatuses;
+        // A finding a person answered with "don't fix" is closed for the gate.
+        $storedClosed = [...$closedStatuses, PrReviewFinding::STATUS_WONT_FIX];
 
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($query) => $query->where('pr_url', $prUrl))

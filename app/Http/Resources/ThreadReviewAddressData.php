@@ -18,7 +18,7 @@ use App\Services\Threads\ThreadTurns;
 use App\Support\Markdown;
 
 /**
- * What a thread page shows of addressing review feedback, while thread reviews are on: which pull requests the viewer
+ * What a thread page shows of addressing review feedback: which pull requests the viewer
  * can address and how many items each has, the live plan card of the latest address turn, the review question card,
  * the rounds that finished, and which review cards offer quick Apply. Built from the database alone. The array shapes
  * are the source of truth for `ReviewAddress` in `resources/js/types/reviews.ts`.

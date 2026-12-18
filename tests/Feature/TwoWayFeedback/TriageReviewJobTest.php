@@ -262,7 +262,6 @@ function threadHoldsPullRequest(): void
 }
 
 it('leaves a teammate\'s review on a pull request a thread holds to the address flow', function (string $state) {
-    config()->set('yak.pr_review.thread_reviews', true);
     Queue::fake();
     ReviewFeedbackTriage::fake(['none']);
     fakeReviewApi([['id' => 1, 'body' => 'rename this', 'path' => 'a.php', 'line' => 3, 'diff_hunk' => '@@', 'user' => ['login' => 'alice']]]);
@@ -278,7 +277,6 @@ it('leaves a teammate\'s review on a pull request a thread holds to the address 
 })->with(['changes_requested', 'commented']);
 
 it('still acts on a /yak review of a pull request a thread holds', function (string $body, array $comments) {
-    config()->set('yak.pr_review.thread_reviews', true);
     Queue::fake();
     ReviewFeedbackTriage::fake(['none']);
     fakeReviewApi($comments);
@@ -293,20 +291,13 @@ it('still acts on a /yak review of a pull request a thread holds', function (str
     'in an inline comment' => ['', [['id' => 1, 'body' => '/yak rename this', 'path' => 'a.php', 'line' => 3, 'diff_hunk' => '@@', 'user' => ['login' => 'alice']]]],
 ]);
 
-it('starts a follow-up from a teammate\'s review when thread reviews are off or no thread holds the pull request', function (bool $isOn, bool $isHeld) {
-    config()->set('yak.pr_review.thread_reviews', $isOn);
+it('starts a follow-up from a teammate\'s review when no thread holds the pull request', function () {
     Queue::fake();
     ReviewFeedbackTriage::fake(['none']);
     fakeReviewApi([]);
-    if ($isHeld) {
-        threadHoldsPullRequest();
-    }
 
     $task = yakReviewTask();
     runTriage($task, 'changes_requested', 'The retry loop is wrong.');
 
     expect(YakTask::where('parent_task_id', $task->id)->exists())->toBeTrue();
-})->with([
-    'off, held' => [false, true],
-    'on, not held' => [true, false],
-]);
+});

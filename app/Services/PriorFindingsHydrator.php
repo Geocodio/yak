@@ -6,7 +6,6 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\ParsedPriorFinding;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
-use App\Services\Threads\ThreadReviewFlow;
 use Illuminate\Support\Facades\Log;
 
 class PriorFindingsHydrator
@@ -21,7 +20,7 @@ class PriorFindingsHydrator
      *
      * @param  array<int, string>  $changedFiles
      * @param  bool  $includeResolved  Keep findings whose thread is resolved; approval rounds need every stored finding
-     * @param  \Closure(string): ?string|null  $readFileAtHead  Reads a file at the reviewed commit; with thread reviews on, it tells a won't-fix finding whose lines changed from one that did not
+     * @param  \Closure(string): ?string|null  $readFileAtHead  Reads a file at the reviewed commit; it tells a won't-fix finding whose lines changed from one that did not
      * @return array<int, array{comment_id: int, file: string, line: int, severity: string, category: string, body: string, file_changed_in_this_push: bool, already_answered?: true}>
      */
     public function hydrate(string $repoSlug, int $prNumber, string $prUrl, array $changedFiles, bool $includeResolved = false, ?\Closure $readFileAtHead = null): array
@@ -59,9 +58,8 @@ class PriorFindingsHydrator
         // FIXED / STILL_OUTSTANDING / WITHDRAWN are sticky decisions — even
         // if the reply API failed (resolution_reply_github_id stays null),
         // we don't retry on the next push.
-        // With thread reviews on, a finding an address turn already answered is shown again until a review has
-        // confirmed it (a fixed one), and a won't-fix one when its lines changed.
-        $isThreadReview = ThreadReviewFlow::enabled();
+        // A finding an address turn already answered is shown again until a review has confirmed it (a fixed one),
+        // and a won't-fix one when its lines changed.
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($q) => $q->where('pr_url', $prUrl))
             ->where(fn ($q) => $q
@@ -72,21 +70,17 @@ class PriorFindingsHydrator
                         ->orWhere('resolution_status', ParsedPriorFinding::STATUS_UNTOUCHED)
                     )
                 )
-                ->when($isThreadReview, fn ($answered) => $answered
-                    ->orWhere(fn ($fixed) => $fixed
-                        ->where('resolution_status', ParsedPriorFinding::STATUS_FIXED)
-                        ->whereNotNull('resolution_reply_github_id')
-                        ->whereNull('resolved_in_review_id')
-                    )
-                    ->orWhere('resolution_status', PrReviewFinding::STATUS_WONT_FIX)
+                ->orWhere(fn ($fixed) => $fixed
+                    ->where('resolution_status', ParsedPriorFinding::STATUS_FIXED)
+                    ->whereNotNull('resolution_reply_github_id')
+                    ->whereNull('resolved_in_review_id')
                 )
+                ->orWhere('resolution_status', PrReviewFinding::STATUS_WONT_FIX)
             )
             ->orderBy('created_at')
             ->get();
 
-        $findings = $isThreadReview
-            ? PrReviewFinding::query()->whereIn('pr_review_comment_id', $comments->pluck('id'))->get()->keyBy('pr_review_comment_id')
-            : collect();
+        $findings = PrReviewFinding::query()->whereIn('pr_review_comment_id', $comments->pluck('id'))->get()->keyBy('pr_review_comment_id');
 
         $hydrated = [];
         foreach ($comments as $comment) {

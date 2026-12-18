@@ -16,7 +16,6 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadPageRevision;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadReviews;
 
 /**
@@ -69,7 +68,7 @@ class ReviewAddressRounds
      */
     public function reviewEnded(YakTask $review): void
     {
-        if (! ThreadReviewFlow::enabled() || (string) $review->pr_url === '') {
+        if ((string) $review->pr_url === '') {
             return;
         }
 

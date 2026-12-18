@@ -700,7 +700,23 @@
                         "message": "Usage limit."
                     }
                 }
-            ]
+            ],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/214",
+                        "number": 214,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         },
         "familyLinearIssues": {
             "canEdit": true,

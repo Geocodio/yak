@@ -36,7 +36,7 @@ class StartSecondRound
 
         // A thread's address turn asks for the next round; a quiet period never does. No automatic trigger retries a
         // review that stopped.
-        if (ThreadReviewFlow::enabled() && (($trigger === 'quiet_period' && ThreadReviewFlow::holds($prUrl)) || $this->lastReviewStopped($prUrl))) {
+        if (($trigger === 'quiet_period' && ThreadReviewFlow::holds($prUrl)) || $this->lastReviewStopped($prUrl)) {
             return false;
         }
 

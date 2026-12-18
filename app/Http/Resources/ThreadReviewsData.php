@@ -13,7 +13,6 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadAccess;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadReviews;
 use App\Support\Markdown;
 use Illuminate\Support\Carbon;
@@ -122,10 +121,7 @@ final class ThreadReviewsData
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
-        // Addressing feedback from the thread exists only while thread reviews are on; with them off the prop is unchanged.
-        return ThreadReviewFlow::enabled()
-            ? ['pullRequests' => $pullRequests, 'events' => $events, 'address' => ThreadReviewAddressData::for($thread, $viewer, $rows, $events)]
-            : ['pullRequests' => $pullRequests, 'events' => $events];
+        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => ThreadReviewAddressData::for($thread, $viewer, $rows, $events)];
     }
 
     /**

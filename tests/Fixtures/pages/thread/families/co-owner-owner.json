@@ -902,7 +902,23 @@
                     "glyph": null
                 }
             ],
-            "events": []
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/docs/pull/19",
+                        "number": 19,
+                        "repo": "acme/docs",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         }
     },
     "url": "/threads/thread01",

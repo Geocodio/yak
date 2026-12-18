@@ -151,9 +151,9 @@ The same GitHub App cannot approve its own PRs. Yak-authored PRs stay comment-on
 
 If you customized the review prompt, keep the Risk signals section from the default prompt. Without it, no signals arrive and approval is blocked.
 
-### Reviews in threads (`YAK_PR_REVIEW_THREAD_REVIEWS`)
+### Reviews in threads
 
-An operator switch, off by default; with it off nothing below applies. With it on, for a pull request a thread holds:
+For a pull request a thread holds:
 
 - A teammate's submitted review no longer starts a follow-up turn or re-requests the reviewer. It is synced for the Reviews panel and joins the next address turn. A review or comment that starts with `/yak` still acts directly.
 - No quiet-period review runs after a push. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
@@ -164,7 +164,7 @@ An operator switch, off by default; with it off nothing below applies. With it o
 
 ### Addressing feedback in threads
 
-With `YAK_PR_REVIEW_THREAD_REVIEWS` on, a thread works through the review of the pull requests it holds:
+A thread works through the review of the pull requests it holds:
 
 - **Address N items** (Overview, the header pull request menu) posts "Address the review feedback on #N" as the person's message and starts or joins a turn. Anyone who can drive the thread may press it; a guest thread shows the reviews read-only. On a main thread it covers the pull requests of its sub-threads too, and each sub-thread gets its items once the decisions are made.
 - The turn lists the open items (Yak's findings, also the ones the cap left out, deep review findings, and what teammates who may start Yak asked for), fixes everything the code, the review and the thread settle, and shows a live plan card with one line of why per item. Clicking an item Yak has not reached takes it off the plan.

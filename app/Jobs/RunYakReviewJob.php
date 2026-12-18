@@ -55,7 +55,6 @@ use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
@@ -605,7 +604,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
-            'deepReviewHints' => ThreadReviewFlow::enabled() && $this->task->pr_url !== null
+            'deepReviewHints' => $this->task->pr_url !== null
                 ? app(StaleDeepReviews::class)->hints($this->task->pr_url, (string) $head)
                 : [],
         ];
@@ -760,11 +759,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     continue;
                 }
 
-                // With thread reviews on, a finding an address turn already answered and marked fixed or won't fix is
-                // re-judged here: a confirmed fix resolves the thread without a second reply, and only a different
-                // verdict replies.
-                $wasAnswered = ThreadReviewFlow::enabled()
-                    && $row->resolution_reply_github_id !== null
+                // A finding an address turn already answered and marked fixed or won't fix is re-judged here: a confirmed
+                // fix resolves the thread without a second reply, and only a different verdict replies.
+                $wasAnswered = $row->resolution_reply_github_id !== null
                     && in_array($row->resolution_status, [ParsedPriorFinding::STATUS_FIXED, PrReviewFinding::STATUS_WONT_FIX], true);
 
                 if ($row->resolution_reply_github_id !== null && ! $wasAnswered) {

@@ -12,14 +12,13 @@ use App\Models\User;
 use App\Models\YakTask;
 
 /**
- * A thread of Jane Cooper's holding acme/app#214 with one posted Yak review, thread reviews switched on.
+ * A thread of Jane Cooper's holding acme/app#214 with one posted Yak review.
  *
  * @param  array<string, mixed>  $repository
  * @return array{thread: Thread, jane: User, review: PrReview}
  */
 function addressScenario(array $repository = []): array
 {
-    config()->set('yak.pr_review.thread_reviews', true);
     config()->set('yak.channels.github.installation_id', 42);
     $jane = User::factory()->create(['name' => 'Jane Cooper', 'github_login' => 'jane']);
     Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'is_active' => true, 'pr_review_enabled' => true, ...$repository]);

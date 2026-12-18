@@ -370,8 +370,7 @@ function stoppedRoundReview(): void
     YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'app', 'pr_url' => ROUND_PR_URL, 'external_id' => ROUND_PR_URL, 'status' => TaskStatus::Failed]);
 }
 
-it('schedules no quiet period review on a pull request a thread holds, with thread reviews on', function (bool $isOn, bool $isHeld, bool $isScheduled) {
-    config()->set('yak.pr_review.thread_reviews', $isOn);
+it('schedules no quiet period review on a pull request a thread holds', function (bool $isHeld, bool $isScheduled) {
     fakeRoundGitHub();
     if ($isHeld) {
         threadHoldsRoundPullRequest();
@@ -381,26 +380,20 @@ it('schedules no quiet period review on a pull request a thread holds, with thre
 
     $isScheduled ? Queue::assertPushed(QuietPeriodReviewJob::class) : Queue::assertNotPushed(QuietPeriodReviewJob::class);
 })->with([
-    'off, held' => [false, true, true],
-    'on, not held' => [true, false, true],
-    'on, held' => [true, true, false],
+    'not held' => [false, true],
+    'held' => [true, false],
 ]);
 
-it('starts no quiet period review on a held pull request when the job was queued before', function (bool $isOn, int $expected) {
-    config()->set('yak.pr_review.thread_reviews', $isOn);
+it('starts no quiet period review on a held pull request when the job was queued before', function () {
     fakeRoundGitHub([], 'sha-new', [['status' => 'completed']]);
     threadHoldsRoundPullRequest();
 
     app()->call([new QuietPeriodReviewJob($this->repository->id, 7, 'sha-new'), 'handle']);
 
-    expect(roundReviews())->toBe($expected);
-})->with([
-    'off' => [false, 1],
-    'on' => [true, 0],
-]);
+    expect(roundReviews())->toBe(0);
+});
 
-it('retries a stopped review on no automatic trigger, with thread reviews on', function (string $trigger, bool $isOn, int $expected) {
-    config()->set('yak.pr_review.thread_reviews', $isOn);
+it('retries a stopped review on no automatic trigger', function (string $trigger) {
     stoppedRoundReview();
     fakeRoundGitHub([thread(true, 900)]);
 
@@ -416,18 +409,10 @@ it('retries a stopped review on no automatic trigger, with thread reviews on', f
         ]);
     }
 
-    expect(roundReviews())->toBe($expected);
-})->with([
-    'resolved, off' => ['threads_resolved', false, 1],
-    'resolved, on' => ['threads_resolved', true, 0],
-    'quiet period, off' => ['quiet_period', false, 1],
-    'quiet period, on' => ['quiet_period', true, 0],
-    're-request, off' => ['review_requested', false, 1],
-    're-request, on' => ['review_requested', true, 0],
-]);
+    expect(roundReviews())->toBe(0);
+})->with(['threads_resolved', 'quiet_period', 'review_requested']);
 
-it('still runs a person\'s /yak review after a stopped review, with thread reviews on', function () {
-    config()->set('yak.pr_review.thread_reviews', true);
+it('still runs a person\'s /yak review after a stopped review', function () {
     stoppedRoundReview();
     fakeRoundGitHub();
 
@@ -437,7 +422,6 @@ it('still runs a person\'s /yak review after a stopped review, with thread revie
 });
 
 it('runs a full round for a pull request a thread holds after an address turn, with no deep review forced', function () {
-    config()->set('yak.pr_review.thread_reviews', true);
     Queue::fake();
     threadHoldsRoundPullRequest();
     Http::fake();

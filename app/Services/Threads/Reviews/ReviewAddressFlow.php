@@ -17,7 +17,6 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Arr;
@@ -27,8 +26,7 @@ use Throwable;
 
 /**
  * Addressing review feedback from a thread: the Address and Apply buttons, and the news that reaches a running address
- * turn (a deep review that finished, teammates' new comments, a pull request that merged or closed). Every entry is a
- * no-op while thread reviews are off.
+ * turn (a deep review that finished, teammates' new comments, a pull request that merged or closed).
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  */
@@ -96,10 +94,6 @@ class ReviewAddressFlow
      */
     public function addressable(Thread $thread, User $person, ?int $number, ?string $repo = null): array
     {
-        if (! ThreadReviewFlow::enabled()) {
-            throw self::refused('Addressing review feedback from a thread is off.');
-        }
-
         if (! app(ThreadAccess::class)->canDrive($person, $thread)) {
             throw self::refused('You cannot send messages to this thread.');
         }
@@ -195,7 +189,7 @@ class ReviewAddressFlow
      */
     private function forEachRunningPlan(string $prUrl, callable $each): void
     {
-        if (! ThreadReviewFlow::enabled() || $prUrl === '') {
+        if ($prUrl === '') {
             return;
         }
 

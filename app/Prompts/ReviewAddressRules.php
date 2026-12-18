@@ -3,17 +3,15 @@
 namespace App\Prompts;
 
 use App\Models\Thread;
-use App\Services\Threads\ThreadReviewFlow;
 
 /**
- * What the agent is told about addressing review feedback from a thread. Added to the system prompt in code, only while
- * thread reviews are on, so a thread sees no change while they are off.
+ * What the agent is told about addressing review feedback from a thread. Added to the system prompt in code.
  */
 final class ReviewAddressRules
 {
     public static function text(Thread $thread): ?string
     {
-        if (! ThreadReviewFlow::enabled() || $thread->hasPublicRepoLimits()) {
+        if ($thread->hasPublicRepoLimits()) {
             return null;
         }
 

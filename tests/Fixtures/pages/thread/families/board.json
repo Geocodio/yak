@@ -1093,7 +1093,23 @@
                     "glyph": null
                 }
             ],
-            "events": []
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/12",
+                        "number": 12,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         }
     },
     "url": "/threads/thread01",

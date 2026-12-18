@@ -63,8 +63,7 @@ it('leaves running, finished and same-commit deep reviews alone', function () {
     Http::assertNothingSent();
 });
 
-it('cancels a stale deep review when a newer round is enqueued, with thread reviews on only', function (bool $isOn, string $expected) {
-    config()->set('yak.pr_review.thread_reviews', $isOn);
+it('cancels a stale deep review when a newer round is enqueued', function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     $stale = staleReview('old', 'pending');
     $pullRequest = [
@@ -81,11 +80,8 @@ it('cancels a stale deep review when a newer round is enqueued, with thread revi
 
     $enqueue($this->repository, $pullRequest, 'full');
 
-    expect($stale->refresh()->deep_review['status'])->toBe($expected);
-})->with([
-    'off' => [false, 'pending'],
-    'on' => [true, 'cancelled'],
-]);
+    expect($stale->refresh()->deep_review['status'])->toBe('cancelled');
+});
 
 it('hands what an earlier deep review proved to the next round as hints', function () {
     $old = staleReview('old', 'done');

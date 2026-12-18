@@ -1101,7 +1101,37 @@
                     "withdrawn": 0,
                     "failure": null
                 }
-            ]
+            ],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/214",
+                        "number": 214,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/mobile/pull/41",
+                        "number": 41,
+                        "repo": "acme/mobile",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/website/pull/77",
+                        "number": 77,
+                        "repo": "acme/website",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         },
         "familyLinearIssues": {
             "canEdit": true,

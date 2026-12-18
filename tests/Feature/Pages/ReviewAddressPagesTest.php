@@ -21,7 +21,6 @@ require_once __DIR__ . '/../../Support/ReviewAddressHelpers.php';
  */
 beforeEach(function (): void {
     SavedPage::start();
-    config()->set('yak.pr_review.thread_reviews', true);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com', 'github_login' => 'jane']);
     Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'is_active' => true, 'pr_review_enabled' => true]);
     $this->thread = Thread::factory()->create(['public_id' => 'thread01', 'created_by_user_id' => $this->jane->id, 'title' => 'Export usage as CSV', 'repo' => 'acme/app']);

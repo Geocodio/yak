@@ -570,7 +570,23 @@
                     "glyph": null
                 }
             ],
-            "events": []
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/widgets/pull/123",
+                        "number": 123,
+                        "repo": "acme/widgets",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         }
     },
     "url": "/threads/thread01",

@@ -1679,7 +1679,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => $skipCode->message()]);
         }
 
-        if ($action === 'review_requested' && ThreadReviewFlow::enabled() && app(StartSecondRound::class)->lastReviewStopped((string) ($pr['html_url'] ?? ''))) {
+        if ($action === 'review_requested' && app(StartSecondRound::class)->lastReviewStopped((string) ($pr['html_url'] ?? ''))) {
             return response()->json(['ok' => true, 'skipped' => 'last review stopped']);
         }
 

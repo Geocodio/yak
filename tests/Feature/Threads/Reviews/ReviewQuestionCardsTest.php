@@ -4,7 +4,6 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
-use App\Models\ReviewQuestionCard;
 use App\Models\User;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
@@ -104,11 +103,4 @@ it('sends the answers into the thread, and only once the sender saw the current 
     $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 2])->assertSessionHasNoErrors();
 
     expect($card->refresh()->state)->toBe('sent')->and($card->sent_by_user_id)->toBe($this->jane->id);
-});
-
-it('answers 404 while thread reviews are off', function (): void {
-    $card = ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id]);
-    config()->set('yak.pr_review.thread_reviews', false);
-
-    $this->actingAs($this->jane)->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['CSV']]]])->assertNotFound();
 });

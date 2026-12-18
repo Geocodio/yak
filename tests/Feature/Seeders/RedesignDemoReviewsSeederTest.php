@@ -14,7 +14,6 @@ use App\Services\Threads\ThreadReviews;
 use Database\Seeders\RedesignDemoSeeder;
 
 beforeEach(function (): void {
-    config()->set('yak.pr_review.thread_reviews', true);
     config()->set('yak.channels.github.installation_id', 1);
     $this->seed(RedesignDemoSeeder::class);
     $this->jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();

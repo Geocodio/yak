@@ -50,7 +50,6 @@ use App\Mcp\Tools\WaitForThread;
 use App\Mcp\Tools\YakTool;
 use App\Models\Thread;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
-use App\Services\Threads\ThreadReviewFlow;
 
 /**
  * The list of Yak tool classes, the one place a thread's runner and the local endpoint both read.
@@ -75,7 +74,7 @@ class YakToolCatalog
     ];
 
     /**
-     * The tools of the address turn, listed only while thread reviews are on.
+     * The tools of the address turn.
      *
      * @var list<class-string<YakTool>>
      */
@@ -101,7 +100,7 @@ class YakToolCatalog
      */
     public static function all(): array
     {
-        return self::$fake ?? (ThreadReviewFlow::enabled() ? [...self::TOOLS, ...self::REVIEW_TOOLS] : self::TOOLS);
+        return self::$fake ?? [...self::TOOLS, ...self::REVIEW_TOOLS];
     }
 
     public static function find(string $name): ?YakTool

@@ -9,25 +9,20 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadReviews;
 
 /**
  * Whether a thread holds a pull request, for the pull request's review page and the new-thread form. Yak never fixes or
  * replies on a pull request no thread holds: the page offers to start a thread that takes it over, with the request to
- * address its review filled in. Null while thread reviews are off.
+ * address its review filled in.
  */
 final class PullRequestThreadHoldData
 {
     /**
-     * @return array{isHeld: bool, threadUrl: ?string, startUrl: ?string}|null
+     * @return array{isHeld: bool, threadUrl: ?string, startUrl: ?string}
      */
-    public static function for(string $repoSlug, int $number, ?User $viewer): ?array
+    public static function for(string $repoSlug, int $number, ?User $viewer): array
     {
-        if (! ThreadReviewFlow::enabled()) {
-            return null;
-        }
-
         $holder = ThreadRepository::query()->where('repo', $repoSlug)->where('pull_request_number', $number)->where('role', '!=', RepositoryRole::Context->value)->latest('id')->value('thread_id');
 
         if ($holder === null) {
@@ -47,7 +42,7 @@ final class PullRequestThreadHoldData
      */
     public static function start(?string $address): ?array
     {
-        if (! ThreadReviewFlow::enabled() || $address === null || preg_match('/^([\w.-]+\/[\w.-]+)#(\d+)$/', $address, $match) !== 1) {
+        if ($address === null || preg_match('/^([\w.-]+\/[\w.-]+)#(\d+)$/', $address, $match) !== 1) {
             return null;
         }
 
@@ -69,14 +64,10 @@ final class PullRequestThreadHoldData
     /**
      * Yak's review of an open pull request in the new-thread list, read from what is stored: how many findings are open.
      *
-     * @return array{isReviewed: bool, openFindings: int, mustFix: int}|null
+     * @return array{isReviewed: bool, openFindings: int, mustFix: int}
      */
-    public static function reviewOf(string $pullRequestUrl): ?array
+    public static function reviewOf(string $pullRequestUrl): array
     {
-        if (! ThreadReviewFlow::enabled()) {
-            return null;
-        }
-
         // Only a review the viewer may see is counted.
         if (! PrReview::query()->where('pr_url', $pullRequestUrl)->whereNull('dismissed_at')->exists()) {
             return ['isReviewed' => false, 'openFindings' => 0, 'mustFix' => 0];

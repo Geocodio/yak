@@ -219,17 +219,7 @@ function answeredFindings(): array
     return [$fixed, $wontFix];
 }
 
-it('leaves answered findings out of the prompt while thread reviews are off', function () {
-    answeredFindings();
-
-    $hydrated = app(PriorFindingsHydrator::class)
-        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', ['app/A.php', 'app/B.php'], readFileAtHead: fn (): string => "one\nCHANGED\nthree");
-
-    expect($hydrated)->toBe([]);
-});
-
 it('shows a fixed finding an address turn answered until a review confirms it, and a won\'t-fix one only when its lines changed', function (string $fileAtHead, array $expectedIds) {
-    config()->set('yak.pr_review.thread_reviews', true);
     answeredFindings();
 
     $hydrated = app(PriorFindingsHydrator::class)
@@ -243,7 +233,6 @@ it('shows a fixed finding an address turn answered until a review confirms it, a
 ]);
 
 it('does not show a fixed finding again once a review has confirmed it', function () {
-    config()->set('yak.pr_review.thread_reviews', true);
     [$fixed] = answeredFindings();
     $fixed->update(['resolved_in_review_id' => PrReview::factory()->create()->id]);
 

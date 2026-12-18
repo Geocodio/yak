@@ -923,7 +923,30 @@
                     "glyph": null
                 }
             ],
-            "events": []
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/widgets/pull/7",
+                        "number": 7,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/widgets/pull/12",
+                        "number": 12,
+                        "repo": "acme/website",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": [],
+                "quickApply": []
+            }
         }
     },
     "url": "/threads/thread01",

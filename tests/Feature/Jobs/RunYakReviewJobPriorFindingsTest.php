@@ -222,7 +222,6 @@ it('falls back to today\'s incremental flow when GraphQL fetch fails', function 
 });
 
 it('resolves a thread it confirms fixed without a second reply when an address turn already answered it', function () {
-    config()->set('yak.pr_review.thread_reviews', true);
     $repliedTo = [];
     $resolved = [];
     [$task] = array_values(bootIncrementalScenario(function ($github) use (&$repliedTo, &$resolved) {
@@ -248,7 +247,6 @@ it('resolves a thread it confirms fixed without a second reply when an address t
 });
 
 it('replies again when its verdict differs from an address turn that marked the finding fixed', function () {
-    config()->set('yak.pr_review.thread_reviews', true);
     $repliedTo = [];
     [$task] = array_values(bootIncrementalScenario(function ($github) use (&$repliedTo) {
         $github->shouldReceive('replyToReviewComment')->andReturnUsing(function ($_id, $_slug, $_pr, $commentId, $body) use (&$repliedTo) {
@@ -266,21 +264,4 @@ it('replies again when its verdict differs from an address turn that marked the 
     expect($repliedTo[1002])->toBe('Still busted on line 9.')
         ->and($row->resolution_status)->toBe('still_outstanding')
         ->and($row->resolution_reply_github_id)->toBe(70_000 + 1002);
-});
-
-it('keeps the reply-once behaviour for an answered finding while thread reviews are off', function () {
-    $repliedTo = [];
-    [$task] = array_values(bootIncrementalScenario(function ($github) use (&$repliedTo) {
-        $github->shouldReceive('replyToReviewComment')->andReturnUsing(function ($_id, $_slug, $_pr, $commentId) use (&$repliedTo) {
-            $repliedTo[] = $commentId;
-
-            return ['id' => 70_000 + $commentId];
-        });
-        $github->shouldReceive('resolveReviewThread')->never();
-    }));
-    PrReviewComment::where('github_comment_id', 1002)->update(['resolution_status' => 'fixed', 'resolution_reply_github_id' => 99]);
-
-    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
-
-    expect($repliedTo)->toBe([1001]);
 });

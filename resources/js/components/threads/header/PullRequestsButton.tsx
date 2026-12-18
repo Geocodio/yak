@@ -48,7 +48,7 @@ function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateT
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback; only while thread reviews are on. */ address?: ReviewAddress; /** The reviews of these pull requests, as one chip. */ review?: ReviewGlyph | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback. */ address?: ReviewAddress; /** The reviews of these pull requests, as one chip. */ review?: ReviewGlyph | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;

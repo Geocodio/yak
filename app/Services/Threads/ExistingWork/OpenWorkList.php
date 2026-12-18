@@ -222,9 +222,7 @@ class OpenWorkList
             $threads = $this->threads->find($viewer, $pullRequest['repo'], [$pullRequest['number']], [$pullRequest['branch']]);
 
             $attached = [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
-            $review = PullRequestThreadHoldData::reviewOf($pullRequest['url']);
-
-            return $review === null ? $attached : [...$attached, 'review' => $review];
+            return [...$attached, 'review' => PullRequestThreadHoldData::reviewOf($pullRequest['url'])];
         }, $pullRequests);
     }
 

@@ -65,14 +65,6 @@ it('leaves a guest thread read-only and refuses a pull request the thread does n
     expect(ThreadReviewsData::for($guest, $this->jane)['address']['pullRequests'][0]['canAddress'])->toBeFalse();
 });
 
-it('changes nothing while thread reviews are off', function (): void {
-    config()->set('yak.pr_review.thread_reviews', false);
-
-    expect(ThreadReviewsData::for($this->thread, $this->jane))->not->toHaveKey('address');
-    expect(PullRequestThreadHoldData::for('acme/app', 214, $this->jane))->toBeNull();
-    $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('error', 'Addressing review feedback from a thread is off.');
-});
-
 it('covers the pull requests of sub-threads from the main thread, and leaves their follow-up review to them', function (): void {
     $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
     YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/128']);
@@ -161,10 +153,6 @@ it('offers Apply on a quick review only until Yak addresses the feedback', funct
     expect($quickApply())->toBe([]);
 });
 
-it('tells the agent to settle most feedback itself, only while thread reviews are on', function (): void {
+it('tells the agent to settle most feedback itself', function (): void {
     expect(ReviewAddressRules::text($this->thread))->toContain('Handle most feedback on your own')->toContain('Ask only when the answer is not in the repository');
-
-    config()->set('yak.pr_review.thread_reviews', false);
-
-    expect(ReviewAddressRules::text($this->thread))->toBeNull();
 });

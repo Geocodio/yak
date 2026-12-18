@@ -18,7 +18,6 @@ set_env() {
 }
 
 [ -f .env ] || cp .env.example .env
-set_env YAK_PR_REVIEW_THREAD_REVIEWS true
 # The Preview panel shows the app in a frame on another site, where a browser only sends a Secure, SameSite=None,
 # partitioned cookie; without it every page loses its session and bounces to sign-in.
 set_env SESSION_SAME_SITE none
