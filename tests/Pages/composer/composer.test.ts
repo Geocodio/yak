@@ -157,8 +157,8 @@ test.describe('the working bar', () => {
     test('says Yak is working and for how long, above the composer', async ({ yak, page }) => {
         await yak.open('thread/composer/running');
 
-        // The page opens at the time it was saved, twenty minutes into the turn.
-        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 20m \d{2}s$/);
+        // The page opens at the time it was saved; the clock counts from when the agent started, nineteen minutes earlier.
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 19m \d{2}s$/);
     });
 
     test('is not there while Claude is idle', async ({ yak, page }) => {
