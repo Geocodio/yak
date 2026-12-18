@@ -200,7 +200,7 @@ class RenderQaCheck
     }
 
     /**
-     * Bounds read as whole seconds in the message: `30-180s`, not `30.0-180.0s`.
+     * Bounds read as whole seconds in the message: `10-120s`, not `10.0-120.0s`.
      */
     private static function trimZeros(float $seconds): string
     {

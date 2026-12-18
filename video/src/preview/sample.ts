@@ -9,15 +9,13 @@ export const SAMPLE_SCRIPT: Script = {
   version: 3,
   task: { id: 1, repo: 'acme/example-site', pr: 128 },
   title: 'Sample walkthrough for the video theme',
-  intro:
-    'This preview shows how the title card, chapter cards, captions and summary card look with the current theme.',
-  summary: ['Title and chapter cards', 'Captions and spotlight', 'Summary card and accent colour'],
-  outro: 'That is the whole cut. Save the theme to use it for every walkthrough.',
+  summary: ['Captions and the focus ring', 'Progress bar', 'Recap card and checkmarks'],
+  outro: 'Not shown: the voiceover, which plays only in a rendered video.',
   shots: [
     {
       id: 'sample',
       chapter: 'Sample chapter',
-      say: 'Captions sit in a lower third with the accent colour as the left rule, over the page being demonstrated.',
+      say: 'Captions name what changed, with the accent colour as the left rule.',
     },
   ],
 };

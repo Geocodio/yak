@@ -53,7 +53,7 @@ export type VideoThemeData = {
     fontPickerHref: string;
 };
 
-export type BlockKind = 'title' | 'chapter' | 'shot' | 'summary';
+export type BlockKind = 'shot' | 'focus' | 'summary';
 
 export type McpServerRow = {
     name: string; // e.g. "linear", "plugin:figma:figma"
