@@ -186,7 +186,7 @@ class SessionFileController extends Controller
      */
     private function isRaw(Request $request): bool
     {
-        return $request->header('Content-Type') === 'application/octet-stream';
+        return str_starts_with((string) $request->header('Content-Type'), 'application/octet-stream');
     }
 
     /**

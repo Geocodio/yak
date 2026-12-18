@@ -4,6 +4,7 @@ package session
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -79,7 +80,7 @@ func (s Store) Append(ctx context.Context, threadID int, f AppendRequest) (int64
 	q.Set("offset", strconv.FormatInt(f.Offset, 10))
 	q.Set("chunk_sha256", hexSum(f.Chunk))
 	q.Set("tail_sha256", hexSum(f.Tail))
-	err := s.Client.Upload(ctx, http.MethodPost, sessionPath(threadID, "append"), q, f.Chunk, &out)
+	err := s.upload(ctx, http.MethodPost, sessionPath(threadID, "append"), q, "chunk", f.Chunk, &out)
 	if e, ok := api.AsError(err); ok && e.Status == http.StatusConflict && e.Code == "session_conflict" {
 		length, _ := e.Body["length"].(float64)
 		if e.Body["reason"] == "gap" {
@@ -111,8 +112,33 @@ func (s Store) PutFile(ctx context.Context, threadID int, sessionID, relPath str
 	var out struct {
 		Stored bool `json:"stored"`
 	}
-	err := s.Client.Upload(ctx, http.MethodPut, sessionPath(threadID, "file"), fileQuery(sessionID, relPath), content, &out)
+	err := s.upload(ctx, http.MethodPut, sessionPath(threadID, "file"), fileQuery(sessionID, relPath), "content", content, &out)
 	return out.Stored, err
+}
+
+// upload sends payload as a raw body. A Yak server older than raw uploads asks for the bytes in a JSON field
+// instead, so the call is sent again that way, base64 in JSON.
+func (s Store) upload(ctx context.Context, method, path string, query url.Values, field string, payload []byte, out any) error {
+	err := s.Client.Upload(ctx, method, path, query, payload, out)
+	if !wantsField(err, field) {
+		return err
+	}
+	body := map[string]any{field: base64.StdEncoding.EncodeToString(payload)}
+	for name := range query {
+		body[name] = query.Get(name)
+	}
+	return s.Client.Do(ctx, method, path, body, out)
+}
+
+// wantsField says whether err is a validation failure that names field.
+func wantsField(err error, field string) bool {
+	e, ok := api.AsError(err)
+	if !ok || e.Status != http.StatusUnprocessableEntity {
+		return false
+	}
+	errs, _ := e.Details["errors"].(map[string]any)
+	_, named := errs[field]
+	return named
 }
 
 // Files lists the stored files of a session id.
