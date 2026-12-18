@@ -950,7 +950,10 @@
                         "repo": "acme/app",
                         "url": "https://github.com/acme/app/pull/214",
                         "headSha": "a41c9e2000000000000000000000000000000000",
-                        "title": "Export usage as CSV"
+                        "title": "Export usage as CSV",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "reviewed",
@@ -996,7 +999,9 @@
                         "tone": "fail",
                         "mustFix": 0,
                         "activity": null
-                    }
+                    },
+                    "canReviewOnce": false,
+                    "reviewOnce": null
                 },
                 {
                     "pullRequest": {
@@ -1004,7 +1009,10 @@
                         "repo": "acme/mobile",
                         "url": "https://github.com/acme/mobile/pull/41",
                         "headSha": null,
-                        "title": "Mobile export"
+                        "title": "Mobile export",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -1034,7 +1042,9 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/mobile/41",
                     "canRequestReview": false,
-                    "glyph": null
+                    "glyph": null,
+                    "canReviewOnce": false,
+                    "reviewOnce": null
                 },
                 {
                     "pullRequest": {
@@ -1042,7 +1052,10 @@
                         "repo": "acme/website",
                         "url": "https://github.com/acme/website/pull/77",
                         "headSha": null,
-                        "title": "Website export"
+                        "title": "Website export",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "reviewing",
@@ -1076,7 +1089,9 @@
                         "tone": null,
                         "mustFix": 0,
                         "activity": "running"
-                    }
+                    },
+                    "canReviewOnce": false,
+                    "reviewOnce": null
                 }
             ],
             "events": [

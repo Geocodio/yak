@@ -642,7 +642,10 @@
                         "repo": "acme/app",
                         "url": "https://github.com/acme/app/pull/214",
                         "headSha": "a41c9e2000000000000000000000000000000000",
-                        "title": "Export usage as CSV"
+                        "title": "Export usage as CSV",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "reviewed",
@@ -684,7 +687,9 @@
                         "tone": "fail",
                         "mustFix": 1,
                         "activity": null
-                    }
+                    },
+                    "canReviewOnce": false,
+                    "reviewOnce": null
                 }
             ],
             "events": [
@@ -1008,7 +1013,8 @@
                                     "number": 214,
                                     "repo": "acme/app"
                                 }
-                            }
+                            },
+                            "draft": null
                         },
                         {
                             "id": "s2",
@@ -1048,7 +1054,8 @@
                                     "number": 214,
                                     "repo": "acme/app"
                                 }
-                            }
+                            },
+                            "draft": null
                         },
                         {
                             "id": "s3",
@@ -1075,7 +1082,8 @@
                                 }
                             ],
                             "answer": null,
-                            "finding": null
+                            "finding": null,
+                            "draft": null
                         }
                     ]
                 },

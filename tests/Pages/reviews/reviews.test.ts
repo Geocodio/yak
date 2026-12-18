@@ -24,7 +24,7 @@ test.describe('the Reviews group of the Overview', () => {
 
         await expect(page.getByTestId('overview-reviews').getByRole('listitem')).toHaveCount(3);
         await expect(page.getByTestId('review-line-41')).toContainText('Not reviewed yet');
-        await expect(page.getByTestId('review-line-77')).toContainText('Yak is reviewing');
+        await expect(page.getByTestId('review-line-77')).toContainText('Reviewing');
         await expect(page.getByTestId('review-line-77')).toHaveAttribute('data-tone', 'info');
     });
 
@@ -48,7 +48,7 @@ test('the bar keeps Retry locked until the usage limit resets, and the conversat
     });
     const primary = page.getByTestId('review-bar-primary');
 
-    await expect(page.getByTestId('review-bar-status')).toContainText("Round 1 stopped at the usage limit. Yak won't retry on its own.");
+    await expect(page.getByTestId('review-bar-status')).toContainText('Review stopped at the usage limit.');
     await expect(primary).toBeDisabled();
     await expect(primary).toHaveText('Retry at 11:30 AM');
     await expect(page.getByTestId('review-stopped-line')).toContainText("Yak's review of #214 stopped");

@@ -29,7 +29,7 @@ test.describe('the review bar and the Review tab', () => {
         expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/answers')).body.answers).toEqual({ s1: { choices: ['Team only'], other: null } });
         await bar.getByTestId('bar-decision-note').fill('Finance also wants the month in the sheet name.');
         await bar.getByTestId('bar-next-decision').click();
-        expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/answers', 2)).body.answers).toEqual({ s1: { choices: [], other: 'Finance also wants the month in the sheet name.' } });
+        expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/answers', 2)).body.answers).toEqual({ s1: { choices: ['Team only'], other: 'Finance also wants the month in the sheet name.' } });
         await expect(bar.getByTestId('bar-decision-card')).toHaveAttribute('data-step', 's2');
 
         await bar.getByTestId('review-bar-collapse').click();
@@ -114,5 +114,61 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('review-queue')).toBeHidden();
         await page.getByTestId('review-back').click();
         await expect(page.getByTestId('review-queue')).toBeVisible();
+    });
+});
+
+test.describe('before, around and after a review', () => {
+    test('says a review is queued, offers to review a skipped pull request once, keeps an answer that did not send, and reads a merged one as a record', async ({ yak, page }) => {
+        const firstReview = (props: { reviews: ThreadReviews }, review: Partial<ThreadReviews['pullRequests'][number]>) => {
+            Object.assign(props.reviews.pullRequests[0], { round: 0, verdict: null, ...review });
+            Object.assign(tabOf(props), { items: [], rounds: [], commits: [] });
+            if (props.reviews.address !== undefined) {
+                props.reviews.address.questions = null;
+            }
+        };
+
+        await yak.open('thread/reviews/address-running', (props) => firstReview(props, { state: 'queued' }));
+        await expect(page.getByTestId('review-bar-status')).toHaveText('Review of #214 queued.');
+        await expect(page.getByTestId('review-line-214')).toContainText('Review queued');
+        await page.getByTestId('review-bar-open-review').click();
+        await expect(page.getByTestId('review-empty-title')).toHaveText('Review starts in a moment');
+
+        await yak.open('thread/reviews/address-running', (props) => firstReview(props, { state: 'skipped', skip: { code: 'fork', reason: 'From a fork' }, canReviewOnce: true }));
+        await expect(page.getByTestId('review-bar')).toHaveCount(0);
+        await expect(page.getByTestId('review-line-214')).toContainText('Skipped · fork');
+        await page.getByTestId('overview-reviews-open').click();
+        await expect(page.getByTestId('review-empty-title')).toHaveText('Not reviewed: opened from a fork');
+        await page.getByTestId('review-once').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/reviews/214/once')).body.repo).toBe('acme/app');
+
+        // A send that fails keeps the pick and the note, and says so.
+        await yak.open('thread/reviews/address-running', (props) => {
+            for (const step of props.reviews.address?.questions?.steps ?? []) {
+                step.answer = { choices: [step.options[0].label], other: null, byName: 'Jane Cooper', at: '2026-03-02T09:29:00+00:00' };
+            }
+            const first = props.reviews.address?.questions?.steps[0];
+            if (first !== undefined) {
+                first.draft = { choices: [first.options[1].label], other: 'Use the team’s short name.' };
+            }
+        });
+        yak.answer('POST', '/threads/thread01/review-questions/1/send', { status: 500, body: 'Server error' });
+        await page.getByTestId('review-bar-primary').click();
+        await expect(page.getByTestId('bar-option-s1-1')).toHaveAttribute('aria-checked', 'true');
+        await expect(page.getByTestId('bar-decision-note')).toHaveValue('Use the team’s short name.');
+        await page.getByTestId('bar-send-answers').click();
+        await expect(page.getByTestId('bar-decision-error')).toContainText("Couldn't send. Your answer is kept.");
+        await expect(page.getByTestId('bar-decision-note')).toHaveValue('Use the team’s short name.');
+
+        await yak.open('thread/reviews/address-running', (props) => {
+            props.reviews.pullRequests[0].pullRequest.state = 'merged';
+        });
+        await expect(page.getByTestId('review-bar')).toHaveCount(0);
+        await expect(page.getByTestId('review-line-214')).toContainText('Merged');
+        await page.getByTestId('overview-reviews-open').click();
+        await expect(page.getByTestId('review-headline-title')).toHaveText('Merged');
+        await expect(page.getByTestId('review-pr-state')).toHaveText('Merged');
+        await page.getByTestId('review-item-finding:2').click();
+        await expect(page.getByTestId('tab-option-s1-0')).toBeDisabled();
+        await expect(page.getByTestId('tab-send-answers')).toHaveCount(0);
     });
 });

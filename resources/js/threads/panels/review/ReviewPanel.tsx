@@ -16,7 +16,7 @@ import type { PanelProps } from '@/threads/panels';
 import type { PullRequestReview, ReviewTabItem } from '@/types/reviews';
 import { DecisionCard } from './DecisionCard';
 import { ReviewItemDetail } from './ReviewItemDetail';
-import { HelpTip, Sentence, StatusMark, TONE_DOT, TONE_TEXT } from './ReviewParts';
+import { ErrorLine, HelpTip, Sentence, StatusMark, TONE_DOT, TONE_TEXT } from './ReviewParts';
 import { barOf, countsOf, emptyOf, focusOf, headlineOf, meterOf, phaseOf, queueOf, roundOutcome, roundSentence, statusLineOf, statusOf, timelineOf, viewsOf, yakGroupText, type ReviewView, type TabEmpty, type TimelineLink, type TimelineNode, type Tone } from './reviewTab';
 import { useReviewCodeActions } from './reviewFocus';
 import { CompareView, ReadyView, RoundView } from './ReviewViews';
@@ -685,10 +685,16 @@ export function ReviewPanel(props: PanelProps) {
                 <DecisionCard threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} isWaking={thread.sandboxState === 'starting'} where="tab" onlyStepId={item.stepId} onSelectStep={(stepId) => { const next = view.tab.items.find((candidate) => candidate.stepId === stepId); if (next !== undefined) { select(next.key); } }} diff={diff} onOpenFile={onOpenFile} />
             </div>
         );
+    } else if (item !== null) {
+        // The item itself comes with the page; only its code, evidence and discussion wait for the tab's own read.
+        const loadError = findings === null && findingsError !== null && item.findingId !== null ? (
+            <ErrorLine tip={{ title: "Couldn't load", text: `${findingsError} Your answers are not affected.` }} actions={<button type="button" onClick={reload} className="cursor-pointer text-accent-text hover:underline" data-testid="review-load-retry">Retry</button>} testId="review-load-error">
+                Couldn't load the details.
+            </ErrorLine>
+        ) : null;
+        detail = <ReviewItemDetail {...props} canDrive={canAct} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} back={<>{back}{loadError}</>} />;
     } else if (findings === null && findingsError !== null) {
         detail = <LoadError error={findingsError} onRetry={reload} />;
-    } else if (item !== null) {
-        detail = <ReviewItemDetail {...props} canDrive={canAct} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} back={back} />;
     } else {
         detail = <p className="m-auto p-8 text-center text-[13px] text-muted" data-testid="review-detail-empty">{view.tab.items.length === 0 ? 'No review items yet.' : 'Pick an item to see it here.'}</p>;
     }
