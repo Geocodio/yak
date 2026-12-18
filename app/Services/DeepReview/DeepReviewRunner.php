@@ -162,12 +162,14 @@ class DeepReviewRunner
 
         // Spread the held reviews over the first minutes after the reset, so they do not all start at once.
         $until = CarbonImmutable::instance($reading->resets_at)->addSeconds(random_int(60, 600));
-        $percent = (int) round($reading->utilisation * 100);
+        // The pull request page and the task log are read by everyone, and the usage of a person's own account is theirs.
+        $percent = $account->isSystem() ? (int) round($reading->utilisation * 100) : null;
+        $usage = $percent === null ? 'near' : "at {$percent}% of";
 
-        $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->name, 'percent' => $percent, 'until' => $until->toIso8601String()]]);
-        TaskLogger::warning($task, "Deep review waits: Claude account {$account->name} is at {$percent}% of its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
+        $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->teamName(), 'percent' => $percent, 'until' => $until->toIso8601String()]]);
+        TaskLogger::warning($task, "Deep review waits: Claude account {$account->teamName()} is {$usage} its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
             'claude_account_id' => $account->id,
-            'utilisation' => $reading->utilisation,
+            ...($percent === null ? [] : ['utilisation' => $reading->utilisation]),
             'until' => $until->toIso8601String(),
         ]);
 

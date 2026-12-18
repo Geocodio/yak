@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -117,6 +118,12 @@ class ClaudeAccount extends Model
     public function isSystem(): bool
     {
         return $this->owner_user_id === null;
+    }
+
+    /** What everyone may read: the name of a shared account, and only whose account a person's own is. */
+    public function teamName(): string
+    {
+        return $this->isSystem() ? $this->name : Str::before((string) $this->owner?->name, ' ') . "'s account";
     }
 
     public function isUsable(): bool

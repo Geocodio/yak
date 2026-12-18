@@ -99,7 +99,7 @@ export type PrReviewPipeline = {
     first: { state: PipelineNodeState; model: string | null; steps: number | null; costUsd: number | null; startedAt: string | null; finishedAt: string | null };
     decision: { state: PipelineNodeState; result: 'yes' | 'not_needed' | 'off' | 'failed' | null; reasons: string[] };
     postFirst: { state: PipelineNodeState; at: string | null; event: string | null };
-    lead: { state: PipelineNodeState; model: string | null; steps: number | null; stepLimit: number; costUsd: number | null; startedAt: string | null; finishedAt: string | null; failure: string | null; held: { account: string; percent: number; until: string } | null };
+    lead: { state: PipelineNodeState; model: string | null; steps: number | null; stepLimit: number; costUsd: number | null; startedAt: string | null; finishedAt: string | null; failure: string | null; held: { account: string; percent: number | null; until: string } | null };
     specialists: PrReviewPipelineSpecialist[];
     merge: { state: PipelineNodeState; candidates: number | null };
     prove: { state: PipelineNodeState; total: number | null; done: number; current: number | null; candidates: PrReviewPipelineCandidate[] };

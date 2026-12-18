@@ -127,7 +127,7 @@ final class ClaudeAccountRoutesData
 
             $rows[] = [
                 'id' => $account->id,
-                'name' => $isVisible ? $account->name : strtok((string) $account->owner?->name, ' ') . "'s account",
+                'name' => $isVisible ? $account->name : $account->teamName(),
                 'icon' => $account->icon->value,
                 'color' => $account->color->value,
                 'isShared' => $account->isSystem(),

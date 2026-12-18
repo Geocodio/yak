@@ -16,6 +16,7 @@ use App\Http\Resources\PrReviewPipelineData;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\RunYakReviewJob;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
@@ -628,6 +629,21 @@ it('holds the deep run until the 5-hour window resets when the account is near i
         ->toContain('Deep review waits: Claude account Shared is at 86% of its 5-hour limit')
         ->and(PrReviewPipelineData::for($task->fresh(), $review)['lead']['held'])->toBe($held);
     $job->assertReleased((int) ceil(now()->diffInSeconds(CarbonImmutable::parse($held['until']))));
+});
+
+it('keeps the name and the usage of a routed personal account out of the review page and the log', function () {
+    $personal = ClaudeAccount::factory()->for(User::factory()->create(['name' => 'Jane Cooper']), 'owner')->create(['name' => 'Secret side project']);
+    ClaudeAccountUsageSample::factory()->for($personal)->fiveHour()->create(['utilisation' => 0.86, 'resets_at' => now()->addHours(2)]);
+    ClaudeAccountRoute::factory()->create(['claude_account_id' => $personal->id]);
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $log = TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'like', 'Deep review waits%')->sole();
+    expect($review->deep_review['held'])->toMatchArray(['account' => "Jane's account", 'percent' => null])
+        ->and($log->message)->toContain("Claude account Jane's account is near its 5-hour limit")
+        ->and(json_encode([$review->deep_review, $log->toArray()]))->not->toContain('Secret side project')->not->toContain('0.86')->not->toContain('86%');
 });
 
 it('reads the usage of the account that covers the shared one', function () {
