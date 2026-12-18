@@ -336,11 +336,21 @@ test('hides the .yak strip actions from a member', async ({ yak, page }) => {
 test('keeps the account choice of a member editable while the settings are read-only', async ({ yak, page }) => {
     await yak.open('repositories/settings/accounts', (props) => {
         props.header.canEdit = false;
-        props.claudeAccounts.canChangeUnattended = false;
+        props.claudeAccounts.routing.canRouteTeamWork = false;
     });
 
     await expect(page.getByTestId('settings-read-only')).toHaveCount(0);
     await expect(page.locator('fieldset[disabled]')).toHaveCount(0);
     await expect(page.getByTestId('no-accounts')).toBeVisible();
-    await expect(page.getByTestId('unattended-readonly')).toBeVisible();
+    await expect(page.getByTestId('route-acme/site-reviews')).toBeDisabled();
+});
+
+test('the settings name the shared account that a person put their threads on', async ({ yak, page }) => {
+    await yak.open('repositories/settings/accounts', (props) => {
+        const shared = props.claudeAccounts.accounts[0];
+        props.claudeAccounts.accounts = [{ ...shared, id: 2, name: 'Personal', isSystem: false, isDefault: true }, shared];
+        props.claudeAccounts.mySetting.accountId = shared.id;
+    });
+
+    await expect(page.getByTestId('resolved')).toContainText('Yak Acme');
 });

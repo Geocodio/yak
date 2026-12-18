@@ -89,9 +89,9 @@ it('cancels a stale deep review when a newer round is enqueued', function () {
     ];
     app()->instance(EnqueuePrReview::class, $enqueue = new class extends EnqueuePrReview
     {
-        public function originSkipReason(Repository $repository, array $pr): ?string
+        public function originSkipCodes(Repository $repository, array $pr): array
         {
-            return null;
+            return [];
         }
     });
 

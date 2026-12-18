@@ -340,7 +340,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "address-1",
+                "uuid": "3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101",
                 "text": "Address the review feedback on #214",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -1392,7 +1392,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1634d7256e3a5fdfe379344732a7cc3f",
+    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1423,7 +1423,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "40e4559d2c76"
+                        "showKey": "24991e3f053d"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1437,7 +1437,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "ebf359e6aae6"
+                        "showKey": "e820471530f5"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1451,7 +1451,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "eca459e0b0dc"
+                        "showKey": "c718691e0537"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

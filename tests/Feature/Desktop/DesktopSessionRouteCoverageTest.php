@@ -256,7 +256,6 @@ function desktopCoverageAllowed(): array
             'repos.bulk-store',
             'repos.store',
             'repos.toggle-active',
-            'repos.unattended-claude-account.update',
             'repos.update',
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
@@ -276,6 +275,10 @@ function desktopCoverageAllowed(): array
             'prompts.preview',
             'prompts.update',
             'settings.claude-accounts.rotate',
+            'settings.claude-accounts.routes.update',
+            'settings.claude-accounts.stand-in.destroy',
+            'settings.claude-accounts.stand-in.store',
+            'settings.claude-accounts.stopped-reviews.run',
             'settings.claude-accounts.store',
             'settings.claude-accounts.update',
             'settings.linear.update',

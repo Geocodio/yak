@@ -14,7 +14,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 
 it('is idle on an open thread without a running turn', function () {
-    $account = ClaudeAccount::factory()->create(['name' => 'Work']);
+    $account = ClaudeAccount::factory()->system()->create(['name' => 'Work']);
     $thread = Thread::factory()->create(['model' => 'opus', 'claude_account_id' => $account->id]);
 
     $composer = ThreadComposerData::for($thread, User::factory()->create());
@@ -30,6 +30,7 @@ it('is idle on an open thread without a running turn', function () {
         'context' => null,
         'autoCompact' => null,
         'turn' => null,
+        'conflicts' => null,
         'draft' => '',
     ]);
 });

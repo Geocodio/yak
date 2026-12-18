@@ -4,7 +4,10 @@ use App\Enums\ClaudeAccountColor;
 use App\Enums\ClaudeAccountIcon;
 use App\Enums\ClaudeAccountStatus;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\User;
+use App\Services\ClaudeAccounts\UsageReadings;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 it('has appearance defaults and system leaves no owner', function () {
@@ -71,4 +74,34 @@ it('scopes checked accounts', function () {
     ClaudeAccount::factory()->create();
     $checked = ClaudeAccount::factory()->create(['validated_at' => now()]);
     expect(ClaudeAccount::query()->checked()->pluck('id')->all())->toBe([$checked->id]);
+});
+
+it('never believes a reset time in the past or beyond the longest limit', function () {
+    $this->freezeSecond();
+    $account = ClaudeAccount::factory()->create();
+    $fallback = now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes'))->toIso8601String();
+    $recorded = function (?CarbonImmutable $resetsAt) use ($account): ?string {
+        $account->recordUsageLimit($resetsAt);
+
+        return $account->fresh()->usage_limit_resets_at?->toIso8601String();
+    };
+
+    expect($recorded(CarbonImmutable::now()->addYears(3)))->toBe($fallback);
+
+    $weekly = CarbonImmutable::now()->addDays(7);
+    expect($recorded($weekly))->toBe($weekly->toIso8601String())
+        ->and($recorded(null))->toBe($weekly->toIso8601String())
+        ->and($recorded(CarbonImmutable::now()->addYears(3)))->toBe($weekly->toIso8601String())
+        ->and($recorded(CarbonImmutable::now()->subMinute()))->toBe($weekly->toIso8601String());
+});
+
+it('keeps no usage reading with a reset time beyond its window', function () {
+    $account = ClaudeAccount::factory()->create();
+    $line = fn (int $resetsAt): array => ['type' => 'rate_limit_event', 'rate_limit_info' => ['unifiedWindows' => ['five_hour' => ['utilization' => 1, 'status' => 'rejected', 'resetsAt' => $resetsAt]]]];
+
+    app(UsageReadings::class)->record($account, $line(now()->addDays(2)->getTimestamp()), now());
+    expect(ClaudeAccountUsageSample::query()->count())->toBe(0);
+
+    app(UsageReadings::class)->record($account, $line(now()->addHours(3)->getTimestamp()), now());
+    expect(ClaudeAccountUsageSample::query()->count())->toBe(1);
 });

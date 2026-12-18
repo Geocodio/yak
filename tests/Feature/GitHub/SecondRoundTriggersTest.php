@@ -4,6 +4,7 @@ use App\Actions\EnqueuePrReview;
 use App\Actions\StartSecondRound;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\QuietPeriodReviewJob;
@@ -12,6 +13,7 @@ use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
@@ -313,6 +315,17 @@ it('reviews a new commit on /yak review after a clean review, at any level', fun
     expect(roundReviews())->toBe(1)
         ->and(answersOnPullRequest())->toBe([]);
 });
+
+it('runs the review of a commit again on /yak review when its Claude account stopped the deep review', function (?string $stoppedBy, int $expected) {
+    TaskRun::factory()->create(['yak_task_id' => $this->review->yak_task_id, 'kind' => TaskRunKind::Review]);
+    TaskRun::factory()->create(['yak_task_id' => $this->review->yak_task_id, 'kind' => TaskRunKind::ReviewDeep, 'error_subtype' => $stoppedBy]);
+    YakTask::query()->whereKey($this->review->yak_task_id)->update(['pr_url' => ROUND_PR_URL, 'status' => TaskStatus::Success]);
+    fakeRoundGitHub(headSha: 'sha-old');
+
+    requestReview();
+
+    expect(roundReviews())->toBe($expected);
+})->with(['usage limit' => ['usage_limit', 1], 'broken secret' => ['auth_failed', 1], 'finished' => [null, 0]]);
 
 it('answers /yak review when no review starts', function (string $case, string $answer) {
     $pullRequest = roundPullRequest($case === 'head reviewed' ? 'sha-old' : 'sha-new');

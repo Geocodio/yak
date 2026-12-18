@@ -8,6 +8,7 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ClaudeAccountWork;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskRunKind;
 use App\Enums\UsageWindow;
@@ -113,10 +114,10 @@ class DeepReviewRunner
             DailyCost::accumulate($result->costUsd);
 
             if ($result->isError) {
-                if (TaskStop::isUsageLimitStop($result->stop())) {
+                if (TaskStop::isAccountStop($result->stop())) {
                     TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
-                    throw DeepReviewFailed::usageLimit($result->stop()->resetsAt);
+                    throw DeepReviewFailed::accountStopped($result->stop());
                 }
 
                 TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
@@ -149,7 +150,7 @@ class DeepReviewRunner
     }
 
     /**
-     * A deep review is the largest single use of the shared account, so it waits for the 5-hour
+     * A deep review is the largest single use of a Claude account, so it waits for the 5-hour
      * window to reset once the account's last reading is at or above the configured share. Work
      * that people wait on, such as threads and fast reviews, keeps the rest of the window. A person can resume it at once.
      *
@@ -165,7 +166,7 @@ class DeepReviewRunner
             return;
         }
 
-        $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo);
+        $account = app(ClaudeAccountResolver::class)->routedAccountFor($task->repo, ClaudeAccountWork::Reviews)?->standIn();
         $reading = $account === null ? null : ClaudeAccountUsageSample::query()
             ->where('claude_account_id', $account->id)
             ->where('window', UsageWindow::FiveHour->value)
@@ -179,12 +180,14 @@ class DeepReviewRunner
 
         // Spread the held reviews over the first minutes after the reset, so they do not all start at once.
         $until = CarbonImmutable::instance($reading->resets_at)->addSeconds(random_int(60, 600));
-        $percent = (int) round($reading->utilisation * 100);
+        // The pull request page and the task log are read by everyone, and the usage of a person's own account is theirs.
+        $percent = $account->isSystem() ? (int) round($reading->utilisation * 100) : null;
+        $usage = $percent === null ? 'near' : "at {$percent}% of";
 
-        $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->name, 'percent' => $percent, 'until' => $until->toIso8601String()]]);
-        TaskLogger::warning($task, "Deep review waits: Claude account {$account->name} is at {$percent}% of its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
+        $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->teamName(), 'percent' => $percent, 'until' => $until->toIso8601String()]]);
+        TaskLogger::warning($task, "Deep review waits: Claude account {$account->teamName()} is {$usage} its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
             'claude_account_id' => $account->id,
-            'utilisation' => $reading->utilisation,
+            ...($percent === null ? [] : ['utilisation' => $reading->utilisation]),
             'until' => $until->toIso8601String(),
         ]);
 
@@ -321,7 +324,7 @@ class DeepReviewRunner
         }
 
         app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
-        app(ReviewCheck::class)->failed($task);
+        app(ReviewCheck::class)->failed($task, $exception instanceof DeepReviewFailed ? $exception->stop : null);
     }
 
     /**

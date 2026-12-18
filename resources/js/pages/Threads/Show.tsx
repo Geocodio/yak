@@ -695,7 +695,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
         <ReviewCodeProvider value={reviewCodeActions}>
         <ThreadReviewsProvider value={reviews}>
-        <PullRequestFlowProvider thread={thread}>
+        <PullRequestFlowProvider thread={thread} links={familyPullRequests.length > 0 ? familyPullRequests : pullRequest === null ? [] : [pullRequest]}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}

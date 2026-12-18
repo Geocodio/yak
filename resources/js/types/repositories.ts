@@ -1,5 +1,5 @@
 import type { SentryPolicyValues } from '@/types/automations';
-import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
+import type { ModelFamily, PickerAccount, Routing } from '@/types/claudeAccounts';
 
 export type RepositorySummary = {
     slug: string;
@@ -156,9 +156,9 @@ export type CoOwnerGateStatus = {
 export type RepositoryClaudeAccounts = {
     accounts: PickerAccount[];
     mySetting: { accountId: number | null; model: string | null; effort: string | null };
-    unattendedAccountId: number | null;
+    /** The routes of this repository alone. */
+    routing: Routing;
     globalSystemAccountId: number | null;
-    canChangeUnattended: boolean;
     models: ModelFamily[];
     docsUrl: string;
 };

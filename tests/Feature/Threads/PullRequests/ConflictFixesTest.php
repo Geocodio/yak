@@ -174,7 +174,7 @@ it('shows the push and then its result', function (bool $isResolved, array $labe
     $milestones = fn (): array => array_column(ThreadMilestonesData::for($this->thread->fresh()), 'label');
 
     expect($milestones())->toBe(['Pushing to #214'])
-        ->and(ThreadComposerData::for($this->thread, $this->jane)['conflicts'])->toMatchArray(['state' => 'pushing', 'number' => 214, 'canFix' => false]);
+        ->and(ThreadComposerData::for($this->thread->fresh(), $this->jane)['conflicts'])->toMatchArray(['state' => 'pushing', 'number' => 214, 'canFix' => false]);
 
     $sandboxes = Mockery::mock(SandboxManager::class);
     $sandboxes->shouldReceive('exec')->once()->withArgs(fn ($thread, array $command): bool => str_contains($command[2], "merge-base --is-ancestor 'origin/main' HEAD"))
@@ -187,7 +187,7 @@ it('shows the push and then its result', function (bool $isResolved, array $labe
     expect($this->row->refresh())->conflict_fix_state->toBeNull()->pull_request_mergeable_state->toBe('unknown')
         ->conflict_fix_head_sha->toBe($isResolved ? 'aaaaaaa1' : 'bbbbbbb2')
         ->and($milestones())->toBe($labels)
-        ->and(ThreadComposerData::for($this->thread, $this->jane)['conflicts'])->toBeNull();
+        ->and(ThreadComposerData::for($this->thread->fresh(), $this->jane)['conflicts'])->toBeNull();
     Queue::assertPushed(RefreshPullRequestMergeabilityJob::class);
 })->with([
     'resolved' => [true, ['Conflicts resolved', 'Pushed bbbbbbb', 'Checks running']],
@@ -201,7 +201,7 @@ it('offers the fix again after a turn that pushed nothing or failed', function (
     // The after-turn work runs only for a turn that completed.
     $end !== TurnState::Completed ?: app(ConflictFixes::class)->afterTurn($run);
 
-    expect(ThreadComposerData::for($this->thread, $this->jane)['conflicts'])->toMatchArray(['state' => 'none', 'base' => 'main', 'canFix' => true]);
+    expect(ThreadComposerData::for($this->thread->fresh(), $this->jane)['conflicts'])->toMatchArray(['state' => 'none', 'base' => 'main', 'canFix' => true]);
 
     app(AskToFix::class)->request($this->thread, $this->row->id, $this->jane);
     expect($this->row->refresh()->conflict_fix_state)->toBe(ConflictFixState::Asked);

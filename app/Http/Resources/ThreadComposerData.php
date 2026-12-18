@@ -80,7 +80,7 @@ final class ThreadComposerData
             'model' => $thread->model,
             'effort' => $thread->effort,
             'models' => app(ClaudeModelCatalog::class)->families(),
-            'accountName' => $thread->claudeAccount?->name,
+            'accountName' => $thread->claudeAccount?->nameFor($viewer),
             'nextAttachmentNumber' => $attachments + 1,
             'context' => self::context($session),
             'autoCompact' => $session?->auto_compact,
@@ -125,9 +125,8 @@ final class ThreadComposerData
      */
     private static function conflicts(Thread $thread, bool $canDrive): ?array
     {
-        $rows = ThreadRepository::query()->where('thread_id', $thread->id)->openPullRequests()->whereNotNull('pull_request_number')
-            ->where(fn ($query) => $query->where('pull_request_mergeable_state', 'dirty')->orWhereNotNull('conflict_fix_state'))
-            ->orderBy('id')->get()->filter(fn (ThreadRepository $row): bool => $row->isChangesRepo());
+        $rows = $thread->repositories->filter(fn (ThreadRepository $row): bool => $row->pull_request_state === 'open' && $row->pull_request_number !== null && $row->isChangesRepo()
+            && ($row->pull_request_mergeable_state === 'dirty' || $row->conflict_fix_state !== null));
         $found = null;
 
         foreach ($rows as $row) {
