@@ -140,6 +140,15 @@ it('offers a thread to a pull request no thread holds, and opens the one that do
     $this->withoutVite()->get(route('threads.new', ['address' => 'acme/app#214']))->assertInertia(fn (Assert $page) => $page->where('addressStart.text', 'Address the review feedback on #214'));
 });
 
+it('fills in the request for a repository whose slug has no owner part', function (): void {
+    $review = addressReview(9, repo: 'app');
+    YakTask::query()->whereKey($review->yak_task_id)->update(['branch_name' => 'feature/x', 'description' => 'Review PR #9: Fix it']);
+    $this->actingAs($this->jane);
+
+    expect(PullRequestThreadHoldData::start('app#9'))->toMatchArray(['text' => 'Address the review feedback on #9'])
+        ->and(PullRequestThreadHoldData::start('app#9')['work']['repo'] ?? null)->toBe('app');
+});
+
 it('tells the agent to settle most feedback itself', function (): void {
     expect(ReviewAddressRules::text($this->thread))->toContain('Handle most feedback on your own')->toContain('Ask only when the answer is not in the repository');
 });

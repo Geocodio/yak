@@ -36,13 +36,13 @@ final class PullRequestThreadHoldData
     }
 
     /**
-     * What the new-thread form fills in for `?address=acme/app#214`: the pull request to take over and the request.
+     * What the new-thread form fills in for `?address=acme/app#214` (or a slug without an owner, `app#214`): the pull request to take over and the request.
      *
      * @return array{work: array{repo: string, branch: string, pullRequest: array{number: int, title: string}, thread: null}, text: string}|null
      */
     public static function start(?string $address): ?array
     {
-        if ($address === null || preg_match('/^([\w.-]+\/[\w.-]+)#(\d+)$/', $address, $match) !== 1) {
+        if ($address === null || preg_match('/^([\w.-]+(?:\/[\w.-]+)?)#(\d+)$/', $address, $match) !== 1) {
             return null;
         }
 
