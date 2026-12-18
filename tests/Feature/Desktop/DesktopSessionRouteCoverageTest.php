@@ -193,6 +193,7 @@ function desktopCoverageAllowed(): array
             'threads.rerun',
             'threads.restore.retry',
             'threads.retry',
+            'threads.cancel-retry',
             'threads.retry-render',
             'threads.run-next',
             'threads.seen',
