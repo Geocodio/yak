@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadNote;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Threads\ThreadTurns;
 use App\Support\AttachmentNumbering;
 use Illuminate\Http\UploadedFile;
@@ -105,4 +106,25 @@ it('puts the files of a waiting set on its request, and back on the note when th
         ->and($attachment->context)->toBe(TaskAttachment::CONTEXT_NOTE)
         ->and($attachment->reference)->toBeNull()
         ->and(Storage::disk('artifacts')->exists($attachment->disk_path))->toBeTrue();
+});
+
+it('deletes the files of a removed note once its undo window has passed', function () {
+    [$thread, $priya] = notesWorld();
+    $this->travel(-1)->hours();
+    postNoteWithFiles($thread, $priya)->assertCreated();
+    postNoteWithFiles($thread, $priya, notePayload('Keep this one.', 30, ['<p>']))->assertCreated();
+    $this->travelBack();
+    [$removed, $kept] = ThreadNote::query()->orderBy('id')->get()->all();
+    $removedFile = TaskAttachment::query()->withoutGlobalScopes()->where('thread_note_id', $removed->id)->sole();
+
+    $this->actingAs($priya)->deleteJson(route('threads.notes.destroy', [$thread, $removed]))->assertNoContent();
+    $this->artisan('model:prune', ['--model' => [TaskAttachment::class]])->assertSuccessful();
+
+    expect(TaskAttachment::query()->withoutGlobalScopes()->count())->toBe(2);
+
+    $this->travel(ThreadNotes::UNDO_SECONDS + 1)->seconds();
+    $this->artisan('model:prune', ['--model' => [TaskAttachment::class]])->assertSuccessful();
+
+    expect(TaskAttachment::query()->withoutGlobalScopes()->pluck('thread_note_id')->all())->toBe([$kept->id]);
+    Storage::disk('artifacts')->assertMissing($removedFile->disk_path);
 });

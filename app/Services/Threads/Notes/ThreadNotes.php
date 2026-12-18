@@ -486,6 +486,8 @@ class ThreadNotes
         $this->assertIsAuthor($note, $actor);
         $this->assertChanged($this->changeable($note)->delete());
         Cache::put($this->undoKey($note->thread_id, $note->id), $note->getAttributes(), self::UNDO_SECONDS);
+        // The prune of a removed note's files counts the undo window from here.
+        TaskAttachment::query()->withoutGlobalScopes()->where('thread_note_id', $note->id)->update(['updated_at' => now()]);
 
         $this->publishChange($note->thread_id);
     }
