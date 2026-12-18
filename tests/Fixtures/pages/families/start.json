@@ -350,6 +350,8 @@
             ]
         },
         "defaultRepo": "acme/api",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,

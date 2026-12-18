@@ -26,6 +26,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('settings/profile/direct-messages', [ProfileController::class, 'updateDirectMessages'])->name('profile.direct-messages.update');
+    Route::patch('settings/profile/default-thread-visibility', [ProfileController::class, 'updateDefaultThreadVisibility'])->name('profile.default-thread-visibility.update');
     Route::post('settings/profile/resend-verification', [ProfileController::class, 'resendVerification'])->name('verification.resend');
 
     Route::post('settings/profile/email-addresses', [EmailAddressController::class, 'store'])->middleware('not.desktop')->name('profile.email-addresses.store');

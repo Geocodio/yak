@@ -3,7 +3,6 @@
 namespace App\Http\Controllers\Threads;
 
 use App\DataTransferObjects\ThreadMessageInput;
-use App\Enums\MessageDelivery;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
@@ -43,7 +42,7 @@ class ThreadMessageController extends Controller
             $request->validated('model'),
             $request->validated('intent'),
             $request->validated('send_key'),
-            MessageDelivery::Steer,
+            $request->delivery(),
             fn (ThreadTurnMessage|PendingSteeringMessage $message) => $message instanceof ThreadTurnMessage
                 ? TaskAttachment::storeFromRequest($request, ['yak_task_id' => $taskId, 'thread_turn_message_id' => $message->id])
                 : TaskAttachment::storeFromRequest($request, ['pending_steering_message_id' => $message->id]),

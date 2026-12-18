@@ -1,12 +1,15 @@
 import { Head, useForm } from '@inertiajs/react';
 import { Button, Dialog, Field, TextInput, Toggle } from '@geocodio/console-ui';
+import { Lock, Users } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Segmented } from '@/components/connections/Segmented';
 import { EmailToYakCard } from '@/components/settings/EmailToYakCard';
 import { GitHubAccountCard } from '@/components/settings/GitHubAccountCard';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/account';
 import { update } from '@/routes/profile';
+import { update as updateDefaultThreadVisibility } from '@/routes/profile/default-thread-visibility';
 import { update as updateDirectMessages } from '@/routes/profile/direct-messages';
 import { resend } from '@/routes/verification';
 import type { PageProps } from '@/types/shared';
@@ -106,6 +109,27 @@ export default function Profile({ profile, isDesktopSession }: Props) {
                         onCheckedChange={toggleDirectMessages}
                         label="Slack direct messages"
                         data-testid="direct-messages-toggle"
+                    />
+                </Card>
+                <Card className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+                    <div className="max-w-md">
+                        <div className="text-[13px] font-medium">New threads start as</div>
+                        <div className="mt-0.5 text-[12px] text-muted" data-testid="default-thread-visibility-line">
+                            {profile.defaultThreadVisibility === 'private'
+                                ? 'Only you see threads you start until you share them.'
+                                : 'Everyone on the team can see and join threads you start.'}{' '}
+                            You can change this for each thread when you start it.
+                        </div>
+                    </div>
+                    <Segmented
+                        label="New threads start as"
+                        value={profile.defaultThreadVisibility}
+                        disabled={action.isPending('default-thread-visibility')}
+                        options={[
+                            { value: 'team', label: 'Team', icon: <Users size={14} aria-hidden="true" /> },
+                            { value: 'private', label: 'Only me', icon: <Lock size={14} aria-hidden="true" /> },
+                        ]}
+                        onChange={(value) => action.run('default-thread-visibility', 'patch', updateDefaultThreadVisibility.url(), { defaultThreadVisibility: value })}
                     />
                 </Card>
                 {profile.emailToYak && <EmailToYakCard signInEmail={profile.email} emailToYak={profile.emailToYak} isDesktopSession={isDesktopSession} />}

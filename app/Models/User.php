@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PushTokenKind;
+use App\Enums\ThreadVisibility;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Push\Apns\ApnsConfig;
 use App\Services\Push\PushEvent;
@@ -37,11 +38,12 @@ use Throwable;
  * @property Carbon|null $github_access_token_expires_at
  * @property Carbon|null $github_refresh_token_expires_at
  * @property string|null $shell_username the Unix user this person's shells run as in a sandbox, chosen once (see SandboxShellUser::nameFor)
+ * @property ThreadVisibility $default_thread_visibility where the visibility switch of the new-thread form starts
  * @property string|null $agents_md the standing rules for the threads this person starts
  * @property Carbon|null $agents_md_edited_at
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  */
-#[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
+#[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'default_thread_visibility', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
 #[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token', 'agents_md'])]
 class User extends Authenticatable
 {
@@ -51,6 +53,7 @@ class User extends Authenticatable
     /** @var array<string, mixed> */
     protected $attributes = [
         'direct_messages_enabled' => true,
+        'default_thread_visibility' => 'team',
     ];
 
     /**
@@ -69,6 +72,7 @@ class User extends Authenticatable
             'changelog_seen_at' => 'datetime',
             'changelog_popout_dismissed_at' => 'datetime',
             'direct_messages_enabled' => 'boolean',
+            'default_thread_visibility' => ThreadVisibility::class,
             'is_admin' => 'boolean',
             'github_linked_at' => 'datetime',
             'github_access_token' => 'encrypted',
