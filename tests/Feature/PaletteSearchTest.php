@@ -216,3 +216,22 @@ test('a deleted thread is not found', function () {
 
     expect(paletteThreadTitles('zebra removal'))->toBe([]);
 });
+
+test('finds a thread by its id or a pasted thread address, ahead of other matches', function (string $query, array $titles) {
+    Thread::factory()->create(['title' => 'mentions hdzhggy4 in its title', 'last_activity_at' => now()]);
+    Thread::factory()->create(['public_id' => 'hdzhggy4', 'title' => 'The one', 'last_activity_at' => now()->subWeek()]);
+    Thread::factory()->create(['title' => 'Unrelated']);
+
+    expect(paletteThreadTitles($query))->toBe($titles);
+})->with([
+    ['hdzhggy4', ['The one', 'mentions hdzhggy4 in its title']],
+    [' HDZHGGY4 ', ['The one', 'mentions hdzhggy4 in its title']],
+    ['https://yak.example.com/threads/hdzhggy4', ['The one']],
+    ['https://yak.example.com/threads/hdzhggy4/', ['The one']],
+]);
+
+test('never finds another user\'s private thread by its id', function () {
+    Thread::factory()->private(User::factory()->create())->create(['public_id' => 'hdzhggy4']);
+
+    expect(paletteThreadTitles('hdzhggy4'))->toBe([]);
+});

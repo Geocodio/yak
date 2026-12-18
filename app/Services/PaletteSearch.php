@@ -42,7 +42,7 @@ class PaletteSearch
         $pattern = ThreadList::likePattern($query);
         $number = preg_match('/^#?(\d+)$/', $query, $matches) === 1 ? (int) $matches[1] : null;
 
-        $threads = $this->threads($user, $pattern);
+        $threads = $this->threads($user, $pattern, $this->publicId($query));
 
         return [
             'threads' => $threads,
@@ -73,9 +73,18 @@ class PaletteSearch
     }
 
     /**
+     * The thread id in a query that is an id, or a thread address ending in one, so a person can jump to a thread
+     * without typing its URL.
+     */
+    private function publicId(string $query): ?string
+    {
+        return preg_match('~(?:^|/)([0-9a-hjkmnp-tv-z]{8})/?$~', mb_strtolower($query), $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
      * @return list<Thread>
      */
-    private function threads(User $user, string $pattern): array
+    private function threads(User $user, string $pattern, ?string $publicId): array
     {
         $threads = Thread::query()
             ->withoutVisibilityScope()
@@ -85,8 +94,10 @@ class PaletteSearch
             ->where(fn (Builder $match) => $match
                 ->whereRaw("lower(threads.title) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(threads.repo) like ? escape '!'", [$pattern])
-                ->orWhereRaw("lower(threads.branch) like ? escape '!'", [$pattern]))
+                ->orWhereRaw("lower(threads.branch) like ? escape '!'", [$pattern])
+                ->when($publicId !== null, fn (Builder $query) => $query->orWhere('threads.public_id', $publicId)))
             ->with(['root', 'repositories' => fn ($repositories) => $repositories->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')])
+            ->when($publicId !== null, fn (Builder $query) => $query->orderByRaw('threads.public_id = ? desc', [$publicId]))
             ->orderByRaw("threads.status = 'open' desc")
             ->orderByRaw('threads.last_activity_at is null')
             ->orderByDesc('threads.last_activity_at')
