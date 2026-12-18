@@ -47,9 +47,9 @@ class FakeSandboxManager extends IncusSandboxManager
     public array $environments = [];
 
     /**
-     * Substring => [error output, exit code], for commands that should come back non-zero.
+     * Substring => [error output, exit code, failures left (null: every time)], for commands that should come back non-zero.
      *
-     * @var array<string, array{0: string, 1: int}>
+     * @var array<string, array{0: string, 1: int, 2: int|null}>
      */
     private array $failingCommands = [];
 
@@ -105,9 +105,9 @@ class FakeSandboxManager extends IncusSandboxManager
     /**
      * Make any run() whose command contains $substring exit non-zero.
      */
-    public function failCommand(string $substring, string $errorOutput = 'command failed', int $exitCode = 1): self
+    public function failCommand(string $substring, string $errorOutput = 'command failed', int $exitCode = 1, ?int $times = null): self
     {
-        $this->failingCommands[$substring] = [$errorOutput, $exitCode];
+        $this->failingCommands[$substring] = [$errorOutput, $exitCode, $times];
 
         return $this;
     }
@@ -136,8 +136,12 @@ class FakeSandboxManager extends IncusSandboxManager
         $this->commands[] = $command;
         $this->environments[$command] = $env;
 
-        foreach ($this->failingCommands as $substring => [$errorOutput, $exitCode]) {
-            if (str_contains($command, $substring)) {
+        foreach ($this->failingCommands as $substring => [$errorOutput, $exitCode, $times]) {
+            if (str_contains($command, $substring) && $times !== 0) {
+                if ($times !== null) {
+                    $this->failingCommands[$substring][2] = $times - 1;
+                }
+
                 return Process::result('', $errorOutput, $exitCode);
             }
         }
