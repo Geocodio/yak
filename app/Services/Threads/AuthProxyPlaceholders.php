@@ -111,10 +111,18 @@ class AuthProxyPlaceholders
 
         $address = config('yak.threads.auth_proxy_validation_address');
 
-        return is_string($address)
-            && $address !== ''
-            && str_starts_with($subject, 'validation-')
-            && hash_equals($address, $peerIp);
+        if (! is_string($address) || ! str_starts_with($subject, 'validation-')) {
+            return false;
+        }
+
+        // The address setting lists every container address allowed to validate accounts.
+        foreach (array_filter(array_map('trim', explode(',', $address))) as $allowedAddress) {
+            if (hash_equals($allowedAddress, $peerIp)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

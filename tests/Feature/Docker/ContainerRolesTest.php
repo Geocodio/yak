@@ -42,10 +42,10 @@ it('migrates only in the all-in-one container and the one-off migrate command', 
         ->and(substr_count($entrypoint, 'php artisan migrate --force'))->toBe(1);
 });
 
-it('hands orphaned jobs back only in containers that start queue workers', function () {
+it('hands orphaned jobs back only from the all-in-one container or a worker container the deploy allows', function () {
     $entrypoint = (string) file_get_contents(base_path('docker/entrypoint.sh'));
 
-    expect($entrypoint)->toMatch('/if \[ "\$role" = all \] \|\| \[ "\$role" = worker \]; then\n    php artisan yak:queue:requeue-orphans/');
+    expect($entrypoint)->toMatch('/if \[ "\$role" = all \] \|\| \{ \[ "\$role" = worker \] && \[ "\$\{YAK_REQUEUE_ORPHANS:-false\}" = true \]; \}; then\n    php artisan yak:queue:requeue-orphans/');
 });
 
 it('gives cbox-init the graph of the container role', function () {
