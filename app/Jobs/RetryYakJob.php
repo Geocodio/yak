@@ -129,7 +129,13 @@ class RetryYakJob implements ShouldQueue
             || GitOperations::runRetryingNetworkErrors($shell, '', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", 30)->exitCode() === 0;
 
         if ($isPushed) {
-            GitOperations::runRetryingNetworkErrors($shell, '', "cd {$workspacePath} && git fetch origin {$escapedBranch}", 300);
+            $fetch = GitOperations::runRetryingNetworkErrors($shell, '', "cd {$workspacePath} && git fetch origin {$escapedBranch}", 300);
+
+            // A reset to the stale remote-tracking ref would drop commits pushed since the last fetch.
+            if (! $fetch->successful()) {
+                throw new \RuntimeException("Could not fetch the branch {$branchName}: " . trim($fetch->errorOutput()));
+            }
+
             $shell->run('', "cd {$workspacePath} && git reset --hard " . escapeshellarg("origin/{$branchName}"), timeout: 300);
         }
 

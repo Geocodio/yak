@@ -173,6 +173,21 @@ it('a CI retry fetches its pushed branch again after a network blip', function (
     expect($context['shell']->commandsMatching("git fetch origin 'yak/ISSUE-1'"))->toHaveCount(2);
 });
 
+it('a CI retry stops before the reset when its branch cannot be fetched', function () {
+    Queue::fake();
+    Sleep::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1', 'pr_opened_at' => now()]);
+    $context['shell']->failCommand("git fetch origin 'yak/ISSUE-1'", 'fatal: Could not resolve host: github.com', 128);
+    $context['thread']->sessions()->create(['session_id' => 'sess_active', 'kind' => ThreadSessionKind::Main]);
+
+    (new RetryYakJob($context['task'], 'CI failed'))->handle();
+
+    expect($context['shell']->commandsMatching('git reset --hard'))->toBe([])
+        ->and($context['sent'])->toBe([])
+        ->and($context['task']->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($context['task']->fresh()->error_log)->toContain('Could not fetch the branch yak/ISSUE-1');
+});
+
 it('a retry of a never-pushed branch only cleans and resumes the same session', function () {
     Queue::fake();
     $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1', 'pr_opened_at' => null]);
