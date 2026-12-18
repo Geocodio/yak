@@ -18,9 +18,10 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\Threads\ThreadAccess;
-use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadStateRule;
 use App\Support\Markdown;
+use App\Support\ReviewWording;
 use Illuminate\Support\Str;
 
 /**
@@ -44,6 +45,7 @@ class ThreadPullRequestsPanel
         private readonly SiblingBlock $siblingBlock,
         private readonly ThreadAccess $access,
         private readonly AppService $github,
+        private readonly ThreadReviews $reviews,
     ) {}
 
     /**
@@ -73,7 +75,8 @@ class ThreadPullRequestsPanel
         $botLogin = $this->github->knownAppBotLogin();
         $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique())->get()->keyBy('slug');
         $runs = $this->withStarters(ActionRunData::forKinds($thread, ['pull-request.*'], 30), $viewer);
-        $yakReviewing = ThreadList::yakReviewingRows($rows);
+        $reviewStates = collect($this->reviews->forPullRequestRows($rows->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && $row->pull_request_url !== null)->unique('pull_request_url')))
+            ->mapWithKeys(fn (array $review): array => [$review['pullRequest']['url'] => $review['state']]);
         $login = $viewer?->github_login === null ? null : strtolower($viewer->github_login);
         $openPosition = 0;
         $armedMerges = app(ArmedMerges::class)->openFor(array_values($rows->map(fn (ThreadRepository $row): int => $row->id)->all()));
@@ -107,7 +110,7 @@ class ThreadPullRequestsPanel
                 'authorLogin' => $row->pull_request_author_login,
                 'authorIsYak' => $authorIsYak,
                 'canConnectGitHub' => $authorIsYak && $isStarterWithoutToken,
-                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), isset($yakReviewing[$row->id]), $isOpen ? ++$openPosition : null, $runs),
+                ...$this->mergeFacts($row, $thread, $viewer, $login, $repositories->get($row->repo), in_array($reviewStates->get((string) $row->pull_request_url), ['queued', 'reviewing', 'deep_running', 'deep_held'], true), $isOpen ? ++$openPosition : null, $runs),
                 'armedMerge' => $isOpen && ($armed = $armedMerges->get($row->id)) !== null ? ArmedMergeData::for($armed) : null,
             ];
 
@@ -393,6 +396,11 @@ class ThreadPullRequestsPanel
         $checks = [];
 
         foreach ($row->ci_checks ?? [] as $check) {
+            // Yak's own review is shown with the reviews, not with the checks.
+            if ($check['name'] === ReviewWording::CHECK_NAME) {
+                continue;
+            }
+
             $checks[] = [
                 'name' => $check['name'],
                 'state' => $check['state'],

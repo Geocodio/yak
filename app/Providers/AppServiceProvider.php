@@ -32,6 +32,7 @@ use App\Support\ThreadUnavailablePage;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Blade;
@@ -108,6 +109,12 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->configureDefaults();
         $this->applyEditableSettings();
+
+        // A local app is reached only through a preview proxy (Yak's, on HTTPS) or directly; trusting its forwarded
+        // scheme and host keeps redirects on https, so a preview in a frame never jumps to an http address.
+        if ($this->app->environment('local')) {
+            TrustProxies::at('*');
+        }
         Inertia::handleExceptionsUsing(ThreadUnavailablePage::for(...));
 
         foreach (['thread', 'child', 'task', 'deployment'] as $parameter) {

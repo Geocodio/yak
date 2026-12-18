@@ -1,0 +1,45 @@
+---
+# The worker container of this release: every queue worker, no published ports. It is imported
+# twice from main.yml, before or after the web container, depending on the deploy.
+- name: Run the Yak worker container
+  community.docker.docker_container:
+    name: "{{ yak_worker_container_name }}"
+    image: "geocodio/yak:{{ yak_image_tag | default('latest') }}"
+    command: worker
+    state: started
+    restart_policy: unless-stopped
+    shm_size: 256M
+    volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
+    env_file: /etc/yak/env
+    env:
+      # The requeue hands back every reserved job, so it runs only when no worker of another
+      # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
+      YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or (yak_retiring_workers | length == 0)) else 'false' }}"
+    # Docker kills the container 10 s after asking it to stop unless told otherwise, which cut
+    # each worker's stop window short and killed renders and other jobs mid-run.
+    # cbox-init gives workers up to 3600 s to finish their job.
+    stop_timeout: 3600
+    healthcheck: "{{ yak_container_healthcheck }}"
+    networks:
+      - name: yak
+      # Highest gw_priority wins the default route, so egress (including the
+      # auth proxy on the host) leaves from the fixed yak-app address.
+      - name: "{{ yak_app_network_name }}"
+        ipv4_address: "{{ yak_worker_address }}"
+        gw_priority: 10
+
+- name: Wait for the Yak worker container
+  community.docker.docker_container_info:
+    name: "{{ yak_worker_container_name }}"
+  register: yak_worker_post_start
+  retries: 12
+  delay: 5
+  until: yak_worker_post_start.exists and yak_worker_post_start.container.State.Running | default(false)
+
+- name: Assert the Yak worker container reaches the auth proxy from its yak-app address
+  community.docker.docker_container_exec:
+    container: "{{ yak_worker_container_name }}"
+    command: "ip -4 route get {{ yak_auth_proxy_address.split(':')[0] }}"
+  register: yak_worker_proxy_route
+  changed_when: false
+  failed_when: "('src ' ~ yak_worker_address) not in yak_worker_proxy_route.stdout"

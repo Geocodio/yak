@@ -25,7 +25,7 @@ class ReapOrphanedTasksCommand extends Command
 {
     /**
      * A worker can die without triggering Laravel's failed() hook —
-     * an OOM kill, a container restart, a supervisord-initiated stop
+     * an OOM kill, a container restart, a process-manager stop
      * during deploy, etc. When that happens the task row stays
      * `running` (or `retrying`), the Incus sandbox stays alive, and
      * the existing yak:cleanup-sandboxes sweep (which only touches

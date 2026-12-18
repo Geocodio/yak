@@ -27,7 +27,9 @@ export function StopCard({ threadId, stopped, actions, onMove, onShowLog, title 
     const retryRun = useThreadRun(RUN_KIND.retry);
     const isRetryQueued = retryRun?.status === 'pending';
     // A cancelled retry is not a failure: the person took it back.
-    const retryFailure = retryRun?.status === 'failed' && retryRun.result?.reason !== 'cancelled' ? (retryRun.message ?? 'Yak could not retry.').replace(/\s*Try again\.?$/, '') : null;
+    // A failure from before this stop belongs to an earlier one.
+    const isFailureOfThisStop = retryRun != null && (stopped.stoppedAt == null || (retryRun.finishedAt ?? retryRun.startedAt) >= stopped.stoppedAt);
+    const retryFailure = retryRun?.status === 'failed' && isFailureOfThisStop && retryRun.result?.reason !== 'cancelled' ? (retryRun.message ?? 'Yak could not retry.').replace(/\s*Try again\.?$/, '') : null;
     const retryLabel = stopped.isRestartedForUpdate ? 'Continue' : retryFailure !== null ? 'Retry again' : stopped.isSandboxOutOfMemory ? 'Retry in a fresh sandbox' : 'Retry';
     const queuedLabel = isUpdating ? 'Retry queued · starts after the update' : 'Retrying…';
 
@@ -67,7 +69,7 @@ export function StopCard({ threadId, stopped, actions, onMove, onShowLog, title 
                         {retryLabel}
                     </Button>
                 )}
-                {actions.canRetry && isRetryQueued && (
+                {actions.canRetry && isRetryQueued && retryRun?.message == null && (
                     <Button className="max-sm:h-11 max-sm:w-full" pending={action.isPending('cancel-retry')} disabled={action.busy} onClick={cancelQueuedRetry} data-testid="stop-cancel-retry">Cancel retry</Button>
                 )}
                 {actions.canMove && (

@@ -7,7 +7,7 @@
             "user": {
                 "id": 5,
                 "name": "Elena Costa",
-                "email": "yschulist@example.org",
+                "email": "ewald.mertz@example.com",
                 "initials": "EC",
                 "isAdmin": false
             }
@@ -144,8 +144,8 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "non-dolorem-facilis",
-            "title": "Enim explicabo repellendus.",
+            "name": "sint-aut-iure-voluptates",
+            "title": "Libero cupiditate laudantium itaque.",
             "repo": "acme/widgets",
             "kind": "general",
             "status": "open",
@@ -176,7 +176,7 @@
                 "targets": [
                     {
                         "threadId": "thread01",
-                        "title": "Enim explicabo repellendus.",
+                        "title": "Libero cupiditate laudantium itaque.",
                         "kind": "general",
                         "url": null,
                         "state": "destroyed",
@@ -266,8 +266,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
-                "text": "Eligendi et et dignissimos provident et voluptas neque.",
+                "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -296,7 +296,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Eligendi et et dignissimos provident et voluptas neque.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -379,6 +379,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -483,7 +484,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:30:31+00:00",
-            "errorLog": "Repository 'vitae-enim' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -492,11 +493,12 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'vitae-enim' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false,
-            "isRestartedForUpdate": false
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -513,7 +515,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "7ab7q9p4": "message-ce5ca5fc-6145-4f71-b68c-0150ce77412d"
+            "nwpgcspv": "message-62dc5913-fac7-4efe-8182-314bfec1dc96"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -612,6 +614,10 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -622,7 +628,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -670,7 +676,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
+                        "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -692,6 +698,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -705,7 +729,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -715,24 +739,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "fef227fe-6505-4578-ba37-981fb5b0f7a7",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },

@@ -6,11 +6,14 @@ use App\Facades\Telemetry;
 use App\Http\Requests\Prompts\SavePromptRequest;
 use App\Models\Prompt;
 use App\Models\PromptVersion;
+use App\Models\ReviewTuningSuggestion;
 use App\Prompts\PromptDefinitions;
 use App\Prompts\PromptFixtures;
 use App\Prompts\PromptPreviewRenderer;
 use App\Services\PromptResolver;
+use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -29,11 +32,12 @@ class PromptController extends Controller
         return redirect()->route('prompts.show', $first);
     }
 
-    public function show(string $slug, PromptResolver $resolver, PromptPreviewRenderer $renderer): Response
+    public function show(Request $request, string $slug, PromptResolver $resolver, PromptPreviewRenderer $renderer): Response
     {
         abort_unless(PromptDefinitions::has($slug), 404);
 
         return Inertia::render('Prompts/Index', [
+            'suggestion' => fn (): ?array => $this->suggestion($request, $slug),
             'prompts' => fn () => $this->sidebarGroups(),
             'prompt' => fn () => $this->promptData($slug, $resolver),
             'fixtures' => fn () => $this->fixtureOptions($slug),
@@ -94,8 +98,45 @@ class PromptController extends Controller
         }
 
         Telemetry::feature('prompt.customized', ['slug' => $slug], source: 'dashboard');
+        $this->settleSuggestion($request, $slug);
 
         return redirect()->route('prompts.show', $slug)->with('success', 'Saved.');
+    }
+
+    /**
+     * The "Tune PR reviews" suggestion the editor was opened from, with the prompt as it would read after the change.
+     * Only an admin is offered one.
+     *
+     * @return array{id: int, title: string, why: string, content: string|null}|null
+     */
+    private function suggestion(Request $request, string $slug): ?array
+    {
+        $suggestion = $this->openedSuggestion($request, $slug, $request->integer('suggestion'));
+
+        return $suggestion === null ? null : ['id' => $suggestion->id, 'title' => $suggestion->title, 'why' => $suggestion->why, 'content' => app(ReviewTuningSuggestions::class)->proposedPrompt($suggestion)];
+    }
+
+    /**
+     * Saving a prompt that was opened from a suggestion applies the suggestion.
+     */
+    private function settleSuggestion(Request $request, string $slug): void
+    {
+        $suggestion = $this->openedSuggestion($request, $slug, $request->integer('suggestion'));
+
+        if ($suggestion !== null && $request->user() !== null) {
+            app(ReviewTuningSuggestions::class)->markApplied($suggestion, $request->user());
+        }
+    }
+
+    private function openedSuggestion(Request $request, string $slug, int $id): ?ReviewTuningSuggestion
+    {
+        if ($id === 0 || $request->user()?->isAdmin() !== true) {
+            return null;
+        }
+
+        $suggestion = ReviewTuningSuggestion::query()->new()->where('kind', 'prompt')->find($id);
+
+        return $suggestion !== null && ($suggestion->change['prompt'] ?? null) === $slug ? $suggestion : null;
     }
 
     public function reset(string $slug): RedirectResponse

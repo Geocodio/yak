@@ -270,3 +270,46 @@ it('throws on reply API failure', function () {
 
     app(GitHubAppService::class)->replyToReviewComment(12345, 'acme/api', 42, 9999, 'body');
 })->throws(RuntimeException::class, 'GitHub rejected review-comment reply');
+
+it('marks a review compare truncated only past the commits of the page or 300 files', function (int $aheadBy, int $commits, int $files, bool $isTruncated) {
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok-abc', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/api/compare/*' => Http::response([
+            'ahead_by' => $aheadBy,
+            'commits' => array_fill(0, $commits, ['sha' => 'abc']),
+            'files' => array_fill(0, $files, ['filename' => 'a.php']),
+        ]),
+    ]);
+
+    expect(app(GitHubAppService::class)->compareForReview(12345, 'acme/api', 'base', 'head')['isTruncated'])->toBe($isTruncated);
+})->with([
+    '150 commits, one page of 100' => [150, 100, 5, true],
+    '120 files' => [10, 10, 120, false],
+    '300 files' => [10, 10, 300, true],
+    'everything' => [10, 10, 5, false],
+]);
+
+it('resolves the open threads that hold the given comments, once, and never throws', function () {
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok-abc', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/graphql' => function ($request) {
+            if (str_contains($request['query'], 'resolveReviewThread')) {
+                return Http::response(['data' => ['resolveReviewThread' => ['thread' => ['id' => $request['variables']['threadId']]]]]);
+            }
+
+            return Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [
+                ['id' => 'T1', 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => 900], ['databaseId' => 950]]]],
+                ['id' => 'T2', 'isResolved' => true, 'comments' => ['nodes' => [['databaseId' => 901]]]],
+                ['id' => 'T3', 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => 902]]]],
+            ]]]]]]);
+        },
+    ]);
+
+    app(GitHubAppService::class)->resolveReviewThreadsOf(12345, 'acme/api', 42, [900, 901]);
+
+    $resolved = Http::recorded(fn ($request) => str_contains((string) ($request['query'] ?? ''), 'resolveReviewThread'))->map(fn ($pair) => $pair[0]['variables']['threadId'])->values()->all();
+    expect($resolved)->toBe(['T1']);
+
+    Http::fake(['api.github.com/graphql' => Http::response(['message' => 'down'], 502)]);
+    app(GitHubAppService::class)->resolveReviewThreadsOf(12345, 'acme/api', 42, [900]);
+});

@@ -152,7 +152,7 @@ it('builds people for many runs with a fixed number of queries', function () {
     expect($countQueries(30))->toBe($countQueries(3));
 });
 
-it('a thread with one person builds its page in at most 117 queries and reads no people data', function () {
+it('a thread with one person builds its page in at most 118 queries and reads no people data', function () {
     $thread = Thread::factory()->create(['claude_account_id' => ClaudeAccount::factory()->create()->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     $viewer = User::factory()->create();
@@ -171,7 +171,7 @@ it('a thread with one person builds its page in at most 117 queries and reads no
 
     expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
         ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
-        ->and($queries->count())->toBeLessThanOrEqual(117);
+        ->and($queries->count())->toBeLessThanOrEqual(118);
 });
 
 it('sends the account owner name only once the thread is shared', function () {

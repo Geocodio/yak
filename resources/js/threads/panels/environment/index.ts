@@ -1,5 +1,4 @@
 import { registerOverviewSection } from '@/threads/panels';
-import { PublicRepoGroup } from './PublicRepoGroup';
 import { CoOwnerGroup } from './CoOwnerGroup';
 import { EnvironmentPanel } from './EnvironmentPanel';
 import { NoRepositoryGroups } from './NoRepositoryGroups';
@@ -7,7 +6,6 @@ import { RequestGroup } from './RequestGroup';
 import { TimeGroup } from './TimeGroup';
 import { WorkGroup } from './WorkGroup';
 
-registerOverviewSection({ id: 'public-repo', order: 3, component: PublicRepoGroup, visible: () => true });
 registerOverviewSection({ id: 'work', order: 4, component: WorkGroup, visible: () => true });
 registerOverviewSection({ id: 'request', order: 5, component: RequestGroup, visible: () => true });
 registerOverviewSection({ id: 'time', order: 6, component: TimeGroup, visible: () => true });

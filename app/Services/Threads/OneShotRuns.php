@@ -8,6 +8,7 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountStatus;
+use App\Enums\StopKind;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Models\ClaudeAccount;
@@ -223,13 +224,17 @@ class OneShotRuns
 
     private function failed(AccountFailure $failure, ClaudeAccount $account): AgentRunResult
     {
+        if ($failure->kind === AccountFailureKind::ProxyRejected) {
+            return AgentRunResult::classifiedFailure(new TaskStop(StopKind::YakStopped, 'Claude refused the credentials Yak gave this run.', RunnerRecovery::REFUSED_CREDENTIALS . ' (403).'), 'proxy_rejected');
+        }
+
         if ($failure->kind === AccountFailureKind::AuthFailed) {
             $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
 
             return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
 
-        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
+        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt ?? app(UsageReadings::class)->limitResetsAt($account)), 'usage_limit');
     }
 
     /**

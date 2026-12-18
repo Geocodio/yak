@@ -1,16 +1,16 @@
 import React from 'react';
-import { AbsoluteFill, Audio, Sequence, staticFile, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import type { CalculateMetadataFunction } from 'remotion';
 import { classifySrc } from '../lib/v3/assets';
 import { TIMING, buildBlocks } from '../lib/v3/blocks';
+import { buildChapters } from '../lib/v3/chapters';
 import { resolveTheme } from '../lib/v3/theme';
 import { DEFAULT_FPS } from '../lib/v3/types';
 import type { Manifest, PartialTheme, Script, Voiceover } from '../lib/v3/types';
-import { ChapterCard } from '../primitives/v3/ChapterCard';
 import { Fade } from '../primitives/v3/Fade';
+import { ProgressBar } from '../primitives/v3/ProgressBar';
 import { ShotScene } from '../primitives/v3/ShotScene';
 import { SummaryCard } from '../primitives/v3/SummaryCard';
-import { TitleCard } from '../primitives/v3/TitleCard';
 import { useThemeFonts } from '../primitives/v3/useThemeFonts';
 
 export type WalkthroughV3Props = {
@@ -53,15 +53,20 @@ const BlockAudio: React.FC<{ file: string; fromFrame: number }> = ({ file, fromF
 };
 
 export const WalkthroughV3: React.FC<WalkthroughV3Props> = (props) => {
-  const { fps } = useVideoConfig();
+  const frame = useCurrentFrame();
+  const { fps, width } = useVideoConfig();
   const theme = resolveTheme(props.theme);
   const fonts = useThemeFonts(theme);
-  const { blocks } = buildBlocks({
+  const timeline = buildBlocks({
     script: props.script,
     manifest: props.manifest,
     voiceover: props.voiceover,
     fps,
   });
+  const { blocks } = timeline;
+  const ticks = buildChapters(timeline)
+    .slice(1)
+    .map((chapter) => chapter.startSeconds / timeline.durationSeconds);
 
   return (
     <AbsoluteFill style={{ background: theme.colors.ink }}>
@@ -72,15 +77,8 @@ export const WalkthroughV3: React.FC<WalkthroughV3Props> = (props) => {
         const lead = Math.round(block.transitionInSeconds * fps);
 
         return (
-          <Sequence
-            key={block.id}
-            from={block.startFrame}
-            durationInFrames={total}
-            premountFor={fps}
-          >
+          <Sequence key={block.id} from={block.startFrame} durationInFrames={total} premountFor={fps}>
             <Fade inFrames={lead} outFrames={tail} totalFrames={total}>
-              {block.kind === 'title' ? <TitleCard script={props.script} theme={theme} fonts={fonts} /> : null}
-              {block.kind === 'chapter' ? <ChapterCard block={block} theme={theme} fonts={fonts} /> : null}
               {block.kind === 'shot' ? (
                 <ShotScene
                   block={block}
@@ -89,25 +87,27 @@ export const WalkthroughV3: React.FC<WalkthroughV3Props> = (props) => {
                   fonts={fonts}
                   publicOrigin={props.publicOrigin}
                 />
-              ) : null}
-              {block.kind === 'summary' ? (
+              ) : (
                 <SummaryCard
                   script={props.script}
                   theme={theme}
                   fonts={fonts}
                   bulletStaggerFrames={Math.round(TIMING.summary.bulletStagger * fps)}
                 />
-              ) : null}
+              )}
             </Fade>
             {block.voiceover ? (
-              <BlockAudio
-                file={block.voiceover.file}
-                fromFrame={Math.round(block.voiceover.startSeconds * fps)}
-              />
+              <BlockAudio file={block.voiceover.file} fromFrame={Math.round(block.voiceover.startSeconds * fps)} />
             ) : null}
           </Sequence>
         );
       })}
+      <ProgressBar
+        progress={Math.min(1, frame / Math.max(1, timeline.durationInFrames - 1))}
+        ticks={ticks}
+        color={theme.colors.surface}
+        width={width}
+      />
     </AbsoluteFill>
   );
 };

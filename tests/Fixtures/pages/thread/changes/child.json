@@ -47,7 +47,8 @@
                             "repo": "acme/widgets",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -94,7 +95,8 @@
                                     "repo": "acme/widgets",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -192,8 +194,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -280,7 +282,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "veniam-maiores-neque",
+            "name": "occaecati-nihil-quam-quaerat",
             "title": "Build the client",
             "repo": "acme/app",
             "kind": "implement",
@@ -481,6 +483,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -508,7 +511,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "reprehenderit-omnis-blanditiis-reprehenderit",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Ship the importer"
         },
         "question": null,
@@ -617,6 +620,86 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 9,
+                        "repo": "acme/widgets",
+                        "url": "https://github.com/acme/app/pull/9",
+                        "headSha": null,
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/widgets/9",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/9",
+                        "number": 9,
+                        "repo": "acme/widgets",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/9",
+                    "number": 9,
+                    "repo": "acme/widgets",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -627,7 +710,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -705,8 +788,8 @@
         },
         "/threads/thread02/diff": {
             "diff": {
-                "baseSha": "45a396da6f9e5c7fc569e330895f1ddb92f06485",
-                "headSha": "4d7d84bc49c72f05a2d52f8dfd68819a43897301",
+                "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
+                "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
                 "capturedAt": "2026-03-02T09:30:00+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -719,8 +802,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "45a396da6f9e5c7fc569e330895f1ddb92f06485",
-                        "headSha": "4d7d84bc49c72f05a2d52f8dfd68819a43897301",
+                        "baseSha": "26757e96d47ae5e195007aa2e347dbe41457d15b",
+                        "headSha": "bd710c4706d5d9d2fe45c4da372fa354ea9fc4fc",
                         "filesCount": 0,
                         "additions": 7,
                         "deletions": 2,
@@ -736,13 +819,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "reprehenderit-omnis-blanditiis-reprehenderit",
+                "name": "quibusdam-itaque-ut-quia",
                 "title": "Ship the importer"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "veniam-maiores-neque",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Build the client",
                     "kind": "implement",
                     "model": "sonnet",

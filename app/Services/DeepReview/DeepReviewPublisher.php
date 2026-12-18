@@ -19,6 +19,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\ReviewGraphics\FindingsTable;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
@@ -203,6 +204,7 @@ class DeepReviewPublisher
             'risk_assessment' => $decision + [
                 'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
                 'findings_count' => count($combined),
+                'risk' => $review->risk_assessment['risk'] ?? null,
             ],
             'deep_review' => [
                 ...$deepReview,
@@ -256,6 +258,11 @@ class DeepReviewPublisher
                 $stored->fill(['placement' => $placements[$index], 'pr_review_comment_id' => isset($commentRows[$index]) ? $commentRows[$index]->id : $stored->pr_review_comment_id])->save();
             }
         });
+
+        $this->attempt($task, 'record the deep review findings', fn () => app(ReviewFindingRecorder::class)->recordDeep(
+            $review, $result, $placements, $storedCandidates, $commentRows,
+            array_keys($fast['refutedNumbers']),
+        ));
 
         $this->attempt($task, 'record the deep review telemetry', fn () => Telemetry::record('review.deep_submitted', [
             'reasons' => array_column($plan->reasons, 'code'),
@@ -796,6 +803,8 @@ class DeepReviewPublisher
         int $prNumber,
         string $style,
     ): void {
+        $withdrawnCommentIds = [];
+
         foreach ($replies as $index => $row) {
             $candidate = $result->candidates[$index];
             $replyBody = DeepReviewBody::fastReply($candidate, $style);
@@ -818,7 +827,13 @@ class DeepReviewPublisher
             $placements[$index] = 'reply';
             if ($candidate->outcome === 'refuted') {
                 $row->update(['resolution_reply_github_id' => isset($reply['id']) ? (int) $reply['id'] : null]);
+                $withdrawnCommentIds[] = (int) $row->github_comment_id;
             }
+        }
+
+        // A refuted finding no longer applies, so its thread is resolved once the withdrawal is on it.
+        if ($withdrawnCommentIds !== []) {
+            $github->resolveReviewThreadsOf($installationId, $repositoryName, $prNumber, $withdrawnCommentIds);
         }
     }
 

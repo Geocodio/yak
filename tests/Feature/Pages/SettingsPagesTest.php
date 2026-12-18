@@ -21,6 +21,7 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
 use App\Services\LegacyMcpServers;
 use App\Services\Remote\RemoteRead;
+use App\Services\Settings\AgentsMd;
 use App\Services\SkillsCatalog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -258,8 +259,23 @@ it('saves the SSH keys page', function (): void {
     SavedPage::matches('settings/ssh-keys', $this->get(route('settings.ssh-keys')));
 });
 
+it('saves the AGENTS.md page', function (): void {
+    app(AgentsMd::class)->saveTeam("# Code\n- Comments say why, not what. Leave ticket numbers out of code.\n- Follow the patterns of the code around the change.\n\n# Pull requests\n- Use plain words in pull requests and commit messages.", $this->jane);
+    app(AgentsMd::class)->saveFor($this->jane, "# Replies\n- Keep replies short and start with the result.\n\n# Working\n- Ask me before you add a dependency.\n- Edit files with small changes.");
+
+    SavedPage::matches('settings/agents-md', $this->get(route('settings.agents-md')));
+});
+
+it('saves the AGENTS.md page of a new member', function (): void {
+    SavedPage::matches('settings/agents-md-new', $this->actingAs($this->priya)->get(route('settings.agents-md')));
+});
+
 it('saves the limits page', function (): void {
     SavedPage::matches('settings/limits', $this->get(route('settings.limits')));
+});
+
+it('saves the PR review settings page', function (): void {
+    SavedPage::matches('settings/pr-review', $this->get(route('settings.pr-review')));
 });
 
 it('saves the Linear page', function (): void {

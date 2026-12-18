@@ -3,8 +3,10 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\YakTask;
 use App\Services\PriorFindingsHydrator;
+use App\Services\ReviewFindings\ReferencedLines;
 
 beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 12345);
@@ -189,4 +191,65 @@ it('keeps findings with resolved threads when approval rounds need every stored 
 
     expect($hydrator->hydrate('acme/api', 77, $url, []))->toBe([])
         ->and(array_column($hydrator->hydrate('acme/api', 77, $url, [], includeResolved: true), 'comment_id'))->toBe([5001]);
+});
+
+/**
+ * @return array{PrReviewComment, PrReviewComment}
+ */
+function answeredFindings(): array
+{
+    $review = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/api/pull/77']);
+    $fixed = PrReviewComment::factory()->create([
+        'pr_review_id' => $review->id, 'github_comment_id' => 5001, 'file_path' => 'app/A.php',
+        'resolution_status' => 'fixed', 'resolution_reply_github_id' => 50,
+    ]);
+    $wontFix = PrReviewComment::factory()->create([
+        'pr_review_id' => $review->id, 'github_comment_id' => 5002, 'file_path' => 'app/B.php', 'line_number' => 2,
+        'resolution_status' => 'wont_fix', 'resolution_reply_github_id' => 51,
+    ]);
+    PrReviewFinding::factory()->create([
+        'pr_review_id' => $review->id, 'pr_review_comment_id' => $wontFix->id, 'file_path' => 'app/B.php',
+        'line_number' => 2, 'resolution_status' => 'wont_fix', 'lines_hash' => ReferencedLines::hash("one\ntwo\nthree", 2, 2),
+    ]);
+
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listReviewThreads')->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+
+    return [$fixed, $wontFix];
+}
+
+it('shows a fixed finding an address turn answered until a review confirms it, and a won\'t-fix one only when its lines changed', function (string $fileAtHead, array $expectedIds) {
+    answeredFindings();
+
+    $hydrated = app(PriorFindingsHydrator::class)
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', ['app/A.php'], readFileAtHead: fn (): string => $fileAtHead);
+
+    expect(array_column($hydrated, 'comment_id'))->toBe($expectedIds)
+        ->and(array_unique(array_column($hydrated, 'already_answered')))->toBe([true]);
+})->with([
+    'won\'t-fix lines unchanged' => ["one\ntwo\nthree", [5001]],
+    'won\'t-fix lines changed' => ["one\nCHANGED\nthree", [5001, 5002]],
+]);
+
+it('does not show a fixed finding again once a review has confirmed it', function () {
+    [$fixed] = answeredFindings();
+    $fixed->update(['resolved_in_review_id' => PrReview::factory()->create()->id]);
+
+    $hydrated = app(PriorFindingsHydrator::class)
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', [], readFileAtHead: fn (): string => "one\ntwo\nthree");
+
+    expect($hydrated)->toBe([]);
+});
+
+it('keeps raising a won\'t-fix answer whose lines were never recorded', function () {
+    [, $wontFix] = answeredFindings();
+    $finding = PrReviewFinding::query()->where('pr_review_comment_id', $wontFix->id)->sole();
+    $finding->update(['lines_hash' => null]);
+
+    $hydrated = app(PriorFindingsHydrator::class)
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', [], readFileAtHead: fn (): string => "one\ntwo\nthree");
+
+    expect(array_column($hydrated, 'comment_id'))->toBe([5001, 5002])
+        ->and($finding->refresh()->lines_hash)->toBeNull();
 });

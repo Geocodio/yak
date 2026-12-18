@@ -369,7 +369,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1f6fd2ea-6236-4642-ab58-42cbfe396d44",
+                "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -410,7 +410,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "76242515-7926-47b7-88c9-9a6ed3d2b9f4",
+                "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -518,6 +518,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -635,7 +636,8 @@
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false,
-            "isRestartedForUpdate": false
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -652,7 +654,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "v78tdnw5": "message-13e81d28-7331-421e-9cb7-8bda97b604af"
+            "j19yykeg": "message-66aba380-a83c-44bc-b9fa-da2868fa8076"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -773,6 +775,10 @@
         "listTab": "mine",
         "lastReadSequence": 8,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -783,7 +789,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -831,7 +837,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1f6fd2ea-6236-4642-ab58-42cbfe396d44",
+                        "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -853,6 +859,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -866,7 +890,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -876,24 +900,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "1f6fd2ea-6236-4642-ab58-42cbfe396d44",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -938,7 +944,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "76242515-7926-47b7-88c9-9a6ed3d2b9f4",
+                        "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -971,7 +977,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "76242515-7926-47b7-88c9-9a6ed3d2b9f4",
+                        "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

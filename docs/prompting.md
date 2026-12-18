@@ -10,6 +10,7 @@ Every turn in a thread is built from these layers, from the most general to the 
 |---|---|---|---|
 | Claude Code's own system prompt | The `claude_code` preset of the Claude Agent SDK | Tool use, safety, general behavior | Anthropic |
 | Yak's system prompt | Appended to the preset. Rendered from the `system` prompt, with Sentry rules when that channel is enabled and the repo's agent instructions | Operating rules for every task: scope, commits, visual capture, no remote git | Your Yak admins, at `/prompts` |
+| AGENTS.md files | Settings > AGENTS.md: one for the team, and one for the person who started the thread. Added after Yak's system prompt. See [The AGENTS.md files](#the-agentsmd-files) | Standing rules for every thread. PR reviews do not get them | The team file: your Yak admins. The personal file: each person |
 | Repository instructions | `.yak/AGENTS.md` (or the Agent instructions field in the repository's General section), added to Yak's system prompt as "Repository-specific notes" | Yak-only rules for one repo | The team that owns the repo. See [Repo config](repo-config.md) |
 | `CLAUDE.md` | Loaded by Claude Code from the repo (`settingSources` is `user`, `project`, `local`) | Repo conventions, test commands, do-not-touch lists | The team that owns the repo |
 | The turn message | Rendered from a task template, per source and kind of turn | The task itself: the error, the issue, the feedback | Yak, from a template you can edit at `/prompts` |
@@ -18,6 +19,16 @@ Every turn in a thread is built from these layers, from the most general to the 
 Rules that apply to one repo belong in `CLAUDE.md` or `.yak/AGENTS.md`, not in Yak's system prompt. The system prompt applies to every task on every repo.
 
 Every prompt Yak renders (system, task, notification) can be edited live at `/prompts` without a redeploy. See [Editing prompts](#editing-prompts-in-the-dashboard).
+
+### The AGENTS.md files
+
+Settings > AGENTS.md holds rules people would otherwise repeat in every thread, like the `CLAUDE.md` on their computer.
+
+- The team file applies to every thread. Only admins can change it; everyone can read it.
+- The personal file applies to the threads a person starts, also when a teammate writes in them. Sub-threads use the file of the person who started the main thread.
+- A thread that nobody with a Yak account started gets only the team file. So does a thread of an automation for the team. A private automation also uses its creator's personal file.
+- When rules disagree, the repository wins over the personal file, and the personal file wins over the team file. All of them win over Yak's general work habits, but never over its rules about git, secrets, connections and public repositories.
+- New threads use a change at once. An open thread gets it when its runner restarts.
 
 ## How The Runner Is Configured
 

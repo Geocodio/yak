@@ -1,15 +1,22 @@
 import type { PersonRef } from '@/types/people';
 import type { SharedFile } from '@/types/threads';
 
-const KIND_LABELS: Record<SharedFile['kind'], string> = { report: 'Report', image: 'Image', csv: 'CSV', pdf: 'PDF', text: 'Text', file: 'File' };
+const KIND_LABELS: Record<SharedFile['kind'], string> = { report: 'Report', image: 'Image', video: 'Video', csv: 'CSV', pdf: 'PDF', text: 'Text', file: 'File' };
 
 export function kindLabel(file: SharedFile): string {
     return KIND_LABELS[file.kind];
 }
 
-/** Open for an HTML report (the viewer), View for an image (the lightbox), Download for the rest. */
+const VIEWABLE_KINDS = ['image', 'video', 'pdf', 'text'] as const;
+
+/** Whether the lightbox can show the file in place: an image, a video, a PDF or a text file. */
+export function isViewable(kind: SharedFile['kind']): kind is (typeof VIEWABLE_KINDS)[number] {
+    return (VIEWABLE_KINDS as readonly string[]).includes(kind);
+}
+
+/** Open for an HTML report (the viewer), View for what the lightbox shows (with a download beside it), Download for the rest. */
 export function openAction(file: Pick<SharedFile, 'kind'>): 'open' | 'view' | 'download' {
-    return file.kind === 'report' ? 'open' : file.kind === 'image' ? 'view' : 'download';
+    return file.kind === 'report' ? 'open' : isViewable(file.kind) ? 'view' : 'download';
 }
 
 /** The link a person copies: the Yak page for the file, on this host. */

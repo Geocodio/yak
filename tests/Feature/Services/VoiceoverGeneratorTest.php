@@ -15,7 +15,7 @@ function voiceoverScript(): array
 {
     return [
         'version' => 3,
-        'intro' => 'This is the intro line.',
+        'intro' => 'An older script still carries an intro, which is not voiced.',
         'outro' => 'This is the outro line.',
         'shots' => [
             ['id' => 'levels', 'say' => 'The levels shot.'],
@@ -64,14 +64,14 @@ it('generates one mp3 per line and returns files with durations', function () {
 
     $result = app(VoiceoverGenerator::class)->generate($task, voiceoverScript());
 
-    expect(array_keys($result))->toBe(['intro', 'levels', 'zip', 'outro'])
-        ->and($result['intro']['file'])->toBe("{$task->id}/vo/intro.mp3")
-        ->and($result['intro']['durationSeconds'])->toBeFloat();
+    expect(array_keys($result))->toBe(['levels', 'zip', 'outro'])
+        ->and($result['levels']['file'])->toBe("{$task->id}/vo/levels.mp3")
+        ->and($result['levels']['durationSeconds'])->toBeFloat();
 
     Storage::disk('artifacts')->assertExists("{$task->id}/vo/outro.mp3");
 
     expect($task->artifacts()->role('voiceover')->pluck('filename')->sort()->values()->all())
-        ->toBe(['intro.mp3', 'levels.mp3', 'outro.mp3', 'zip.mp3'])
+        ->toBe(['levels.mp3', 'outro.mp3', 'zip.mp3'])
         ->and($task->artifacts()->role('voiceover')->first()->type)->toBe('file');
 });
 
@@ -79,7 +79,7 @@ it('sends the configured voice, model and voice settings', function () {
     Http::fake(['api.elevenlabs.io/*' => Http::response('audio', 200)]);
     $task = YakTask::factory()->create();
 
-    app(VoiceoverGenerator::class)->generate($task, ['intro' => 'Hello there.', 'shots' => []]);
+    app(VoiceoverGenerator::class)->generate($task, ['shots' => [['id' => 'intro', 'say' => 'Hello there.']]]);
 
     Http::assertSent(function (Request $request) {
         return str_starts_with($request->url(), 'https://api.elevenlabs.io/v1/text-to-speech/UgBBYS2sOqTuMpoF3BR0?output_format=mp3_44100_128')
@@ -98,7 +98,7 @@ it('skips blank and missing lines', function () {
     $task = YakTask::factory()->create();
 
     $result = app(VoiceoverGenerator::class)->generate($task, [
-        'intro' => '   ',
+        'outro' => '   ',
         'shots' => [['id' => 'only', 'say' => 'Just this one.'], ['id' => 'silent']],
     ]);
 
@@ -120,7 +120,7 @@ it('reuses existing voiceover artifacts instead of regenerating them', function 
     ]);
 
     $generator = app(VoiceoverGenerator::class);
-    $result = $generator->generate($task, ['intro' => 'This is the intro line.', 'outro' => 'Bye.', 'shots' => []]);
+    $result = $generator->generate($task, ['shots' => [['id' => 'intro', 'say' => 'This is the intro line.']], 'outro' => 'Bye.']);
 
     expect(array_keys($result))->toBe(['intro', 'outro'])
         ->and($task->artifacts()->role('voiceover')->where('filename', 'intro.mp3')->count())->toBe(1)
@@ -162,7 +162,7 @@ it('clears the failure marker after a successful run', function () {
     Http::fake(['api.elevenlabs.io/*' => Http::response('audio', 200)]);
     $task = YakTask::factory()->create();
 
-    app(VoiceoverGenerator::class)->generate($task, ['intro' => 'Fresh.', 'shots' => []]);
+    app(VoiceoverGenerator::class)->generate($task, ['shots' => [['id' => 'intro', 'say' => 'Fresh.']]]);
 
     expect(Cache::get(VoiceoverGenerator::FAILURE_CACHE_KEY))->toBeNull();
 });
@@ -218,9 +218,8 @@ it('skips an over-long shot id without aborting the other lines', function () {
     $task = YakTask::factory()->create();
 
     $result = app(VoiceoverGenerator::class)->generate($task, [
-        'intro' => 'The intro line.',
         'outro' => 'The outro line.',
-        'shots' => [['id' => str_repeat('a', 300), 'say' => 'Too long to store.']],
+        'shots' => [['id' => 'intro', 'say' => 'The first line.'], ['id' => str_repeat('a', 300), 'say' => 'Too long to store.']],
     ]);
 
     expect(array_keys($result))->toBe(['intro', 'outro'])

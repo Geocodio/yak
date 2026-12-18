@@ -47,7 +47,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -99,7 +100,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -151,7 +153,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -203,7 +206,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -291,7 +295,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -511,7 +516,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -583,7 +589,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -655,7 +662,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -727,7 +735,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,

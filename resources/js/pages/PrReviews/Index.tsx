@@ -6,19 +6,22 @@ import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRowEntrance } from '@/lib/useRowEntrance';
 import { InProgressStrip } from '@/components/prReviews/InProgressStrip';
+import { TuningSuggestions } from '@/components/prReviews/TuningSuggestions';
 import { StatTile } from '@/components/costs/StatTile';
 import { formatCount } from '@/lib/format';
 import { forPr } from '@/routes/pr-reviews';
 import { repos, prReviews as prReviewsIndex } from '@/routes';
 import embedPrReviews from '@/routes/app/embed/pr-reviews';
 import type { PageProps } from '@/types/shared';
-import type { PrReviewCommentPage, PrReviewFilters, PrReviewInProgressRow, PrReviewStats, PrReviewerStat } from '@/types/prReviews';
+import type { PrReviewCommentPage, PrReviewFilters, PrReviewInProgressRow, PrReviewStats, PrReviewerStat, ReviewTuning } from '@/types/prReviews';
 
 type Props = PageProps<{
     comments: PrReviewCommentPage;
     inProgress: PrReviewInProgressRow[];
     stats: PrReviewStats;
     reviewerStats: PrReviewerStat[];
+    /** Only an admin gets the suggestions of the weekly check. */
+    tuning: ReviewTuning | null;
     filters: PrReviewFilters;
 }>;
 
@@ -55,7 +58,7 @@ function FilterMenu({
     );
 }
 
-export default function Index({ comments, inProgress, stats, reviewerStats, filters }: Props) {
+export default function Index({ comments, inProgress, stats, reviewerStats, tuning, filters }: Props) {
     const isEmbed = useEmbed() !== null;
     const entranceClass = useRowEntrance(comments.data.map((row) => row.id));
     const navigate = (next: Partial<Pick<PrReviewFilters, 'repo' | 'severity' | 'category' | 'scope' | 'reviewer' | 'reactions' | 'sort' | 'dir' | 'tab'>>) => {
@@ -119,7 +122,8 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                         [
                             { key: 'all', label: 'All comments' },
                             { key: 'by_reviewer', label: 'By reviewer' },
-                        ] as const
+                            ...(tuning !== null && !isEmbed ? [{ key: 'suggestions', label: tuning.suggestions.length > 0 ? `Suggestions (${tuning.suggestions.length})` : 'Suggestions' }] : []),
+                        ] as { key: PrReviewFilters['tab']; label: string }[]
                     ).map((tab) => (
                         <button
                             key={tab.key}
@@ -153,6 +157,7 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                 <StatTile label="Most 👎 category" value={stats.mostDownvotedCategory ?? '—'} sub="by downvotes" />
             </div>
 
+            {filters.tab !== 'suggestions' && (
             <div className="flex flex-wrap items-center gap-2 border-b border-hair px-4 sm:px-5 py-2" data-testid="pr-review-filters">
                 <FilterMenu
                     label="Severity"
@@ -208,9 +213,12 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                     </Button>
                 )}
             </div>
+            )}
 
             <div className="min-h-0 flex-1 overflow-auto">
-                {filters.tab === 'all' ? (
+                {filters.tab === 'suggestions' && tuning !== null ? (
+                    <TuningSuggestions tuning={tuning} />
+                ) : filters.tab === 'all' ? (
                     comments.data.length > 0 ? (
                         <InfiniteScroll
                             preserveUrl
@@ -263,6 +271,11 @@ export default function Index({ comments, inProgress, stats, reviewerStats, filt
                                                     <>
                                                         {comment.thumbsUp > 0 && <span className="mr-2">👍 {comment.thumbsUp}</span>}
                                                         {comment.thumbsDown > 0 && <span>👎 {comment.thumbsDown}</span>}
+                                                        {comment.downReasons.length > 0 && (
+                                                            <span className="ml-2 text-[11.5px] text-faint" data-testid={`pr-review-reasons-${comment.id}`}>
+                                                                {comment.downReasons.map((reason) => (reason.count > 1 ? `${reason.label} ×${reason.count}` : reason.label)).join(', ')}
+                                                            </span>
+                                                        )}
                                                     </>
                                                 ) : (
                                                     '—'
