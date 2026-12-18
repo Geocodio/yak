@@ -17,6 +17,7 @@ use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Support\Collection;
@@ -99,6 +100,7 @@ class RecordPullRequestOutcome
         }
 
         $this->closeThreads($tasks, $rows, $merged, $closedAt);
+        rescue(fn () => app(ReviewAddressFlow::class)->pullRequestEnded($prUrl, $merged));
 
         if ($merged && $mergeCommitSha !== null) {
             CiFailureClaim::query()

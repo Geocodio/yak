@@ -11,6 +11,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Database\Seeders\Redesign\BuildsDemoThreads;
 use Database\Seeders\Redesign\MakesDemoFiles;
+use Database\Seeders\Redesign\SeedsDemoReviews;
 use Database\Seeders\Redesign\SeedsDemoSettings;
 use Database\Seeders\Redesign\SeedsDemoStack;
 use Database\Seeders\Redesign\SeedsDemoThreads;
@@ -21,7 +22,7 @@ use RuntimeException;
 
 /**
  * Neutral sample data for the redesigned thread page: one main thread that works end to end, more threads for the
- * sidebar and the cards, three team mates, connections and automations. Safe to run twice; never runs in production.
+ * sidebar and the cards, three team mates, connections and automations. Safe to run twice; never runs in production. The review states (`SeedsDemoReviews`) have their own marker, so a database seeded earlier gets them too.
  * Stored events come from the same publisher, projector and stack services the app uses. Each part of the story lives
  * in a trait in `Redesign/`.
  */
@@ -29,6 +30,7 @@ class RedesignDemoSeeder extends Seeder
 {
     use BuildsDemoThreads;
     use MakesDemoFiles;
+    use SeedsDemoReviews;
     use SeedsDemoSettings;
     use SeedsDemoStack;
     use SeedsDemoThreads;
@@ -53,24 +55,24 @@ class RedesignDemoSeeder extends Seeder
             throw new RuntimeException('The demo seeder never runs in production.');
         }
 
-        if (Thread::query()->withoutGlobalScopes()->where('name', self::MARKER_NAME)->exists()) {
-            return;
-        }
-
         $this->start = CarbonImmutable::now()->subMinutes(self::HISTORY_MINUTES);
 
         try {
-            DB::transaction(function (): void {
-                $this->people();
-                $connections = $this->connections();
-                $stack = $this->stack();
-                $this->otherThreads();
-                $this->sharedWork();
-                $this->connectionUses($connections);
-                $this->automations($connections['analytics']);
-                $this->setClock(self::HISTORY_MINUTES);
-                $stack->forceFill(['last_activity_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 2)])->save();
-            });
+            if (! Thread::query()->withoutGlobalScopes()->where('name', self::MARKER_NAME)->exists()) {
+                DB::transaction(function (): void {
+                    $this->people();
+                    $connections = $this->connections();
+                    $stack = $this->stack();
+                    $this->otherThreads();
+                    $this->sharedWork();
+                    $this->connectionUses($connections);
+                    $this->automations($connections['analytics']);
+                    $this->setClock(self::HISTORY_MINUTES);
+                    $stack->forceFill(['last_activity_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 2)])->save();
+                });
+            }
+
+            $this->demoReviews();
         } finally {
             $this->setNow(null);
         }

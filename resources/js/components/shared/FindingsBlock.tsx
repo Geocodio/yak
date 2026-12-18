@@ -2,6 +2,7 @@ import { Badge, cn } from '@geocodio/console-ui';
 import { ChevronRight } from 'lucide-react';
 import { useState, Fragment } from 'react';
 import { Prose } from '@/components/Prose';
+import { FindingRating } from '@/components/prReviews/FindingRating';
 import type { FindingComment, FindingsData } from '@/types/tasks';
 
 const SEVERITY_TONE = { must_fix: 'fail', should_fix: 'warn', consider: 'neutral' } as const;
@@ -98,7 +99,10 @@ function FindingsTable({ findings }: { findings: NonNullable<FindingsData> }) {
                                 <th className="py-1.5 pr-3 font-medium">Severity</th>
                                 <th className="py-1.5 pr-3 font-medium">Category</th>
                                 <th className="py-1.5 pr-3 font-medium">File</th>
-                                <th className="py-1.5 font-medium">Finding</th>
+                                <th className="py-1.5 pr-3 font-medium">Finding</th>
+                                <th className="relative py-1.5 font-medium">
+                                    <span className="sr-only">Rate</span>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
@@ -128,11 +132,14 @@ function FindingsTable({ findings }: { findings: NonNullable<FindingsData> }) {
                                                 {comment.path}
                                                 {comment.line ? `:${comment.line}` : ''}
                                             </td>
-                                            <td className="py-2 text-body">{firstSentence(comment.bodyHtml)}</td>
+                                            <td className="py-2 pr-3 text-body">{firstSentence(comment.bodyHtml)}</td>
+                                            <td className="py-2" onClick={(event) => event.stopPropagation()}>
+                                                {comment.finding != null && <FindingRating findingId={comment.finding.id} rating={comment.finding} />}
+                                            </td>
                                         </tr>
                                         {isOpen && (
                                             <tr className="border-b border-hair" data-testid="finding-body">
-                                                <td colSpan={4} className="pb-3 pt-1">
+                                                <td colSpan={5} className="pb-3 pt-1">
                                                     <Prose html={comment.bodyHtml} className="text-[12px]" />
                                                 </td>
                                             </tr>

@@ -24,6 +24,7 @@ use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
@@ -52,6 +53,7 @@ use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\PullRequests\RoutedPullRequest;
 use App\Services\Threads\PullRequests\ThreadPullRequestRouter;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Services\YakCommenterAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -86,6 +88,7 @@ class WebhookController extends Controller
     private function route(Request $request, AppService $github, string $event): JsonResponse
     {
         $this->recordPullRequestActivity($request, $event);
+        $this->queueReviewThreadSync($request, $event);
 
         if ($event === 'check_suite') {
             return $this->handleCheckSuite($request, $github);
@@ -192,7 +195,7 @@ class WebhookController extends Controller
             $repository = $this->resolveRepositoryFromPayload($request);
 
             if ($repository !== null) {
-                if ($repository->is_active && $repository->approvalLevel() >= 2) {
+                if ($repository->is_active && $repository->approvalLevel() >= 2 && ! ThreadReviewFlow::holds((string) $request->input('pull_request.html_url', ''))) {
                     QuietPeriodReviewJob::dispatch(
                         $repository->id,
                         (int) $request->input('pull_request.number'),
@@ -228,6 +231,33 @@ class WebhookController extends Controller
         }
 
         return response()->json(['ok' => true, 'skipped' => "unhandled action: {$action}"]);
+    }
+
+    /**
+     * A review, review comment or review thread event on a pull request a thread holds queues a fetch of the
+     * pull request's review threads. The fetch calls GitHub, so only the queued job makes it. Yak's own events
+     * are left out, and the other handlers run as before.
+     */
+    private function queueReviewThreadSync(Request $request, string $event): void
+    {
+        if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
+            return;
+        }
+
+        $repoFullName = (string) $request->input('repository.full_name');
+        $number = (int) $request->input('pull_request.number');
+
+        try {
+            $sender = strtolower((string) $request->input('sender.login', ''));
+            $botLogin = strtolower(app(AppService::class)->knownAppBotLogin());
+            $isYak = $sender !== '' && ($sender === $botLogin || $sender . '[bot]' === $botLogin);
+
+            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->isNotEmpty()) {
+                SyncPullRequestReviewThreadsJob::dispatch($repoFullName, $number);
+            }
+        } catch (\Throwable $exception) {
+            Log::warning('Queueing the review thread sync failed', ['error' => $exception->getMessage(), 'repository' => $repoFullName, 'pullRequestNumber' => $number]);
+        }
     }
 
     /**
@@ -1641,10 +1671,16 @@ class WebhookController extends Controller
         }
 
         $enqueue = app(EnqueuePrReview::class);
-        $skipReason = $enqueue->skipReason($repo, $pr);
+        $skipCode = $enqueue->skipCode($repo, $pr);
 
-        if ($skipReason !== null) {
-            return response()->json(['ok' => true, 'skipped' => $skipReason]);
+        if ($skipCode !== null) {
+            $enqueue->recordSkip($repo, $pr, $skipCode);
+
+            return response()->json(['ok' => true, 'skipped' => $skipCode->message()]);
+        }
+
+        if ($action === 'review_requested' && app(StartSecondRound::class)->lastReviewStopped((string) ($pr['html_url'] ?? ''))) {
+            return response()->json(['ok' => true, 'skipped' => 'last review stopped']);
         }
 
         $task = $action === 'review_requested'

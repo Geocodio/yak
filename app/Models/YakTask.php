@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\DataTransferObjects\TaskStop;
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\ReviewFailureKind;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -20,6 +21,7 @@ use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskScope;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
+use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
 use ArtisanBuild\FatEnums\StateMachine\ModelHasStateMachine;
@@ -45,6 +47,8 @@ use Illuminate\Support\Str;
  * @property TaskMode $mode
  * @property StopKind|null $stop_kind
  * @property string|null $stop_summary
+ * @property ReviewFailureKind|null $failure_kind why a review task failed
+ * @property CarbonImmutable|null $resets_at when the usage limit that stopped a review task lifts
  * @property string|null $title
  * @property bool $targets_external_pr
  * @property bool $answer_only
@@ -163,6 +167,8 @@ class YakTask extends Model
             'pr_opened_at' => 'datetime',
             'pr_state_checked_at' => 'datetime',
             'resume_after_setup_at' => 'datetime',
+            'failure_kind' => ReviewFailureKind::class,
+            'resets_at' => 'datetime',
         ];
     }
 
@@ -193,12 +199,20 @@ class YakTask extends Model
             if ($task->isDirty('status') && ! in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired], true)) {
                 $task->stop_kind = null;
                 $task->stop_summary = null;
+                $task->failure_kind = null;
+                $task->resets_at = null;
             }
         });
 
         static::created(function (YakTask $task): void {
             if (mb_strlen((string) $task->description) > TaskDescriptionSummary::THRESHOLD) {
                 SummarizeTaskDescriptionJob::dispatch($task);
+            }
+        });
+
+        static::saved(function (YakTask $task): void {
+            if ($task->mode === TaskMode::Review && $task->pr_url !== null && ($task->wasRecentlyCreated || $task->wasChanged(['status', 'failure_kind', 'resets_at', 'stop_summary']))) {
+                ThreadPageRevision::bumpForPullRequest($task->pr_url);
             }
         });
 

@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 11
+            "observationsNew": 11,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,

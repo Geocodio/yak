@@ -73,6 +73,11 @@
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
+        },
+        "threadHold": {
+            "isHeld": false,
+            "threadUrl": null,
+            "startUrl": "/threads/new?address=acme%2Fapp%2317"
         }
     },
     "url": "/app/embed/pr-reviews/acme/app/17",

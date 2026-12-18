@@ -296,6 +296,16 @@ describe('access to files/{publicId}', function () {
         expect($this->actingAs($this->owner)->get("/files/{$csv->public_id}")->headers->get('Content-Disposition'))->toStartWith('attachment');
     });
 
+    it('serves videos and PDFs inline so they play in place, and still downloads them on request', function (string $name, string $type) {
+        $file = putSharedFile($this->task, $name, 'bytes');
+        $this->owner->refresh();
+
+        $shown = $this->actingAs($this->owner)->get("/files/{$file->public_id}")->assertOk()->assertHeader('Content-Type', $type);
+        expect($shown->headers->get('Content-Disposition'))->toStartWith('inline')
+            ->and($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw")->headers->get('Content-Disposition'))->toStartWith('inline')
+            ->and($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?download=1")->headers->get('Content-Disposition'))->toStartWith('attachment');
+    })->with([['demo.mp4', 'video/mp4'], ['demo.webm', 'video/webm'], ['notes.pdf', 'application/pdf']]);
+
     it('sends a guest to sign in', function () {
         $this->file->update(['shared_with_team' => true]);
 

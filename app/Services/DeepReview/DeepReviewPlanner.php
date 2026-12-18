@@ -36,6 +36,7 @@ class DeepReviewPlanner
             return DeepReviewPlan::none('repository_off');
         }
 
+        $settings = app(DeepReviewSettings::class)->resolve($repository);
         $reasons = [];
         $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         foreach ($fastReview->findings as $finding) {
@@ -51,18 +52,18 @@ class DeepReviewPlanner
         }
 
         $lines = $diffStats['code_lines'] ?? $diffStats['lines_added'] + $diffStats['lines_removed'];
-        if ($lines >= (int) config('yak.pr_review.deep.large_change_lines')) {
+        if ($lines >= $settings['large_change_lines']) {
             $reasons[] = ['code' => 'large_change', 'text' => "the change is large ({$lines} lines of code)"];
         }
 
-        [$riskReasons, $isCritical] = $this->riskReasons($repository, $changedFiles, $pullRequestFiles, $classification, $pullRequest);
+        [$riskReasons, $isCritical] = $settings['risk_trigger'] ? $this->riskReasons($repository, $changedFiles, $pullRequestFiles, $classification, $pullRequest) : [[], false];
         $reasons = [...$reasons, ...$riskReasons];
 
         if ($reasons === []) {
             return DeepReviewPlan::none('no_trigger', $lines);
         }
 
-        [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical);
+        [$specialists, $optionalSpecialists] = $this->specialists($changedFiles, $isCritical, $settings['specialists']);
 
         return new DeepReviewPlan(true, $reasons, $isCritical, $specialists, $optionalSpecialists, $request->requested ? $request->reason : '', '', $lines);
     }
@@ -190,15 +191,22 @@ class DeepReviewPlanner
 
     /**
      * @param  list<string>  $changedFiles
+     * @param  array<string, array{model: string, runs: int, repeat_on_critical: bool, enabled: bool}>  $settings  the resolved values, see {@see DeepReviewSettings}
      * @return array{0: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>, 1: list<array{name: string, model: string}>}
      */
-    private function specialists(array $changedFiles, bool $isCritical): array
+    private function specialists(array $changedFiles, bool $isCritical, array $settings): array
     {
         $required = [];
         $optional = [];
         foreach ((array) config('yak.pr_review.deep.specialists') as $name => $definition) {
             $name = (string) $name;
-            $model = (string) $definition['model'];
+            $setting = $settings[$name];
+
+            if (! $setting['enabled']) {
+                continue;
+            }
+
+            $model = $setting['model'];
             $hasMatchingPath = false;
             foreach ($changedFiles as $file) {
                 $hasMatchingPath = $hasMatchingPath || PathMatcher::matches($file, (array) ($definition['paths'] ?? []));
@@ -212,8 +220,8 @@ class DeepReviewPlanner
 
             $runs = max(
                 1,
-                (int) ($definition['runs'] ?? 1),
-                $isCritical && ($definition['repeat_on_critical'] ?? false) ? (int) config('yak.pr_review.deep.repeat_runs') : 1,
+                $setting['runs'],
+                $isCritical && $setting['repeat_on_critical'] ? (int) config('yak.pr_review.deep.repeat_runs') : 1,
             );
             $required[] = ['name' => $name, 'model' => $model, 'runs' => $runs, 'file_orders' => $this->fileOrders($name, $changedFiles, $runs)];
         }

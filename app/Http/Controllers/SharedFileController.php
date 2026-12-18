@@ -31,8 +31,7 @@ class SharedFileController extends Controller
                 'rawUrl' => route('shared-files.raw', ['publicId' => $file->public_id]),
                 'downloadUrl' => route('shared-files.raw', ['publicId' => $file->public_id, 'download' => 1]),
             ]),
-            'image' => $this->deliver($file, inline: true),
-            default => $this->deliver($file, inline: false),
+            default => $this->deliver($file, inline: ServedFile::isInlineSafe((string) $file->filename)),
         };
     }
 
@@ -51,7 +50,7 @@ class SharedFileController extends Controller
             return $this->deliver($file, inline: false);
         }
 
-        $inline = in_array($file->sharedKind(), ['report', 'image'], true);
+        $inline = ServedFile::isInlineSafe((string) $file->filename);
         $file->load('versions');
         $version = $this->requestedVersion($request, $file);
         $keptPath = $file->hasKeptVersion($version) && Storage::disk('artifacts')->exists($file->versionPath($version))

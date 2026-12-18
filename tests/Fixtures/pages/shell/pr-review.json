@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 1,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -185,6 +186,11 @@
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
+        },
+        "threadHold": {
+            "isHeld": false,
+            "threadUrl": null,
+            "startUrl": "/threads/new?address=acme%2Fsite%2312"
         }
     },
     "url": "/pr-reviews/for/acme/site/12",

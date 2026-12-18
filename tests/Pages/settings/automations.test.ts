@@ -357,7 +357,7 @@ test.describe('the jobs that Yak starts by itself', () => {
             builtIn({ props }, 'sentry').setUpUrl = '/channels';
         });
 
-        await expect(page.getByTestId('built-in-switch')).toHaveCount(3);
+        await expect(page.getByTestId('built-in-switch')).toHaveCount(4);
         for (const toggle of await page.getByTestId('built-in-switch').all()) {
             await expect(toggle).toBeDisabled();
         }

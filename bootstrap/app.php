@@ -56,6 +56,8 @@ return Application::configure(basePath: dirname(__DIR__))
         PollCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // In local development there is no Google sign-in to finish, so a guest goes to the dev sign-in.
+        $middleware->redirectGuestsTo(fn (): string => app()->environment('local') ? route('letmein') : route('login'));
         $middleware->prepend(StampClientProtocol::class);
         // A saved file keeps its trailing newline and edge whitespace byte for byte.
         // A note keeps the lines it pins exactly as they are in the file, blank lines and indentation included. An API request is sent as typed: edge spaces, line breaks and an empty value are part of it.

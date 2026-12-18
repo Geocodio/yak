@@ -369,8 +369,22 @@ final class ThreadRunLogData
             ($payload['role'] ?? null) === 'user' => [...$base, 'badge' => 'prompt', 'kind' => 'prompt', 'text' => Str::limit(Markdown::toPlainText((string) ($payload['text'] ?? '')), 200), 'prompt' => ['user' => (string) ($payload['text'] ?? ''), 'system' => '', 'meta' => []]],
             ($payload['role'] ?? null) === 'result' => self::resultEntry($base, $payload),
             ($payload['role'] ?? null) === 'tool_result' => [...$base, 'badge' => 'output', 'text' => Str::limit(Str::before((string) ($payload['text'] ?? ''), "\n"), 200), 'error' => (bool) ($payload['isError'] ?? false), 'details' => [['label' => 'Output', 'value' => (string) ($payload['text'] ?? ''), 'error' => (bool) ($payload['isError'] ?? false)]]],
+            ($payload['subtype'] ?? null) === 'compacting' => [...$base, 'badge' => 'system', 'text' => 'Compacting conversation'],
+            ($payload['subtype'] ?? null) === 'compact_boundary' => self::compactionEntry($base, $payload),
             default => [...$base, 'badge' => 'system', 'text' => 'Session started', 'details' => self::details(['Model' => $payload['model'] ?? null, 'Session' => $payload['sessionId'] ?? null])],
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $base
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private static function compactionEntry(array $base, array $payload): array
+    {
+        $tokens = is_int($payload['preTokens'] ?? null) && is_int($payload['postTokens'] ?? null) ? ' · ' . number_format($payload['preTokens']) . ' → ' . number_format($payload['postTokens']) . ' tokens' : '';
+
+        return [...$base, 'badge' => 'system', 'text' => (($payload['trigger'] ?? null) === 'manual' ? 'Compacted with /compact' : 'Compacted automatically') . $tokens];
     }
 
     /**

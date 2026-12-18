@@ -96,6 +96,17 @@ class VisibilityRoutes
         'threads.stack.split' => ['POST', '/threads/{child}/stack/split'],
         'threads.stack.drop' => ['POST', '/threads/{child}/stack/drop'],
         'threads.pull-requests.show' => ['GET', '/threads/{thread}/pull-requests'],
+        'threads.reviews.findings' => ['GET', '/threads/{thread}/reviews/12/findings?repo=example/web', [], 404],
+        'threads.reviews.range' => ['GET', '/threads/{thread}/reviews/12/range?repo=example/web', [], 404],
+        'threads.reviews.address' => ['POST', '/threads/{thread}/reviews/address', ['number' => 12], 302],
+        'threads.reviews.apply' => ['POST', '/threads/{thread}/reviews/12/apply', ['findings' => [1]], 302],
+        'threads.reviews.resume-deep' => ['POST', '/threads/{thread}/reviews/12/resume-deep', ['repo' => 'example/web'], 404],
+        'threads.reviews.once' => ['POST', '/threads/{thread}/reviews/12/once', ['repo' => 'example/web'], 404],
+        'threads.review-questions.draft' => ['PUT', '/threads/{thread}/review-questions/999999/draft', ['step' => 's1', 'choices' => []], 404],
+        'threads.review-questions.send' => ['POST', '/threads/{thread}/review-questions/999999/send', ['version' => 1], 404],
+        'threads.review-items.take-off' => ['POST', '/threads/{thread}/review-items/999999/take-off', [], 404],
+        'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
+        'threads.review-items.reply.post' => ['POST', '/threads/{thread}/review-items/999999/reply', [], 404],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
         'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
@@ -238,7 +249,7 @@ class VisibilityRoutes
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
-            'repos.config.migrate', 'repos.review-open-prs', 'repos.concerns.draft', 'repos.risk-profile.show',
+            'repos.config.migrate', 'repos.review-open-prs', 'repos.review-deep.update', 'repos.concerns.draft', 'repos.risk-profile.show',
             'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',
             'repos.claude-account.update', 'repos.unattended-claude-account.update', 'repos.approvals.show', 'repos.approvals.update', 'repos.approvals.check', 'repos.approvals.review', 'repos.settings.show',
             'skills', 'skills.install', 'skills.update', 'skills.upgrade', 'skills.destroy',
@@ -251,6 +262,10 @@ class VisibilityRoutes
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
+            // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
+            'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
+            // A rating of a finding of a review: written for the person who rates, no thread data comes back.
+            'review-findings.rating',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.

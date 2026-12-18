@@ -201,13 +201,14 @@ class Artifact extends Model
     /**
      * What a shared file is, from its extension: `report` (HTML), `image`, `csv`, `pdf`, `text` or `file`.
      *
-     * @return 'report'|'image'|'csv'|'pdf'|'text'|'file'
+     * @return 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file'
      */
     public function sharedKind(): string
     {
         return match (strtolower(pathinfo((string) $this->filename, PATHINFO_EXTENSION))) {
             'html' => 'report',
             'png', 'jpg', 'jpeg', 'gif', 'webp' => 'image',
+            'mp4', 'webm' => 'video',
             'csv' => 'csv',
             'pdf' => 'pdf',
             'md', 'txt' => 'text',

@@ -1,4 +1,5 @@
 import type { BoardRowState, PullRequestLink } from './redesign';
+import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
@@ -61,7 +62,7 @@ export type ThreadListRow = {
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
-    pullRequests: PullRequestLink[];
+    pullRequests: (PullRequestLink & { review?: ReviewGlyph | null })[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
     isFailed: boolean;
     /** The thread works, but a Yak update holds its jobs back. */
@@ -122,4 +123,6 @@ export type OperationsPanelData = {
     deploymentsRunning: number;
     prReviewsOpen: number;
     observationsNew: number;
+    /** Suggestions of the weekly review tuning check that wait for an answer; zero unless the person is an admin. */
+    tuningSuggestions: number;
 };

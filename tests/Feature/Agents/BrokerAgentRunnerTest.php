@@ -6,6 +6,7 @@ use App\Enums\ClaudeAccountStatus;
 use App\Enums\TaskMode;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
@@ -16,6 +17,7 @@ use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\FakeBrokerStreams;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Sleep;
 use Tests\Support\FakeSandboxManager;
 
@@ -177,6 +179,20 @@ it('keeps what a run used when it dies at a usage limit', function () {
     expect($result->isError)->toBeTrue()
         ->and($result->failureCategory())->toBe('usage_limit')
         ->and($result->costUsd)->toBe(6.34);
+});
+
+it('names the reset time the account last reported when the run brings none', function () {
+    $this->travelTo('2026-12-18 15:46:00');
+    ClaudeAccountUsageSample::factory()->for($this->account)->fiveHour()->create([
+        'utilisation' => 1.0,
+        'status' => 'rejected',
+        'resets_at' => CarbonImmutable::parse('2026-12-18 17:30:00'),
+    ]);
+    ($this->feed)('usage-limit', fn (array $line): array => $line['type'] === 'rate_limit_event' ? ['type' => 'system', 'subtype' => 'status'] : $line);
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->classifiedStop?->summary)->toContain('The limit resets at 17:30 UTC.');
 });
 
 it('marks the account invalid when authentication fails', function () {

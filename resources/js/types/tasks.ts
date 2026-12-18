@@ -1,4 +1,5 @@
 import type { PersonRef } from '@/types/people';
+import type { FindingRating } from '@/types/reviews';
 import type { TaskStatus } from '@/lib/status';
 
 export type TaskPr = {
@@ -151,7 +152,7 @@ export type AttachmentData = {
 };
 
 /** A shared file Claude attached to a question, as context or to one option. */
-export type QuestionAttachmentData = { id: string; name: string; alt: string; kind: 'report' | 'image' | 'csv' | 'pdf' | 'text' | 'file'; url: string; rawUrl: string };
+export type QuestionAttachmentData = { id: string; name: string; alt: string; kind: 'report' | 'image' | 'video' | 'csv' | 'pdf' | 'text' | 'file'; url: string; rawUrl: string };
 
 export type QuestionOptionData = { label: string; description: string; attachments: QuestionAttachmentData[]; previewHtml: string | null };
 
@@ -276,6 +277,8 @@ export type DeploymentData = {
 } | null;
 
 export type FindingComment = {
+    /** The finding row of this comment, with the viewer's rating (only on a pull request's review page); null for data older than finding rows. */
+    finding?: ({ id: number } & FindingRating) | null;
     severity: 'must_fix' | 'should_fix' | 'consider' | string;
     path: string | null;
     line: number | null;

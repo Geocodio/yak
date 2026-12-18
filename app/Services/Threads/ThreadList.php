@@ -21,6 +21,7 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
+use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -58,6 +59,8 @@ use Illuminate\Support\Str;
  *
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
  * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
+ *
+ * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show.
  *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPausedForUpdate: bool, isPrivate: bool, isShared: bool,
@@ -120,7 +123,7 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user);
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withReviewGlyphs: $withSidebarExtras);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
@@ -432,9 +435,10 @@ class ThreadList
      * The rows of the given roots, each with its visible sub-thread rows.
      *
      * @param  Collection<int, Thread>  $roots
+     * @param  bool  $withReviewGlyphs  whether each open pull request also carries the glyph of its review
      * @return list<array<string, mixed>>
      */
-    private static function rows(Collection $roots, User $user): array
+    private static function rows(Collection $roots, User $user, bool $withReviewGlyphs = false): array
     {
         if ($roots->isEmpty()) {
             return [];
@@ -519,7 +523,51 @@ class ThreadList
             $rows[] = $row;
         }
 
-        return $rows;
+        return $withReviewGlyphs ? self::withReviewGlyphs($rows) : $rows;
+    }
+
+    /**
+     * Gives each open pull request of the rows its review glyph, read for all of them at once from the database.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function withReviewGlyphs(array $rows): array
+    {
+        $urls = [];
+
+        foreach ($rows as $row) {
+            foreach ([$row, ...$row['children']] as $listed) {
+                foreach ($listed['pullRequests'] as $pullRequest) {
+                    if (in_array($pullRequest['state'], ['open', 'draft'], true)) {
+                        $urls[$pullRequest['url']] = true;
+                    }
+                }
+            }
+        }
+
+        if ($urls === []) {
+            return $rows;
+        }
+
+        $held = ThreadRepository::query()
+            ->whereIn('pull_request_url', array_keys($urls))
+            ->where('role', '!=', RepositoryRole::Context->value)
+            ->orderBy('id')
+            ->get()
+            ->unique('pull_request_url');
+        $glyphs = [];
+
+        foreach (app(ThreadReviews::class)->forPullRequestRows($held) as $reviewRow) {
+            $glyphs[$reviewRow['pullRequest']['url']] = ThreadReviewsData::glyph($reviewRow);
+        }
+
+        $withGlyphs = fn (array $listed): array => [
+            ...$listed,
+            'pullRequests' => array_map(fn (array $pullRequest): array => [...$pullRequest, 'review' => $glyphs[$pullRequest['url']] ?? null], $listed['pullRequests']),
+        ];
+
+        return array_map(fn (array $row): array => [...$withGlyphs($row), 'children' => array_map($withGlyphs, $row['children'])], $rows);
     }
 
     /**

@@ -484,3 +484,20 @@ test('keeps one API requests card per turn', () => {
 
     assert.deepEqual(items.map((item) => item.key), ['api-requests:7', 'api-requests:8']);
 });
+
+test('a compaction shows as running until its boundary, which stays as a marker', () => {
+    const compacting = entry(1, { role: 'system', subtype: 'compacting' });
+    const boundary = entry(2, { role: 'system', subtype: 'compact_boundary', trigger: 'manual', preTokens: 49_398, postTokens: 21_543, durationMs: null });
+
+    assert.deepEqual(project(feedOf(compacting)).items.map((item) => item.kind), ['compacting']);
+
+    const { items } = project(feedOf(compacting, boundary));
+    assert.deepEqual(items.map((item) => item.kind), ['compaction']);
+    assert.deepEqual(items[0].compaction, { trigger: 'manual', preTokens: 49_398, postTokens: 21_543 });
+});
+
+test('a compaction that ends without a boundary stops showing once Claude writes again', () => {
+    const { items } = project(feedOf(entry(1, { role: 'system', subtype: 'compacting' }), assistant(2, 'm1', [{ type: 'text', text: 'Carrying on' }])));
+
+    assert.deepEqual(items.map((item) => item.kind), ['text']);
+});

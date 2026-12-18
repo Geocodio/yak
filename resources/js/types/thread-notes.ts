@@ -1,4 +1,5 @@
 import type { PersonRef } from '@/types/people';
+import type { AttachmentData } from '@/types/tasks';
 
 export type NoteSide = 'old' | 'new' | 'file';
 
@@ -59,6 +60,8 @@ type ThreadNoteBase = {
     outcome: 'done' | 'not_done' | null;
     outcomeSummary: string | null;
     createdAt: string;
+    /** The files a person attached to the note; their label is set once the note is sent. */
+    attachments: AttachmentData[];
 };
 
 export type CodeNote = ThreadNoteBase & { surface: 'code'; anchor: CodeAnchor };

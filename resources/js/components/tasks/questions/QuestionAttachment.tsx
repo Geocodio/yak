@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText, File as FileIcon } from 'lucide-react';
+import { FileSpreadsheet, FileVideo, FileText, File as FileIcon } from 'lucide-react';
 import { OpenFileButton } from '@/components/threads/files/SharedFileActions';
 import type { QuestionAttachmentData } from '@/types/tasks';
 
@@ -34,7 +34,7 @@ export function QuestionAttachment({ attachment, size }: { attachment: QuestionA
 }
 
 function FileTypeIcon({ kind }: { kind: QuestionAttachmentData['kind'] }) {
-    const Icon = kind === 'csv' ? FileSpreadsheet : kind === 'file' ? FileIcon : FileText;
+    const Icon = kind === 'csv' ? FileSpreadsheet : kind === 'video' ? FileVideo : kind === 'file' ? FileIcon : FileText;
 
     return <Icon size={20} aria-hidden />;
 }

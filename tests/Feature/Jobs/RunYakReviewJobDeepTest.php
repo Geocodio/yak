@@ -7,6 +7,7 @@ use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -28,9 +29,11 @@ use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
 use App\Services\DeepReview\DeepReviewPublisher;
+use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\IncusSandboxManager;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\ReviewGraphics\FindingsTable;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
@@ -658,6 +661,24 @@ it('waits without a sandbox when the account runs its full number of deep review
         ->and($setup['agent']->calls)->toBe([])
         ->and($setup['state']->destroyed ?? false)->toBeFalse();
     $job->assertReleased(30);
+});
+
+it('runs the held deep pass once a person resumed it, past the usage cap and only that', function () {
+    deepJobAccountAt(0.99, CarbonImmutable::now()->addHours(2));
+    $setup = deepJobSetup();
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+    $job->handle($setup['agent']);
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    expect($review->deep_review['held'])->not->toBeNull();
+
+    $review->update(['deep_review' => [...$review->deep_review, 'held' => null, 'usage_override' => true]]);
+    deepJobRun($setup);
+
+    $review->refresh();
+    expect($review->deep_review['status'])->toBe('done')
+        ->and($review->deep_review['usage_override'] ?? null)->toBeNull()
+        ->and($review->deep_review['held'] ?? null)->toBeNull();
 });
 
 it('runs the deep pass when the account is below the limit or its reading is from a window that has reset', function (float $utilisation, string $resetsIn) {
@@ -1446,6 +1467,7 @@ it('posts a plain re-review as its stored status line and parts, with the rollup
         priorFindings: [new ParsedPriorFinding(777, ParsedPriorFinding::STATUS_FIXED, 'Fixed.')]));
     app()->instance(ReviewOutputParser::class, $parser);
     app(GitHubAppService::class)->shouldReceive('listReviewThreads')->andReturn([]);
+    app(GitHubAppService::class)->shouldReceive('resolveReviewThreadsOf')->once()->with(Mockery::any(), 'acme/widgets', 42, [777]);
 
     deepJobRun($setup);
 
@@ -1572,4 +1594,165 @@ it('lets a deep review wait longer than a burst of reviews on one account takes'
     $this->freezeTime();
 
     expect((new RunYakReviewJob(YakTask::factory()->create()))->retryUntil()->getTimestamp())->toBe(now()->addDay()->getTimestamp());
+});
+
+it('stores every finding of the first review whatever its placement, with the capped one never posted', function () {
+    config()->set('yak.pr_review.max_findings_per_review', 3);
+    $setup = deepJobSetup(['deepEnabled' => false, 'findings' => [
+        ['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Inside the diff.'],
+        ['file' => 'app/Foo.php', 'line' => 999, 'severity' => 'should_fix', 'category' => 'Tests', 'body' => 'Outside the diff.'],
+        ['file' => 'app/Foo.php', 'line' => 998, 'severity' => 'consider', 'category' => 'Clean Code', 'body' => 'A nit outside the diff.'],
+        ['file' => 'app/Foo.php', 'line' => 12, 'severity' => 'should_fix', 'category' => 'Performance', 'body' => 'Cut by the cap.'],
+    ]]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    $findings = $review->findings()->orderBy('id')->get();
+    $inline = $findings->firstWhere('placement', 'inline');
+
+    expect($findings->pluck('placement')->all())->toBe(['inline', 'body', 'nitpick', 'capped'])
+        ->and($findings->pluck('finding_number')->all())->toBe([1, 2, 3, null])
+        ->and($findings->pluck('source')->unique()->all())->toBe(['fast'])
+        ->and($findings->pluck('round')->unique()->all())->toBe([1])
+        ->and($findings->pluck('review_scope')->unique()->all())->toBe(['full'])
+        ->and($findings->pluck('pr_url')->unique()->all())->toBe(['https://github.com/acme/widgets/pull/42'])
+        ->and($inline->pr_review_comment_id)->toBe(PrReviewComment::sole()->id)
+        ->and($inline->severity)->toBe('must_fix')
+        ->and($inline->category)->toBe('Correctness')
+        ->and($inline->body)->toBe('Inside the diff.')
+        ->and($findings->whereNotNull('pr_review_comment_id'))->toHaveCount(1)
+        ->and($findings->firstWhere('placement', 'capped')->body)->toBe('Cut by the cap.')
+        ->and(PrReviewComment::count())->toBe(1)
+        ->and($review->risk_assessment['risk'])->toBe('unknown');
+});
+
+it('numbers the round of a later review of the same pull request', function () {
+    $setup = deepJobSetup(['deepEnabled' => false]);
+    PrReview::factory()->create(['yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review])->id, 'pr_url' => 'https://github.com/acme/widgets/pull/42', 'repo' => 'acme/widgets', 'pr_number' => 42, 'dismissed_at' => now()]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->findings()->sole()->round)->toBe(2);
+});
+
+it('keeps the review when its findings cannot be stored', function () {
+    $setup = deepJobSetup(['deepEnabled' => false]);
+    $recorder = mock(ReviewFindingRecorder::class);
+    $recorder->shouldReceive('recordFast')->andThrow(new RuntimeException('disk full'));
+    app()->instance(ReviewFindingRecorder::class, $recorder);
+
+    deepJobRun($setup);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Success)
+        ->and(PrReview::where('yak_task_id', $setup['task']->id)->exists())->toBeTrue();
+});
+
+it('records the kind and reset time of a review stopped by the usage limit', function () {
+    $resetsAt = CarbonImmutable::parse('2026-12-17 14:00:00', 'UTC');
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $setup['agent'] = (new FakeAgentRunner)->queueResult(AgentRunResult::classifiedFailure(
+        TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $resetsAt),
+        'usage_limit',
+    ));
+
+    deepJobRun($setup);
+
+    $task = $setup['task']->fresh();
+    expect($task->status)->toBe(TaskStatus::Failed)
+        ->and($task->failure_kind)->toBe(ReviewFailureKind::UsageLimit)
+        ->and($task->resets_at?->toIso8601String())->toBe($resetsAt->toIso8601String())
+        ->and($task->stop_summary)->toContain('resets at 14:00 UTC');
+});
+
+it('records the kind of the other ways a review fails', function (Closure $arrange, ReviewFailureKind $kind) {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $arrange($setup);
+
+    deepJobRun($setup);
+
+    $task = $setup['task']->fresh();
+    expect($task->status)->toBe(TaskStatus::Failed)
+        ->and($task->failure_kind)->toBe($kind)
+        ->and($task->resets_at)->toBeNull();
+})->with([
+    'timeout' => [function (array &$setup): void {
+        $setup['agent'] = (new FakeAgentRunner)->queueResult(AgentRunResult::failure('The agent run timed out after 600 seconds', '{}'));
+    }, ReviewFailureKind::Timeout],
+    'output' => [function (array &$setup): void {
+        $parser = mock(ReviewOutputParser::class);
+        $parser->shouldReceive('parse')->andThrow(new RuntimeException('`findings` must be an array.'));
+        app()->instance(ReviewOutputParser::class, $parser);
+    }, ReviewFailureKind::Output],
+    'sandbox' => [function (array &$setup): void {
+        $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
+        $sandbox->shouldReceive('create')->andThrow(new RuntimeException('The sandbox could not be created'));
+        app()->instance(IncusSandboxManager::class, $sandbox);
+    }, ReviewFailureKind::Sandbox],
+    'other' => [function (array &$setup): void {
+        $setup['agent'] = (new FakeAgentRunner)->queueResult(AgentRunResult::failure('boom', ''));
+    }, ReviewFailureKind::Other],
+]);
+
+it('records the kind of a failed deep review beside its reason', function (AgentRunResult|string $deep, string $kind, ?string $resetsAt) {
+    $setup = deepJobSetup($deep instanceof AgentRunResult ? ['deepAgent' => $deep] : ['reply' => $deep]);
+
+    deepJobRun($setup);
+
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    expect($review->deep_review['status'])->toBe('failed')
+        ->and($review->deep_review['failure_kind'])->toBe($kind)
+        ->and($review->deep_review['resets_at'])->toBe($resetsAt);
+})->with([
+    'usage limit' => [fn () => AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'limit', CarbonImmutable::parse('2026-12-17 14:00:00', 'UTC')), 'usage_limit'), 'usage_limit', '2026-12-17T14:00:00+00:00'],
+    'timeout' => [fn () => AgentRunResult::failure('The agent run timed out after 600 seconds', '{}'), 'timeout', null],
+    'invalid result' => ['I could not finish.', 'output', null],
+    'other' => [fn () => AgentRunResult::failure('boom', ''), 'other', null],
+]);
+
+it('records a deep review that never started because the account stayed near its limit as a usage limit', function () {
+    $setup = deepJobSetup(['queueDeep' => false]);
+    $until = now()->addMinutes(20)->toIso8601String();
+    $review = PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'commit_sha_reviewed' => 'abc123', 'graphics' => ['first' => []],
+        'deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 90, 'until' => $until]],
+    ]);
+
+    (new RunYakReviewJob($setup['task']))->failed(new RuntimeException('retry window over'));
+
+    expect($review->fresh()->deep_review)->toMatchArray(['status' => 'failed', 'failure_kind' => 'usage_limit', 'resets_at' => $until]);
+});
+
+it('holds the deep run at the account cap an admin saved, not the config one', function () {
+    $this->freezeTime();
+    app(DeepReviewSettings::class)->storeGlobal(['max_account_usage' => 0.5]);
+    deepJobAccountAt(0.6, CarbonImmutable::now()->addHours(2));
+    $setup = deepJobSetup();
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['held']['percent'])->toBe(60);
+});
+
+it('runs the deep pass at an account level the config would hold when the saved cap is higher', function () {
+    app(DeepReviewSettings::class)->storeGlobal(['max_account_usage' => 0.95]);
+    deepJobAccountAt(0.86);
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done');
+});
+
+it('records the large change threshold the repository runs with', function () {
+    $setup = deepJobSetup(['findings' => [], 'queueDeep' => false]);
+    app(DeepReviewSettings::class)->storeGlobal(['large_change_lines' => 700]);
+    Repository::where('slug', 'acme/widgets')->sole()->update(['pr_review_deep_overrides' => ['large_change_lines' => 1500]]);
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->pipeline['decision']['large_change_lines'])->toBe(1500);
 });
