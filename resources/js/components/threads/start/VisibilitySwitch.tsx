@@ -9,10 +9,10 @@ const OPTIONS: { value: Visibility; label: string; icon: typeof Lock }[] = [
     { value: 'private', label: 'Only me', icon: Lock },
 ];
 
-/** Who can see the thread that starts: the team, or only the person who starts it. Same look as the mode switch beside it. */
+/** Who can see the thread that starts: the team, or only the person who starts it. Same look as the mode switch beside it. On a phone it takes the next row, so Start stays beside the modes. */
 export function VisibilitySwitch({ value, onChange, isLocked }: { value: Visibility; onChange: (value: Visibility) => void; isLocked: boolean }) {
     return (
-        <div className="inline-flex gap-0.5 rounded-[10px] border border-hair bg-panel-2/60 p-0.5" role="group" aria-label="Who can see this thread">
+        <div className="inline-flex gap-0.5 rounded-[10px] border border-hair bg-panel-2/60 p-0.5 max-sm:order-last" role="group" aria-label="Who can see this thread">
             {OPTIONS.map(({ value: option, label, icon: Icon }) => {
                 const isActive = value === option;
 
