@@ -226,7 +226,7 @@ class RunYakJob implements ShouldBeUnique, ShouldQueue
         // single fetch, and the names already taken are then read from the local remote-tracking refs.
         $baseRefs = escapeshellarg("+refs/heads/{$baseBranchName}*:refs/remotes/origin/{$baseBranchName}*");
         $localRefs = escapeshellarg("refs/remotes/origin/{$baseBranchName}*");
-        $lookup = $shell->run('', "cd {$workspacePath} && git fetch origin {$defaultBranch} {$baseRefs} && git for-each-ref --format='%(refname:lstrip=3)' {$localRefs}", timeout: 300);
+        $lookup = GitOperations::runRetryingNetworkErrors($shell, '', "cd {$workspacePath} && git fetch origin {$defaultBranch} {$baseRefs} && git for-each-ref --format='%(refname:lstrip=3)' {$localRefs}", 300);
 
         // A failed fetch lists nothing; treating that as "free" would reuse a branch this task already pushed.
         if ($lookup->exitCode() !== 0) {

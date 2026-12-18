@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -451,6 +452,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -507,6 +509,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -729,6 +732,7 @@
                     "number": 412,
                     "url": "https://github.com/acme/widgets/pull/412",
                     "title": "Paginate invoices with a cursor",
+                    "titleHtml": "Paginate invoices with a cursor",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -741,12 +745,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 (this pull request)\n2. acme/web#188\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#412 (this pull request)</li>\n<li>acme/web#188<br>\nMerge after acme/api#412</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Paginate invoices with a cursor",
                     "canAskToFix": false,
                     "authorLogin": null,
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": null,
                     "isDraft": false,
                     "headSha": null,
@@ -771,7 +773,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 2,
@@ -781,6 +784,7 @@
                     "number": 188,
                     "url": "https://github.com/acme/widgets/pull/188",
                     "title": "Load invoices with a cursor",
+                    "titleHtml": "Load invoices with a cursor",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -810,12 +814,10 @@
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412\n2. acme/web#188 (this pull request)\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#412</li>\n<li>acme/web#188 (this pull request)<br>\nMerge after acme/api#412</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Load invoices with a cursor",
                     "canAskToFix": true,
                     "authorLogin": null,
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": null,
                     "isDraft": false,
                     "headSha": null,
@@ -840,7 +842,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 }
             ],
             "withoutPullRequest": [

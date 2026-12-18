@@ -398,9 +398,9 @@ it('restarts only running sandboxes, and succeeds when none are running', functi
 
 it('keeps sandbox egress working when Docker starts after ufw', function () use ($ansibleYaml) {
     $docker = collect($ansibleYaml('ansible/roles/docker/tasks/main.yml'));
-    $daemonConfig = json_decode($docker->firstWhere('name', 'Keep Docker from changing the FORWARD policy')['ansible.builtin.copy']['content'], true);
+    $daemonConfig = $docker->firstWhere('name', 'Configure the Docker daemon')['ansible.builtin.copy']['content'];
 
-    expect($daemonConfig)->toBe(['ip-forward-no-drop' => true]);
+    expect($daemonConfig)->toBe("{{ {'ip-forward-no-drop': true, 'dns': yak_dns_servers} | to_nice_json }}\n");
 
     $names = collect($ansibleYaml('ansible/roles/incus/tasks/main.yml'))->pluck('name')->values();
     $policy = $names->search('Set UFW default forward policy to ACCEPT (sandboxes need outbound NAT)');
@@ -410,6 +410,14 @@ it('keeps sandbox egress working when Docker starts after ufw', function () use 
     expect($policy)->toBeInt()
         ->and($flush)->toBeGreaterThan($policy)
         ->and($baseTemplate)->toBeGreaterThan($flush);
+});
+
+it('resolves DNS for Docker and the sandboxes through yak_dns_servers', function () use ($ansibleYaml) {
+    $task = collect($ansibleYaml('ansible/roles/incus/tasks/main.yml'))->firstWhere('name', "Point the sandbox bridge's dnsmasq at yak_dns_servers");
+
+    expect($ansibleYaml('ansible/group_vars/yak.yml')['yak_dns_servers'])->toBe(['1.1.1.1', '8.8.8.8'])
+        ->and($task['ansible.builtin.shell'])->toContain('no-resolv')
+        ->and($task['ansible.builtin.shell'])->toContain("printf 'server=%s\\n' {{ yak_dns_servers | join(' ') }}");
 });
 
 it('lets only the sandbox bridge and the Yak container reach the auth proxy through ufw', function () use ($ansibleYaml) {

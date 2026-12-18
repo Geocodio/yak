@@ -82,7 +82,7 @@ trait FinishesResearchFollowUpRuns
             return;
         }
 
-        TaskLogger::error($this->task, 'Research follow-up failed', ['error' => $errorMessage]);
+        TaskLogger::log($this->task, 'Research follow-up failed', TaskStop::failureLogLevel($stop), ['error' => $errorMessage]);
 
         $this->task->update([
             'status' => TaskStatus::Failed,

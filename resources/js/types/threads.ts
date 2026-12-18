@@ -275,7 +275,7 @@ export type ThreadMilestone = {
 };
 
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
-export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean };
+export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean; isRestartedForUpdate: boolean };
 
 /** One GitHub check of the head commit; mirrors `App\Services\Threads\ThreadCiChecks`. */
 export type ThreadCiCheck = { name: string; status: 'failed' | 'running' | 'passed' | 'skipped'; url: string | null; startedAt: string | null; durationSeconds: number | null; title: string | null; alsoFailsOnDefaultBranch: boolean | null };
@@ -418,6 +418,7 @@ export type ThreadPageData = {
     linearIssueCheck: LinearIssueCheck | null;
     /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
     hasFailed: boolean;
+    isPausedForUpdate: boolean;
     /** Web only: true while the thread works in the workspace without a repository. */
     isWithoutRepository: boolean;
     /** Web only: the run and entry a `?log=` link names, or null. */

@@ -37,7 +37,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'publicReview'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -158,6 +158,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         // A failure without a stored reason has no card, so only the state of the request tells it.
         isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
         hasFailed: page.hasFailed,
+        isPausedForUpdate: page.isPausedForUpdate,
         failedStepLabel: null,
     };
     const pill = headerPill(pillInput);

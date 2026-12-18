@@ -34,6 +34,8 @@ export type HeaderPillInput = {
     isStopped: boolean;
     /** The last request failed, which the thread list calls "Failed" too; other stopped work was cancelled or is held. */
     hasFailed?: boolean;
+    /** The thread works, but a Yak update holds its jobs back. */
+    isPausedForUpdate?: boolean;
     /** The label of the failed progress step, such as "CI failed"; a step that only names the work, such as "Working", is not a reason. */
     failedStepLabel: string | null;
 };
@@ -79,6 +81,9 @@ export function headerPill(input: HeaderPillInput): HeaderPill | null {
     }
     if (input.isHeldForCoOwner) {
         return { label: 'PR held for a co-owner', tone: 'warn' };
+    }
+    if (input.isPausedForUpdate === true) {
+        return { label: 'Paused for update', tone: 'warn' };
     }
     if (!input.isWorking && count('failed') > 0) {
         return { label: `${count('failed')} failed`, tone: 'fail' };

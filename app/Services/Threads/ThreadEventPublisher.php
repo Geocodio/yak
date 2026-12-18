@@ -89,6 +89,9 @@ class ThreadEventPublisher
      */
     public function recordThreadState(int $lockedThreadId, bool $withShowKey = false): array
     {
+        // Lock before reading the state: on MariaDB a plain read first fixes the snapshot, and the lock in record() then fails with 1020 once another event bumped the row.
+        DB::table('threads')->where('id', $lockedThreadId)->lockForUpdate()->value('id');
+
         return $this->record($lockedThreadId, 'thread', $this->threadState($lockedThreadId, $withShowKey));
     }
 
