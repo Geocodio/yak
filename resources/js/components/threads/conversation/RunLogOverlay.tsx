@@ -56,7 +56,7 @@ export function RunLogOverlay({
     onClose: () => void;
 }) {
     const isDesktop = useMediaQuery('(min-width: 768px)');
-    const url = target === null ? null : target.kind === 'url' ? target.id : target.kind === 'run' ? runLog.url({ thread: threadId, run: target.id }) : taskLog.url({ thread: threadId, task: target.id });
+    const url = target === null ? null : target.kind === 'url' ? target.id : target.kind === 'run' ? runLog.url({ thread: threadId, run: Number(target.id) }) : taskLog.url({ thread: threadId, task: target.id });
     const { entries, status, hasMore, isLoadingMore, moreFailed, isRateLimited, loadMore, retry, search, query } = useRunLog(url, isLive);
     const [selectedId, setSelectedId] = useState<number | null>(null);
     const lastEntry = useRef<TranscriptEntry | undefined>(undefined);
