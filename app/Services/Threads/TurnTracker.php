@@ -38,6 +38,12 @@ class TurnTracker
 
     private int $resultCount = 0;
 
+    /**
+     * Claude wrote after its last result, so a reply is under way. A message the runner pushes with
+     * priority `now` interrupts the work and draws a result mid-reply; the reply goes on after it.
+     */
+    private bool $isReplying = false;
+
     private ?CarbonImmutable $lastActivityAt = null;
 
     private bool $ended = false;
@@ -102,6 +108,7 @@ class TurnTracker
         }
 
         $this->openToolUses = [];
+        $this->isReplying = false;
         $this->ended = false;
         $this->runnerExited = false;
         $this->lastActivityAt = $at;
@@ -140,6 +147,10 @@ class TurnTracker
                 $this->lastActivityAt = $at;
                 break;
             case $type === 'assistant':
+                if (! isset($line['agent_id']) && ! isset($line['parent_tool_use_id'])) {
+                    $this->isReplying = true;
+                    $this->lastActivityAt = $at;
+                }
                 foreach ($this->contentBlocks($line, 'tool_use') as $block) {
                     if (isset($block['id'])) {
                         $this->openToolUses[(string) $block['id']] = true;
@@ -161,6 +172,7 @@ class TurnTracker
                 break;
             case $type === 'result':
                 $this->resultCount++;
+                $this->isReplying = false;
                 $this->openToolUses = [];
                 $this->lastActivityAt = $at;
                 $sessionId = (string) ($line['session_id'] ?? '');
@@ -237,6 +249,7 @@ class TurnTracker
             'background_task_count' => $this->backgroundTaskCount,
             'open_tool_uses' => array_keys($this->openToolUses),
             'result_count' => $this->resultCount,
+            'is_replying' => $this->isReplying,
             'last_activity_at' => $this->lastActivityAt?->toIso8601String(),
             'ended' => $this->ended,
             'failure' => $this->failure === null ? null : [
@@ -265,6 +278,7 @@ class TurnTracker
         $tracker->agentTaskCount = (int) ($state['agent_task_count'] ?? 0);
         $tracker->openToolUses = array_fill_keys($state['open_tool_uses'] ?? [], true);
         $tracker->resultCount = (int) ($state['result_count'] ?? 0);
+        $tracker->isReplying = (bool) ($state['is_replying'] ?? false);
         $tracker->lastActivityAt = self::parse($state['last_activity_at'] ?? null);
         $tracker->ended = (bool) ($state['ended'] ?? false);
         $failure = $state['failure'] ?? null;
@@ -325,7 +339,7 @@ class TurnTracker
      */
     private function othersSettled(CarbonImmutable $now): bool
     {
-        if ($this->resultCount < 1 || $this->openToolUses !== [] || $this->lastActivityAt === null) {
+        if ($this->resultCount < 1 || $this->isReplying || $this->openToolUses !== [] || $this->lastActivityAt === null) {
             return false;
         }
 

@@ -122,6 +122,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
+    // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.
+    startMemoryWatch();
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
     if (turnStartedAtMs === null && blocks.some((block) => block?.type === 'tool_use')) turnStartedAtMs = now();
     cancelSweep();

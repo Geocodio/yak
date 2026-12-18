@@ -75,7 +75,44 @@ it('is blocked by an open tool_use until its result arrives', function () {
     expect($tracker->tick(turnTrackerAt(100))->ended)->toBeFalse();
 
     $tracker->apply(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 't2']]]], turnTrackerAt(110));
-    expect($tracker->tick(turnTrackerAt(140))->ended)->toBeTrue();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(111));
+    expect($tracker->tick(turnTrackerAt(141))->ended)->toBeTrue();
+});
+
+it('keeps the turn open when Claude writes on after a result that an interruption drew', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(5));
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1']]]], turnTrackerAt(10));
+    $tracker->apply(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 't1']]]], turnTrackerAt(20));
+
+    // A long model reply streams no tool results; the reply has no result of its own yet.
+    expect($tracker->tick(turnTrackerAt(200))->ended)->toBeFalse();
+
+    $tracker = TurnTracker::fromState(json_decode(json_encode($tracker->state()), true));
+    expect($tracker->tick(turnTrackerAt(300))->ended)->toBeFalse();
+
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Done.']]]], turnTrackerAt(310));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(311));
+    expect($tracker->tick(turnTrackerAt(340))->ended)->toBeFalse();
+    expect($tracker->tick(turnTrackerAt(341))->ended)->toBeTrue();
+});
+
+it('lets an agent write after the result without holding the turn open', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(0));
+    $tracker->apply(['type' => 'assistant', 'parent_tool_use_id' => 'agent', 'message' => ['content' => [['type' => 'text', 'text' => 'step']]]], turnTrackerAt(5));
+
+    expect($tracker->tick(turnTrackerAt(30))->ended)->toBeTrue();
+});
+
+it('drops a reply that a lost runner generation never finished', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(0));
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Working']]]], turnTrackerAt(5));
+    $tracker->abandonStarted(turnTrackerAt(10));
+
+    expect($tracker->tick(turnTrackerAt(40))->ended)->toBeTrue();
 });
 
 it('waits on background tasks and restarts the clock when they clear', function () {

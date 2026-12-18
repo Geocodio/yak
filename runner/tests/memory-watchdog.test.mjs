@@ -91,6 +91,20 @@ test('it stops polling when the turn ends', async () => {
   run.release(); run.send({ type: 'end' }); await run.exited;
 });
 
+test('it watches again when Claude writes on after a result', async () => {
+  const dog = watchdog(1 * GB);
+  const run = createHarness({ messages: [{ type: 'result', subtype: 'success' }], runnerOptions: dog.options });
+  await begin(run);
+  const polls = dog.state.polls.length;
+  run.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] } });
+  await run.tick();
+  assert.equal(dog.state.polls.length, polls + 1);
+  dog.state.used = 7 * GB; dog.poll();
+  await run.tick();
+  assert.equal(events(run).length, 1);
+  run.release(); run.send({ type: 'end' }); await run.exited;
+});
+
 test('it groups processes by command and keeps the top five by RSS', () => {
   const users = [
     ...Array.from({ length: 3 }, () => ({ command: 'node', rssBytes: 100 })),
