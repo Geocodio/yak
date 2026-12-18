@@ -14,10 +14,10 @@ use Illuminate\Support\Str;
  * and the list Claude reads under its `[Yak: note set from ...]` line. Everything a person typed (body, quote, path,
  * name) is collapsed to one line and cleaned, so no note can forge a second note or a Yak line.
  *
- * @phpstan-type NoteSetCodeNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
- * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
- * @phpstan-type NoteSetAppNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
- * @phpstan-type NoteSetApiResponseNote array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}
+ * @phpstan-type NoteSetCodeNote array{id: int, number: int, authorUserId: ?int, authorName: string, attachments?: list<string>, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}
+ * @phpstan-type NoteSetSharedFileNote array{id: int, number: int, authorUserId: ?int, authorName: string, attachments?: list<string>, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string, elementPath?: ?string, claudeYakId?: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, attachments?: list<string>, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
+ * @phpstan-type NoteSetAppNote array{id: int, number: int, authorUserId: ?int, authorName: string, attachments?: list<string>, surface: 'app', app?: ?string, path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}
+ * @phpstan-type NoteSetApiResponseNote array{id: int, number: int, authorUserId: ?int, authorName: string, attachments?: list<string>, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}
  * @phpstan-type NoteSetCardNote NoteSetCodeNote|NoteSetSharedFileNote|NoteSetAppNote|NoteSetApiResponseNote
  * @phpstan-type NoteSetCard array{notes: list<NoteSetCardNote>}
  */
@@ -34,14 +34,16 @@ final class NoteSetText
 
     /**
      * @param  Collection<int, ThreadNote>  $notes  ascending by number
+     * @param  array<int, array{noteId: int, reference: string}>  $attachments  the labels of the notes' files, by file id
      * @return NoteSetCard
      */
-    public static function card(Collection $notes): array
+    public static function card(Collection $notes, array $attachments = []): array
     {
         $cards = [];
 
         foreach ($notes->sortBy('number') as $note) {
-            $who = ['id' => $note->id, 'number' => $note->number, 'authorUserId' => $note->author_user_id, 'authorName' => $note->author_name];
+            $references = array_column(array_filter($attachments, fn (array $file): bool => $file['noteId'] === $note->id), 'reference');
+            $who = ['id' => $note->id, 'number' => $note->number, 'authorUserId' => $note->author_user_id, 'authorName' => $note->author_name] + ($references === [] ? [] : ['attachments' => $references]);
 
             if ($note->surface === NoteSurface::Code) {
                 $anchor = $note->codeAnchor();
@@ -124,7 +126,7 @@ final class NoteSetText
                 'api_response' => self::response($note),
                 'app' => 'Running app ' . (isset($note['app']) ? self::clean($note['app']) . ' ' : '') . self::clean($note['path']) . ', ' . self::element($note),
             };
-            $lines[] = "{$note['number']}. {$place}: " . self::clean($note['body']);
+            $lines[] = "{$note['number']}. {$place}: " . self::clean($note['body']) . self::files($note);
         }
 
         return implode("\n", $lines);
@@ -150,7 +152,7 @@ final class NoteSetText
 
         foreach ($card['notes'] as $note) {
             if ($note['surface'] === 'api_response') {
-                $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ', on the API response ' . self::response($note) . ' (request "' . self::clean($note['requestName']) . '"): ' . self::clean($note['body']);
+                $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ', on the API response ' . self::response($note) . ' (request "' . self::clean($note['requestName']) . '"): ' . self::clean($note['body']) . self::files($note);
                 array_push($lines, ...self::responseDetails($responses->get($note['responseId'])));
 
                 continue;
@@ -162,7 +164,7 @@ final class NoteSetText
                 'shared_file' => 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at the " . self::clean($note['tag']) . ' element ' . self::clean(self::placeInClaudesFile($note)),
                 'app' => 'on the running ' . (isset($note['app']) ? self::clean($note['app']) . ' ' : '') . 'app at page ' . self::clean($note['path']) . ', at the ' . self::clean($note['tag']) . ' element ' . self::clean($note['elementPath'] ?? $note['selector']),
             };
-            $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']);
+            $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']) . self::files($note);
         }
 
         return implode("\n", $lines);
@@ -239,6 +241,17 @@ final class NoteSetText
         $lines[] = "</app-output-{$nonce}>";
 
         return $lines;
+    }
+
+    /**
+     * The labels of the files that go with a note, as a message writes them: ` [Image #3] [File #4]`. Yak wrote the
+     * labels, so they are not cleaned.
+     *
+     * @param  NoteSetCardNote  $note
+     */
+    private static function files(array $note): string
+    {
+        return implode('', array_map(fn (string $reference): string => " [{$reference}]", $note['attachments'] ?? []));
     }
 
     /**

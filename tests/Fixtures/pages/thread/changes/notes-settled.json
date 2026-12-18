@@ -1288,7 +1288,8 @@
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
                     "outcomeSummary": "Used the helper.",
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 },
                 {
                     "id": 2,
@@ -1321,7 +1322,8 @@
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",
                     "outcomeSummary": "The name is public API.",
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 }
             ],
             "waitingSendKeys": []

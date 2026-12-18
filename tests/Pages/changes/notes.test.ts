@@ -1,5 +1,5 @@
 import { expect, test } from '../support/yak.ts';
-import { acceptNotes, notesOf, openDiff, selectDiffLines } from './helpers.ts';
+import { acceptNotes, noteOf, notesOf, openDiff, selectDiffLines } from './helpers.ts';
 
 const tray = (page: import('playwright/test').Page) => page.getByTestId('notes-tray');
 
@@ -21,6 +21,32 @@ test('adds a note to a range of a diff and stores it with the lines it points at
     await expect(page.getByTestId('note-pin-bubble')).toContainText('Use the shared formatDate helper here.');
     const sent = await yak.waitForSent('POST', '/threads/thread01/notes');
     expect(sent.body).toMatchObject({ surface: 'code', body: 'Use the shared formatDate helper here.', anchor: { repo: 'acme/app', path: 'resources/js/board/DealCard.tsx', side: 'new', startLine: 22, endLine: 24, lines: ["const stamp = toLocaleDateString('en-US', {", "  month: 'short',", '});'] } });
+});
+
+test('attaches an image to a note and sends it with the note', async ({ yak, page }) => {
+    await yak.open('thread/changes/notes');
+    notesOf(yak).length = 0;
+    acceptNotes(yak);
+    await openDiff(page);
+
+    await selectDiffLines(page, 'new', 22, 22);
+    await page.getByTestId('note-add-button').click();
+    const editor = page.getByTestId('note-editor');
+    await editor.getByTestId('note-editor-body').fill('The avatar is cut off here.');
+    await editor.getByTestId('attachment-input').setInputFiles({ name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from('png') });
+    await expect(editor.getByTestId('draft-attachment')).toHaveCount(1);
+    await editor.getByTestId('note-editor-save').click();
+
+    await expect(editor).toHaveCount(0);
+    const sent = await yak.waitForSent('POST', '/threads/thread01/notes');
+    const { body, fileNames } = noteOf(sent.body);
+    expect(body).toMatchObject({ surface: 'code', body: 'The avatar is cut off here.', anchor: { startLine: 22, endLine: 22 } });
+    expect(fileNames).toEqual(['avatar.png']);
+    await page.getByTestId('note-pin').click();
+    await expect(page.getByTestId('note-pin-bubble').getByRole('img', { name: 'avatar.png' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('notes-tray-toggle').click();
+    await expect(page.getByTestId('notes-list-files')).toContainText('1');
 });
 
 test.describe('a thread with a note on the list', () => {

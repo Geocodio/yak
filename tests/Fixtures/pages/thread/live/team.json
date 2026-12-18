@@ -917,7 +917,8 @@
                     "answeredAt": null,
                     "outcome": null,
                     "outcomeSummary": null,
-                    "createdAt": "2026-03-02T09:30:00+00:00"
+                    "createdAt": "2026-03-02T09:30:00+00:00",
+                    "attachments": []
                 }
             ],
             "waitingSendKeys": []
