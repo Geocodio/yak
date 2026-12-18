@@ -214,46 +214,120 @@ trait SeedsDemoReviews
     }
 
     /**
-     * A careful pull request while Yak addresses its feedback: the plan with every group, a reply waiting for a
-     * teammate, and a question card with a recommended answer, a new step and a removed one.
+     * The common case of the Review tab: the review found nine items, Yak handles seven on its own (one nit it leaves as
+     * it is, with its reason) and asks two decisions, with what it found, why it matters and what each option would do.
      */
     private function addressInProgress(): void
     {
         $thread = $this->reviewThread('acme-app', 'Export usage as CSV', 134, 40, 'passing');
         $this->headOfPullRequest($thread, 134, self::APP_REVIEWED_SHA, ['pull_request_requested_reviewers' => ['sam-lee']]);
         $review = $this->postedReview('acme-app', 134, [
-            'summary' => 'The export is correct for small accounts. A two-year account needs a streamed response.', 'risk_assessment' => ['risk' => 'high'],
-            'deep_review' => ['status' => 'done'], 'pipeline' => ['decision' => ['ran' => true], 'deep' => ['finished_at' => now()->toIso8601String()]],
+            'summary' => 'The export is correct for small teams. It needs the team scope, chunked writes and a cleanup.', 'risk_assessment' => ['risk' => 'high'],
+            'deep_review' => ['status' => 'done'], 'pipeline' => ['decision' => ['ran' => true], 'deep' => ['finished_at' => now()->addMinutes(35)->toIso8601String()]],
         ]);
-        $memory = $this->finding($review, 'must_fix', 'app/Http/Controllers/UsageExportController.php', 41, 'Export loads every `usage_days` row into memory.', ['proof_status' => 'reproduced']);
-        $disable = $this->finding($review, 'should_fix', 'resources/js/pages/Usage/Index.tsx', 88, 'Export stays enabled while the download runs.');
-        $headers = $this->finding($review, 'consider', 'app/Exports/UsageCsv.php', 30, 'Use the shared header list.');
-        $format = $this->finding($review, 'should_fix', 'app/Exports/UsageCsv.php', 19, 'Should the export name the file after the team or the date range?', ['is_question' => true]);
-        $reading = $this->finding($review, 'should_fix', 'app/Exports/UsageCsv.php', 12, 'Rows are read twice: once to count, once to write.');
-        $sam = PrTeammateReviewThread::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'sam-lee', 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 5, 'body' => 'Keep the old CSV columns for one release.']);
-        $priya = PrTeammateReviewThread::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'priya-shah', 'file_path' => 'routes/web.php', 'line_number' => 212, 'body' => 'Add a policy check on the export route.']);
-        PrTeammateReview::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'priya-shah', 'state' => 'changes_requested']);
-        $this->diff($thread, [['app/Http/Controllers/UsageExportController.php', DiffFileStatus::Added, 6, 0, $this->newFilePatch(['<?php', '', 'class UsageExportController', '{', '    public function __invoke() {}', '}'])]]);
+        $csv = 'app/Exports/UsageCsv.php';
+        $controller = 'app/Http/Controllers/UsageExportController.php';
+
+        $scopeProof = PrReviewCandidate::factory()->reproduced()->create([
+            'pr_review_id' => $review->id, 'yak_task_id' => $review->yak_task_id, 'file_path' => $csv, 'line_number' => 42, 'severity' => 'must_fix', 'category' => 'Security',
+            'claim' => "The export doesn't limit rows to the current team.", 'failure_scenario' => "A member of team 4 downloads team 12's usage.",
+            'evidence' => 'rows() filters by the period only, so every team\'s rows land in the file.',
+            'proof_command' => 'php artisan test --filter=export_only_includes_own_team', 'proof_output' => "FAIL  Tests\\Feature\\UsageExportTest\n  ✕ export only includes own team\n    Expected 3 rows, got 7.\n    Rows of team 12 appeared in team 4's file.", 'proof_script_path' => 'tests/Feature/UsageExportTest.php',
+            'suggestion' => "```original\n        return UsageRecord::query()\n```\n\n```suggestion\n        return UsageRecord::query()\n            ->where('team_id', \$team->id)\n```",
+        ]);
+        $memoryTrace = PrReviewCandidate::factory()->create([
+            'pr_review_id' => $review->id, 'yak_task_id' => $review->yak_task_id, 'file_path' => $csv, 'line_number' => 58, 'severity' => 'should_fix', 'category' => 'Performance', 'claim' => 'Every row is loaded into memory at once.',
+            'failure_scenario' => "A large team's export runs out of memory.", 'evidence' => 'The download calls the writer with the whole period; get() loads every matching row before writing any; memory is capped at 256 MB and 400,000 rows need about 310 MB.',
+            'suggestion' => "```original\n        foreach (\$this->rows(\$team, \$period)->get() as \$record) {\n```\n\n```suggestion\n        \$this->rows(\$team, \$period)->chunk(1000, function (\$records) use (\$file) {\n            foreach (\$records as \$record) {\n```",
+        ]);
+
+        $scope = $this->finding($review, 'must_fix', $csv, 42, "The export doesn't limit rows to the current team, so any member can download another team's usage.", ['category' => 'Security', 'proof_status' => 'reproduced', 'pr_review_candidate_id' => $scopeProof->id]);
+        $memory = $this->finding($review, 'should_fix', $csv, 58, "Every row is loaded into memory at once, so a large team's export will run out of memory.", ['category' => 'Performance', 'proof_status' => 'traced', 'pr_review_candidate_id' => $memoryTrace->id]);
+        $name = $this->finding($review, 'should_fix', $csv, 20, 'Should the file be named after the team, or after the team and the date range?', ['is_question' => true, 'category' => 'Product choice']);
+        $volume = $this->finding($review, 'should_fix', $controller, 24, 'Does any team have more than a million usage rows a month? Above that, a download can time out.', ['is_question' => true, 'source' => PrReviewFinding::SOURCE_DEEP, 'category' => 'Production fact']);
+        $naming = $this->finding($review, 'consider', $csv, 33, '`$rows` holds a query, not rows; `$query` would read better.', ['category' => 'Naming']);
+        $timezone = $this->finding($review, 'should_fix', $csv, 71, "Dates are written in the server's time zone instead of the team's.", ['category' => 'Correctness', 'resolution_status' => 'withdrawn']);
+        $cleanup = $this->finding($review, 'should_fix', $csv, 47, 'If writing fails halfway, the temporary file is never deleted and fills the disk over time.', ['category' => 'Reliability']);
+        $this->rate($scope, $this->demoViewer(), 'up');
+
+        $priya = PrTeammateReviewThread::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'priya-shah', 'file_path' => $csv, 'line_number' => 50, 'body' => 'Please add a header row. Finance imports these into Sheets and the columns need names.']);
+        $sam = PrTeammateReviewThread::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'sam-lee', 'file_path' => 'resources/js/pages/Usage/Index.tsx', 'line_number' => 88, 'body' => 'Could the button say “Download CSV”? “Export” sounds like it emails something.']);
+        PrTeammateReview::factory()->create(['pr_url' => $review->pr_url, 'repo' => 'acme-app', 'pr_number' => 134, 'author_login' => 'priya-shah', 'state' => 'changes_requested', 'body' => '']);
+        $this->diff($thread, [
+            [$csv, DiffFileStatus::Added, 74, 0, $this->newFilePatch($this->usageCsvLines())],
+            [$controller, DiffFileStatus::Added, 30, 0, $this->newFilePatch($this->usageControllerLines())],
+        ]);
 
         $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->pullRequestTask()?->id, 'turn_state' => TurnState::Running, 'started_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 3)]);
         ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #134', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'author_user_id' => $this->jane->id, 'author_name' => $this->jane->name]);
         $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => 'running']);
 
         $item = fn (string $key, array $attributes): ReviewAddressItem => ReviewAddressItem::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'repo' => 'acme-app', 'pr_number' => 134, 'pr_url' => $review->pr_url, 'item_key' => $key, ...$attributes]);
-        $item("finding:{$memory->id}", ['severity' => 'must_fix', 'file_path' => $memory->file_path, 'line_number' => 41, 'summary' => 'Stream the export instead of loading every row.', 'status' => 'fixed', 'sha' => sha1('fix-memory')]);
-        $item("finding:{$reading->id}", ['severity' => 'should_fix', 'file_path' => $reading->file_path, 'line_number' => 12, 'summary' => 'Read the rows once.', 'status' => 'fixing']);
-        $item("finding:{$disable->id}", ['severity' => 'should_fix', 'file_path' => $disable->file_path, 'line_number' => 88, 'summary' => 'Disable Export while the download runs.', 'status' => 'queued']);
-        $item("finding:{$headers->id}", ['severity' => 'consider', 'file_path' => $headers->file_path, 'line_number' => 30, 'summary' => 'Use the shared header list.', 'status' => 'wont_fix', 'why' => 'The shared list has no usage columns yet.']);
-        $item("finding:{$format->id}", ['severity' => 'should_fix', 'is_question' => true, 'file_path' => $format->file_path, 'line_number' => 19, 'summary' => 'Name the file after the team or the date range?', 'status' => 'asking']);
-        $item("teammate_thread:{$priya->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'severity' => null, 'file_path' => 'routes/web.php', 'line_number' => 212, 'summary' => 'Add a policy check on the export route.', 'status' => 'fixed', 'sha' => sha1('fix-memory'), 'reply_body' => 'Added `can:view,team` to the route in ' . substr(sha1('fix-memory'), 0, 7) . '.', 'reply_status' => 'ready']);
-        $item("teammate_thread:{$sam->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam-lee', 'severity' => null, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 5, 'summary' => 'Keep the old CSV columns for one release.', 'status' => 'held', 'why' => 'It changes what the export promises; your call.']);
+        $fromFinding = fn (PrReviewFinding $finding, string $summary, array $attributes): ReviewAddressItem => $item("finding:{$finding->id}", ['severity' => $finding->severity, 'is_question' => $finding->is_question, 'source' => $finding->source === PrReviewFinding::SOURCE_DEEP ? 'deep' : 'yak', 'file_path' => $finding->file_path, 'line_number' => $finding->line_number, 'summary' => $summary, ...$attributes]);
+        $fromFinding($scope, 'Scope the usage export to the current team.', ['status' => 'fixed', 'sha' => sha1('scope-export'), 'why' => 'Added the team filter and a test that fails without it.']);
+        $fromFinding($memory, 'Write the export in chunks of 1,000 rows.', ['status' => 'fixing']);
+        $fromFinding($cleanup, 'Delete the temporary file after sending it.', ['status' => 'queued']);
+        $fromFinding($naming, 'Rename `$rows` to `$query`.', ['status' => 'handled', 'why' => 'Left as is: the other three exports use the same name, and changing one would make them inconsistent.']);
+        $fromFinding($timezone, 'Write dates in the team\'s time zone.', ['status' => 'withdrawn', 'why' => '`toCsv()` converts the date to the team\'s time zone before this line runs, so the file is already correct.']);
+        $fromFinding($name, 'Name the file after the team or the date range?', ['status' => 'asking']);
+        $fromFinding($volume, 'Does any team export more than a million rows a month?', ['status' => 'asking']);
+        $item("thread:{$priya->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'severity' => null, 'file_path' => $csv, 'line_number' => 50, 'summary' => 'Please add a header row. Finance imports these into Sheets and the columns need names.', 'status' => 'fixed', 'sha' => sha1('header-row'), 'reply_body' => 'Added in ' . substr(sha1('header-row'), 0, 7) . ': the first row is Date, Units, Feature, User.', 'reply_status' => 'ready']);
+        $item("thread:{$sam->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam-lee', 'severity' => null, 'file_path' => 'resources/js/pages/Usage/Index.tsx', 'line_number' => 88, 'summary' => 'Could the button say “Download CSV”? “Export” sounds like it emails something.', 'status' => 'fixing']);
 
-        ReviewQuestionCard::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'version' => 2, 'steps' => [
-            $this->questionStep('s1', 'File name', 'What should the export file be called?', [['label' => 'Team and date range', 'recommended' => true], ['label' => 'Team only', 'recommended' => false]], ['why' => 'The finding asks which name people expect; both work.', 'findingId' => $format->id, 'itemKey' => "finding:{$format->id}"]),
-            $this->questionStep('s2', 'Columns', 'Which columns go first?', [['label' => 'Date first', 'recommended' => false], ['label' => 'Team first', 'recommended' => true]], ['addedInVersion' => 2]),
-            $this->questionStep('s3', 'Old export', 'Keep the old export link?', [['label' => 'Keep it', 'recommended' => true], ['label' => 'Remove it', 'recommended' => false]], ['removedReason' => 'Priya resolved the thread on GitHub.']),
+        ReviewQuestionCard::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'version' => 1, 'steps' => [
+            $this->questionStep('s1', 'File name', 'What should the downloaded file be called?', [
+                ['label' => 'Team and date range', 'example' => 'acme-usage-2026-11.csv', 'description' => 'Each month gets its own file and sorts in order. Names get a little longer.', 'recommended' => true],
+                ['label' => 'Team only', 'example' => 'acme-usage.csv', 'description' => 'Shorter, but monthly downloads still collide in the Downloads folder.', 'recommended' => false],
+            ], [
+                'found' => 'Every export downloads as usage.csv, whatever the team or the month.',
+                'why' => 'Finance downloads one file a month. With identical names the files overwrite each other or pile up as “usage (2).csv”, and it gets easy to send the wrong month.',
+                'recommendation' => 'It is the only option that keeps months apart, and it is a one-line change.',
+                'findingId' => $name->id, 'itemKey' => "finding:{$name->id}",
+            ]),
+            $this->questionStep('s2', 'Volume', 'Does any team export more than a million rows a month?', [
+                ['label' => 'No, keep it a download', 'description' => 'Stays a direct download. Nothing more to build; this pull request is complete.', 'recommended' => true],
+                ['label' => 'Yes, queue it and email a link', 'description' => 'Becomes a background job that emails a link: a queued job, an email and file storage, about a day of work. Yak would start a separate thread so this pull request can still merge.', 'recommended' => false],
+            ], [
+                'found' => 'The export builds the whole file while the person waits, then starts the download.',
+                'why' => 'Above about a million rows, building the file takes longer than the 60-second request limit and the download fails without a message. Yak can\'t see production data, so it can\'t tell whether any team is that big.',
+                'recommendation' => 'The biggest team in the test data has 400,000 rows a month. Pick “Yes” only if you know a team that is more than twice as big.',
+                'findingId' => $volume->id, 'itemKey' => "finding:{$volume->id}",
+            ]),
         ]]);
-        ReviewAddressRound::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme-app', 'pr_number' => 134, 'pr_url' => $review->pr_url, 'tier' => 'careful', 'state' => 'requested', 'sha' => sha1('round-1'), 'tests_passed' => true, 'fixed_count' => 3, 'skipped_count' => 1, 'open_count' => 1, 'created_at' => now()->subHour()]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function usageCsvLines(): array
+    {
+        $lines = array_fill(0, 74, '');
+        foreach ([
+            1 => '<?php', 3 => 'namespace App\\Exports;', 5 => 'use App\\Models\\Team;', 6 => 'use App\\Models\\UsageRecord;', 8 => 'final class UsageCsv', 9 => '{',
+            18 => '    public function filename(Team $team, Period $period): string', 19 => '    {', 20 => "        return 'usage.csv';", 21 => '    }',
+            31 => '    public function build(Team $team, Period $period, SplFileObject $file): void', 32 => '    {', 33 => '        $rows = $this->rows($team, $period);', 34 => '        $this->write($file, $rows);', 35 => '    }',
+            39 => '    private function rows(Team $team, Period $period)', 40 => '    {', 41 => '        return UsageRecord::query()', 42 => "            ->whereBetween('recorded_at', [\$period->start, \$period->end])", 43 => "            ->orderBy('recorded_at');", 44 => '    }',
+            46 => '    public function open(): SplFileObject', 47 => "        \$path = tempnam(sys_get_temp_dir(), 'usage');", 48 => "        return new SplFileObject(\$path, 'w');", 50 => '        $this->write($file, $team, $period);',
+            56 => '    public function write(SplFileObject $file, Team $team, Period $period): void', 57 => '    {', 58 => '        foreach ($this->rows($team, $period)->get() as $record) {', 59 => '            $file->fputcsv($record->toCsv());', 60 => '        }', 61 => '    }',
+            70 => '        return [', 71 => "            \$record->recorded_at->format('Y-m-d H:i'),", 72 => '            $record->units,', 73 => '        ];', 74 => '}',
+        ] as $number => $text) {
+            $lines[$number - 1] = $text;
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function usageControllerLines(): array
+    {
+        $lines = array_fill(0, 30, '');
+        foreach ([1 => '<?php', 3 => 'final class UsageExportController', 4 => '{', 18 => '    public function __invoke(Team $team, Period $period, UsageCsv $csv)', 19 => '    {', 20 => '        $file = $csv->open();', 21 => '        $csv->write($file, $team, $period);', 23 => '        return response()->download(', 24 => '            $file->getPathname(), $csv->filename($team, $period)', 25 => '        );', 26 => '    }', 30 => '}'] as $number => $text) {
+            $lines[$number - 1] = $text;
+        }
+
+        return $lines;
     }
 
     /**
@@ -278,7 +352,12 @@ trait SeedsDemoReviews
         $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => 'completed']);
 
         foreach ([[$stale, 'fixed', 'Key the cached page by team.'], [$key, 'fixed', 'Add the currency to the cache key.'], [$ttl, 'wont_fix', 'Prices change once a quarter.']] as [$finding, $status, $summary]) {
-            ReviewAddressItem::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'repo' => 'acme-website', 'pr_number' => 80, 'pr_url' => $first->pr_url, 'item_key' => "finding:{$finding->id}", 'severity' => $finding->severity, 'file_path' => $finding->file_path, 'line_number' => $finding->line_number, 'summary' => $summary, 'status' => $status, 'sha' => $status === 'fixed' ? sha1("fix-{$finding->id}") : null]);
+            ReviewAddressItem::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'repo' => 'acme-website', 'pr_number' => 80, 'pr_url' => $first->pr_url, 'item_key' => "finding:{$finding->id}", 'severity' => $finding->severity, 'file_path' => $finding->file_path, 'line_number' => $finding->line_number, 'summary' => $summary, 'status' => $status, 'sha' => $status === 'fixed' ? sha1("fix-{$finding->id}") : null, 'created_at' => now()->subMinutes(75), 'updated_at' => now()->subMinutes(75)]);
+
+            // Round 2 confirmed the fixes and resolved their threads.
+            if ($status === 'fixed') {
+                PrReviewComment::query()->whereKey($finding->pr_review_comment_id)->update(['resolved_in_review_id' => $second->id]);
+            }
         }
 
         ReviewAddressRound::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'repo' => 'acme-website', 'pr_number' => 80, 'pr_url' => $first->pr_url, 'tier' => 'careful', 'state' => 'requested', 'sha' => $head, 'tests_passed' => true, 'fixed_count' => 2, 'skipped_count' => 1, 'teammates' => ['priya-shah'], 'rerequested_at' => now()->subMinutes(60), 'created_at' => now()->subMinutes(70)]);

@@ -96,20 +96,27 @@ it('holds the deep review of one pull request for the usage limit', function ():
         ->and($row['deep']['heldUntil'])->not->toBeNull();
 });
 
-it('addresses feedback in a thread: the plan in every group, a reply to a teammate and the question card', function (): void {
-    $address = demoReviewsOf('Export usage as CSV')['address'];
-    $items = collect($address['plan']['items']);
-    $steps = collect($address['questions']['steps']);
+it('addresses feedback in a thread: Yak handles seven of nine items, leaves a nit as it is and asks two decisions', function (): void {
+    $reviews = demoReviewsOf('Export usage as CSV');
+    $states = collect($reviews['tabs'][0]['items'])->countBy('state')->all();
+    $steps = collect($reviews['address']['questions']['steps']);
 
-    expect($address['isAddressing'])->toBeTrue()
-        ->and($items->pluck('group')->unique()->sort()->values()->all())->toBe(['asking', 'fixing', 'handled', 'teammates'])
-        ->and($items->firstWhere('authorLogin', 'priya-shah')['reply']['status'])->toBe('ready')
-        ->and($steps)->toHaveCount(3)
-        ->and($steps->pluck('options')->flatten(1)->where('recommended', true))->toHaveCount(3)
-        ->and($steps->firstWhere('id', 's1')['why'])->not->toBeNull()
-        ->and($steps->firstWhere('id', 's2')['isNew'])->toBeTrue()
-        ->and($steps->firstWhere('id', 's3')['removedReason'])->not->toBeNull()
-        ->and($address['rounds'])->toHaveCount(1);
+    expect($reviews['address']['isAddressing'])->toBeTrue()
+        ->and($reviews['tabs'][0]['items'])->toHaveCount(9)
+        ->and($states)->toEqual(['decide' => 2, 'fixed' => 2, 'fixing' => 2, 'queued' => 1, 'left' => 1, 'withdrawn' => 1])
+        ->and(collect($reviews['tabs'][0]['items'])->firstWhere('state', 'left')['reason'])->toStartWith('Left as is')
+        ->and(collect($reviews['address']['plan']['items'])->firstWhere('authorLogin', 'priya-shah')['reply']['status'])->toBe('ready')
+        ->and($steps)->toHaveCount(2)
+        ->and($steps->every(fn (array $step): bool => $step['found'] !== null && $step['why'] !== null && $step['recommendation'] !== null))->toBeTrue();
+});
+
+it('is ready to merge on the pull request whose second round confirmed the fixes', function (): void {
+    $tab = demoReviewsOf('Cache the pricing page')['tabs'][0];
+
+    expect(collect($tab['items'])->pluck('state')->sort()->values()->all())->toBe(['confirmed', 'confirmed', 'withdrawn'])
+        ->and($tab['checks']['state'])->toBe('passed')
+        ->and(array_column($tab['rounds'], 'key'))->toBe(['r1', 'r2'])
+        ->and($tab['commits'])->toHaveCount(2);
 });
 
 it('finishes round two with the fixes confirmed and the teammate approving', function (): void {
