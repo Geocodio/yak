@@ -53,15 +53,18 @@ it('sends system account problems to the admins', function () {
     expect(collect(sentTexts())->pluck('channel')->all())->toBe(['UADMIN']);
 });
 
-it('sends a usage limit to the owner and the driver once each', function () {
+it('sends a usage limit to the owner and the driver once each, and the name of the account only to its owner', function () {
     $owner = slackUser('UOWNER');
+    $owner->update(['name' => 'Jane Cooper']);
     $driver = slackUser('UDRIVER');
     $account = ClaudeAccount::factory()->for($owner, 'owner')->create(['name' => 'Work']);
 
     app(AccountNotifier::class)->usageLimit($account, now()->addHour()->toImmutable(), $driver);
     app(AccountNotifier::class)->usageLimit($account, null, $owner);
 
-    expect(collect(sentTexts())->pluck('channel')->all())->toBe(['UOWNER', 'UDRIVER', 'UOWNER']);
+    expect(collect(sentTexts())->pluck('channel')->all())->toBe(['UOWNER', 'UDRIVER', 'UOWNER'])
+        ->and(sentTexts()[0]['text'])->toContain('"Work" hit')
+        ->and(sentTexts()[1]['text'])->toContain("\"Jane's account\" hit")->not->toContain('Work');
 });
 
 it('skips users with direct messages turned off', function () {
