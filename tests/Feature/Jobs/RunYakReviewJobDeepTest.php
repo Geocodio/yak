@@ -1567,3 +1567,9 @@ it('leaves a labels deep review that died with the job as it is', function () {
     expect($review->fresh()->deep_review['status'])->toBe('running')
         ->and($setup['state']->statusEdits)->toBe([]);
 });
+
+it('lets a deep review wait longer than a burst of reviews on one account takes', function () {
+    $this->freezeTime();
+
+    expect((new RunYakReviewJob(YakTask::factory()->create()))->retryUntil()->getTimestamp())->toBe(now()->addDay()->getTimestamp());
+});

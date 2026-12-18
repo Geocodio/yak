@@ -109,11 +109,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * Releases from PausesDuringDrain and from a busy Claude account
      * increment the attempt counter, so the worker's --tries=3 would fail a
      * held job after three minutes. This method takes precedence over tries
-     * and lets a job wait out a drain or a re-authentication.
+     * and lets a job wait out a drain or a re-authentication. A day also covers
+     * a deep review that waits while a burst of others runs on its account, a
+     * few at a time and up to an hour each.
      */
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHours(6);
+        return now()->addDay();
     }
 
     /**
