@@ -30,6 +30,7 @@ use Throwable;
  * @property string $secret
  * @property bool $is_default
  * @property int $max_concurrent_turns
+ * @property int $max_concurrent_deep_reviews
  * @property int|null $owner_user_id
  * @property string|null $default_model
  * @property string|null $default_effort
@@ -58,6 +59,7 @@ class ClaudeAccount extends Model
         'icon' => 'briefcase',
         'color' => 'violet',
         'max_concurrent_turns' => 16,
+        'max_concurrent_deep_reviews' => 2,
     ];
 
     /**
@@ -73,6 +75,7 @@ class ClaudeAccount extends Model
             'secret' => 'encrypted',
             'is_default' => 'boolean',
             'max_concurrent_turns' => 'integer',
+            'max_concurrent_deep_reviews' => 'integer',
             'validated_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'last_used_at' => 'immutable_datetime',

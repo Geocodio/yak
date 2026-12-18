@@ -40,7 +40,11 @@ class BrokerAgentRunner implements AgentRunner
         // Telemetry off: the run still needs a row for its turn slot.
         $run ??= TaskRun::query()->create([
             'yak_task_id' => $task->id,
-            'kind' => $task->mode === TaskMode::Review ? TaskRunKind::Review : TaskRunKind::Setup,
+            'kind' => match (true) {
+                $task->mode !== TaskMode::Review => TaskRunKind::Setup,
+                $request->agents !== [] => TaskRunKind::ReviewDeep,
+                default => TaskRunKind::Review,
+            },
             'attempt_number' => max(1, (int) $task->attempts),
             'job_class' => self::class,
             'queue' => 'yak-one-shots',

@@ -180,22 +180,20 @@ class OneShotRuns
             }
         }
 
-        if ($failure !== null) {
-            return $this->failed($failure, $account);
-        }
-
-        if ($resultEvent === null) {
+        if ($resultEvent === null && $failure === null) {
             $reason = $runnerError === null || $runnerError === '' ? '' : ": {$runnerError}";
 
             return AgentRunResult::failure("The agent runner exited before the turn ended (exit code {$exitCode}){$reason}", '{}');
         }
 
-        return TurnResult::fromEvent(
+        $result = TurnResult::fromEvent(
             $resultEvent,
             $assistantMessages,
             (int) $startedAt->diffInMilliseconds(CarbonImmutable::now(), true),
             (float) $tracker->state()['cost_usd'],
         )->withStats($handler->getStats());
+
+        return $failure === null ? $result : $this->failed($failure, $account, $result);
     }
 
     /**
@@ -222,19 +220,19 @@ class OneShotRuns
         return json_decode(SecretRedactor::redact($json), true) ?? [];
     }
 
-    private function failed(AccountFailure $failure, ClaudeAccount $account): AgentRunResult
+    private function failed(AccountFailure $failure, ClaudeAccount $account, AgentRunResult $result): AgentRunResult
     {
         if ($failure->kind === AccountFailureKind::ProxyRejected) {
-            return AgentRunResult::classifiedFailure(new TaskStop(StopKind::YakStopped, 'Claude refused the credentials Yak gave this run.', RunnerRecovery::REFUSED_CREDENTIALS . ' (403).'), 'proxy_rejected');
+            return $result->stoppedBy(new TaskStop(StopKind::YakStopped, 'Claude refused the credentials Yak gave this run.', RunnerRecovery::REFUSED_CREDENTIALS . ' (403).'), 'proxy_rejected');
         }
 
         if ($failure->kind === AccountFailureKind::AuthFailed) {
             $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
 
-            return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
+            return $result->stoppedBy(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
 
-        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt ?? app(UsageReadings::class)->limitResetsAt($account)), 'usage_limit');
+        return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt ?? app(UsageReadings::class)->limitResetsAt($account)), 'usage_limit');
     }
 
     /**

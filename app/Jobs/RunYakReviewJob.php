@@ -35,6 +35,8 @@ use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -117,11 +119,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * Releases from PausesDuringDrain and from a busy Claude account
      * increment the attempt counter, so the worker's --tries=3 would fail a
      * held job after three minutes. This method takes precedence over tries
-     * and lets a job wait out a drain or a re-authentication.
+     * and lets a job wait out a drain or a re-authentication. A day also covers
+     * a deep review that waits while a burst of others runs on its account, a
+     * few at a time and up to an hour each.
      */
     public function retryUntil(): \DateTimeInterface
     {
-        return now()->addHours(6);
+        return now()->addDay();
     }
 
     /**
@@ -247,6 +251,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 'result_summary' => 'No new commits since the last review',
             ]);
             TaskLogger::info($this->task, 'No new commits since the last review; skipping the review', ['head_sha' => $metadata['head_sha']]);
+
+            return;
+        }
+
+        if ($this->isWaitingForDeepReviewPlace($metadata)) {
+            $this->task->update(['status' => TaskStatus::Pending]);
+            $this->release(30);
 
             return;
         }
@@ -400,6 +411,27 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             $recorder->finish();
         }
+    }
+
+    /**
+     * Whether only the deep pass is left and its Claude account runs its full number of deep reviews. Asked
+     * before the sandbox starts, so a waiting review does not build one on every try.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function isWaitingForDeepReviewPlace(array $metadata): bool
+    {
+        $review = PrReview::where('yak_task_id', $this->task->id)
+            ->where('commit_sha_reviewed', (string) ($metadata['head_sha'] ?? ''))
+            ->first();
+
+        if (($review->deep_review['status'] ?? null) !== 'pending') {
+            return false;
+        }
+
+        $account = app(ClaudeAccountResolver::class)->systemAccountFor($this->task->repo)?->standIn();
+
+        return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
 
     /**

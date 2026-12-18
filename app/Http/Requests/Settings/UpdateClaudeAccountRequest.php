@@ -37,6 +37,7 @@ class UpdateClaudeAccountRequest extends FormRequest
             'color' => ['sometimes', Rule::enum(ClaudeAccountColor::class)],
             'is_default' => ['sometimes', 'boolean'],
             'max_concurrent_turns' => ['sometimes', 'integer', 'min:1', 'max:64'],
+            'max_concurrent_deep_reviews' => ['sometimes', 'integer', 'min:1', 'max:64'],
             'expires_at' => ['sometimes', 'nullable', 'date'],
         ];
     }

@@ -19,6 +19,7 @@ export type ClaudeAccount = Appearance & {
     defaultModel: string | null;
     defaultEffort: string | null;
     maxConcurrentTurns: number;
+    maxConcurrentDeepReviews: number;
     status: AccountStatus;
     validatedAt: string | null;
     expiresAt: string | null;

@@ -85,6 +85,8 @@ Each account runs at most 1 to 64 turns at once (default 16). To change it for o
 
 A turn that arrives when the account is full waits. The thread shows **Waiting for the account** with your place in line ("You are number 2 in line"). Your message is saved, nothing needs doing, and the turn starts when a slot frees up.
 
+**Deep reviews at once** in the same dialog limits how many [deep reviews](pr-review.md#deep-review) run on the account at the same time (1 to 64, default 2). Several at once can use up a 5-hour window in minutes. Others wait and start by themselves. Raise it for an account with higher limits.
+
 ## Usage limits
 
 Claude can reject a request in two ways, and Yak treats them differently:

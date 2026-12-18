@@ -149,7 +149,7 @@ class DeepReviewRunner
     }
 
     /**
-     * A deep review is the largest single use of the shared account, so it waits for the 5-hour
+     * A deep review is the largest single use of a Claude account, so it waits for the 5-hour
      * window to reset once the account's last reading is at or above the configured share. Work
      * that people wait on, such as threads and fast reviews, keeps the rest of the window. A person can resume it at once.
      *
@@ -165,7 +165,7 @@ class DeepReviewRunner
             return;
         }
 
-        $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo);
+        $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo)?->standIn();
         $reading = $account === null ? null : ClaudeAccountUsageSample::query()
             ->where('claude_account_id', $account->id)
             ->where('window', UsageWindow::FiveHour->value)
