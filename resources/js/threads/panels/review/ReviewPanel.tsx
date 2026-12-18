@@ -731,7 +731,7 @@ export function ReviewPanel(props: PanelProps) {
                 <Timeline view={view} selected={selected} onSelect={select} />
             </header>
             {isFirstRun && <FirstReviewSteps />}
-            {empty === null && !isFirstRun && (
+            {empty === null && !isFirstRun && (view.tab.items.length > 0 || view.tab.rounds.length > 0) && (
             <div className={cn('grid min-h-0 flex-1', isStacked ? 'grid-cols-1' : 'grid-cols-[minmax(260px,38%)_1fr]')}>
                 <div className={cn('min-h-0 overflow-y-auto pt-2 pb-4', !isStacked && 'border-r border-hair', isStacked && isDetailShown && 'hidden')} aria-label="Review items" data-testid="review-queue">
                     {phase !== 'ready' && phase !== 'waiting' && !isQuick && (
