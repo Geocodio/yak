@@ -49,8 +49,9 @@ class BuiltInAutomations
         return Repository::query()->selectable()->where('is_active', true)
             ->when($automation === BuiltInAutomation::SentryIssues, fn ($query) => $query->whereJsonLength('sentry_projects', '>', 0))
             ->when($automation === BuiltInAutomation::PreviewRepairs, fn ($query) => $query->where('deployments_enabled', true))
-            ->when($automation === BuiltInAutomation::TunePrReviews, fn ($query) => $query->where('pr_review_enabled', true))
-            ->orderBy('slug')->get();
+            ->orderBy('slug')->get()
+            // `.yak/config.yml` can turn reviews on or off over the column; the stored read never calls GitHub.
+            ->when($automation === BuiltInAutomation::TunePrReviews, fn (Collection $repositories) => $repositories->filter(fn (Repository $repository): bool => $repository->storedSettings()->reviewEnabled())->values());
     }
 
     /**

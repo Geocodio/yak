@@ -14,6 +14,7 @@ use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
+use App\Models\RepositoryConfigFile;
 use App\Models\ReviewTuningSuggestion;
 use App\Models\Thread;
 use App\Models\User;
@@ -255,4 +256,14 @@ describe('path filters a file sets', function () {
 
         Queue::assertNothingPushed();
     });
+});
+
+it('works in the repositories whose .yak/config.yml turns reviews on, over the database column', function () {
+    $fromFile = Repository::factory()->create(['slug' => 'acme/file-on', 'is_active' => true, 'pr_review_enabled' => false]);
+    $offInFile = Repository::factory()->create(['slug' => 'acme/file-off', 'is_active' => true, 'pr_review_enabled' => true]);
+    Repository::factory()->create(['slug' => 'acme/column-on', 'is_active' => true, 'pr_review_enabled' => true]);
+    RepositoryConfigFile::create(['repository_id' => $fromFile->id, 'name' => 'config.yml', 'data' => ['review' => ['enabled' => true]]]);
+    RepositoryConfigFile::create(['repository_id' => $offInFile->id, 'name' => 'config.yml', 'data' => ['review' => ['enabled' => false]]]);
+
+    expect(app(BuiltInAutomations::class)->allowedSlugs(BuiltInAutomation::TunePrReviews))->toBe(['acme/column-on', 'acme/file-on']);
 });
