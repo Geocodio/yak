@@ -216,13 +216,18 @@ it('names the weekly limit also when it resets within five hours', function () {
 });
 
 it('hides the cost of work on a person\'s own account from everyone else', function () {
-    TaskRun::factory()->create(['cost_usd' => 4, 'recorded_cost_usd' => 0, 'repo' => 'acme/web', 'kind' => TaskRunKind::Review]);
-    TaskRun::factory()->create(['cost_usd' => 2, 'recorded_cost_usd' => 0, 'repo' => 'acme/web', 'kind' => TaskRunKind::Setup]);
-    ($this->route)('acme/web', 'reviews', $this->personal->id);
+    $run = fn (ClaudeAccount $account, float $cost, TaskRunKind $kind) => TaskRun::factory()->create(['claude_account_id' => $account->id, 'cost_usd' => $cost, 'recorded_cost_usd' => 0, 'repo' => 'acme/web', 'kind' => $kind]);
+    $run($this->personal, 4, TaskRunKind::Review);
+    $run($this->shared, 1, TaskRunKind::Review);
+    $run($this->shared, 2, TaskRunKind::Setup);
     $costs = fn (User $viewer): array => collect(ClaudeAccountRoutesData::for($viewer)['repositories'])->firstWhere('slug', 'acme/web')['costs'];
 
-    expect($costs($this->admin))->toBe(['reviews' => 4.0, 'observations' => 0.0, 'setup' => 2.0])
-        ->and($costs($this->member))->toBe(['reviews' => 0.0, 'observations' => 0.0, 'setup' => 2.0]);
+    expect($costs($this->admin))->toBe(['reviews' => 5.0, 'observations' => 0.0, 'setup' => 2.0])
+        ->and($costs($this->member))->toBe(['reviews' => 1.0, 'observations' => 0.0, 'setup' => 2.0]);
+
+    // The account that ran the work counts, wherever the work is routed now.
+    ($this->route)('acme/web', 'reviews', $this->personal->id);
+    expect($costs($this->member)['reviews'])->toBe(1.0);
 });
 
 it('refuses a shared account that is not the default for the threads of all repositories', function () {
