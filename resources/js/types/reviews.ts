@@ -46,6 +46,10 @@ export type PullRequestReview = {
     canReviewOnce: boolean;
     /** The latest "Review this PR once" run: pending, failed, or done a moment ago. */
     reviewOnce: ActionRun | null;
+    /** Whether the viewer may start the held deep review now, past the usage hold. */
+    canResumeDeep: boolean;
+    /** The latest "Resume" run: pending, failed, or done a moment ago. */
+    resumeDeep: ActionRun | null;
     glyph: ReviewGlyph | null;
 };
 

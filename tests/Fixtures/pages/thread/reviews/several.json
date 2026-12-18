@@ -103,7 +103,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "jcmgsqtg",
+                            "id": "y9z87m9r",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "step": null,
@@ -161,7 +161,7 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "8j6cssv8",
+                            "id": "75fa0nkd",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "step": null,
@@ -746,7 +746,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "jcmgsqtg",
+                    "id": "y9z87m9r",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -756,7 +756,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "8j6cssv8",
+                    "id": "75fa0nkd",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -790,7 +790,7 @@
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "jcmgsqtg",
+                    "threadId": "y9z87m9r",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -844,7 +844,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "8j6cssv8",
+                    "threadId": "75fa0nkd",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -995,13 +995,15 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
                     "canRequestReview": true,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": {
                         "tone": "fail",
                         "mustFix": 0,
                         "activity": null
-                    },
-                    "canReviewOnce": false,
-                    "reviewOnce": null
+                    }
                 },
                 {
                     "pullRequest": {
@@ -1042,9 +1044,11 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/mobile/41",
                     "canRequestReview": false,
-                    "glyph": null,
                     "canReviewOnce": false,
-                    "reviewOnce": null
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
                 },
                 {
                     "pullRequest": {
@@ -1085,13 +1089,15 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/website/77",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": {
                         "tone": null,
                         "mustFix": 0,
                         "activity": "running"
-                    },
-                    "canReviewOnce": false,
-                    "reviewOnce": null
+                    }
                 }
             ],
             "events": [
@@ -1221,7 +1227,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d496952ef8d85573211ae86d7b2aa5a",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1389,7 +1395,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "jcmgsqtg",
+                    "id": "y9z87m9r",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1409,7 +1415,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "8j6cssv8",
+                    "id": "75fa0nkd",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",

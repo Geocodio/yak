@@ -238,7 +238,7 @@ apply.post = (args: { thread: string | { public_id: string }, number: string | n
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::once
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:139
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:124
 * @route '/threads/{thread}/reviews/{number}/once'
 */
 export const once = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -253,7 +253,7 @@ once.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::once
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:139
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:124
 * @route '/threads/{thread}/reviews/{number}/once'
 */
 once.url = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions) => {
@@ -281,11 +281,64 @@ once.url = (args: { thread: string | { public_id: string }, number: string | num
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::once
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:139
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:124
 * @route '/threads/{thread}/reviews/{number}/once'
 */
 once.post = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: once.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::resumeDeep
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:135
+* @route '/threads/{thread}/reviews/{number}/resume-deep'
+*/
+export const resumeDeep = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeDeep.url(args, options),
+    method: 'post',
+})
+
+resumeDeep.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/reviews/{number}/resume-deep',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::resumeDeep
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:135
+* @route '/threads/{thread}/reviews/{number}/resume-deep'
+*/
+resumeDeep.url = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            number: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        number: args.number,
+    }
+
+    return resumeDeep.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{number}', parsedArgs.number.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::resumeDeep
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:135
+* @route '/threads/{thread}/reviews/{number}/resume-deep'
+*/
+resumeDeep.post = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: resumeDeep.url(args, options),
     method: 'post',
 })
 
@@ -295,6 +348,7 @@ const reviews = {
     address: Object.assign(address, address),
     apply: Object.assign(apply, apply),
     once: Object.assign(once, once),
+    resumeDeep: Object.assign(resumeDeep, resumeDeep),
 }
 
 export default reviews

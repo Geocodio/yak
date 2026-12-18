@@ -151,12 +151,20 @@ class DeepReviewRunner
     /**
      * A deep review is the largest single use of the shared account, so it waits for the 5-hour
      * window to reset once the account's last reading is at or above the configured share. Work
-     * that people wait on, such as threads and fast reviews, keeps the rest of the window.
+     * that people wait on, such as threads and fast reviews, keeps the rest of the window. A person can resume it at once.
      *
      * @throws DeepReviewHeld
      */
     private function holdNearUsageLimit(YakTask $task, PrReview $review): void
     {
+        // A person resumed the held review: the cap is skipped this once, and only the cap.
+        if (($review->deep_review['usage_override'] ?? null) === true) {
+            $this->setPlanState($review, ['usage_override' => null]);
+            TaskLogger::info($task, 'Deep review resumed by a person, past the usage cap');
+
+            return;
+        }
+
         $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo);
         $reading = $account === null ? null : ClaudeAccountUsageSample::query()
             ->where('claude_account_id', $account->id)

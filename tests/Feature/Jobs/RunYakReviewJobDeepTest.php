@@ -632,6 +632,24 @@ it('holds the deep run until the 5-hour window resets when the account is near i
     $job->assertReleased((int) ceil(now()->diffInSeconds(CarbonImmutable::parse($held['until']))));
 });
 
+it('runs the held deep pass once a person resumed it, past the usage cap and only that', function () {
+    deepJobAccountAt(0.99, CarbonImmutable::now()->addHours(2));
+    $setup = deepJobSetup();
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+    $job->handle($setup['agent']);
+    $review = PrReview::where('yak_task_id', $setup['task']->id)->sole();
+    expect($review->deep_review['held'])->not->toBeNull();
+
+    $review->update(['deep_review' => [...$review->deep_review, 'held' => null, 'usage_override' => true]]);
+    deepJobRun($setup);
+
+    $review->refresh();
+    expect($review->deep_review['status'])->toBe('done')
+        ->and($review->deep_review['usage_override'] ?? null)->toBeNull()
+        ->and($review->deep_review['held'] ?? null)->toBeNull();
+});
+
 it('runs the deep pass when the account is below the limit or its reading is from a window that has reset', function (float $utilisation, string $resetsIn) {
     deepJobAccountAt($utilisation, CarbonImmutable::now()->modify($resetsIn));
     $setup = deepJobSetup();

@@ -598,9 +598,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/reviews/{number}/once', [ThreadReviewAddressController::class, 'once'])
         ->name('threads.reviews.once')
         ->where(['number' => '[0-9]+']);
-    Route::post('threads/{thread}/review-questions/{card}/answers', [ThreadReviewAddressController::class, 'answer'])
-        ->name('threads.review-questions.answer')
-        ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/reviews/{number}/resume-deep', [ThreadReviewAddressController::class, 'resumeDeep'])
+        ->name('threads.reviews.resume-deep')
+        ->where(['number' => '[0-9]+']);
     Route::post('threads/{thread}/review-questions/{card}/send', [ThreadReviewAddressController::class, 'send'])
         ->name('threads.review-questions.send')
         ->where(['card' => '[0-9]+']);

@@ -11,7 +11,7 @@ import { clockTime } from '@/components/threads/reviews/reviewWords';
 import { formatAgo } from '@/lib/format';
 import { useElementWidth } from '@/lib/useElementWidth';
 import { requestReview } from '@/routes/threads';
-import { once as reviewOnceRoute } from '@/routes/threads/reviews';
+import { once as reviewOnceRoute, resumeDeep as resumeDeepRoute } from '@/routes/threads/reviews';
 import type { PanelProps } from '@/threads/panels';
 import type { PullRequestReview, ReviewTabItem } from '@/types/reviews';
 import { DecisionCard } from './DecisionCard';
@@ -116,6 +116,35 @@ function ReviewOnce({ threadId, review }: { threadId: string; review: PullReques
                 Review this PR once
             </Button>
             {run?.status === 'pending' && <PendingAction run={run} status="Starting the review" />}
+        </>
+    );
+}
+
+/** "Resume": starts a deep review held by the shared account's usage limit now. A queued job does it; a failure offers Retry. */
+function ResumeDeep({ threadId, review }: { threadId: string; review: PullRequestReview }) {
+    const [isPosting, setIsPosting] = useState(false);
+    const run = review.resumeDeep;
+    const start = () => {
+        setIsPosting(true);
+        router.post(resumeDeepRoute.url([threadId, review.pullRequest.number]), { repo: review.pullRequest.repo }, { preserveScroll: true, onFinish: () => setIsPosting(false) });
+    };
+
+    if (run?.status === 'failed') {
+        return (
+            <div className="w-full max-w-[420px]">
+                <JobFailure title="Couldn't resume the deep review" message={run.message} onRetry={start} isRetrying={isPosting} />
+            </div>
+        );
+    }
+
+    return (
+        <>
+            <RichTooltip content="Starts now, using more of the shared account" side="bottom">
+                <Button variant="primary" className="h-7" pending={isPosting || run?.status === 'pending'} onClick={start} data-testid="review-resume-deep">
+                    Resume
+                </Button>
+            </RichTooltip>
+            {run?.status === 'pending' && <PendingAction run={run} status="Starting the deep review" />}
         </>
     );
 }
@@ -255,12 +284,15 @@ function HeaderActions({ threadId, view, canAct, onViewChanges }: { threadId: st
     const action = barOf(view, now).action;
     const isFailed = phase === 'stopped' && view.review.failure?.kind !== 'usage_limit';
 
-    if (!canAct || (phase !== 'stopped' && phase !== 'stale')) {
+    const canResume = canAct && view.review.canResumeDeep && view.review.state === 'deep_held';
+
+    if (!canResume && (!canAct || (phase !== 'stopped' && phase !== 'stale'))) {
         return null;
     }
 
     return (
         <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="review-header-actions">
+            {canResume && <ResumeDeep threadId={threadId} review={view.review} />}
             {action !== null && (action.kind === 'retry' || action.kind === 'review_again') && (
                 <Button
                     variant="primary"

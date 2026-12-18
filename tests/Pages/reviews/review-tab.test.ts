@@ -26,10 +26,10 @@ test.describe('the review bar and the Review tab', () => {
         await expect(bar.getByTestId('bar-decision-recommendation')).toHaveText('Yak recommends “Team and date range”. It keeps months apart.');
 
         await bar.getByTestId('bar-option-s1-1').click();
-        expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/answers')).body.answers).toEqual({ s1: { choices: ['Team only'], other: null } });
+        expect((await yak.waitForSent('PUT', '/threads/thread01/review-questions/1/draft')).body).toEqual({ step: 's1', choices: ['Team only'], other: null });
         await bar.getByTestId('bar-decision-note').fill('Finance also wants the month in the sheet name.');
         await bar.getByTestId('bar-next-decision').click();
-        expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/answers', 2)).body.answers).toEqual({ s1: { choices: ['Team only'], other: 'Finance also wants the month in the sheet name.' } });
+        expect((await yak.waitForSent('PUT', '/threads/thread01/review-questions/1/draft', 2)).body).toEqual({ step: 's1', choices: ['Team only'], other: 'Finance also wants the month in the sheet name.' });
         await expect(bar.getByTestId('bar-decision-card')).toHaveAttribute('data-step', 's2');
 
         await bar.getByTestId('review-bar-collapse').click();
@@ -38,6 +38,8 @@ test.describe('the review bar and the Review tab', () => {
         await expect(tab.getByTestId('review-headline-title')).toHaveText('2 decisions need you');
         await expect(tab.getByTestId('review-item-finding:2')).toHaveAttribute('aria-current', 'true');
         await expect(tab.getByTestId('tab-decision-card')).toHaveAttribute('data-step', 's1');
+        await expect(tab.getByTestId('tab-option-s1-1')).toHaveAttribute('aria-checked', 'true');
+        await expect(tab.getByTestId('tab-decision-note')).toHaveValue('Finance also wants the month in the sheet name.');
         await expect(page.getByTestId('thread-dock-count-review')).toHaveText('2');
 
         // j and k move through the list; the folded group opens on an item Yak handles.
@@ -59,14 +61,42 @@ test.describe('the review bar and the Review tab', () => {
     test('sends every answer once each decision has one', async ({ yak, page }) => {
         await yak.open('thread/reviews/address-running', (props) => {
             for (const step of props.reviews.address?.questions?.steps ?? []) {
-                step.answer = { choices: [step.options[0].label], other: null, byName: 'Priya Shah', at: '2026-03-02T09:29:00+00:00' };
+                step.draft = { choices: [step.options[0].label], other: null };
             }
         });
 
         await page.getByTestId('review-bar-primary').click();
-        await expect(page.getByTestId('bar-decision-answered')).toHaveText('Answered by Priya Shah');
         await page.getByTestId('bar-send-answers').click();
         expect((await yak.waitForSent('POST', '/threads/thread01/review-questions/1/send')).body.version).toBe(2);
+    });
+
+    test('resumes a held deep review from the Review tab, and offers Retry when that fails', async ({ yak, page }) => {
+        const held = (props: { reviews: ThreadReviews }) => {
+            const tab = tabOf(props);
+            tab.items = tab.items.map((item) => ({ ...item, state: 'confirmed', stepId: null }));
+            Object.assign(props.reviews.pullRequests[0], { state: 'deep_held', canResumeDeep: true, deep: { state: 'held', heldUntil: '2026-12-19T01:00:00+00:00', percent: 91, done: null, total: null } });
+            if (props.reviews.address !== undefined) {
+                props.reviews.address.questions = null;
+            }
+        };
+
+        await yak.open('thread/reviews/address-running', held);
+        await page.getByTestId('review-bar-open-review').click();
+        const tab = page.getByTestId('review-tab');
+        await expect(tab.getByTestId('review-headline-title')).toHaveText('Deep review held at 91%');
+        await tab.getByTestId('review-resume-deep').hover();
+        await expect(page.getByTestId('rich-tooltip')).toHaveText('Starts now, using more of the shared account');
+        await tab.getByTestId('review-resume-deep').click();
+        expect((await yak.waitForSent('POST', '/threads/thread01/reviews/214/resume-deep')).body.repo).toBe('acme/app');
+
+        await yak.open('thread/reviews/address-running', (props) => {
+            held(props);
+            props.reviews.pullRequests[0].resumeDeep = { id: 9, kind: 'resume-deep:acme/app#214', status: 'failed', message: 'The deep review is no longer held.', result: null, startedAt: '2026-12-18T23:00:00+00:00', finishedAt: '2026-12-18T23:00:05+00:00' };
+        });
+        await page.getByTestId('review-bar-open-review').click();
+        await expect(page.getByTestId('review-tab')).toContainText('The deep review is no longer held.');
+        await page.getByTestId('job-failure').getByRole('button', { name: 'Retry' }).click();
+        await yak.waitForSent('POST', '/threads/thread01/reviews/214/resume-deep', 2);
     });
 
     test('says it is ready to merge, lists why, compares the rounds and opens the merge menu', async ({ yak, page }) => {

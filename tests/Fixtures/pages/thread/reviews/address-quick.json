@@ -671,13 +671,15 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
                     "canRequestReview": true,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": {
                         "tone": "warn",
                         "mustFix": 0,
                         "activity": null
-                    },
-                    "canReviewOnce": false,
-                    "reviewOnce": null
+                    }
                 }
             ],
             "events": [
@@ -931,7 +933,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d496952ef8d85573211ae86d7b2aa5a",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

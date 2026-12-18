@@ -683,13 +683,15 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
                     "canRequestReview": true,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": {
                         "tone": "fail",
                         "mustFix": 1,
                         "activity": null
-                    },
-                    "canReviewOnce": false,
-                    "reviewOnce": null
+                    }
                 }
             ],
             "events": [
@@ -1000,6 +1002,7 @@
                                 }
                             ],
                             "answer": null,
+                            "draft": null,
                             "finding": {
                                 "id": 2,
                                 "severity": "should_fix",
@@ -1013,8 +1016,7 @@
                                     "number": 214,
                                     "repo": "acme/app"
                                 }
-                            },
-                            "draft": null
+                            }
                         },
                         {
                             "id": "s2",
@@ -1041,6 +1043,7 @@
                                 }
                             ],
                             "answer": null,
+                            "draft": null,
                             "finding": {
                                 "id": 5,
                                 "severity": "should_fix",
@@ -1054,8 +1057,7 @@
                                     "number": 214,
                                     "repo": "acme/app"
                                 }
-                            },
-                            "draft": null
+                            }
                         },
                         {
                             "id": "s3",
@@ -1082,8 +1084,8 @@
                                 }
                             ],
                             "answer": null,
-                            "finding": null,
-                            "draft": null
+                            "draft": null,
+                            "finding": null
                         }
                     ]
                 },
@@ -1385,7 +1387,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1d496952ef8d85573211ae86d7b2aa5a",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

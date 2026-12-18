@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\Threads\ResumeDeepReviewJob;
 use App\Jobs\Threads\ReviewPullRequestOnceJob;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
@@ -67,6 +68,8 @@ use Illuminate\Support\Str;
  *     canRequestReview: bool,
  *     canReviewOnce: bool,
  *     reviewOnce: ?ActionRunShape,
+ *     canResumeDeep: bool,
+ *     resumeDeep: ?ActionRunShape,
  *     glyph: ?ReviewGlyph,
  * }
  * @phpstan-type ReviewEvent array{
@@ -113,6 +116,7 @@ final class ThreadReviewsData
         $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? $thread->pullRequestTask() : null;
         $requestableUrl = $pullRequestTask !== null && TaskDetailData::actions($pullRequestTask, $pullRequestTask, null, false)['canRequestReview'] ? $pullRequestTask->pr_url : null;
         $onceRuns = ActionRunData::forKinds($thread, ['review-once:*'], 5);
+        $resumeRuns = ActionRunData::forKinds($thread, ['resume-deep:*'], 5);
         $canAdminister = $viewer?->can('create', [ClaudeAccount::class, true]) === true;
 
         $pullRequests = [];
@@ -128,6 +132,8 @@ final class ThreadReviewsData
 
             $once = ReviewPullRequestOnceJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number']);
             $status = self::status($row, $pullRequestRows->get($url), $repository, $current, $urlTasks->first(), $requestableUrl === $url, $onceRuns[$once] ?? null, $canAdminister);
+            $status['resumeDeep'] = $resumeRuns[ResumeDeepReviewJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number'])] ?? null;
+            $status['canResumeDeep'] = $status['canResumeDeep'] && $viewer !== null && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $status['canReviewOnce'] = $status['canReviewOnce'] && $viewer !== null && $repository !== null && app(ThreadAccess::class)->canDrive($viewer, $thread)
                 && app(GitHubWriteAccess::class)->forPage($repository, $viewer, RemoteAudience::forThread($thread)) === 'write';
             $pullRequests[] = $status;
@@ -261,6 +267,8 @@ final class ThreadReviewsData
             'canRequestReview' => $canRequestReview,
             'canReviewOnce' => $state === 'open' && ! $isDraft && $skipCode !== null && ! in_array($skipCode, [ReviewSkipCode::Draft->value, ReviewSkipCode::RepositoryInactive->value], true),
             'reviewOnce' => $onceRun,
+            'canResumeDeep' => $state === 'open' && $row['state'] === 'deep_held',
+            'resumeDeep' => null,
             'glyph' => self::glyph($row),
         ];
     }

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Threads;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\Reviews\AddressReviewRequest;
-use App\Http\Requests\Threads\Reviews\AnswerReviewQuestionsRequest;
 use App\Http\Requests\Threads\Reviews\ApplyReviewFixesRequest;
 use App\Http\Requests\Threads\Reviews\PostReviewReplyRequest;
 use App\Http\Requests\Threads\Reviews\ReviewPullRequestOnceRequest;
@@ -14,6 +13,7 @@ use App\Http\Requests\Threads\Reviews\SendReviewAnswersRequest;
 use App\Http\Requests\Threads\Reviews\TakeOffReviewItemRequest;
 use App\Http\Requests\Threads\Reviews\UpdateReviewReplyRequest;
 use App\Jobs\Threads\PostReviewReplyJob;
+use App\Jobs\Threads\ResumeDeepReviewJob;
 use App\Jobs\Threads\ReviewPullRequestOnceJob;
 use App\Models\ActionRun;
 use App\Models\ReviewAddressItem;
@@ -32,7 +32,7 @@ use Illuminate\Http\RedirectResponse;
 
 /**
  * The buttons of addressing review feedback in a thread: Address, Apply, the review question card, taking an item off
- * the plan, the replies to teammates, and "Review this PR once". Anyone who can drive the thread may press them; the
+ * the plan, the replies to teammates, "Review this PR once" and "Resume" of a held deep review. Anyone who can drive the thread may press them; the
  * job behind "Review this PR once" also checks write access to the repository. Nothing here calls GitHub: a turn
  * starts, or a job is queued.
  */
@@ -52,21 +52,6 @@ class ThreadReviewAddressController extends Controller
 
             return 'Yak is applying the fixes.';
         });
-    }
-
-    public function answer(AnswerReviewQuestionsRequest $request, Thread $thread, ReviewQuestionCard $card, ReviewQuestionCards $cards): RedirectResponse
-    {
-        $this->guard($thread, $card->thread_id);
-
-        try {
-            /** @var array<string, array{choices?: mixed, other?: mixed}> $answers */
-            $answers = (array) $request->validated('answers');
-            $cards->answer($card, $this->person(), $answers);
-        } catch (ThreadActionRefused $refusal) {
-            return back()->withErrors(['answers' => $refusal->getMessage()]);
-        }
-
-        return back();
     }
 
     /**
@@ -143,6 +128,16 @@ class ThreadReviewAddressController extends Controller
 
         $person = $this->person();
         ActionRuns::startAndDispatch($thread, ReviewPullRequestOnceJob::kind($repo, $number), $person, fn (ActionRun $run) => ReviewPullRequestOnceJob::dispatch($run->id, $person->id, $repo, $number));
+
+        return back();
+    }
+
+    public function resumeDeep(ReviewPullRequestOnceRequest $request, Thread $thread, int $number, ThreadReviews $reviews): RedirectResponse
+    {
+        $repo = (string) $request->validated('repo');
+        abort_unless(($reviews->rowFor($thread, $number, $repo)['state'] ?? null) === 'deep_held', 404);
+
+        ActionRuns::startAndDispatch($thread, ResumeDeepReviewJob::kind($repo, $number), $this->person(), fn (ActionRun $run) => ResumeDeepReviewJob::dispatch($run->id, $repo, $number));
 
         return back();
     }
