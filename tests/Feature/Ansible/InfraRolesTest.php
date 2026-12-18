@@ -428,9 +428,9 @@ it('leaves the MariaDB data folder to the uid MariaDB runs as', function () use 
         ->and($ansibleYaml('ansible/group_vars/yak.yml')['mariadb_container_uid'])->toBe(999);
 });
 
-it('keeps module arguments out of the host journal', function () {
-    expect(file_get_contents(base_path('ansible/ansible.cfg')))->toMatch('/^no_target_syslog = true$/m');
-});
+it('keeps module arguments out of the host journal from either folder a deploy runs in', function (string $config) {
+    expect(file_get_contents(base_path($config)))->toMatch('/^no_target_syslog = true$/m');
+})->with(['ansible.cfg', 'ansible/ansible.cfg']);
 
 it('gives MariaDB two minutes to stop, also on a container that already runs', function () use ($ansibleYaml) {
     $container = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Run MariaDB container')['community.docker.docker_container'];
