@@ -85,12 +85,13 @@ class ReviewAddressItems
 
     /**
      * Writes the items into the plan of the running turn. Rows already there keep what Yak decided; an item that is no
-     * longer open while Yak had not reached it leaves the plan as withdrawn.
+     * longer open before it settled leaves the plan as withdrawn.
      *
      * @param  list<ReviewItem>  $items
      * @param  list<string>|null  $pullRequestUrls  the pull requests the items were read for; null for all of them
+     * @param  string  $withdrawnReason  what the open question card says about the questions of withdrawn items
      */
-    public function syncPlan(Thread $thread, TaskRun $run, array $items, ?array $pullRequestUrls = null): void
+    public function syncPlan(Thread $thread, TaskRun $run, array $items, ?array $pullRequestUrls = null, string $withdrawnReason = 'No longer open.'): void
     {
         $existing = ReviewAddressItem::query()->where('task_run_id', $run->id)->get()->keyBy('item_key');
 
@@ -120,8 +121,11 @@ class ReviewAddressItems
 
         $openKeys = array_column($items, 'key');
         $existing
-            ->filter(fn (ReviewAddressItem $row): bool => $row->status === 'queued' && ! in_array($row->item_key, $openKeys, true) && ($pullRequestUrls === null || in_array($row->pr_url, $pullRequestUrls, true)))
-            ->each(fn (ReviewAddressItem $row) => $row->update(['status' => 'withdrawn', 'why' => $row->why ?? 'No longer open.']));
+            ->filter(fn (ReviewAddressItem $row): bool => in_array($row->status, ReviewAddressItem::OPEN_STATUSES, true) && ! in_array($row->item_key, $openKeys, true) && ($pullRequestUrls === null || in_array($row->pr_url, $pullRequestUrls, true)))
+            ->each(function (ReviewAddressItem $row) use ($thread, $withdrawnReason): void {
+                $row->update(['status' => 'withdrawn', 'why' => $row->why ?? 'No longer open.']);
+                app(ReviewQuestionCards::class)->removeFor($thread, $row->item_key, $withdrawnReason);
+            });
 
         ThreadPageRevision::bump($thread->id);
     }

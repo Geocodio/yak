@@ -53,8 +53,9 @@ class FinishAddressRoundJob extends ThreadActionJob
 
         if ($round->state === 'requested') {
             $run->heartbeat('Starting the next review round');
-            $pullRequest = $github->getPullRequest($installationId, $repoFullName, $round->pr_number);
-            $isOpen = ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
+            // A GitHub error throws, so the run fails and can be retried; only a missing pull request reads as not open.
+            $pullRequest = $github->getPullRequestOrFail($installationId, $repoFullName, $round->pr_number);
+            $isOpen = $pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
 
             // No review starts (a draft, reviews off, one already queued at this head): nothing would end the round, so ask the teammates now.
             if ($isOpen && app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null) {

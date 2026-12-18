@@ -111,3 +111,14 @@ it('refuses a pull request that is skipped for two reasons, and the enqueue neve
         ->and(app(EnqueuePrReview::class)->dispatch($this->repository, $pullRequest, 'full', null, ReviewSkipCode::Fork))->toBeNull()
         ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
 });
+
+it('loads the pull request by the repository GitHub name, not its slug', function (): void {
+    Bus::fake()->except(ReviewPullRequestOnceJob::class);
+    $this->repository->update(['github_full_name' => 'acme-org/app']);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->jane), 'write');
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('getPullRequest')->withArgs(fn ($installation, string $repo, int $number): bool => $repo === 'acme-org/app')->once()->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+
+    $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
+});

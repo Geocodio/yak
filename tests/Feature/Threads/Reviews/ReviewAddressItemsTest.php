@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\User;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Http;
 
@@ -61,4 +62,19 @@ it('keeps the queued item of a teammate with write access when teammates comment
     app(ReviewAddressFlow::class)->teammatesChanged($this->review->pr_url);
 
     expect(ReviewAddressItem::query()->where('item_key', "thread:{$teammateThread->id}")->value('status'))->toBe('queued');
+});
+
+it('withdraws an item Yak was already asking about when it is no longer open, and removes its question', function (): void {
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
+    addressFinding($this->review, 'should_fix');
+    $items = app(ReviewAddressItems::class);
+    $items->syncPlan($this->thread, $run, $items->openItems($this->thread));
+    $row = ReviewAddressItem::query()->where('item_key', 'like', 'finding:%')->firstOrFail();
+    $row->update(['status' => 'asking']);
+    app(ReviewQuestionCards::class)->ask($this->thread, $run, [['item' => $row->item_key, 'header' => 'Scope', 'question' => 'Keep it?', 'options' => [['label' => 'Yes'], ['label' => 'No']]]]);
+
+    $items->syncPlan($this->thread, $run, []);
+
+    expect($row->refresh()->status)->toBe('withdrawn')
+        ->and(app(ReviewQuestionCards::class)->open($this->thread)->steps[0]['removedReason'])->toBe('No longer open.');
 });

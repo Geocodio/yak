@@ -46,7 +46,7 @@ class ReviewPullRequestOnceJob extends ThreadActionJob
         }
 
         $run->heartbeat("Loading pull request #{$this->number} from GitHub");
-        $pullRequest = app(AppService::class)->getPullRequest((int) config('yak.channels.github.installation_id'), $repository->slug, $this->number);
+        $pullRequest = app(AppService::class)->getPullRequest((int) config('yak.channels.github.installation_id'), (string) $repository->github_full_name, $this->number);
 
         if (! isset($pullRequest['head']['sha'])) {
             throw self::refused("GitHub didn't send the pull request.");

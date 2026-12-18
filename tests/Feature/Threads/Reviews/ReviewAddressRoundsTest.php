@@ -132,6 +132,18 @@ it('posts a teammate reply as the app, naming who decided, and keeps the text wh
     Http::assertSent(fn (Request $request): bool => str_contains((string) ($request->data()['body'] ?? ''), '_Decided by Jane Cooper in Yak._'));
 });
 
+it('fails the finishing run on a GitHub error instead of reading the pull request as closed', function (): void {
+    Queue::fake([FinishAddressRoundJob::class]);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['message' => 'boom'], 500)]);
+    $round = finishRound($this);
+    $actionRun = ActionRuns::latest($this->thread, "address-round:{$round->id}");
+
+    (new FinishAddressRoundJob($actionRun->id, $round->id))->handle();
+
+    expect($actionRun->refresh()->status)->toBe('failed')
+        ->and($round->refresh()->state)->toBe('requested');
+});
+
 it('asks the teammates again once the next round has no must-fix, or at once with a note after the usage limit', function (): void {
     Queue::fake([FinishAddressRoundJob::class]);
     $round = finishRound($this);

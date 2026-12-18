@@ -166,12 +166,11 @@ class ReviewAddressFlow
         $this->forEachRunningPlan($prUrl, function (Thread $thread, TaskRun $run, Collection $before) use ($prUrl, $news, $removedReason): void {
             $number = (int) $before->first()?->pr_number;
             $fresh = array_values(array_filter($this->items->openItems($thread, $number, mayLookUp: true), fn (array $item): bool => $item['pr']['url'] === $prUrl));
-            $this->items->syncPlan($thread, $run, $fresh, [$prUrl]);
+            $this->items->syncPlan($thread, $run, $fresh, [$prUrl], $removedReason);
 
             $after = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $prUrl)->get();
             $added = $after->whereNotIn('item_key', $before->pluck('item_key')->all());
             $withdrawn = $after->where('status', 'withdrawn')->whereNotIn('item_key', $before->where('status', 'withdrawn')->pluck('item_key')->all());
-            $withdrawn->each(fn (ReviewAddressItem $item) => $this->cards->removeFor($thread, $item->item_key, $removedReason));
 
             if ($added->isEmpty() && $withdrawn->isEmpty()) {
                 return;
