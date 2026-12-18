@@ -20,7 +20,7 @@ use App\Support\Markdown;
 /**
  * What a thread page shows of addressing review feedback: which pull requests the viewer
  * can address and how many items each has, the live plan card of the latest address turn, the review question card,
- * the rounds that finished, and which review cards offer quick Apply. Built from the database alone. The array shapes
+ * and the rounds that finished. Built from the database alone. The array shapes
  * are the source of truth for `ReviewAddress` in `resources/js/types/reviews.ts`.
  *
  * A plan item's `group` is `fixing`, `handled`, `asking` or `teammates`; its `status` is `queued`, `fixing`, `fixed`,
@@ -41,7 +41,6 @@ use App\Support\Markdown;
  *     plan: ?AddressPlan,
  *     questions: ?AddressQuestions,
  *     rounds: list<AddressRound>,
- *     quickApply: list<string>,
  * }
  */
 final class ThreadReviewAddressData
@@ -50,10 +49,9 @@ final class ThreadReviewAddressData
 
     /**
      * @param  list<array{pullRequest: array{number: int, repo: string, url: string, headSha: ?string}, isPrimary: bool, tier: ?array{level: string, reasons: list<array{code: string, text: string}>}, round: int, findings: array{open: int, addressed: int, total: int, notPosted: int}}>  $rows  the review rows of the thread
-     * @param  list<array{key: string, kind: string, pullRequest: array{number: int, url: string, repo: string}}>  $events
      * @return ReviewAddress
      */
-    public static function for(Thread $thread, ?User $viewer, array $rows, array $events): array
+    public static function for(Thread $thread, ?User $viewer, array $rows): array
     {
         $canDrive = $viewer !== null && app(ThreadAccess::class)->canDrive($viewer, $thread);
         $counts = app(ReviewAddressItems::class)->counts($thread);
@@ -76,25 +74,12 @@ final class ThreadReviewAddressData
             ];
         }
 
-        // The quick card offers Apply on the latest posted round of a quick pull request the viewer can address.
-        $quickApply = [];
-        $latestEvents = collect($events)->where('kind', 'review_posted')->keyBy(fn (array $event): string => $event['pullRequest']['url']);
-
-        foreach ($pullRequests as $pullRequest) {
-            $event = $latestEvents->get($pullRequest['url']);
-
-            if ($event !== null && $pullRequest['canAddress'] && ! $isAddressing && ($tiers[$pullRequest['url']] ?? null) === 'quick' && $pullRequest['openItems'] > 0) {
-                $quickApply[] = $event['key'];
-            }
-        }
-
         return [
             'pullRequests' => $pullRequests,
             'isAddressing' => $isAddressing,
             'plan' => $plan === null ? null : [...$plan, 'tier' => $tiers[(string) ReviewAddressItem::query()->where('task_run_id', $plan['runId'])->value('pr_url')] ?? null],
             'questions' => self::questions($thread, $canDrive),
             'rounds' => self::rounds($thread),
-            'quickApply' => $quickApply,
         ];
     }
 

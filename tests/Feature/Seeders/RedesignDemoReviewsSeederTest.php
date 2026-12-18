@@ -130,12 +130,11 @@ it('finishes round two with the fixes confirmed and the teammate approving', fun
         ->and($reviews['address']['rounds'])->toHaveCount(1);
 });
 
-it('offers Apply on a quick review with findings to tick', function (): void {
+it('seeds a quick review with findings to tick', function (): void {
     $reviews = demoReviewsOf('Fix typos in the importer docs');
 
     expect($reviews['pullRequests'][0]['tier']['level'])->toBe('quick')
-        ->and($reviews['pullRequests'][0]['findings']['open'])->toBe(3)
-        ->and($reviews['address']['quickApply'])->toHaveCount(1);
+        ->and($reviews['pullRequests'][0]['findings']['open'])->toBe(3);
 });
 
 it('leaves one reviewed pull request that no thread holds', function (): void {

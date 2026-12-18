@@ -122,7 +122,7 @@ final class ThreadReviewsData
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
-        $address = ThreadReviewAddressData::for($thread, $viewer, $rows, $events);
+        $address = ThreadReviewAddressData::for($thread, $viewer, $rows);
 
         return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing'])];
     }

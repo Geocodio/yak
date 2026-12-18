@@ -140,19 +140,6 @@ it('offers a thread to a pull request no thread holds, and opens the one that do
     $this->withoutVite()->get(route('threads.new', ['address' => 'acme/app#214']))->assertInertia(fn (Assert $page) => $page->where('addressStart.text', 'Address the review feedback on #214'));
 });
 
-it('offers Apply on a quick review only until Yak addresses the feedback', function (): void {
-    $this->review->update(['verdict' => 'Approve with suggestions', 'risk_assessment' => ['risk' => 'low'], 'pipeline' => ['decision' => ['ran' => false]]]);
-    $this->finding->update(['severity' => 'consider']);
-    $quickApply = fn (): array => ThreadReviewsData::for($this->thread, $this->jane)['address']['quickApply'];
-
-    expect($quickApply())->toHaveCount(1);
-
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running']);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => 'x', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
-
-    expect($quickApply())->toBe([]);
-});
-
 it('tells the agent to settle most feedback itself', function (): void {
     expect(ReviewAddressRules::text($this->thread))->toContain('Handle most feedback on your own')->toContain('Ask only when the answer is not in the repository');
 });

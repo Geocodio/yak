@@ -244,8 +244,6 @@ export type ReviewAddress = {
     plan: AddressPlan | null;
     questions: AddressQuestions | null;
     rounds: AddressRound[];
-    /** The keys of the review events whose card offers Apply. */
-    quickApply: string[];
 };
 
 /** Whether a thread holds a pull request, on the pull request's review page. Mirrors `PullRequestThreadHoldData`. */

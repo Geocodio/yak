@@ -725,8 +725,7 @@
                 "isAddressing": false,
                 "plan": null,
                 "questions": null,
-                "rounds": [],
-                "quickApply": []
+                "rounds": []
             },
             "tabs": [
                 {
