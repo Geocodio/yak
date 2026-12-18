@@ -19,6 +19,11 @@ set_env() {
 
 [ -f .env ] || cp .env.example .env
 set_env YAK_PR_REVIEW_THREAD_REVIEWS true
+# The Preview panel shows the app in a frame on another site, where a browser only sends a Secure, SameSite=None,
+# partitioned cookie; without it every page loses its session and bounces to sign-in.
+set_env SESSION_SAME_SITE none
+set_env SESSION_SECURE_COOKIE true
+set_env SESSION_PARTITIONED_COOKIE true
 # The "View changes" range of a review is read from a cache the seeder fills; the page only needs an installation to be set.
 grep -Eq '^YAK_GITHUB_INSTALLATION_ID=[^[:space:]]+' .env || set_env YAK_GITHUB_INSTALLATION_ID 1
 

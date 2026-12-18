@@ -193,7 +193,7 @@ Route::get('letmein', function () {
     $user = User::query()->first() ?? User::factory()->create();
     auth()->login($user);
 
-    return redirect()->route('home');
+    return redirect()->intended(route('home'));
 })->name('letmein');
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
