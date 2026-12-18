@@ -55,6 +55,7 @@ class ThreadOrigin
         return match ($taskSource) {
             'flaky-test', 'ci-failure' => ThreadSource::Github,
             'manual', 'system' => ThreadSource::Cli,
+            'tune-pr-reviews' => ThreadSource::Automation,
             default => ThreadSource::tryFrom(str_replace('-', '_', $taskSource)) ?? $fallback,
         };
     }

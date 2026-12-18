@@ -2,6 +2,7 @@
 
 namespace App\Services\Stacks;
 
+use App\Channels\Slack\SlackText;
 use App\Enums\JointTestState;
 use App\Enums\ThreadStatus;
 use App\Mail\ThreadNoticeMail;
@@ -151,37 +152,87 @@ class StackReadyNotifier
         $body = trim('All of it is ready: the pull requests are open and CI is green. ' . $left);
 
         $this->push->send(PushEvent::PullRequest, $root, $people, $body, "all-ready-{$root->id}-{$root->fresh()?->all_ready_notified_at?->getTimestamp()}");
-        $this->notifier->notifyReady($root, $people, $left === '' ? 'all of it is ready' : "all of it is ready. {$left}", $this->mail($root, $this->pullRequests($family), $subThreads));
+        $pullRequests = $this->pullRequests($family);
+        $items = $this->pullRequestItems($pullRequests);
+        $finished = $this->finishedItems($subThreads);
+        $openCount = $pullRequests->where('pull_request_state', 'open')->count();
+
+        $this->notifier->notifyReady(
+            $root,
+            $people,
+            $left === '' ? 'all of it is ready' : "all of it is ready. {$left}",
+            ThreadNoticeMail::ready($root, $openCount, $items, $finished),
+            $this->slackBlocks($root, $openCount, $pullRequests, $items, $finished),
+        );
+    }
+
+    /**
+     * The same facts as the email: what is open, each pull request with its details, what finished without one, and
+     * buttons to the thread and each pull request.
+     *
+     * @param  Collection<int, ThreadRepository>  $pullRequests
+     * @param  list<array{text: string, detail: string, url?: string|null}>  $items
+     * @param  list<array{text: string, detail: string, url?: string|null}>  $finished
+     * @return list<array<string, mixed>>
+     */
+    private function slackBlocks(Thread $root, int $openCount, Collection $pullRequests, array $items, array $finished): array
+    {
+        $line = fn (array $item): string => '• ' . (($item['url'] ?? null) === null ? SlackText::escape($item['text']) : '<' . $item['url'] . '|' . SlackText::escape($item['text'], isLinkText: true) . '>') . "\n   " . SlackText::escape($item['detail']);
+
+        $blocks = [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => ($openCount === 1 ? '1 pull request is open' : "{$openCount} pull requests are open") . ' and CI is green.']]];
+
+        if ($items !== []) {
+            $blocks[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => Str::limit("*Pull requests*\n" . implode("\n", array_map($line, $items)), 2990)]];
+        }
+
+        if ($finished !== []) {
+            $blocks[] = ['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => Str::limit("*Finished without a pull request*\n" . implode("\n", array_map($line, $finished)), 2990)]];
+        }
+
+        $isSingle = $pullRequests->count() === 1;
+        $buttons = [['type' => 'button', 'action_id' => 'yak_view_thread', 'text' => ['type' => 'plain_text', 'text' => 'Open thread'], 'url' => route('threads.show', $root), 'style' => 'primary']];
+
+        foreach ($pullRequests->filter(fn (ThreadRepository $row): bool => filled($row->pull_request_url))->take(24)->values() as $index => $row) {
+            $buttons[] = ['type' => 'button', 'action_id' => "yak_view_pr_{$index}", 'text' => ['type' => 'plain_text', 'text' => Str::limit($isSingle ? 'View PR' : "View {$row->repo} #{$row->pull_request_number}", 72)], 'url' => (string) $row->pull_request_url];
+        }
+
+        $blocks[] = ['type' => 'actions', 'elements' => $buttons];
+
+        return $blocks;
     }
 
     /**
      * @param  Collection<int, ThreadRepository>  $pullRequests
-     * @param  Collection<int, Thread>  $subThreads
+     * @return list<array{text: string, detail: string, url?: string|null}>
      */
-    private function mail(Thread $root, Collection $pullRequests, Collection $subThreads): ThreadNoticeMail
+    private function pullRequestItems(Collection $pullRequests): array
     {
-        return ThreadNoticeMail::ready(
-            $root,
-            $pullRequests->where('pull_request_state', 'open')->count(),
-            array_values($pullRequests->map(fn (ThreadRepository $row): array => [
-                'text' => $row->pull_request_title ?? "{$row->repo} #{$row->pull_request_number}",
-                'url' => $row->pull_request_url,
-                'detail' => collect([
-                    "{$row->repo} #{$row->pull_request_number}",
-                    $row->additions === null ? null : "+{$row->additions} \u{2212}" . (int) $row->deletions,
-                    match (true) {
-                        $row->pull_request_state === 'merged' => 'Merged',
-                        $row->ci_status === 'passing' => 'CI passed',
-                        default => 'No CI',
-                    },
-                ])->filter()->implode(' · '),
-            ])->all()),
-            array_values($subThreads->filter(fn (Thread $subThread): bool => FinishedWithoutPullRequest::reason($subThread) !== null)->map(fn (Thread $subThread): array => [
-                'text' => $subThread->shortName(),
-                'url' => route('threads.show', $subThread),
-                'detail' => Str::ucfirst((string) FinishedWithoutPullRequest::reason($subThread)),
-            ])->all()),
-        );
+        return array_values($pullRequests->map(fn (ThreadRepository $row): array => [
+            'text' => $row->pull_request_title ?? "{$row->repo} #{$row->pull_request_number}",
+            'url' => $row->pull_request_url,
+            'detail' => collect([
+                "{$row->repo} #{$row->pull_request_number}",
+                $row->additions === null ? null : "+{$row->additions} \u{2212}" . (int) $row->deletions,
+                match (true) {
+                    $row->pull_request_state === 'merged' => 'Merged',
+                    $row->ci_status === 'passing' => 'CI passed',
+                    default => 'No CI',
+                },
+            ])->filter()->implode(' · '),
+        ])->all());
+    }
+
+    /**
+     * @param  Collection<int, Thread>  $subThreads
+     * @return list<array{text: string, detail: string, url?: string|null}>
+     */
+    private function finishedItems(Collection $subThreads): array
+    {
+        return array_values($subThreads->filter(fn (Thread $subThread): bool => FinishedWithoutPullRequest::reason($subThread) !== null)->map(fn (Thread $subThread): array => [
+            'text' => $subThread->shortName(),
+            'url' => route('threads.show', $subThread),
+            'detail' => Str::ucfirst((string) FinishedWithoutPullRequest::reason($subThread)),
+        ])->all());
     }
 
     /**

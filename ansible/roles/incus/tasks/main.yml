@@ -142,6 +142,16 @@
   when: incus_network_check.rc != 0
   changed_when: true
 
+- name: Point the sandbox bridge's dnsmasq at yak_dns_servers
+  ansible.builtin.shell: |
+    wanted="$(printf 'no-resolv\n'; printf 'server=%s\n' {{ yak_dns_servers | join(' ') }})"
+    if [ "$(incus network get yak-sandbox raw.dnsmasq)" != "$wanted" ]; then
+      incus network set yak-sandbox raw.dnsmasq "$wanted"
+      echo changed
+    fi
+  register: incus_sandbox_dns
+  changed_when: "'changed' in incus_sandbox_dns.stdout"
+
 - name: Configure default profile security options
   ansible.builtin.command: incus profile set default {{ item }}
   loop:
@@ -496,7 +506,8 @@
 
       # The Python Agent SDK, pinned: a plugin hook that needs it (the
       # security-guidance commit review) finds it and builds no virtualenv.
-      pip3 install --break-system-packages claude-agent-sdk==0.2.198
+      # The Debian typing_extensions has no pip RECORD, so pip installs its own beside it.
+      pip3 install --break-system-packages --ignore-installed typing_extensions claude-agent-sdk==0.2.199
 
       # Language servers for the PHP and Node toolchains above, so the
       # laravel-lsp, php-lsp and typescript-lsp Claude Code plugins work

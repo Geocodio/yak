@@ -46,13 +46,19 @@ export function resolveChromiumExecutable(env: NodeJS.ProcessEnv = process.env):
   }
 }
 
-/** Launch the resolved Chromium headless. Throws with a rebuild hint when none exists. */
-export async function launchChromium(): Promise<Browser> {
+/**
+ * Launch the resolved Chromium headless. Throws with a rebuild hint when none exists.
+ * `deviceScale` forces the scale at the browser level: headless Chrome's screencast
+ * ignores the context's `deviceScaleFactor`, so this is the only way to film at 2x.
+ */
+export async function launchChromium(deviceScale?: number): Promise<Browser> {
   const executablePath = resolveChromiumExecutable();
   if (executablePath === null) {
     throw new Error(
       'no Chromium found. Set PLAYWRIGHT_BROWSERS_PATH or run `npx playwright install chromium`.',
     );
   }
-  return chromium.launch({ executablePath, args: ['--force-color-profile=srgb', '--font-render-hinting=none'] });
+  const args = ['--force-color-profile=srgb', '--font-render-hinting=none'];
+  if (deviceScale !== undefined) args.push(`--force-device-scale-factor=${deviceScale}`);
+  return chromium.launch({ executablePath, args });
 }

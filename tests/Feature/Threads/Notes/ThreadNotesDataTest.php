@@ -31,7 +31,7 @@ it('reads notes in a fixed number of queries', function () {
     [$data, $many] = countingQueries(fn (): array => ThreadNotesData::for($thread, $priya));
 
     expect($data['notes'])->toHaveCount(40)
-        ->and($many)->toBeLessThanOrEqual(3)
+        ->and($many)->toBeLessThanOrEqual(4)
         ->and($many)->toBeGreaterThanOrEqual($one);
 });
 

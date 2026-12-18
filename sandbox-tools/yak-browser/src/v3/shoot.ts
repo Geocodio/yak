@@ -14,7 +14,10 @@ import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts'
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
 
-const HOLD_MS = 1000;
+/** Footage past the edit's end, so the cut's hold always has a frame to rest on. */
+const TAIL_MS = 400;
+/** Filmed at twice the viewport so the cut's zoom stays sharp. */
+const FILM_SCALE = 2;
 const SETTLE_AFTER_LOAD_MS = 400;
 const STORAGE_STATE_FILE = '.storage-state.json';
 
@@ -118,50 +121,64 @@ function titleFor(shot: Shot, ctx: ActionContext, carriedTitle: string | null): 
   return /<title[^>]*>([^<]*)<\/title>/i.exec(readFileSync(resolve(ctx.artifactsDir, file), 'utf8'))?.[1]?.trim() || null;
 }
 
-type ShotResult = { entry: ManifestShot; carry: CarryOver; screenshots: ManifestScreenshot[] };
+/**
+ * One continuous recording. Consecutive shots that continue the same view are
+ * filmed in one take, so the page keeps its state and the cut runs them on
+ * without a transition. Each shot still gets its own `shots/<id>.webm`: a copy
+ * of the take, with its own `start` and `end`.
+ */
+type Take = {
+  context: BrowserContext;
+  page: Page;
+  videoDir: string;
+  startedAt: number;
+  isPageShot: boolean;
+  kind: ShotKind;
+  shotIds: string[];
+};
 
-async function shootOnce(
-  browser: Browser,
-  shot: Shot,
-  opts: ShootOptions,
-  carry: CarryOver | null,
-  screenshotsAfter: ScreenshotSpec[],
-  ctx: ActionContext,
-): Promise<ShotResult> {
+type FilmedShot = { entry: ManifestShot; carry: CarryOver; screenshots: ManifestScreenshot[] };
+
+/** True when `shot` opens a scene of its own; otherwise it carries on in the previous shot's take. */
+export function opensScene(shot: Shot, previousKind: ShotKind | null): boolean {
+  const first = shot.do[0];
+  if (first.navigate !== undefined || first.request !== undefined || first.code !== undefined || first.show !== undefined) return true;
+  if (first.run !== undefined) return previousKind !== 'terminal';
+  return previousKind === null;
+}
+
+/**
+ * Start a take for `shot`. Spec §5: the opening navigation or view happens
+ * BEFORE the clock starts, so a page load never lands inside [start, end].
+ * Returns how many of the shot's actions that used up.
+ */
+async function openTake(browser: Browser, shot: Shot, opts: ShootOptions, carry: CarryOver | null, ctx: ActionContext): Promise<{ take: Take; skipped: number }> {
   const base = opts.base ?? '';
-  ctx.shotId = shot.id;
-  ctx.runIndex = 0;
   const videoDir = mkdtempSync(join(tmpdir(), `yak-clip-${shot.id}-`));
   const statePath = join(opts.artifactsDir, STORAGE_STATE_FILE);
   const context: BrowserContext = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
-    deviceScaleFactor: 2,
-    recordVideo: { dir: videoDir, size: { width: opts.width, height: opts.height } },
+    deviceScaleFactor: FILM_SCALE,
+    recordVideo: { dir: videoDir, size: { width: opts.width * FILM_SCALE, height: opts.height * FILM_SCALE } },
     ...(existsSync(statePath) ? { storageState: statePath } : {}),
   });
-  const contextStartedAt = Date.now();
   const page = await context.newPage();
-  let isPageShot = true;
+  const take: Take = { context, page, videoDir, startedAt: Date.now(), isPageShot: true, kind: 'page', shotIds: [] };
   page.on('framenavigated', () => {
-    if (isPageShot) void ensureCursor(page).catch(() => undefined);
+    if (take.isPageShot) void ensureCursor(page).catch(() => undefined);
   });
 
   try {
-    // Spec §5: the opening navigation happens BEFORE the clock starts, so the
-    // page load never lands inside [start, end]. A shot that opens with a
-    // `navigate` performs it here; any other shot continues from the previous
-    // shot's URL and scroll offset.
+    ctx.shotId = shot.id;
+    ctx.runIndex = 0;
     const first = shot.do[0];
-    const opensWithNavigate = first.navigate !== undefined;
-    const opensWithView = OPENING_VIEW_KEYS.some((key) => first[key] !== undefined);
     let skipped = 0;
-    let effectiveKind: ShotKind = 'page';
-    if (opensWithNavigate) {
+    if (first.navigate !== undefined) {
       await runAction(page, first, base, ctx);
       skipped = 1;
-    } else if (opensWithView) {
-      effectiveKind = shotKind(shot);
-      isPageShot = false;
+    } else if (OPENING_VIEW_KEYS.some((key) => first[key] !== undefined)) {
+      take.kind = shotKind(shot);
+      take.isPageShot = false;
       if (first.run !== undefined) {
         // The terminal with its earlier lines loads before the clock; the typing is filmed.
         await page.setContent(terminalViewHtml(ctx.transcript.map((e) => ({ ...e, typed: false })), ctx.data.theme));
@@ -170,8 +187,8 @@ async function shootOnce(
         skipped = 1;
       }
     } else if (carry?.view) {
-      effectiveKind = carry.view.kind;
-      isPageShot = false;
+      take.kind = carry.view.kind;
+      take.isPageShot = false;
       await page.setContent(carry.view.html);
     } else {
       await page.goto(carry?.url && carry.url !== 'about:blank' ? carry.url : base, { waitUntil: 'networkidle', timeout: 30_000 });
@@ -179,74 +196,116 @@ async function shootOnce(
         await page.evaluate((y) => window.scrollTo(0, y), carry.scrollY);
       }
     }
+    return { take, skipped };
+  } catch (error) {
+    await discardTake(take);
+    throw error;
+  }
+}
 
-    if (isPageShot) await ensureCursor(page);
-    await settle(page);
+/** Film one shot inside `take`: its actions, the focus, the still and any screenshots after it. */
+async function filmShot(
+  take: Take,
+  shot: Shot,
+  opts: ShootOptions,
+  carriedTitle: string | null,
+  skipped: number,
+  screenshotsAfter: ScreenshotSpec[],
+  ctx: ActionContext,
+): Promise<FilmedShot> {
+  const { page } = take;
+  const base = opts.base ?? '';
+  ctx.shotId = shot.id;
+  ctx.runIndex = 0;
+  ctx.gaps = [];
+  ctx.events = [];
 
-    // The recorder started with the context; `start` marks where the edit begins.
-    const start = (Date.now() - contextStartedAt) / 1000;
+  if (take.isPageShot) await ensureCursor(page);
+  await settle(page);
 
-    for (const action of shot.do.slice(skipped)) {
-      await runAction(page, action, base, ctx);
+  // The recorder started with the take; `start` marks where this shot's edit begins.
+  const clipSeconds = (ms: number): number => (ms - take.startedAt) / 1000;
+  const start = clipSeconds(Date.now());
+
+  for (const action of shot.do.slice(skipped)) {
+    await runAction(page, action, base, ctx);
+  }
+
+  let rect: Rect | null = null;
+  if (shot.focus !== undefined) {
+    if (take.isPageShot) await moveCursorTo(page, shot.focus);
+    const box = await page.locator(shot.focus).first().boundingBox();
+    if (box === null) throw new Error(`focus selector did not resolve: ${shot.focus}`);
+    rect = { x: box.x, y: box.y, w: box.width, h: box.height };
+  }
+
+  // The edit ends on the result; the cut holds it, so the clip only needs a short tail.
+  const end = clipSeconds(Date.now());
+  const inEdit = (at: number): boolean => at >= start && at <= end;
+  const gaps = ctx.gaps
+    .map(([from, to]): [number, number] => [Math.max(start, clipSeconds(from)), Math.min(end, clipSeconds(to))])
+    .filter(([from, to]) => to - from > 0.05);
+  const events = ctx.events.map((event) => ({ ...event, at: clipSeconds(event.at) })).filter((event) => inEdit(event.at));
+  await sleep(TAIL_MS);
+  await opts.inspect?.(shot, page);
+
+  mkdirSync(join(opts.artifactsDir, 'stills'), { recursive: true });
+  await page.screenshot({ path: join(opts.artifactsDir, 'stills', `${shot.id}.png`) });
+
+  const screenshots: ManifestScreenshot[] = [];
+  if (screenshotsAfter.length > 0) {
+    mkdirSync(join(opts.artifactsDir, 'screenshots'), { recursive: true });
+    if (take.isPageShot) await hideCursor(page);
+    for (const spec of screenshotsAfter) {
+      const file = `screenshots/${spec.id}.png`;
+      await page.screenshot({ path: join(opts.artifactsDir, file) });
+      screenshots.push({ id: spec.id, file, caption: spec.caption });
     }
+    if (take.isPageShot) await showCursor(page);
+  }
 
-    let rect: Rect | null = null;
-    if (shot.focus !== undefined) {
-      if (isPageShot) await moveCursorTo(page, shot.focus);
-      const box = await page.locator(shot.focus).first().boundingBox();
-      if (box === null) throw new Error(`focus selector did not resolve: ${shot.focus}`);
-      rect = { x: box.x, y: box.y, w: box.width, h: box.height };
-    }
+  const url = page.url();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  const title = titleFor(shot, ctx, carriedTitle);
+  let view: CarryOver['view'];
+  if (url === 'about:blank' && take.kind !== 'page') {
+    const html = take.kind === 'terminal' ? terminalViewHtml(ctx.transcript.map((e) => ({ ...e, typed: false })), ctx.data.theme) : await page.content();
+    view = { kind: take.kind, html, title };
+  }
 
-    await sleep(HOLD_MS);
-    await opts.inspect?.(shot, page);
+  take.shotIds.push(shot.id);
+  return {
+    entry: {
+      id: shot.id, clip: `shots/${shot.id}.webm`, start, end, rect, url, still: `stills/${shot.id}.png`, kind: shotKind(shot), title, gaps, events,
+      joined: take.shotIds.length > 1,
+    },
+    carry: { url, scrollY, view },
+    screenshots,
+  };
+}
 
-    mkdirSync(join(opts.artifactsDir, 'stills'), { recursive: true });
-    await page.screenshot({ path: join(opts.artifactsDir, 'stills', `${shot.id}.png`) });
-
-    const screenshots: ManifestScreenshot[] = [];
-    if (screenshotsAfter.length > 0) {
-      mkdirSync(join(opts.artifactsDir, 'screenshots'), { recursive: true });
-      if (isPageShot) await hideCursor(page);
-      for (const spec of screenshotsAfter) {
-        const file = `screenshots/${spec.id}.png`;
-        await page.screenshot({ path: join(opts.artifactsDir, file) });
-        screenshots.push({ id: spec.id, file, caption: spec.caption });
-      }
-      if (isPageShot) await showCursor(page);
-    }
-
-    const end = (Date.now() - contextStartedAt) / 1000;
-    const url = page.url();
-    const scrollY = await page.evaluate(() => window.scrollY);
-    const title = titleFor(shot, ctx, carry?.view?.title ?? null);
-    let view: CarryOver['view'];
-    if (url === 'about:blank' && effectiveKind !== 'page') {
-      const html = effectiveKind === 'terminal' ? terminalViewHtml(ctx.transcript.map((e) => ({ ...e, typed: false })), ctx.data.theme) : await page.content();
-      view = { kind: effectiveKind, html, title };
-    }
-
-    await context.storageState({ path: statePath });
-
-    const video = page.video();
-    await context.close();
+/** Close the take and give each of its shots a copy of the recording. */
+async function closeTake(take: Take, opts: ShootOptions): Promise<void> {
+  try {
+    await take.context.storageState({ path: join(opts.artifactsDir, STORAGE_STATE_FILE) });
+    const video = take.page.video();
+    await take.context.close();
+    if (take.shotIds.length === 0) return;
     if (video === null) throw new Error('Playwright recorded no video for this shot');
     const recorded = await video.path();
     mkdirSync(join(opts.artifactsDir, 'shots'), { recursive: true });
-    const clipRelative = `shots/${shot.id}.webm`;
-    moveFile(recorded, join(opts.artifactsDir, clipRelative));
-
-    return {
-      entry: { id: shot.id, clip: clipRelative, start, end, rect, url, still: `stills/${shot.id}.png`, kind: shotKind(shot), title },
-      carry: { url, scrollY, view },
-      screenshots,
-    };
-  } catch (error) {
-    await context.close().catch(() => undefined);
-    throw error;
+    const [last, ...others] = [...take.shotIds].reverse();
+    for (const id of others) copyFileSync(recorded, join(opts.artifactsDir, 'shots', `${id}.webm`));
+    moveFile(recorded, join(opts.artifactsDir, 'shots', `${last}.webm`));
   } finally {
-    rmSync(videoDir, { recursive: true, force: true });
+    rmSync(take.videoDir, { recursive: true, force: true });
   }
+}
+
+/** Throw a failed take away without keeping its footage. */
+async function discardTake(take: Take): Promise<void> {
+  await take.context.close().catch(() => undefined);
+  rmSync(take.videoDir, { recursive: true, force: true });
 }
 
 /** Screenshots with their own `do` list: one throwaway context, no recording. */
@@ -355,25 +414,48 @@ export async function shoot(opts: ShootOptions): Promise<Manifest> {
   const targets = selectTargets(opts);
   if (isPartialRun) primeFromEarlierShots(opts, targets[0], ctx);
 
-  const browser = await launchChromium();
+  const browser = await launchChromium(FILM_SCALE);
   const entries: ManifestShot[] = [];
   const capturedScreenshots: ManifestScreenshot[] = [];
   let carry: CarryOver | null = null;
   let failure: ShotFailedError | null = null;
+  let take: Take | null = null;
+  let previousKind: ShotKind | null = null;
 
   try {
     for (const shotSpec of targets) {
       const after = opts.script.screenshots.filter((s) => s.after_shot === shotSpec.id);
-      let result: ShotResult | null = null;
+      let result: FilmedShot | null = null;
       let lastError: Error | null = null;
       const transcriptLength = ctx.transcript.length;
       for (let attempt = 1; attempt <= 2 && result === null; attempt += 1) {
+        // A retry always starts a fresh take, restored from where the last good shot left off.
+        const carriesOn = take !== null && attempt === 1 && !opensScene(shotSpec, previousKind);
+        let filming: Take | null = null;
         try {
-          result = await shootOnce(browser, shotSpec, opts, carry, after, ctx);
+          let skipped = 0;
+          if (carriesOn) {
+            filming = take;
+          } else {
+            if (take !== null) await closeTake(take, opts);
+            take = null;
+            const opened = await openTake(browser, shotSpec, opts, carry, ctx);
+            filming = opened.take;
+            skipped = opened.skipped;
+          }
+          result = await filmShot(filming!, shotSpec, opts, carry?.view?.title ?? null, skipped, after, ctx);
+          take = filming;
         } catch (error) {
           ctx.transcript.length = transcriptLength;
           lastError = error as Error;
           process.stderr.write(`shot "${shotSpec.id}" attempt ${attempt} failed: ${lastError.message}\n`);
+          if (filming !== null && filming === take) {
+            // The take holds earlier shots: keep their footage, then retry in a take of its own.
+            await closeTake(filming, opts);
+          } else if (filming !== null) {
+            await discardTake(filming);
+          }
+          take = null;
         }
       }
       if (result === null) {
@@ -383,19 +465,29 @@ export async function shoot(opts: ShootOptions): Promise<Manifest> {
       entries.push(result.entry);
       capturedScreenshots.push(...result.screenshots);
       carry = result.carry;
+      previousKind = shotKind(shotSpec);
     }
+    if (take !== null) await closeTake(take, opts);
+    take = null;
 
     if (failure === null && !isPartialRun) {
       const standalone = opts.script.screenshots.filter((s) => s.after_shot === undefined);
       capturedScreenshots.push(...(await captureStandaloneScreenshots(browser, standalone, opts, ctx)));
     }
   } finally {
+    if (take !== null) await discardTake(take);
     await browser.close();
   }
 
-  const shots = opts.script.shots
-    .map((spec) => entries.find((entry) => entry.id === spec.id) ?? existing?.shots.find((entry) => entry.id === spec.id))
-    .filter((entry): entry is ManifestShot => entry !== undefined);
+  const merged = opts.script.shots
+    .map((spec) => {
+      const fresh = entries.find((entry) => entry.id === spec.id);
+      const entry = fresh ?? existing?.shots.find((e) => e.id === spec.id);
+      return entry === undefined ? undefined : { entry, fresh: fresh !== undefined };
+    })
+    .filter((item): item is { entry: ManifestShot; fresh: boolean } => item !== undefined);
+  // A shot only joins the one before it when both came from the same recording run.
+  const shots = merged.map(({ entry, fresh }, i) => ({ ...entry, joined: entry.joined === true && i > 0 && merged[i - 1].fresh === fresh }));
 
   const screenshots = [
     ...(existing?.screenshots ?? []).filter((s) => !capturedScreenshots.some((c) => c.id === s.id)),

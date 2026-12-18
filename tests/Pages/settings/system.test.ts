@@ -174,19 +174,18 @@ test.describe('the video theme preview', () => {
 
     const preview = (page: import('playwright/test').Page) => page.getByTestId('video-theme-preview');
 
-    test('paints a title card, a still of every block, and follows a colour and a font', async ({ yak, page }) => {
+    test('opens on the first shot, paints a still of every moment, and follows a colour and a font', async ({ yak, page }) => {
         await yak.open('settings/video', (props) => {
             props.previewAvailable = true;
         });
 
-        await expect(preview(page)).toContainText('Sample walkthrough for the video theme');
-        await expect(preview(page)).toContainText(/acme\/example-site/);
+        await expect(preview(page)).toContainText('Captions name what changed');
         await expect(preview(page)).toHaveAttribute('data-theme', /#c4744a/);
-        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-testid="video-theme-preview"] *')].some((node) => (node as HTMLElement).innerText?.includes('Sample walkthrough') && Number(getComputedStyle(node).opacity) < 0.9))).toBe(false);
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-testid="video-theme-preview"] *')].some((node) => (node as HTMLElement).innerText?.includes('Captions name') && Number(getComputedStyle(node).opacity) < 0.9))).toBe(false);
 
         const cards = page.locator('[data-testid^="preview-card-"]');
-        await expect(cards).toHaveCount(4);
-        await expect(cards).toHaveText([/Sample walkthrough/, /Sample chapter/, /./, /What changed/]);
+        await expect(cards).toHaveCount(3);
+        await expect(cards).toHaveText([/Captions name/, /Captions name/, /What changed.*acme\/example-site/s]);
         for (const card of await cards.all()) {
             await expect(card.locator('[data-card-surface] > *').first()).toBeAttached();
         }
@@ -204,10 +203,10 @@ test.describe('the video theme preview', () => {
             props.previewAvailable = true;
         });
 
-        await expect(page.getByTestId('preview-card-title')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('preview-card-shot')).toHaveAttribute('aria-pressed', 'true');
         await page.getByTestId('preview-chip-summary').click();
         await expect(page.getByTestId('preview-card-summary')).toHaveAttribute('aria-pressed', 'true');
-        await expect(page.getByTestId('preview-card-title')).toHaveAttribute('aria-pressed', 'false');
+        await expect(page.getByTestId('preview-card-shot')).toHaveAttribute('aria-pressed', 'false');
     });
 
     test('serves the bundle and the still that it resolves through the static base', async ({ yak, page }) => {
@@ -215,7 +214,7 @@ test.describe('the video theme preview', () => {
             props.previewAvailable = true;
         });
 
-        await expect(preview(page)).toContainText('Sample walkthrough');
+        await expect(preview(page)).toContainText('Captions name what changed');
         const probe = await page.evaluate(async () => ({
             bundle: (await fetch('/vendor/video-preview.js')).status,
             still: (await fetch('/vendor/v3/preview-still.jpg')).status,

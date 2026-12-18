@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Http\Controllers\Threads;
+
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Threads\Reviews\AddressReviewRequest;
+use App\Http\Requests\Threads\Reviews\ApplyReviewFixesRequest;
+use App\Http\Requests\Threads\Reviews\PostReviewReplyRequest;
+use App\Http\Requests\Threads\Reviews\ReviewPullRequestOnceRequest;
+use App\Http\Requests\Threads\Reviews\SaveReviewDraftRequest;
+use App\Http\Requests\Threads\Reviews\SendReviewAnswersRequest;
+use App\Http\Requests\Threads\Reviews\TakeOffReviewItemRequest;
+use App\Http\Requests\Threads\Reviews\UpdateReviewReplyRequest;
+use App\Jobs\Threads\PostReviewReplyJob;
+use App\Jobs\Threads\ResumeDeepReviewJob;
+use App\Jobs\Threads\ReviewPullRequestOnceJob;
+use App\Models\ActionRun;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewQuestionCard;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Remote\ActionRuns;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewQuestionCards;
+use App\Services\Threads\ThreadPageRevision;
+use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+
+/**
+ * The buttons of addressing review feedback in a thread: Address, Apply, the review question card, taking an item off
+ * the plan, the replies to teammates, "Review this PR once" and "Resume" of a held deep review. Anyone who can drive the thread may press them; the
+ * job behind "Review this PR once" also checks write access to the repository. Nothing here calls GitHub: a turn
+ * starts, or a job is queued.
+ */
+class ThreadReviewAddressController extends Controller
+{
+    public function address(AddressReviewRequest $request, Thread $thread, ReviewAddressFlow $flow): RedirectResponse
+    {
+        $number = $request->validated('number');
+
+        return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is addressing the review feedback.');
+    }
+
+    public function apply(ApplyReviewFixesRequest $request, Thread $thread, int $number, ReviewAddressFlow $flow): RedirectResponse
+    {
+        return $this->attempt(function () use ($request, $thread, $number, $flow): string {
+            $flow->apply($thread, $this->person(), $number, $request->validated('repo'), array_values(array_map(intval(...), (array) $request->validated('findings'))));
+
+            return 'Yak is applying the fixes.';
+        });
+    }
+
+    /**
+     * Keeps the person's unsent pick and note; answers JSON so typing never reloads the page.
+     */
+    public function draft(SaveReviewDraftRequest $request, Thread $thread, ReviewQuestionCard $card, ReviewQuestionCards $cards): JsonResponse
+    {
+        $this->guard($thread, $card->thread_id);
+
+        try {
+            $cards->saveDraft($card, $this->person(), (string) $request->validated('step'), ['choices' => $request->validated('choices'), 'other' => $request->validated('other')]);
+        } catch (ThreadActionRefused $refusal) {
+            return response()->json(['message' => $refusal->getMessage()], 422);
+        }
+
+        return response()->json(['saved' => true]);
+    }
+
+    public function send(SendReviewAnswersRequest $request, Thread $thread, ReviewQuestionCard $card, ReviewQuestionCards $cards): RedirectResponse
+    {
+        $this->guard($thread, $card->thread_id);
+
+        try {
+            $cards->send($thread, $card, $this->person(), (int) $request->validated('version'));
+        } catch (ThreadActionRefused $refusal) {
+            return back()->withErrors(['answers' => $refusal->getMessage()]);
+        }
+
+        return back()->with('success', 'Answers sent.');
+    }
+
+    public function takeOff(TakeOffReviewItemRequest $request, Thread $thread, ReviewAddressItem $item, ReviewAddressItems $items, ThreadTurns $turns): RedirectResponse
+    {
+        $this->guard($thread, $item->thread_id);
+
+        return $this->attempt(function () use ($thread, $item, $items, $turns): string {
+            $items->takeOff($item, $this->person());
+
+            if (ThreadTurns::runningTurn($thread)?->id === $item->task_run_id) {
+                $turns->steer($thread, "{$this->person()->name} took {$item->item_key} off the plan. Leave it as it is.", null, null);
+            }
+
+            return 'Taken off the plan.';
+        });
+    }
+
+    public function updateReply(UpdateReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
+    {
+        $this->guard($thread, $item->thread_id);
+        abort_if($item->reply_status === 'posted' || $item->reply_status === 'posting', 422, 'The reply is already posted.');
+
+        $item->update(['reply_body' => (string) $request->validated('body'), 'reply_status' => 'ready', 'reply_error' => null]);
+        ThreadPageRevision::bump($thread->id);
+
+        return back();
+    }
+
+    public function postReply(PostReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
+    {
+        $this->guard($thread, $item->thread_id);
+        abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
+
+        $person = $this->person();
+        $asComment = $request->boolean('as_comment');
+        ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
+
+        return back();
+    }
+
+    public function once(ReviewPullRequestOnceRequest $request, Thread $thread, int $number, ThreadReviews $reviews): RedirectResponse
+    {
+        $repo = (string) $request->validated('repo');
+        abort_if($reviews->rowFor($thread, $number, $repo) === null, 404);
+
+        $person = $this->person();
+        ActionRuns::startAndDispatch($thread, ReviewPullRequestOnceJob::kind($repo, $number), $person, fn (ActionRun $run) => ReviewPullRequestOnceJob::dispatch($run->id, $person->id, $repo, $number));
+
+        return back();
+    }
+
+    public function resumeDeep(ReviewPullRequestOnceRequest $request, Thread $thread, int $number, ThreadReviews $reviews): RedirectResponse
+    {
+        $repo = (string) $request->validated('repo');
+        abort_unless(($reviews->rowFor($thread, $number, $repo)['state'] ?? null) === 'deep_held', 404);
+
+        ActionRuns::startAndDispatch($thread, ResumeDeepReviewJob::kind($repo, $number), $this->person(), fn (ActionRun $run) => ResumeDeepReviewJob::dispatch($run->id, $repo, $number));
+
+        return back();
+    }
+
+    private function guard(Thread $thread, int $ownerThreadId): void
+    {
+        abort_unless($ownerThreadId === $thread->id, 404);
+    }
+
+    private function person(): User
+    {
+        return request()->user() ?? abort(401);
+    }
+
+    /**
+     * @param  callable(): string  $action
+     */
+    private function attempt(callable $action): RedirectResponse
+    {
+        try {
+            return back()->with('success', $action());
+        } catch (ThreadActionRefused $refusal) {
+            return back()->with('error', $refusal->getMessage());
+        }
+    }
+}

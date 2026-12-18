@@ -45,12 +45,7 @@ class ThreadEventProjector
         return match ($line['type'] ?? null) {
             'assistant' => $this->assistant($line),
             'user' => $this->user($line, $hasOpenBlock),
-            'system' => ($line['subtype'] ?? null) === 'init' ? [$this->entry(array_filter([
-                'role' => 'system',
-                'subtype' => 'init',
-                'model' => $line['model'] ?? null,
-                'sessionId' => $line['session_id'] ?? null,
-            ], fn (mixed $value): bool => $value !== null))] : [],
+            'system' => $this->system($line),
             'result' => [$this->entry($this->withHtml([
                 'role' => 'result',
                 'subtype' => $line['subtype'] ?? null,
@@ -60,6 +55,39 @@ class ThreadEventProjector
                 'durationMs' => $line['duration_ms'] ?? null,
                 'numTurns' => $line['num_turns'] ?? null,
             ]))],
+            default => [],
+        };
+    }
+
+    /**
+     * The session's start, a compaction while it runs and the point where one ended. A compaction of an
+     * agent's own context is not shown.
+     *
+     * @param  array<string, mixed>  $line
+     * @return list<array{type: string, data: array<string, mixed>}>
+     */
+    private function system(array $line): array
+    {
+        $isAgentLine = ($line['parent_tool_use_id'] ?? null) !== null || ($line['agent_id'] ?? null) !== null;
+        $metadata = (array) ($line['compact_metadata'] ?? []);
+
+        return match (true) {
+            ($line['subtype'] ?? null) === 'init' => [$this->entry(array_filter([
+                'role' => 'system',
+                'subtype' => 'init',
+                'model' => $line['model'] ?? null,
+                'sessionId' => $line['session_id'] ?? null,
+            ], fn (mixed $value): bool => $value !== null))],
+            $isAgentLine => [],
+            ($line['subtype'] ?? null) === 'status' && ($line['status'] ?? null) === 'compacting' => [$this->entry(['role' => 'system', 'subtype' => 'compacting'])],
+            ($line['subtype'] ?? null) === 'compact_boundary' => [$this->entry([
+                'role' => 'system',
+                'subtype' => 'compact_boundary',
+                'trigger' => ($metadata['trigger'] ?? null) === 'manual' ? 'manual' : 'auto',
+                'preTokens' => is_int($metadata['pre_tokens'] ?? null) ? $metadata['pre_tokens'] : null,
+                'postTokens' => is_int($metadata['post_tokens'] ?? null) ? $metadata['post_tokens'] : null,
+                'durationMs' => is_int($metadata['duration_ms'] ?? null) ? $metadata['duration_ms'] : null,
+            ])],
             default => [],
         };
     }

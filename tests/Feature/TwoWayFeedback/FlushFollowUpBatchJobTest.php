@@ -2,10 +2,14 @@
 
 use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\AppService;
+use App\Enums\TurnState;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\RunFollowUpJob;
 use App\Models\FollowUpPendingComment;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationMessage;
@@ -165,4 +169,26 @@ test('a batch from one linked GitHub person records their Yak user on the follow
     (new FlushFollowUpBatchJob($root->pr_url))->handle(app(FollowUpTaskFactory::class), app(AppService::class));
 
     expect(YakTask::where('parent_task_id', $root->id)->sole()->only(['author_user_id', 'author_name']))->toBe(['author_user_id' => $jonas->id, 'author_name' => 'jonas-lund']);
+});
+
+test('queues the batch behind a turn still running on the thread instead of starting a follow-up', function () {
+    Queue::fake();
+    $thread = Thread::factory()->create();
+    $root = YakTask::factory()->success()->create([
+        'repo' => 'acme/web',
+        'pr_url' => 'https://github.com/acme/web/pull/9',
+        'pr_number' => 9,
+        'branch_name' => 'yak/CSV-1',
+        'session_id' => 'sess',
+        'thread_id' => $thread->id,
+    ]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $root->id, 'turn_state' => TurnState::Running]);
+    FollowUpPendingComment::create(['yak_task_id' => $root->id, 'pr_url' => $root->pr_url, 'body' => 'handle empty state']);
+
+    (new FlushFollowUpBatchJob($root->pr_url))->handle(app(FollowUpTaskFactory::class), app(AppService::class));
+
+    expect(YakTask::where('parent_task_id', $root->id)->count())->toBe(0)
+        ->and(PendingSteeringMessage::query()->sole()->text)->toContain('handle empty state')
+        ->and(FollowUpPendingComment::count())->toBe(0);
+    Queue::assertNotPushed(RunFollowUpJob::class);
 });

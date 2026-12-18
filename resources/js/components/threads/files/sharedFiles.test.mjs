@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardPeople, placeSharedFiles } from './sharedFiles.ts';
+import { cardPeople, openAction, placeSharedFiles } from './sharedFiles.ts';
 
 const event = (sequence) => ({ type: 'event', item: { sequence } });
 const person = () => ({ type: 'person' });
@@ -84,4 +84,8 @@ test('a version from before the second person is not marked without a shared wor
     const rows = railVersions({ createdAt: '2026-12-01T10:00:00Z', firstAskedBy: [], versions: [] }, null);
 
     assert.deepEqual(rows.map((row) => row.beforeOthersJoined), [false]);
+});
+
+test('an image, video, PDF or text file is viewed in place; a report opens; the rest downloads', () => {
+    assert.deepEqual(['report', 'image', 'video', 'pdf', 'text', 'csv', 'file'].map((kind) => openAction({ kind })), ['open', 'view', 'view', 'view', 'view', 'download', 'download']);
 });

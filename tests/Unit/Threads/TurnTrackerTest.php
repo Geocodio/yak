@@ -75,7 +75,66 @@ it('is blocked by an open tool_use until its result arrives', function () {
     expect($tracker->tick(turnTrackerAt(100))->ended)->toBeFalse();
 
     $tracker->apply(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 't2']]]], turnTrackerAt(110));
-    expect($tracker->tick(turnTrackerAt(140))->ended)->toBeTrue();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(111));
+    expect($tracker->tick(turnTrackerAt(141))->ended)->toBeTrue();
+});
+
+it('keeps the turn open when Claude writes on after a result that an interruption drew', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(5));
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 't1']]]], turnTrackerAt(10));
+    $tracker->apply(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 't1']]]], turnTrackerAt(20));
+
+    // A long model reply streams no tool results; the reply has no result of its own yet.
+    expect($tracker->tick(turnTrackerAt(200))->ended)->toBeFalse();
+
+    $tracker = TurnTracker::fromState(json_decode(json_encode($tracker->state()), true));
+    expect($tracker->tick(turnTrackerAt(300))->ended)->toBeFalse();
+
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Done.']]]], turnTrackerAt(310));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(311));
+    expect($tracker->tick(turnTrackerAt(340))->ended)->toBeFalse();
+    expect($tracker->tick(turnTrackerAt(341))->ended)->toBeTrue();
+});
+
+it('keeps the turn open while Claude starts its answer to a memory warning', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(5));
+
+    // Claude's first block after the interrupt can stream for longer than the grace window.
+    expect($tracker->tick(turnTrackerAt(200))->ended)->toBeFalse();
+
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Freed memory.']]]], turnTrackerAt(210));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(211));
+    expect($tracker->tick(turnTrackerAt(241))->ended)->toBeTrue();
+});
+
+it('ends after a stop that cancels a queued memory warning', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(['subtype' => 'error_during_execution', 'is_error' => true]), turnTrackerAt(1));
+    $tracker->apply(['type' => 'runner', 'event' => 'interrupted'], turnTrackerAt(2));
+
+    expect($tracker->tick(turnTrackerAt(31))->ended)->toBeTrue();
+});
+
+it('lets an agent write after the result without holding the turn open', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(0));
+    $tracker->apply(['type' => 'assistant', 'parent_tool_use_id' => 'agent', 'message' => ['content' => [['type' => 'text', 'text' => 'step']]]], turnTrackerAt(5));
+
+    expect($tracker->tick(turnTrackerAt(30))->ended)->toBeTrue();
+});
+
+it('drops a reply that a lost runner generation never finished', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(0));
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Working']]]], turnTrackerAt(5));
+    $tracker->abandonStarted(turnTrackerAt(10));
+
+    expect($tracker->tick(turnTrackerAt(40))->ended)->toBeTrue();
 });
 
 it('waits on background tasks and restarts the clock when they clear', function () {
@@ -164,6 +223,12 @@ it('ends immediately on an authentication failure', function () {
     $change = turnTrackerNew()->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => 401]), turnTrackerAt(0));
 
     expect($change->ended)->toBeTrue()->and($change->failure->kind)->toBe(AccountFailureKind::AuthFailed);
+});
+
+it('ends immediately when the auth proxy refuses the placeholder', function () {
+    $change = turnTrackerNew()->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => 403, 'api_error' => 'request_forbidden']), turnTrackerAt(0));
+
+    expect($change->ended)->toBeTrue()->and($change->failure->kind)->toBe(AccountFailureKind::ProxyRejected);
 });
 
 it('does not fail the turn on a transient 429', function () {

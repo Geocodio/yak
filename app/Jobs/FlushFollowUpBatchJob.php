@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Models\FollowUpPendingComment;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -87,8 +88,19 @@ class FlushFollowUpBatchJob implements ShouldQueue
         $access = app(YakCommenterAccess::class);
         $isOwnerInBatch = $authors->contains(fn (string $login): bool => $access->isPrivileged($login, null, $thread));
         $mayChange = $isOwnerInBatch || app(YakChangeDecision::class)->asksForChange($instructions);
+        $reviewFeedback = $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url);
 
-        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, replier: $replier, reviewFeedback: $formatter->toReviewFeedback('', '', $feedbackComments, '', $parent->pr_url), answerOnly: ! $mayChange);
+        // A code run still working the branch takes the batch next; answer-only runs get a sandbox of their own.
+        $busy = $mayChange ? $parent->conversation()->first(fn (YakTask $member): bool => $member->isWorking()) : null;
+
+        if ($busy !== null) {
+            PendingSteeringMessage::queueFor($busy, $instructions, 'github_review', authorName: $authorName, authorUserId: $replier?->id, reviewFeedback: $reviewFeedback);
+            FollowUpPendingComment::whereIn('id', $ids)->delete();
+
+            return;
+        }
+
+        $child = $factory->create($parent, $instructions, 'github', authorName: $authorName, replier: $replier, reviewFeedback: $reviewFeedback, answerOnly: ! $mayChange);
 
         if ($child === null) {
             // PR merged/closed — decline politely.

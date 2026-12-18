@@ -41,6 +41,8 @@ export type SharedProps = {
     changelogUnread?: true;
     /** Present only while there is a feature this person has not seen, and has not dismissed. */
     changelogPopout?: ChangelogPopoutData;
+    /** Present while a Yak update holds new work back; null otherwise. */
+    yakUpdate: { startedAt: string } | null;
     docs: { baseUrl: string };
     emailToYakAddress: string | null;
     attachmentLimits: { maxFiles: number; maxFileBytes: number };

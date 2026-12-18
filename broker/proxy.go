@@ -98,11 +98,13 @@ func (p *AuthProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	placeholder := presentedPlaceholder(r)
 	if !strings.HasPrefix(placeholder, placeholderPrefix) {
+		p.logger.Warn("placeholder refused", "reason", "no placeholder presented", "peer", r.RemoteAddr)
 		deny(w, http.StatusForbidden, "unknown placeholder")
 		return
 	}
 	ip, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
+		p.logger.Warn("placeholder refused", "reason", "unreadable peer address", "peer", r.RemoteAddr)
 		deny(w, http.StatusForbidden, "unknown placeholder")
 		return
 	}
@@ -125,6 +127,8 @@ func (p *AuthProxy) credentialFor(r *http.Request, placeholder, ip string) (Cred
 	credential, err := p.source.Lookup(r.Context(), placeholder, ip)
 	if err != nil {
 		if err == ErrUnknownPlaceholder {
+			// The placeholder itself is never logged: it is a live credential.
+			p.logger.Warn("placeholder refused", "reason", "unknown, revoked or bound to another sandbox", "peer", ip)
 			return Credential{}, http.StatusForbidden, "unknown placeholder"
 		}
 		p.logger.Warn("credential lookup failed")

@@ -8,9 +8,8 @@ it('generates two real mp3s with probeable durations', function () {
     $task = YakTask::factory()->create();
 
     $result = app(VoiceoverGenerator::class)->generate($task, [
-        'intro' => 'Yak opened a pull request for this change.',
-        'outro' => 'Ready for review.',
-        'shots' => [],
+        'outro' => 'Not shown: the email.',
+        'shots' => [['id' => 'intro', 'say' => 'The orders page now shows a total.']],
     ]);
 
     expect($result)->toBeArray()

@@ -18,9 +18,10 @@ export function ResponseNote({ response, notes, onClose }: Props) {
             <NoteEditor
                 label={`New note · ${place}`}
                 canSendNow
+                canAttach
                 onCancel={onClose}
-                onSave={async (body, isSentNow) => {
-                    await notes.add({ body, surface: 'api_response', anchor: { responseId: response.id } }, isSentNow);
+                onSave={async (body, isSentNow, files) => {
+                    await notes.add({ body, surface: 'api_response', anchor: { responseId: response.id } }, isSentNow, files);
                     onClose();
                 }}
             />

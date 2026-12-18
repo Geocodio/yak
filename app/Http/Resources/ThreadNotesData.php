@@ -15,7 +15,7 @@ use Closure;
 /**
  * The notes of a thread as its page reads them. Mirrored by `ThreadNotesResponse` in resources/js/types/thread-notes.ts.
  *
- * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}|array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string}
+ * @phpstan-type ThreadNoteItem array{id: int, number: int, state: string, surface: string, anchor: array{repo: string, path: string, side: string, startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, fileName: string, version: int, yakId: ?string, selector: string, tag: string, text: string}|array{app: ?string, path: string, selector: string, tag: string, text: string, frameWidth: int, screenshotUrl: ?string}|array{responseId: string, requestId: ?string, threadId: ?string, requestName: string, method: string, path: string, status: ?int}, body: string, isMine: bool, canEdit: bool, author: array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}|null, sendKey: ?string, sentAt: ?string, answeredAt: ?string, outcome: string|null, outcomeSummary: ?string, createdAt: string, attachments: list<array{id: int, name: string, reference: ?string, url: string, mimeType: string, size: int, isImage: bool, previewKind: ?string, downloadUrl: string}>}
  */
 final class ThreadNotesData
 {
@@ -37,6 +37,7 @@ final class ThreadNotesData
         $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderByDesc('number')->limit(self::LIMIT)->get()->reverse()->values();
         $resolver = self::authorResolver($thread, array_values($notes->all()));
         $requestIds = self::requestIds($notes->all());
+        $attachments = self::attachments($notes->all());
 
         $waiting = [];
 
@@ -49,7 +50,7 @@ final class ThreadNotesData
         }
 
         return [
-            'notes' => array_values($notes->map(fn (ThreadNote $note): array => self::item($note, $viewer, $resolver, $requestIds))->all()),
+            'notes' => array_values($notes->map(fn (ThreadNote $note): array => self::item($note, $viewer, $resolver, $requestIds, $attachments))->all()),
             'waitingSendKeys' => $waiting,
         ];
     }
@@ -61,7 +62,7 @@ final class ThreadNotesData
      */
     public static function itemFor(Thread $thread, ThreadNote $note, User $viewer): array
     {
-        return self::item($note, $viewer, self::authorResolver($thread, [$note]), self::requestIds([$note]));
+        return self::item($note, $viewer, self::authorResolver($thread, [$note]), self::requestIds([$note]), self::attachments([$note]));
     }
 
     /**
@@ -145,6 +146,23 @@ final class ThreadNotesData
     }
 
     /**
+     * The files people attached to the notes, by note id: one query for the whole answer.
+     *
+     * @param  array<int, ThreadNote>  $notes
+     * @return array<int, list<array{id: int, name: string, reference: ?string, url: string, mimeType: string, size: int, isImage: bool, previewKind: 'image'|'video'|'audio'|'pdf'|'text'|null, downloadUrl: string}>>
+     */
+    private static function attachments(array $notes): array
+    {
+        $byNote = [];
+
+        foreach (TaskAttachment::query()->whereIn('thread_note_id', array_map(fn (ThreadNote $note): int => $note->id, $notes))->orderBy('id')->get() as $attachment) {
+            $byNote[(int) $attachment->getAttribute('thread_note_id')][] = AttachmentData::from($attachment);
+        }
+
+        return $byNote;
+    }
+
+    /**
      * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
      * @return array{responseId: string, requestId: ?string, threadId: ?string, app: ?string, requestName: string, method: string, path: string, status: ?int}
      */
@@ -158,9 +176,10 @@ final class ThreadNotesData
     /**
      * @param  Closure(ThreadNote): ?array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}  $author
      * @param  array<string, array{requestId: string, threadId: string, app: string}>  $requestIds
+     * @param  array<int, list<array{id: int, name: string, reference: ?string, url: string, mimeType: string, size: int, isImage: bool, previewKind: 'image'|'video'|'audio'|'pdf'|'text'|null, downloadUrl: string}>>  $attachments
      * @return ThreadNoteItem
      */
-    private static function item(ThreadNote $note, User $viewer, Closure $author, array $requestIds): array
+    private static function item(ThreadNote $note, User $viewer, Closure $author, array $requestIds, array $attachments): array
     {
         $isMine = $note->author_user_id !== null && $note->author_user_id === $viewer->id;
 
@@ -185,6 +204,7 @@ final class ThreadNotesData
             'outcome' => $note->outcome,
             'outcomeSummary' => $note->outcome_summary,
             'createdAt' => $note->created_at->toIso8601String(),
+            'attachments' => $attachments[$note->id] ?? [],
         ];
     }
 }

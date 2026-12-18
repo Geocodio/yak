@@ -102,6 +102,8 @@
   loop:
     - { from: "{{ yak_sandbox_subnet }}", comment: "Incus sandboxes to the Yak auth proxy" }
     - { from: "{{ yak_container_address }}", comment: "Yak container to the auth proxy (account validation)" }
+    - { from: "{{ yak_worker_addresses[0] }}", comment: "Yak worker container to the auth proxy (account validation)" }
+    - { from: "{{ yak_worker_addresses[1] }}", comment: "Yak worker container to the auth proxy (account validation)" }
   tags: [yak-broker, auth-proxy-ufw]
 
 - name: Enable and start the broker

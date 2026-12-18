@@ -4,6 +4,7 @@ use App\Jobs\Deployments\RebuildDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Models\BranchDeployment;
 use App\Services\DeploymentContainerManager;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Queue;
 
 it('applies checkout refresh when the deployment is running', function () {
@@ -83,4 +84,13 @@ it('writes a dirty-marker lifecycle log when hibernated', function () {
 
     $log = $deployment->logs()->where('phase', 'lifecycle')->latest('id')->first();
     expect($log->message)->toContain('Marked dirty');
+});
+
+it('serializes refreshes of the same deployment', function () {
+    $middleware = (new UpdateDeploymentJob(7, 'sha'))->middleware();
+
+    expect($middleware)->toHaveCount(1)
+        ->and($middleware[0])->toBeInstanceOf(WithoutOverlapping::class)
+        ->and($middleware[0]->key)->toBe('deployment-refresh:7')
+        ->and((new UpdateDeploymentJob(8, 'sha'))->middleware()[0]->key)->toBe('deployment-refresh:8');
 });

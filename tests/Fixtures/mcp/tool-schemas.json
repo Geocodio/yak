@@ -1145,5 +1145,265 @@
       "type": "object"
     },
     "alwaysLoad": false
+  },
+  "review_items": {
+    "description": "List the open review feedback of the pull requests this thread holds, with the id of each item: Yak's open findings (also the ones the review cap left out), deep review findings and questions, and what teammates asked for in unresolved review threads and changes-requested reviews. Call it first when you address review feedback; it puts the items on the plan card. Give `pr` to list one pull request.",
+    "inputSchema": {
+      "properties": {
+        "pr": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "alwaysLoad": true
+  },
+  "mark_review_item": {
+    "description": "Record what you did with a review item from review_items: fixing (you start on it), fixed (give the commit sha), wont_fix (give the reason in why), handled (already fine, say why), skipped (left open on purpose, say why) or held (the fix does not pass the tests; ask with a question step). `why` is one line a person reads on the plan card to overrule you. `reply` is the reply text for the review thread; on Yak's own threads it posts after your push, to a teammate a person posts it. Set `as_suggested` when you applied Yak's own suggested change exactly as written.",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "fixing",
+            "fixed",
+            "wont_fix",
+            "handled",
+            "skipped",
+            "held"
+          ],
+          "type": "string"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "reply": {
+          "type": "string"
+        },
+        "as_suggested": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ]
+    },
+    "alwaysLoad": true
+  },
+  "queue_review_reply": {
+    "description": "Write the reply to a review item. A reply on Yak's own review thread posts on its own after your push. A reply to a teammate is shown on the thread page as \"ready to post\", where a person can edit it and post it as the Yak app. Keep it short and specific: what changed, or why it stays as it is.",
+    "inputSchema": {
+      "properties": {
+        "item": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "item",
+        "body"
+      ]
+    },
+    "alwaysLoad": false
+  },
+  "ask_review_questions": {
+    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
+    "inputSchema": {
+      "properties": {
+        "steps": {
+          "items": {
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "pr": {
+                "type": "integer"
+              },
+              "header": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string"
+              },
+              "found": {
+                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "type": "string"
+              },
+              "why": {
+                "description": "Why it matters: what goes wrong for people if it stays as it is.",
+                "type": "string"
+              },
+              "recommendation": {
+                "description": "Why you recommend the option you marked, in one sentence.",
+                "type": "string"
+              },
+              "multi_select": {
+                "type": "boolean"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "example": {
+                      "description": "A short concrete example of the result, such as a file name.",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "What would happen if the person picks this option.",
+                      "type": "string"
+                    },
+                    "recommended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "label"
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "type": "object",
+            "required": [
+              "header",
+              "question",
+              "options"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "type": "object",
+      "required": [
+        "steps"
+      ]
+    },
+    "alwaysLoad": true
+  },
+  "update_review_questions": {
+    "description": "Change the open review question card: `add` new steps (shown as New; answers already given stay) or `remove` steps by id with a one-line reason the card shows, such as \"Deep review withdrew this finding\" or \"Settled by Priya's comment\".",
+    "inputSchema": {
+      "properties": {
+        "add": {
+          "items": {
+            "properties": {
+              "item": {
+                "type": "string"
+              },
+              "pr": {
+                "type": "integer"
+              },
+              "header": {
+                "type": "string"
+              },
+              "question": {
+                "type": "string"
+              },
+              "found": {
+                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "type": "string"
+              },
+              "why": {
+                "description": "Why it matters: what goes wrong for people if it stays as it is.",
+                "type": "string"
+              },
+              "recommendation": {
+                "description": "Why you recommend the option you marked, in one sentence.",
+                "type": "string"
+              },
+              "multi_select": {
+                "type": "boolean"
+              },
+              "options": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "example": {
+                      "description": "A short concrete example of the result, such as a file name.",
+                      "type": "string"
+                    },
+                    "description": {
+                      "description": "What would happen if the person picks this option.",
+                      "type": "string"
+                    },
+                    "recommended": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object",
+                  "required": [
+                    "label"
+                  ]
+                },
+                "type": "array"
+              }
+            },
+            "type": "object",
+            "required": [
+              "header",
+              "question",
+              "options"
+            ]
+          },
+          "type": "array"
+        },
+        "remove": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "id",
+              "reason"
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "alwaysLoad": false
+  },
+  "request_follow_up_review": {
+    "description": "Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts the replies on Yak's own review threads, starts the next review round and asks the teammates who requested changes to look again at the right time. Give the pushed `sha` and whether the tests passed.",
+    "inputSchema": {
+      "properties": {
+        "pr": {
+          "type": "integer"
+        },
+        "sha": {
+          "type": "string"
+        },
+        "tests_passed": {
+          "type": "boolean"
+        }
+      },
+      "type": "object",
+      "required": [
+        "pr"
+      ]
+    },
+    "alwaysLoad": false
   }
 }

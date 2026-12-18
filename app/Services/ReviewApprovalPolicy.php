@@ -10,6 +10,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Support\ApprovalFloor;
 use App\Support\PathMatcher;
@@ -91,7 +92,7 @@ class ReviewApprovalPolicy
         $liveAuthor = (string) ($live['user']['login'] ?? '');
         $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
-            ?? (YakPullRequests::isYaks($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor) ? null : $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null));
+            ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null);
         if ($hold !== null) {
             return [$hold];
         }
@@ -288,7 +289,8 @@ class ReviewApprovalPolicy
             }
         }
 
-        if ($yakCommitTimes !== [] && ! YakPullRequests::isPersonDriven($repository->github_full_name, $prNumber, $yakCommitTimes)) {
+        // A person who asked for Yak's commits does not change that: Yak never approves its own work.
+        if ($yakCommitTimes !== []) {
             return 'Yak wrote commits on this pull request.';
         }
 
@@ -503,7 +505,8 @@ class ReviewApprovalPolicy
     /**
      * Holds while any stored earlier Yak finding on this pull request is open. A
      * finding is closed only when Yak recorded it as fixed or withdrawn, or this
-     * round's review reports it so. A resolved GitHub thread proves nothing: the
+     * round's review reports it so. A should-fix or nit answered "won't fix" is
+     * closed too; a must-fix answered so still holds for a person. A resolved GitHub thread proves nothing: the
      * pull request author can resolve threads. Independent of what the reviewer
      * chose to report.
      *
@@ -527,9 +530,12 @@ class ReviewApprovalPolicy
 
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($query) => $query->where('pr_url', $prUrl))
-            ->get(['github_comment_id', 'resolution_status']);
+            ->get(['github_comment_id', 'resolution_status', 'severity']);
         foreach ($comments as $comment) {
+            // "Won't fix" can be set by anyone who answers, the author included, so it never clears a must-fix.
+            $isWontFixAllowed = $comment->resolution_status === PrReviewFinding::STATUS_WONT_FIX && $comment->severity !== 'must_fix';
             $isClosed = in_array($comment->resolution_status, $closedStatuses, true)
+                || $isWontFixAllowed
                 || isset($reportedClosed[(int) $comment->github_comment_id]);
             if (! $isClosed) {
                 return ['An earlier Yak finding is still open.'];

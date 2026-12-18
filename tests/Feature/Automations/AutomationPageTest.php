@@ -25,7 +25,7 @@ it('renders the page with the props the front end reads', function () {
             ->has('picker.accounts')
             ->has('connections')
             ->has('people')
-            ->has('builtIns', 4)
+            ->has('builtIns', 5)
             ->where('callUrl', null));
 });
 

@@ -244,11 +244,13 @@ export function lintScriptStatic(input: unknown, ctx?: LintContext): string[] {
   if (typeof script.title !== 'string' || script.title.length === 0 || script.title.length > 90) {
     errors.push('title must be a non-empty string of at most 90 characters');
   }
-  if (typeof script.intro !== 'string' || script.intro.length === 0 || script.intro.length > 240) {
-    errors.push('intro must be a non-empty string of at most 240 characters');
+  if (script.intro !== undefined && typeof script.intro !== 'string') {
+    errors.push('intro is no longer used; leave it out');
   }
-  if (typeof script.outro !== 'string' || script.outro.length === 0 || script.outro.length > 160) {
-    errors.push('outro must be a non-empty string of at most 160 characters');
+  if (script.outro !== undefined) {
+    if (typeof script.outro !== 'string' || !/^Not shown:\s*\S/.test(script.outro) || script.outro.length > 120) {
+      errors.push('outro is only for a "Not shown: …" line of at most 120 characters; leave it out when every goal is shown');
+    }
   }
   if (!Array.isArray(script.summary) || script.summary.length < 1 || script.summary.length > 5) {
     errors.push('summary must have 1-5 bullets');
@@ -286,8 +288,8 @@ export function lintScriptStatic(input: unknown, ctx?: LintContext): string[] {
     if (typeof shot.say !== 'string' || shot.say.length === 0) {
       errors.push(`${ref}: say is required`);
     } else {
-      if (shot.say.length > 180) errors.push(`${ref}: say must be at most 180 characters`);
-      if (words(shot.say) > 32) errors.push(`${ref}: say must be at most 32 words`);
+      if (shot.say.length > 90) errors.push(`${ref}: say must be at most 90 characters`);
+      if (words(shot.say) > 14) errors.push(`${ref}: say must be at most 14 words`);
     }
     if (shot.focus !== undefined && (typeof shot.focus !== 'string' || shot.focus.length === 0)) {
       errors.push(`${ref}: focus must be a non-empty selector when present`);
@@ -300,9 +302,7 @@ export function lintScriptStatic(input: unknown, ctx?: LintContext): string[] {
   lintRepetition(complete.shots, errors);
   lintVisuals(complete.shots, errors);
   lintText('title', complete.title, errors);
-  lintText('intro', complete.intro, errors);
   lintText('outro', complete.outro, errors);
-  lintSpoken('intro', complete.intro, errors);
   lintSpoken('outro', complete.outro, errors);
   (Array.isArray(complete.summary) ? complete.summary : []).forEach((bullet, i) => lintText(`summary[${i}]`, bullet, errors));
   complete.shots.forEach((shot, i) => {
@@ -314,26 +314,35 @@ export function lintScriptStatic(input: unknown, ctx?: LintContext): string[] {
   const shotsWellFormed = complete.shots.every(
     (shot) => isRecord(shot) && typeof shot.say === 'string' && typeof shot.chapter === 'string',
   );
-  const cutFieldsWellFormed =
-    typeof complete.intro === 'string' &&
-    typeof complete.outro === 'string' &&
-    Array.isArray(complete.summary);
-  if (shotsWellFormed && cutFieldsWellFormed) {
+  if (shotsWellFormed && Array.isArray(complete.summary)) {
     const seconds = estimatedCutSeconds(complete);
-    if (seconds < 10 || seconds > 150) {
-      errors.push(`estimated cut length is ${seconds.toFixed(1)} s; it must be between 10 s and 150 s`);
+    if (seconds > MAXIMUM_CUT_SECONDS) {
+      errors.push(`estimated cut length is ${seconds.toFixed(1)} s; it must be at most ${MAXIMUM_CUT_SECONDS} s`);
     }
   }
 
   return errors;
 }
 
+/** The cut must stay under this; it should aim for 15-45 s. */
+export const MAXIMUM_CUT_SECONDS = 90;
+const TARGET_CUT_SECONDS = 45;
+
 /** Advice that never fails the lint; `script --review` prints it. */
 export function lintScriptWarnings(input: unknown): string[] {
   if (!isRecord(input) || !Array.isArray(input.shots)) return [];
   const shots = input.shots.filter((s): s is Script['shots'][number] => isRecord(s) && Array.isArray(s.do));
+  const warnings: string[] = [];
   const codeShots = shots.filter((s) => shotKind(s) === 'code').length;
-  return codeShots * 3 > shots.length
-    ? ['most shots are code; prove the change with requests, pages or the terminal and keep code for points nothing running can show']
-    : [];
+  if (codeShots * 3 > shots.length) {
+    warnings.push('most shots are code; prove the change with requests, pages or the terminal and keep code for points nothing running can show');
+  }
+  const wellFormed = shots.length === input.shots.length && shots.every((s) => typeof s.say === 'string');
+  if (wellFormed && Array.isArray(input.summary)) {
+    const seconds = estimatedCutSeconds({ ...(input as Script), shots });
+    if (seconds > TARGET_CUT_SECONDS) {
+      warnings.push(`estimated cut length is ${seconds.toFixed(1)} s; aim for 15-${TARGET_CUT_SECONDS} s: drop shots that repeat a point or merge steps into one shot`);
+    }
+  }
+  return warnings;
 }

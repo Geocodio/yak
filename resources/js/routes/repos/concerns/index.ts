@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Repositories/RepositoryActionController.php:20
 * @route '/repos/{repository}/concerns/draft'
 */
-export const draft = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const draft = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: draft.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ draft.definition = {
 * @see app/Http/Controllers/Repositories/RepositoryActionController.php:20
 * @route '/repos/{repository}/concerns/draft'
 */
-draft.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
+draft.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -52,7 +52,7 @@ draft.url = (args: { repository: string | number | { slug: string | number } } |
 * @see app/Http/Controllers/Repositories/RepositoryActionController.php:20
 * @route '/repos/{repository}/concerns/draft'
 */
-draft.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+draft.post = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: draft.url(args, options),
     method: 'post',
 })

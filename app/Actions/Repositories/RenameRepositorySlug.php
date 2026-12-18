@@ -23,6 +23,12 @@ class RenameRepositorySlug
         'thread_diff_repositories',
         'thread_plan_parts',
         'pr_reviews',
+        'pr_review_findings',
+        'pr_review_skips',
+        'pr_teammate_reviews',
+        'pr_teammate_review_threads',
+        'review_address_items',
+        'review_address_rounds',
         'user_repository_settings',
         'task_runs',
         'telemetry_events',
@@ -62,6 +68,7 @@ class RenameRepositorySlug
                 DB::table($table)->where('repo', $oldSlug)->update(['repo' => $newSlug]);
             }
 
+            DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
             ThreadListView::renameRepo($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);
