@@ -424,9 +424,11 @@ function Timeline({ view, selected, onSelect }: { view: ReviewView; selected: st
                         );
                     })}
                 </nav>
+                {rounds.length > 0 && (
                 <button type="button" aria-expanded={isOpen} aria-label={isOpen ? 'Hide round details' : 'Show round details'} title="Round details" onClick={() => setIsOpen((open) => !open)} className="grid size-7 flex-none cursor-pointer place-items-center rounded-[6px] text-muted hover:bg-panel-2 hover:text-body" data-testid="review-timeline-expand">
                     <ChevronDown size={14} aria-hidden className={cn('transition-transform motion-reduce:transition-none', isOpen && 'rotate-180')} />
                 </button>
+                )}
             </div>
             {isOpen && (
                 <div className="-mx-2 border-t border-hair pt-1 pb-2" data-testid="review-timeline-details">
@@ -693,7 +695,7 @@ export function ReviewPanel(props: PanelProps) {
 
     return (
         <section ref={ref} className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-app" aria-label="Review" data-testid="review-tab" data-phase={phase}>
-            <header className="shrink-0 border-b border-hair bg-panel px-4 pt-4" data-testid="review-tab-header">
+            <header className={cn('shrink-0 border-b border-hair bg-panel px-4 pt-4', timelineOf(view).length === 0 && 'pb-3')} data-testid="review-tab-header">
                 <div className="flex h-7 min-w-0 items-center gap-2">
                     <PullRequestSwitcher views={views} current={view} onSelect={setUrl} />
                     <Indicators isRefreshing={isRefreshing} updatedAt={updatedAt} isAsleep={thread.sandboxState === 'paused' || thread.sandboxState === 'stopped'} isViewOnly={!canDrive} />
