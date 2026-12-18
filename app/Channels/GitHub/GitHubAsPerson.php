@@ -218,6 +218,37 @@ GRAPHQL;
     }
 
     /**
+     * Reacts to a pull request review comment as this person. GitHub answers 201 for a new reaction and 200 with the
+     * existing one when the person already reacted the same way, so asking twice is safe.
+     *
+     * @param  '+1'|'-1'  $content
+     * @return array{ok: bool, status: int, message: string|null, id: int|null}
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function reactToReviewComment(User $user, string $repoFullName, int $commentId, string $content): array
+    {
+        $response = $this->send($user, fn (PendingRequest $client): Response => $client->post("https://api.github.com/repos/{$repoFullName}/pulls/comments/{$commentId}/reactions", ['content' => $content]));
+        $id = $response->json('id');
+
+        return [...$this->outcome($response), 'id' => $response->successful() && is_numeric($id) ? (int) $id : null];
+    }
+
+    /**
+     * Takes back one of this person's reactions. A reaction that is already gone counts as removed.
+     *
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function removeReviewCommentReaction(User $user, string $repoFullName, int $commentId, int $reactionId): array
+    {
+        $outcome = $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->delete("https://api.github.com/repos/{$repoFullName}/pulls/comments/{$commentId}/reactions/{$reactionId}")));
+
+        return $outcome['status'] === 404 ? [...$outcome, 'ok' => true] : $outcome;
+    }
+
+    /**
      * @param  array<string, mixed>  $variables
      *
      * @throws GitHubNeedsToken

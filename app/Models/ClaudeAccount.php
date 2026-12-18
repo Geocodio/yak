@@ -7,6 +7,7 @@ use App\Enums\ClaudeAccountIcon;
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ClaudeAccountStatus;
 use App\Services\ClaudeAccounts\AccountNotifier;
+use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Push\AccountProblemPush;
 use Carbon\CarbonImmutable;
 use Database\Factories\ClaudeAccountFactory;
@@ -213,9 +214,12 @@ class ClaudeAccount extends Model
     {
         $latest = self::latestReset();
         $known = $this->usage_limit_resets_at;
+        $reading = app(UsageReadings::class)->limitResetsAt($this);
 
         $this->forceFill(['usage_limit_resets_at' => match (true) {
             $resetsAt !== null && $resetsAt->isFuture() && $resetsAt->lte($latest) => $resetsAt,
+            // Claude sends the reset time when a limit's state changes, so a later stop can come without one.
+            $reading !== null => $reading,
             $known !== null && $known->isFuture() && $known->lte($latest) => $known,
             default => now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
         }])->save();

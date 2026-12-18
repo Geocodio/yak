@@ -59,7 +59,8 @@ final class PrReviewPipelineData
 
         $pipeline = $review->pipeline;
         $plan = $review->deep_review;
-        $hasDeep = is_array($plan);
+        // A deep review a newer round cancelled never ran.
+        $hasDeep = is_array($plan) && ($plan['status'] ?? null) !== 'cancelled';
         $deep = is_array($pipeline['deep'] ?? null) ? $pipeline['deep'] : null;
         $planStatus = $hasDeep ? (self::string($plan['status'] ?? null) ?? 'pending') : null;
         $leadState = self::leadState($hasDeep, $planStatus, $deep, $isLive);

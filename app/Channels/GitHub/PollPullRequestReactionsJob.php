@@ -5,6 +5,7 @@ namespace App\Channels\GitHub;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
 use App\Models\Repository;
+use App\Services\ReviewFindings\ReviewRatings;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -95,5 +96,8 @@ class PollPullRequestReactionsJob implements ShouldQueue
             'thumbs_down' => $down,
             'last_polled_at' => now(),
         ]);
+
+        // A reaction Yak posted for a person's rating is counted once, with the rating.
+        app(ReviewRatings::class)->refreshComment($comment);
     }
 }

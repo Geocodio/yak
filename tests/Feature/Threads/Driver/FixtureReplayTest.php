@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -75,6 +76,21 @@ it('falls back to a delay when the limit has no reset time', function () {
 
     expect($thread->refresh()->blocked_reason)->toBe(ThreadBlockReason::UsageLimit)
         ->and($thread->claudeAccount->refresh()->usage_limit_resets_at->isFuture())->toBeTrue();
+});
+
+it('uses the reset time the account last reported when the limit has none', function () {
+    $this->travelTo('2026-12-18 15:46:30');
+    bindTrackerChanges([new TurnTrackerChange(ended: true, failure: new AccountFailure(AccountFailureKind::UsageLimit, null))]);
+    [$thread] = runningTurnFor();
+    ClaudeAccountUsageSample::factory()->for($thread->claudeAccount)->fiveHour()->at(CarbonImmutable::parse('2026-12-18 15:22:31'))->create([
+        'utilisation' => 1.0,
+        'status' => 'rejected',
+        'resets_at' => CarbonImmutable::parse('2026-12-18 17:30:00'),
+    ]);
+
+    pushRunnerLine($thread, 1, ['type' => 'assistant']);
+
+    expect($thread->claudeAccount->refresh()->usage_limit_resets_at->toDateTimeString())->toBe('2026-12-18 17:30:00');
 });
 
 it('keeps an interrupted turn interrupted when the aborted result arrives', function () {

@@ -13,6 +13,7 @@ use App\Http\Controllers\Settings\LinearConnectionController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\Settings\PushDeviceController;
 use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
@@ -77,6 +78,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
     Route::put('settings/limits', [LimitsController::class, 'update'])->name('settings.limits.update');
     Route::post('settings/limits/reset', [LimitsController::class, 'reset'])->name('settings.limits.reset');
+    Route::get('settings/pr-review', [PrReviewSettingsController::class, 'index'])->name('settings.pr-review');
+    Route::put('settings/pr-review', [PrReviewSettingsController::class, 'update'])->name('settings.pr-review.update');
+    Route::post('settings/pr-review/reset', [PrReviewSettingsController::class, 'reset'])->name('settings.pr-review.reset');
     Route::get('settings/people', [PeopleController::class, 'index'])->name('settings.people');
     Route::patch('settings/people/{user}', [PeopleController::class, 'update'])->name('settings.people.update');
     Route::get('settings/ssh-keys', [SshKeyController::class, 'index'])->name('settings.ssh-keys');

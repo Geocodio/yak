@@ -237,7 +237,7 @@ class OneShotRuns
 
         app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at);
 
-        return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
+        return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt ?? app(UsageReadings::class)->limitResetsAt($account)), 'usage_limit');
     }
 
     /**

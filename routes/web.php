@@ -66,8 +66,10 @@ use App\Http\Controllers\PaletteSearchController;
 use App\Http\Controllers\PromptController;
 use App\Http\Controllers\PromptPreviewController;
 use App\Http\Controllers\PromptVersionController;
+use App\Http\Controllers\PrReviews\FindingRatingController;
 use App\Http\Controllers\PrReviews\PrReviewFeedbackController;
 use App\Http\Controllers\PrReviews\PrReviewForPrController;
+use App\Http\Controllers\PrReviews\ReviewTuningSuggestionController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
 use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
@@ -84,6 +86,7 @@ use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\SharedFileController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SystemController;
@@ -155,6 +158,8 @@ use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
+use App\Http\Controllers\Threads\ThreadReviewAddressController;
+use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
 use App\Http\Controllers\Threads\ThreadRunNextController;
 use App\Http\Controllers\Threads\ThreadSeenController;
@@ -189,7 +194,7 @@ Route::get('letmein', function () {
     $user = User::query()->first() ?? User::factory()->create();
     auth()->login($user);
 
-    return redirect()->route('home');
+    return redirect()->intended(route('home'));
 })->name('letmein');
 
 // The phone's embedded web view: the hand-off (no session yet) and the thread page on its restricted guard.
@@ -294,6 +299,10 @@ Route::middleware(['auth'])->group(function () {
         ->name('repos.settings.show')
         ->where('repository', '.+')
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+    Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
+        ->name('repos.review-deep.update')
+        ->middleware('can:manageRepositories')
+        ->where('repository', '.+');
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
         ->middleware('can:manageRepositories')
@@ -399,6 +408,10 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
+    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.apply');
+    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.dismiss');
+    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.open-pull-request');
+    Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')
         ->where('repoSlug', '.+')
@@ -573,6 +586,38 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/diff/files/{file}', [ThreadDiffController::class, 'showFile'])
         ->name('threads.diff.files.show')
         ->where(['file' => '[0-9]+']);
+    Route::get('threads/{thread}/reviews/{number}/findings', [ThreadReviewCodeController::class, 'findings'])
+        ->name('threads.reviews.findings')
+        ->where(['number' => '[0-9]+']);
+    Route::get('threads/{thread}/reviews/{number}/range', [ThreadReviewCodeController::class, 'range'])
+        ->name('threads.reviews.range')
+        ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/reviews/address', [ThreadReviewAddressController::class, 'address'])
+        ->name('threads.reviews.address');
+    Route::post('threads/{thread}/reviews/{number}/apply', [ThreadReviewAddressController::class, 'apply'])
+        ->name('threads.reviews.apply')
+        ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/reviews/{number}/once', [ThreadReviewAddressController::class, 'once'])
+        ->name('threads.reviews.once')
+        ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/reviews/{number}/resume-deep', [ThreadReviewAddressController::class, 'resumeDeep'])
+        ->name('threads.reviews.resume-deep')
+        ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/review-questions/{card}/send', [ThreadReviewAddressController::class, 'send'])
+        ->name('threads.review-questions.send')
+        ->where(['card' => '[0-9]+']);
+    Route::put('threads/{thread}/review-questions/{card}/draft', [ThreadReviewAddressController::class, 'draft'])
+        ->name('threads.review-questions.draft')
+        ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
+        ->name('threads.review-items.take-off')
+        ->where(['item' => '[0-9]+']);
+    Route::put('threads/{thread}/review-items/{item}/reply', [ThreadReviewAddressController::class, 'updateReply'])
+        ->name('threads.review-items.reply.update')
+        ->where(['item' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items/{item}/reply', [ThreadReviewAddressController::class, 'postReply'])
+        ->name('threads.review-items.reply.post')
+        ->where(['item' => '[0-9]+']);
     Route::get('threads/{thread}/runs/{run}/log', [ThreadRunLogController::class, 'show'])
         ->name('threads.runs.log')
         ->where(['run' => '[0-9]+']);

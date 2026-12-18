@@ -9,6 +9,7 @@ use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\ClaudeAccountWork;
+use App\Enums\ReviewFailureKind;
 use App\Enums\TaskRunKind;
 use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
@@ -28,6 +29,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\RunawayGuard;
 use App\Support\PathMatcher;
 use App\YakPromptBuilder;
@@ -64,6 +66,11 @@ class DeepReviewRunner
         string $footer,
         bool $isLimited,
     ): void {
+        // A newer review round may have cancelled this deep review while the job waited.
+        if (($review->refresh()->deep_review['status'] ?? null) === 'cancelled') {
+            return;
+        }
+
         $this->holdNearUsageLimit($task, $review);
 
         $recorder = RunRecorder::start($task, TaskRunKind::ReviewDeep, RunYakReviewJob::class, null);
@@ -115,7 +122,9 @@ class DeepReviewRunner
 
                 TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
-                throw new DeepReviewFailed(str_contains($result->resultSummary, 'timed out') ? 'The agent run timed out.' : 'The agent run failed.');
+                throw str_contains($result->resultSummary, 'timed out')
+                    ? DeepReviewFailed::of(ReviewFailureKind::Timeout, 'The agent run timed out.')
+                    : DeepReviewFailed::of(ReviewFailureKind::classify($result->failureMessage(), $result->stop()), 'The agent run failed.');
             }
 
             $deepResult = $this->readResult($result->resultSummary, $task);
@@ -125,6 +134,7 @@ class DeepReviewRunner
             app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
             app(ReviewCheck::class)->complete($task, $review->refresh());
             $recorder->mark('post_agent');
+            rescue(fn () => app(ReviewAddressFlow::class)->deepReviewFinished((string) $review->pr_url));
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
             $progress?->discard();
@@ -142,12 +152,20 @@ class DeepReviewRunner
     /**
      * A deep review is the largest single use of a Claude account, so it waits for the 5-hour
      * window to reset once the account's last reading is at or above the configured share. Work
-     * that people wait on, such as threads and fast reviews, keeps the rest of the window.
+     * that people wait on, such as threads and fast reviews, keeps the rest of the window. A person can resume it at once.
      *
      * @throws DeepReviewHeld
      */
     private function holdNearUsageLimit(YakTask $task, PrReview $review): void
     {
+        // A person resumed the held review: the cap is skipped this once, and only the cap.
+        if (($review->deep_review['usage_override'] ?? null) === true) {
+            $this->setPlanState($review, ['usage_override' => null]);
+            TaskLogger::info($task, 'Deep review resumed by a person, past the usage cap');
+
+            return;
+        }
+
         $account = app(ClaudeAccountResolver::class)->routedAccountFor($task->repo, ClaudeAccountWork::Reviews)?->standIn();
         $reading = $account === null ? null : ClaudeAccountUsageSample::query()
             ->where('claude_account_id', $account->id)
@@ -155,7 +173,7 @@ class DeepReviewRunner
             ->latest('recorded_at')
             ->first();
 
-        $limit = (float) config('yak.pr_review.deep.max_account_usage');
+        $limit = app(DeepReviewSettings::class)->global()['max_account_usage'];
         if ($account === null || $reading === null || $reading->resets_at->isPast() || $reading->utilisation < $limit) {
             return;
         }
@@ -218,7 +236,7 @@ class DeepReviewRunner
         );
 
         if ($reset->exitCode() !== 0 || $diff->exitCode() !== 0) {
-            throw new DeepReviewFailed('The sandbox could not be prepared.');
+            throw DeepReviewFailed::of(ReviewFailureKind::Sandbox, 'The sandbox could not be prepared.');
         }
     }
 
@@ -232,7 +250,7 @@ class DeepReviewRunner
         } catch (InvalidDeepReviewResult $exception) {
             TaskLogger::error($task, 'Deep review result is invalid', ['error' => $exception->getMessage()]);
 
-            throw new DeepReviewFailed('The deep review did not return a valid result.', previous: $exception);
+            throw DeepReviewFailed::of(ReviewFailureKind::Output, 'The deep review did not return a valid result.', $exception);
         }
     }
 
@@ -281,7 +299,15 @@ class DeepReviewRunner
         $progress?->finish('failed', $reason, $costUsd);
 
         try {
-            $this->setPlanState($review, ['status' => 'failed', 'failure' => $reason]);
+            $kind = $exception instanceof DeepReviewFailed && $exception->kind !== null
+                ? $exception->kind
+                : ReviewFailureKind::classify($exception->getMessage());
+            $this->setPlanState($review, [
+                'status' => 'failed',
+                'failure' => $reason,
+                'failure_kind' => $kind->value,
+                'resets_at' => $exception instanceof DeepReviewFailed ? $exception->resetsAt?->toIso8601String() : null,
+            ]);
         } catch (\Throwable $stateException) {
             TaskLogger::warning($task, 'Could not store the deep review failure', ['error' => $stateException->getMessage()]);
         }

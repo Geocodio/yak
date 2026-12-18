@@ -2,10 +2,9 @@
 
 namespace App\Actions;
 
-use App\Enums\UsageWindow;
 use App\Models\ClaudeAccount;
-use App\Models\ClaudeAccountUsageSample;
 use App\Models\User;
+use App\Services\ClaudeAccounts\UsageReadings;
 use Carbon\CarbonImmutable;
 
 /**
@@ -14,6 +13,8 @@ use Carbon\CarbonImmutable;
  */
 class CoverSharedAccount
 {
+    public function __construct(private readonly UsageReadings $readings) {}
+
     /**
      * When the shared account's usage limit resets, or null when it is not at a limit.
      */
@@ -25,21 +26,7 @@ class CoverSharedAccount
             return $shared->usage_limit_resets_at;
         }
 
-        $resets = [];
-
-        foreach ([UsageWindow::FiveHour, UsageWindow::SevenDay] as $window) {
-            $latest = ClaudeAccountUsageSample::query()
-                ->where('claude_account_id', $shared->id)
-                ->where('window', $window)
-                ->latest('recorded_at')
-                ->first();
-
-            if ($latest !== null && $latest->resets_at->gt($now) && ($latest->utilisation >= 1.0 || $latest->status === 'rejected')) {
-                $resets[] = $latest->resets_at;
-            }
-        }
-
-        return $resets === [] ? null : max($resets);
+        return $this->readings->limitResetsAt($shared, $now);
     }
 
     /**

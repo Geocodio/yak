@@ -9,6 +9,7 @@ use App\Models\ActionRun;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
+use App\Models\ThreadSession;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Tasks\StoppedTaskReplies;
@@ -46,7 +47,7 @@ final class ThreadComposerData
     }
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, draft: string}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, autoCompact: ?array{threshold: int|null, enabled: bool, model: string|null}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -69,6 +70,8 @@ final class ThreadComposerData
                 ->orWhereIn('pending_steering_message_id', fn ($pending) => $pending->select('id')->from('pending_steering_messages')->whereIn('root_task_id', $taskIds)))
             ->count();
 
+        $session = $thread->activeSession();
+
         return [
             'state' => $state,
             'model' => $thread->model,
@@ -76,7 +79,8 @@ final class ThreadComposerData
             'models' => app(ClaudeModelCatalog::class)->families(),
             'accountName' => $thread->claudeAccount?->nameFor($viewer),
             'nextAttachmentNumber' => $attachments + 1,
-            'context' => self::context($thread),
+            'context' => self::context($session),
+            'autoCompact' => $session?->auto_compact,
             'contextWindows' => self::contextWindows(),
             'turn' => $state === 'working' ? self::turn($thread) : null,
             'draft' => ThreadDraft::bodyFor($viewer, $thread),
@@ -124,9 +128,9 @@ final class ThreadComposerData
      *
      * @return array{tokens: int, input: int, cacheRead: int, cacheCreation: int}|null
      */
-    private static function context(Thread $thread): ?array
+    private static function context(?ThreadSession $session): ?array
     {
-        $usage = $thread->activeSession()?->context_usage;
+        $usage = $session?->context_usage;
 
         return $usage === null ? null : ['tokens' => array_sum($usage)] + $usage;
     }

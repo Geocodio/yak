@@ -15,6 +15,18 @@ test('shows the card with an action for each type of file', async ({ yak, page }
     await expect(page.getByTestId('thread-shared-files').getByTestId('shared-file-team-badge')).toHaveCount(0);
 });
 
+test('plays a video in place and keeps the download beside it', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', (props) => {
+        const csv = props.sharedFiles.find((file) => file.name === 'results.csv')!;
+        Object.assign(csv, { name: 'demo.mp4', kind: 'video' });
+    });
+    const video = page.locator(row('demo.mp4')).first();
+
+    await expect(video.getByTestId('shared-file-download')).toHaveAttribute('download', 'demo.mp4');
+    await video.getByTestId('shared-file-open').click();
+    await expect(page.locator('video')).toBeVisible();
+});
+
 test('lists the files in the Overview rail, newest first, with the Team badge, and no versions for one person', async ({ yak, page }) => {
     await yak.open('thread/files/shared-files', (props) => {
         props.sharedFiles[0].sharedWithTeam = true;

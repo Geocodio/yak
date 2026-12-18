@@ -16,6 +16,20 @@ class PrReviewComment extends Model
     protected $guarded = [];
 
     /**
+     * The finding row of an inline comment follows the comment's resolution, so the two never disagree.
+     */
+    protected static function booted(): void
+    {
+        static::updated(function (self $comment): void {
+            if ($comment->wasChanged('resolution_status')) {
+                PrReviewFinding::query()
+                    ->where('pr_review_comment_id', $comment->id)
+                    ->update(['resolution_status' => $comment->resolution_status]);
+            }
+        });
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array

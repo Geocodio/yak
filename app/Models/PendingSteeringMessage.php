@@ -385,11 +385,14 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Withdraw the message before Yak sees it, deleting its files too.
+     * Withdraw the message before Yak sees it, deleting its files too. A file of a pinned note goes back to its note,
+     * which can be sent again.
      */
     public function withdraw(): void
     {
-        $this->attachments->each(fn (TaskAttachment $attachment) => $attachment->delete());
+        $this->attachments->each(fn (TaskAttachment $attachment) => $attachment->getAttribute('thread_note_id') === null
+            ? $attachment->delete()
+            : $attachment->forceFill(['context' => TaskAttachment::CONTEXT_NOTE, 'pending_steering_message_id' => null, 'reference' => null])->save());
         $this->delete();
     }
 

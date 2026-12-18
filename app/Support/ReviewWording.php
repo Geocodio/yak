@@ -26,6 +26,8 @@ final class ReviewWording
 
     public const CHECK_REVIEW_FAILED = ['The review did not finish.', 'Yak could not finish this review. Open the details to see what happened.'];
 
+    public const CHECK_SUPERSEDED = ['Superseded by a newer review', 'A newer review of this pull request replaced this one before its deep review started.'];
+
     public const CHECK_DONE_SUMMARY = 'Yak reviewed this pull request. Its findings are in the review comments.';
 
     /**

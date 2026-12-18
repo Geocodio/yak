@@ -56,6 +56,29 @@ class UsageReadings
     }
 
     /**
+     * When the limit the account is at resets, by its latest readings, or null when they show no limit reached.
+     */
+    public function limitResetsAt(ClaudeAccount $account, ?CarbonImmutable $now = null): ?CarbonImmutable
+    {
+        $now ??= CarbonImmutable::now();
+        $resets = [];
+
+        foreach ([UsageWindow::FiveHour, UsageWindow::SevenDay] as $window) {
+            $latest = ClaudeAccountUsageSample::query()
+                ->where('claude_account_id', $account->id)
+                ->where('window', $window)
+                ->latest('recorded_at')
+                ->first();
+
+            if ($latest !== null && $latest->resets_at->gt($now) && ($latest->utilisation >= 1.0 || $latest->status === 'rejected')) {
+                $resets[] = $latest->resets_at;
+            }
+        }
+
+        return $resets === [] ? null : max($resets);
+    }
+
+    /**
      * @param  array<string, mixed>  $line
      * @return list<array<string, mixed>>
      */

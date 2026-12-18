@@ -136,6 +136,8 @@ final class RepositorySettingsData
                     'slug', 'defaultBranch', 'prReviewEnabled', 'pathExcludes',
                 ]),
                 'options' => fn () => self::options(['defaultPathExcludes']),
+                'deepReview' => fn (): array => DeepReviewSettingsData::for($repository),
+                'canManage' => fn (): bool => $user?->isAdmin() === true,
                 'docsLinks' => self::docsLinks(),
                 'coOwnerGate' => fn (): array => RepositoryRemoteReads::coOwnerGate($repository),
                 'requiredChecks' => fn (): array => RepositoryRemoteReads::requiredChecks($repository),

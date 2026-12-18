@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 3,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -66,7 +67,7 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
+            "hasLinkedGitHub": false,
             "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
@@ -522,6 +523,7 @@
                     "summaryHtml": "<p>The move is consistent.</p>\n",
                     "comments": [
                         {
+                            "finding": null,
                             "severity": "should_fix",
                             "path": "app/Models/Subscription.php",
                             "line": 189,
@@ -529,6 +531,7 @@
                             "bodyHtml": "<p>No test covers a negotiated price. The case this change exists for is missing.</p>\n"
                         },
                         {
+                            "finding": null,
                             "severity": "consider",
                             "path": "resources/js/components/very/deeply/nested/folders/for/a/component/with/a/long/name/BillingSummaryTable.tsx",
                             "line": 12,
@@ -608,6 +611,11 @@
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
+        },
+        "threadHold": {
+            "isHeld": false,
+            "threadUrl": null,
+            "startUrl": "/threads/new?address=acme%2Fwidgets%23482"
         }
     },
     "url": "/pr-reviews/for/acme/widgets/482",
@@ -640,7 +648,7 @@
                     "id": 2,
                     "badge": "info",
                     "text": "Reading the middle diff",
-                    "at": "2:15:31 PM",
+                    "at": "11:28:41 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
@@ -655,7 +663,7 @@
                     "id": 1,
                     "badge": "info",
                     "text": "Reading the diff",
-                    "at": "2:15:31 PM",
+                    "at": "11:28:41 PM",
                     "kind": "level",
                     "error": false,
                     "milestone": true,
