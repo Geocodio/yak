@@ -36,11 +36,19 @@ test('a later version sits after the event it changed after, and an unanchored o
 
 import { linkSharedImages } from './sharedFiles.ts';
 
-const urls = new Map([['shot one.png', '/files/01A'], ['b.png', '/files/01B']]);
+const urls = new Map([['shot one.png', { kind: 'image', url: '/files/01A' }], ['b.png', { kind: 'image', url: '/files/01B' }], ['a&b.html', { kind: 'report', url: '/files/01C' }]]);
 
 test('a relative image source naming a shared file gets the file\'s url', () => {
     assert.equal(linkSharedImages('<p><img src="shot%20one.png" alt="One"></p>', urls), '<p><img src="/files/01A" alt="One"></p>');
     assert.equal(linkSharedImages('<img src=".yak-artifacts/shared/b.png" alt="">', urls), '<img src="/files/01B" alt="">');
+});
+
+test('an image source naming a shared file that is not an image becomes a link to the file', () => {
+    const link = (label) => `<p><a href="/files/01C" target="_blank" rel="noopener noreferrer">${label}</a></p>`;
+
+    assert.equal(linkSharedImages('<p><img src="a%26b.html" alt="Memory page" /></p>', urls), link('Memory page'));
+    assert.equal(linkSharedImages('<p><img alt="1 < 2 &amp; 3" src="a%26b.html"></p>', urls), link('1 &lt; 2 &amp; 3'));
+    assert.equal(linkSharedImages('<p><img src="a%26b.html" alt=""></p>', urls), link('a&amp;b.html'));
 });
 
 test('absolute sources and unknown names stay as written', () => {

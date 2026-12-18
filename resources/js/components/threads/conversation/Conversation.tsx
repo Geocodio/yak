@@ -553,7 +553,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     };
 
     const [fieldHost, setFieldHost] = useState<HTMLDivElement | null>(null);
-    const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file.url])), [sharedFiles]);
+    const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file])), [sharedFiles]);
 
     return (
         <SharedImagesContext.Provider value={sharedImages}>
