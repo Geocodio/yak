@@ -52,8 +52,9 @@ final class PullRequestThreadHoldData
         }
 
         [, $repo, $number] = $match;
-        $review = PrReview::query()->withoutGlobalScopes()->where('repo', $repo)->where('pr_number', (int) $number)->latest('id')->first();
-        $task = $review === null ? null : YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $review->pr_url)->whereNotNull('branch_name')->latest('id')->first();
+        // Scoped reads: the form fills in only a review and task the viewer may see.
+        $review = PrReview::query()->where('repo', $repo)->where('pr_number', (int) $number)->latest('id')->first();
+        $task = $review === null ? null : YakTask::query()->where('mode', TaskMode::Review)->where('pr_url', $review->pr_url)->whereNotNull('branch_name')->latest('id')->first();
 
         if ($review === null || $task === null) {
             return null;
@@ -76,10 +77,15 @@ final class PullRequestThreadHoldData
             return null;
         }
 
+        // Only a review the viewer may see is counted.
+        if (! PrReview::query()->where('pr_url', $pullRequestUrl)->whereNull('dismissed_at')->exists()) {
+            return ['isReviewed' => false, 'openFindings' => 0, 'mustFix' => 0];
+        }
+
         $open = app(ThreadReviews::class)->openFindings($pullRequestUrl);
 
         return [
-            'isReviewed' => PrReview::query()->withoutGlobalScopes()->where('pr_url', $pullRequestUrl)->whereNull('dismissed_at')->exists(),
+            'isReviewed' => true,
             'openFindings' => $open->count(),
             'mustFix' => $open->filter(fn ($finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count(),
         ];
