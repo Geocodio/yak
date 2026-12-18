@@ -37,6 +37,9 @@ class RunnerRecovery
 
     public const CONTINUATION_TEXT = 'Yak restarted while you were working. Continue the task from where you left off.';
 
+    /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
+    public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
@@ -110,6 +113,24 @@ class RunnerRecovery
         }
 
         $this->restartRunner($thread, $run, $account, null, countsTowardCap: true);
+    }
+
+    /**
+     * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The restart issues a
+     * fresh placeholder and tells Claude to carry on; it counts toward the restart cap like any lost runner.
+     *
+     * @param  list<object>  $events
+     */
+    public function recoverFromRefusedCredentials(Thread $thread, array &$events = []): void
+    {
+        $run = ThreadTurns::runningTurn($thread);
+
+        if ($run === null) {
+            return;
+        }
+
+        $this->failures->record($run, self::REFUSED_CREDENTIALS);
+        $this->recover($thread, $events);
     }
 
     /**

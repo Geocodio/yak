@@ -178,6 +178,16 @@ it('marks the account invalid when authentication fails', function () {
         ->and($this->account->fresh()->status)->toBe(ClaudeAccountStatus::Invalid);
 });
 
+it('stops in plain words and keeps the account valid when the auth proxy refuses the placeholder', function () {
+    ($this->feed)('proxy-refused-placeholder');
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->stop()->summary)->toBe('Claude refused the credentials Yak gave this run.')
+        ->and($this->account->fresh()->status)->not->toBe(ClaudeAccountStatus::Invalid);
+});
+
 it('fails when the runner exits before the turn ends', function () {
     ($this->feed)('runner-exit-mid-turn');
 

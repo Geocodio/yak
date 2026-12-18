@@ -200,3 +200,44 @@ it('does not end a recovered turn before the continuation completes', function (
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Running);
 });
+
+/**
+ * The result line Claude Code sends when Yak's auth proxy refuses the runner's placeholder.
+ *
+ * @return array<string, mixed>
+ */
+function proxyRefusedResultLine(): array
+{
+    return ['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 403, 'api_error' => 'request_forbidden', 'result' => 'API Error: 403 unknown placeholder', 'session_id' => 'session-1'];
+}
+
+it('restarts the runner with a fresh placeholder when the auth proxy refuses it', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    $commands->shouldReceive('kill')->once()->ordered();
+    $commands->shouldReceive('startRunner')->once()->ordered();
+    $commands->shouldReceive('turn')->once()->ordered()->with(Mockery::any(), Mockery::type('string'), RunnerRecovery::CONTINUATION_TEXT);
+    $commands->shouldNotReceive('interrupt');
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    $run->refresh();
+    expect($run->turn_state)->toBe(TurnState::Running)
+        ->and($run->restart_count)->toBe(1)
+        ->and($run->runner_errors[0]['error'])->toBe(RunnerRecovery::REFUSED_CREDENTIALS)
+        ->and($thread->refresh()->blocked_reason)->toBeNull()
+        ->and($thread->claudeAccount?->refresh()->status->value)->not->toBe('invalid');
+});
+
+it('fails the turn in plain words when the auth proxy keeps refusing past the restart cap', function () {
+    Event::fake([TurnFailed::class]);
+    config(['yak.threads.runner_restart_cap' => 2]);
+    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 2]);
+    $commands->shouldNotReceive('startRunner');
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    $run->refresh();
+    expect($run->turn_state)->toBe(TurnState::Failed)
+        ->and($run->runner_failure['category'])->toBe('proxy_rejected')
+        ->and($run->runner_failure['summary'])->toBe('Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.');
+});

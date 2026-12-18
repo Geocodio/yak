@@ -191,7 +191,7 @@ class TurnTracker
                 $this->sessionTotals[$sessionId] = TurnCost::sessionTotalUsd($line, $recorded);
                 $this->costUsd += $costDelta;
                 $classified = (new AccountFailureClassifier)->classify($line);
-                if ($classified !== null && $classified->isBlocking()) {
+                if ($classified !== null && $classified->endsTurn()) {
                     $failure = $classified->withRateLimit($this->rateLimitResetsAt, $this->rateLimitType);
                     $this->failure = $failure;
                     $ends = true;

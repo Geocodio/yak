@@ -225,6 +225,12 @@ it('ends immediately on an authentication failure', function () {
     expect($change->ended)->toBeTrue()->and($change->failure->kind)->toBe(AccountFailureKind::AuthFailed);
 });
 
+it('ends immediately when the auth proxy refuses the placeholder', function () {
+    $change = turnTrackerNew()->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => 403, 'api_error' => 'request_forbidden']), turnTrackerAt(0));
+
+    expect($change->ended)->toBeTrue()->and($change->failure->kind)->toBe(AccountFailureKind::ProxyRejected);
+});
+
 it('does not fail the turn on a transient 429', function () {
     $tracker = turnTrackerNew();
     $change = $tracker->apply(turnTrackerResultLine(['is_error' => true, 'api_error_status' => 429]), turnTrackerAt(0));
