@@ -252,6 +252,11 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 - Auth is Google-only. In a `local` environment, visit `/letmein` to sign in as the first user (creates one if none exists). Use it when you need to view a page in a browser during development; never in production.
 
+## Two releases at once
+
+- A migration must work with the previous release's code for one deploy: add a column in one release, drop or rename it a release later.
+- Queued job classes and their constructor arguments must stay readable by both releases for one deploy.
+
 ## Do-Not-Touch List
 
 - `phpstan-baseline.neon` -- never add entries; fix the error instead
