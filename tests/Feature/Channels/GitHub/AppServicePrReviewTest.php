@@ -270,3 +270,21 @@ it('throws on reply API failure', function () {
 
     app(GitHubAppService::class)->replyToReviewComment(12345, 'acme/api', 42, 9999, 'body');
 })->throws(RuntimeException::class, 'GitHub rejected review-comment reply');
+
+it('marks a review compare truncated only past the commits of the page or 300 files', function (int $aheadBy, int $commits, int $files, bool $isTruncated) {
+    Http::fake([
+        'api.github.com/app/installations/*/access_tokens' => Http::response(['token' => 'tok-abc', 'expires_at' => now()->addHour()->toIso8601String()]),
+        'api.github.com/repos/acme/api/compare/*' => Http::response([
+            'ahead_by' => $aheadBy,
+            'commits' => array_fill(0, $commits, ['sha' => 'abc']),
+            'files' => array_fill(0, $files, ['filename' => 'a.php']),
+        ]),
+    ]);
+
+    expect(app(GitHubAppService::class)->compareForReview(12345, 'acme/api', 'base', 'head')['isTruncated'])->toBe($isTruncated);
+})->with([
+    '150 commits, one page of 100' => [150, 100, 5, true],
+    '120 files' => [10, 10, 120, false],
+    '300 files' => [10, 10, 300, true],
+    'everything' => [10, 10, 5, false],
+]);

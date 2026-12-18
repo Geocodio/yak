@@ -1880,8 +1880,8 @@ GRAPHQL;
     }
 
     /**
-     * The commits and changed files between two commits, for a view that shows what was pushed since a review. GitHub
-     * returns at most 250 commits and, at 100 a page, the first 100 files; a file too large for GitHub has no patch.
+     * The commits and changed files between two commits, for a view that shows what was pushed since a review. With
+     * 100 commits a page, GitHub returns the first 100 commits and up to 300 files; a file too large for GitHub has no patch.
      * Any non-2xx response throws.
      *
      * @return array{commits: list<array{sha: string, message: string, author: string, at: ?string}>, files: list<array{path: string, oldPath: ?string, status: string, additions: int, deletions: int, patch: ?string}>, isTruncated: bool}
@@ -1909,7 +1909,7 @@ GRAPHQL;
                 'deletions' => (int) ($file['deletions'] ?? 0),
                 'patch' => isset($file['patch']) ? (string) $file['patch'] : null,
             ], $files),
-            'isTruncated' => count($files) >= 100 || (int) ($comparison['ahead_by'] ?? 0) > 250,
+            'isTruncated' => count($files) >= 300 || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
         ];
     }
 
