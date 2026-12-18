@@ -80,7 +80,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     } catch { /* the watchdog must never disturb the message loop */ }
   }
   const startMemoryWatch = () => { if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS); };
-  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; memoryWarned = false; };
+  // A result can come mid-reply, so only idle ends the pressure episode; otherwise a restarted watch warns again.
+  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; };
 
   const cancelSweep = () => { if (sweepTimer) clearTimer(sweepTimer); sweepTimer = null; };
 
@@ -118,7 +119,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       return;
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
-    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); return; }
+    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); memoryWarned = false; return; }
     if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;

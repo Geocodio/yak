@@ -98,6 +98,28 @@ it('keeps the turn open when Claude writes on after a result that an interruptio
     expect($tracker->tick(turnTrackerAt(341))->ended)->toBeTrue();
 });
 
+it('keeps the turn open while Claude starts its answer to a memory warning', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(5));
+
+    // Claude's first block after the interrupt can stream for longer than the grace window.
+    expect($tracker->tick(turnTrackerAt(200))->ended)->toBeFalse();
+
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Freed memory.']]]], turnTrackerAt(210));
+    $tracker->apply(turnTrackerResultLine(), turnTrackerAt(211));
+    expect($tracker->tick(turnTrackerAt(241))->ended)->toBeTrue();
+});
+
+it('ends after a stop that cancels a queued memory warning', function () {
+    $tracker = turnTrackerNew();
+    $tracker->apply(['type' => 'runner', 'event' => 'memory_pressure', 'uuid' => 'warning'], turnTrackerAt(0));
+    $tracker->apply(turnTrackerResultLine(['subtype' => 'error_during_execution', 'is_error' => true]), turnTrackerAt(1));
+    $tracker->apply(['type' => 'runner', 'event' => 'interrupted'], turnTrackerAt(2));
+
+    expect($tracker->tick(turnTrackerAt(31))->ended)->toBeTrue();
+});
+
 it('lets an agent write after the result without holding the turn open', function () {
     $tracker = turnTrackerNew();
     $tracker->apply(turnTrackerResultLine(), turnTrackerAt(0));

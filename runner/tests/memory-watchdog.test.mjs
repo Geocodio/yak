@@ -105,6 +105,21 @@ test('it watches again when Claude writes on after a result', async () => {
   run.release(); run.send({ type: 'end' }); await run.exited;
 });
 
+test('it warns once while memory stays high across a mid-reply result', async () => {
+  const dog = watchdog(7 * GB);
+  const run = createHarness({ runnerOptions: dog.options });
+  await begin(run);
+  dog.poll();
+  await run.tick();
+  run.push({ type: 'result', subtype: 'error_during_execution' });
+  run.push({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] } });
+  await run.tick();
+  dog.poll(); dog.poll();
+  await run.tick();
+  assert.equal(events(run).length, 1);
+  run.release(); run.send({ type: 'end' }); await run.exited;
+});
+
 test('it groups processes by command and keeps the top five by RSS', () => {
   const users = [
     ...Array.from({ length: 3 }, () => ({ command: 'node', rssBytes: 100 })),

@@ -44,6 +44,12 @@ class TurnTracker
      */
     private bool $isReplying = false;
 
+    /**
+     * The runner sent a memory warning with priority `now`. The result of the reply it interrupts is not the end:
+     * Claude answers the warning next.
+     */
+    private bool $isAwaitingInterruptResult = false;
+
     private ?CarbonImmutable $lastActivityAt = null;
 
     private bool $ended = false;
@@ -109,6 +115,7 @@ class TurnTracker
 
         $this->openToolUses = [];
         $this->isReplying = false;
+        $this->isAwaitingInterruptResult = false;
         $this->ended = false;
         $this->runnerExited = false;
         $this->lastActivityAt = $at;
@@ -149,6 +156,7 @@ class TurnTracker
             case $type === 'assistant':
                 if (! isset($line['agent_id']) && ! isset($line['parent_tool_use_id'])) {
                     $this->isReplying = true;
+                    $this->isAwaitingInterruptResult = false;
                     $this->lastActivityAt = $at;
                 }
                 foreach ($this->contentBlocks($line, 'tool_use') as $block) {
@@ -172,7 +180,8 @@ class TurnTracker
                 break;
             case $type === 'result':
                 $this->resultCount++;
-                $this->isReplying = false;
+                $this->isReplying = $this->isAwaitingInterruptResult;
+                $this->isAwaitingInterruptResult = false;
                 $this->openToolUses = [];
                 $this->lastActivityAt = $at;
                 $sessionId = (string) ($line['session_id'] ?? '');
@@ -190,8 +199,14 @@ class TurnTracker
                 break;
             case $type === 'runner' && ($line['event'] ?? null) === 'memory_pressure':
                 $this->ignore((string) ($line['uuid'] ?? ''));
+                $this->isReplying = true;
+                $this->isAwaitingInterruptResult = true;
+                $this->lastActivityAt = $at;
                 break;
             case $type === 'runner' && ($line['event'] ?? null) === 'interrupted':
+                // A stop cancels the queued warning too, so no reply follows.
+                $this->isReplying = false;
+                $this->isAwaitingInterruptResult = false;
                 $this->interrupted = true;
                 break;
             case $type === 'broker.runner_exited':
@@ -250,6 +265,7 @@ class TurnTracker
             'open_tool_uses' => array_keys($this->openToolUses),
             'result_count' => $this->resultCount,
             'is_replying' => $this->isReplying,
+            'is_awaiting_interrupt_result' => $this->isAwaitingInterruptResult,
             'last_activity_at' => $this->lastActivityAt?->toIso8601String(),
             'ended' => $this->ended,
             'failure' => $this->failure === null ? null : [
@@ -279,6 +295,7 @@ class TurnTracker
         $tracker->openToolUses = array_fill_keys($state['open_tool_uses'] ?? [], true);
         $tracker->resultCount = (int) ($state['result_count'] ?? 0);
         $tracker->isReplying = (bool) ($state['is_replying'] ?? false);
+        $tracker->isAwaitingInterruptResult = (bool) ($state['is_awaiting_interrupt_result'] ?? false);
         $tracker->lastActivityAt = self::parse($state['last_activity_at'] ?? null);
         $tracker->ended = (bool) ($state['ended'] ?? false);
         $failure = $state['failure'] ?? null;
