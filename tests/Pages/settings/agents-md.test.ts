@@ -82,6 +82,23 @@ test.describe('the AGENTS.md settings', () => {
         expect(browserPrompts).toEqual([]);
     });
 
+    test('still guards the draft when the page that was asked for fails to load', async ({ yak, page }) => {
+        await yak.open('settings/agents-md');
+        yak.serve('settings/profile');
+        yak.answer('GET', '/settings/profile', { status: 500, json: { message: 'Server Error' } });
+        const isCloseStopped = () => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+
+        await page.getByRole('button', { name: 'Spell variable names out in full.' }).click();
+        await page.getByRole('link', { name: 'Profile' }).click();
+        const failed = page.waitForResponse((response) => response.status() === 500);
+        await page.getByTestId('leave-guard-confirm').click();
+        await failed;
+
+        await expect(page.getByText('Leave without saving?')).toHaveCount(0);
+        await expect(page).toHaveURL(/\/settings\/agents-md$/);
+        expect(await isCloseStopped()).toBe(true);
+    });
+
     test('imports a file on the first visit, and refuses one that is too long', async ({ yak, page }) => {
         await yak.open('settings/agents-md-new');
         await expect(page.getByText('Bring the rules you already use')).toBeVisible();

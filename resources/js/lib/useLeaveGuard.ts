@@ -1,4 +1,4 @@
-import type { PendingVisit } from '@inertiajs/core';
+import type { PendingVisit, VisitCallbacks } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
 import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@geocodio/console-ui';
@@ -17,7 +17,7 @@ let hasLeft = false;
  * The tab close prompt still covers leaving the site.
  */
 export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
-    const [pending, setPending] = useState<PendingVisit | null>(null);
+    const [pending, setPending] = useState<(PendingVisit & Partial<VisitCallbacks>) | null>(null);
 
     useEffect(() => {
         hasLeft = false;
@@ -58,10 +58,19 @@ export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
 
         // `before` fires synchronously inside `visit`, so the flag only covers this one visit.
         isVisitConfirmed = true;
-        hasLeft = true;
+        // Only a full page load may pass `beforeunload`. A visit that fails leaves the draft here, and still guarded.
+        const stopWatching = router.on('location', () => {
+            hasLeft = true;
+        });
 
         try {
-            router.visit(pending.url, pending);
+            router.visit(pending.url, {
+                ...pending,
+                onFinish: (visit) => {
+                    stopWatching();
+                    pending.onFinish?.(visit);
+                },
+            });
         } finally {
             isVisitConfirmed = false;
         }
