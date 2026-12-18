@@ -41,10 +41,14 @@ yak_dns_servers:
   - 1.1.1.1
   - 8.8.8.8
 yak_auth_proxy_host_cidrs: 172.16.0.0/12
-# The Yak container is the only member of this network and is its egress network, so the auth proxy sees this source address.
+# The Yak containers are the only members of this network and it is their egress network, so the auth proxy sees this source address.
 yak_app_network_name: yak-app
 yak_app_network_subnet: 172.30.0.0/29
 yak_container_address: 172.30.0.2
+# The worker container of a release takes the address no retiring worker container holds, so two releases overlap without a clash.
+yak_worker_addresses:
+  - 172.30.0.3
+  - 172.30.0.4
 # uid of www-data inside the Yak container, the peer allowed on the credential socket.
 yak_container_www_data_uid: 33
 telemetryd_container_name: yak-telemetryd
