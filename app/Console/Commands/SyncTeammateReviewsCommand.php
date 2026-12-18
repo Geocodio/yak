@@ -11,7 +11,7 @@ use Illuminate\Console\Command;
 
 /**
  * Teammates' reviews are stored from review webhooks, so pull requests open before that started show none until
- * the next review event. Run once after the deploy that added the sync.
+ * the next review event. A migration runs it once during the deploy that added the sync; run it again by hand to resync.
  */
 #[Signature('yak:sync-teammate-reviews')]
 #[Description('Queue a sync of the teammate reviews of every open pull request a thread holds')]
