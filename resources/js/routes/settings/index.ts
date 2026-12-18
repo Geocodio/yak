@@ -1,12 +1,14 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 import github from './github'
 import linearCc9558 from './linear'
+import agentsMd840cd9 from './agents-md'
 import notifications1ce82a from './notifications'
 import threadList from './thread-list'
 import video6ca361 from './video'
 import claudeAccounts97a877 from './claude-accounts'
 import devices95ecd0 from './devices'
 import limits826b1a from './limits'
+import prReview3ef9f1 from './pr-review'
 import people9bdfa7 from './people'
 import sshKeysBc2a90 from './ssh-keys'
 /**
@@ -50,6 +52,50 @@ linear.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 linear.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: linear.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+export const agentsMd = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: agentsMd.url(options),
+    method: 'get',
+})
+
+agentsMd.definition = {
+    methods: ["get","head"],
+    url: '/settings/agents-md',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.url = (options?: RouteQueryOptions) => {
+    return agentsMd.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: agentsMd.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: agentsMd.url(options),
     method: 'head',
 })
 
@@ -274,6 +320,50 @@ limits.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
+* @see \App\Http\Controllers\Settings\PrReviewSettingsController::prReview
+* @see app/Http/Controllers/Settings/PrReviewSettingsController.php:22
+* @route '/settings/pr-review'
+*/
+export const prReview = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: prReview.url(options),
+    method: 'get',
+})
+
+prReview.definition = {
+    methods: ["get","head"],
+    url: '/settings/pr-review',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\PrReviewSettingsController::prReview
+* @see app/Http/Controllers/Settings/PrReviewSettingsController.php:22
+* @route '/settings/pr-review'
+*/
+prReview.url = (options?: RouteQueryOptions) => {
+    return prReview.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\PrReviewSettingsController::prReview
+* @see app/Http/Controllers/Settings/PrReviewSettingsController.php:22
+* @route '/settings/pr-review'
+*/
+prReview.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: prReview.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\PrReviewSettingsController::prReview
+* @see app/Http/Controllers/Settings/PrReviewSettingsController.php:22
+* @route '/settings/pr-review'
+*/
+prReview.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: prReview.url(options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\Settings\PeopleController::people
 * @see app/Http/Controllers/Settings/PeopleController.php:16
 * @route '/settings/people'
@@ -364,12 +454,14 @@ sshKeys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 const settings = {
     github: Object.assign(github, github),
     linear: Object.assign(linear, linearCc9558),
+    agentsMd: Object.assign(agentsMd, agentsMd840cd9),
     notifications: Object.assign(notifications, notifications1ce82a),
     threadList: Object.assign(threadList, threadList),
     video: Object.assign(video, video6ca361),
     claudeAccounts: Object.assign(claudeAccounts, claudeAccounts97a877),
     devices: Object.assign(devices, devices95ecd0),
     limits: Object.assign(limits, limits826b1a),
+    prReview: Object.assign(prReview, prReview3ef9f1),
     people: Object.assign(people, people9bdfa7),
     sshKeys: Object.assign(sshKeys, sshKeysBc2a90),
 }

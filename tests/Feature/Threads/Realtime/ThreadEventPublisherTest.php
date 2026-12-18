@@ -7,6 +7,7 @@ use App\Services\Threads\ThreadEventWindow;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Process;
 
 require_once __DIR__ . '/RealtimeRedis.php';
 
@@ -34,6 +35,26 @@ it('allocates strictly increasing sequences per thread', function () {
         ->and($sequences['second'])->toBe([1, 2])
         ->and(DB::table('threads')->where('id', $first->id)->value('event_sequence'))->toBe(3);
 });
+
+it('records on a thread another connection moved on after this transaction first read', function () {
+    $thread = Thread::factory()->create();
+    DB::commit();
+
+    try {
+        DB::transaction(function () use ($thread): void {
+            DB::table('users')->count();
+
+            $code = 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); '
+                . 'DB::table("threads")->where("id", ' . $thread->id . ')->update(["event_sequence" => 5]);';
+            Process::path(base_path())->env(['DB_DATABASE' => DB::connection()->getDatabaseName()])->run([PHP_BINARY, '-r', $code])->throw();
+
+            expect(app(ThreadEventPublisher::class)->record($thread->id, 'entry', ['role' => 'user'])['sequence'])->toBe(6);
+        });
+    } finally {
+        DB::table('thread_events')->where('thread_id', $thread->id)->delete();
+        $thread->delete();
+    }
+})->skip(fn (): bool => DB::connection()->getDriverName() !== 'mariadb', 'needs a second MariaDB connection');
 
 it('stores entries but not deltas', function () {
     Event::fake([ThreadEventBroadcast::class]);

@@ -11,7 +11,7 @@ import php from 'highlight.js/lib/languages/php';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 import yaml from 'highlight.js/lib/languages/yaml';
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ThreadDiffFile, ThreadDiffFilePatch } from '@/types/thread-changes';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { LineDraft } from '@/threads/notes/DraftBubble';
@@ -22,6 +22,7 @@ import { NoteEditor } from '@/threads/notes/NoteEditor';
 import { lineLabel, placeDrafts, selectionRange } from '@/threads/notes/noteRanges';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { useJson } from '../useJson';
+import { splitAtMarkers, unplacedMarkers, type MarkerPlace } from '../review/inlineMarkers';
 import { formatImageBytes } from '../images/imageFiles';
 import { DiffSkeleton } from './DiffSkeleton';
 import { patchUrl } from './useThreadDiff';
@@ -285,9 +286,16 @@ function GapRow({ gap, count, isLoading, error, onExpand }: { gap: Gap; count: n
     );
 }
 
+/** Something drawn between two rows of the diff: a review finding under the line it points at. */
+export type InlineMarker = MarkerPlace & { id: string; node: ReactNode };
+
 type Props = {
     threadId: string;
     file: ThreadDiffFile;
+    /** The patch to show, for a diff that does not come from the thread's stored files; the file is then not fetched. */
+    patch?: string | null;
+    /** Findings drawn under their lines; one whose line is not on screen is drawn above the diff. */
+    inline?: InlineMarker[];
     mode: 'unified' | 'split';
     /** Whether hidden lines can be read from the sandbox's copy of the file. */
     canExpand?: boolean;
@@ -327,8 +335,9 @@ function extendSelection(selection: DiffSelection | null, side: DiffSide, line: 
     return { side, anchorLine: line, focusLine: line };
 }
 
-export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isLayerOn = false, canAddNotes = false, live }: Props) {
-    const { data, isLoading, error } = useJson<ThreadDiffFilePatch>(patchUrl(threadId, file.id));
+export function DiffViewer({ threadId, file, mode, patch: givenPatch, inline = [], canExpand = false, notes, isLayerOn = false, canAddNotes = false, live }: Props) {
+    const { data: fetched, isLoading, error } = useJson<ThreadDiffFilePatch>(patchUrl(threadId, file.id), givenPatch === undefined);
+    const data = givenPatch === undefined ? fetched : { path: file.path, oldPath: file.oldPath, status: file.status, isBinary: file.isBinary, isTooLarge: file.isTooLarge, patch: givenPatch };
     const patch = data?.patch ?? null;
     const blocks = useMemo(() => {
         try {
@@ -478,14 +487,14 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
                   },
               };
 
-    const saveNote = async (body: string, isSentNow: boolean): Promise<void> => {
+    const saveNote = async (body: string, isSentNow: boolean, files: File[]): Promise<void> => {
         if (selection === null || range === null || notes === undefined) {
             return;
         }
 
         const lines = Array.from({ length: range.endLine - range.startLine + 1 }, (_, offset) => visible[selection.side].get(range.startLine + offset) ?? '');
 
-        await notes.add({ body, surface: 'code', anchor: { repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine, lines } }, isSentNow);
+        await notes.add({ body, surface: 'code', anchor: { repo: file.repo, path: file.path, side: selection.side, startLine: range.startLine, endLine: range.endLine, lines } }, isSentNow, files);
         clearSelection();
     };
 
@@ -501,7 +510,18 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
     } else if (patch === null || blocks.length === 0) {
         body = <p className="p-3 font-sans text-[12.5px] text-muted">No content changes</p>;
     } else {
-        const render = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} ui={ui} /> : <Unified lines={lines} language={language} ui={ui} />);
+        const rows = (lines: Line[]) => (mode === 'split' ? <Split lines={lines} language={language} ui={ui} /> : <Unified lines={lines} language={language} ui={ui} />);
+        const render = (lines: Line[]) =>
+            splitAtMarkers(lines, inline).map((part, index) => (
+                <Fragment key={index}>
+                    {part.lines.length > 0 && rows(part.lines)}
+                    {part.markers.map((marker) => (
+                        <div key={marker.id} className="border-y border-hair bg-panel font-sans text-[13px] leading-normal whitespace-normal first:border-t-0" data-testid="diff-inline-marker">
+                            {marker.node}
+                        </div>
+                    ))}
+                </Fragment>
+            ));
         const canExpandFile = canExpand && file.status !== 'deleted' && file.status !== 'added';
 
         body = blocks.map((block, index) => {
@@ -528,8 +548,15 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
         });
     }
 
+    const unplaced = blocks === null ? [] : unplacedMarkers(inline, visible);
+
     return (
         <div ref={root} className="font-mono text-[12px] leading-5 text-body" data-testid="changes-diff-viewer">
+            {unplaced.map((marker) => (
+                <div key={marker.id} className="border-b border-hair bg-panel font-sans text-[13px] leading-normal whitespace-normal" data-testid="diff-inline-marker" data-placed="false">
+                    {marker.node}
+                </div>
+            ))}
             {body}
             {[...teammateDrafts].flatMap(([slotKey, entries]) => entries.map((entry) => <RowDraft key={`${slotKey}:${entry.person.id}`} root={root} slotKey={slotKey} person={entry.person} text={entry.text} watch={`${mode}:${expandedGaps.size}:${blocks?.length ?? 0}:${content?.length ?? 0}`} />))}
             {range !== null && selection !== null && !isWriting && (
@@ -542,7 +569,7 @@ export function DiffViewer({ threadId, file, mode, canExpand = false, notes, isL
             )}
             {range !== null && selection !== null && isWriting && (
                 <FloatingBox anchor={selectionSlot} placement="below" inset={12}>
-                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} canSendNow onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
+                    <NoteEditor label={`New note · ${lineLabel(range.startLine, range.endLine)}`} canSendNow canAttach onSave={saveNote} onCancel={clearSelection} onBodyChange={draftAnchor === null ? undefined : (body) => liveLayer.sendDraft(draftAnchor, body)} />
                 </FloatingBox>
             )}
         </div>

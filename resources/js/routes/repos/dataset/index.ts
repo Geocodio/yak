@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
-export const enable = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const enable = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: enable.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ enable.definition = {
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
-enable.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
+enable.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -52,7 +52,7 @@ enable.url = (args: { repository: string | number | { slug: string | number } } 
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:20
 * @route '/repos/{repository}/dataset/enable'
 */
-enable.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+enable.post = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: enable.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ enable.post = (args: { repository: string | number | { slug: string | number } }
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
-export const disable = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const disable = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: disable.url(args, options),
     method: 'post',
 })
@@ -77,7 +77,7 @@ disable.definition = {
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
-disable.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
+disable.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -110,7 +110,7 @@ disable.url = (args: { repository: string | number | { slug: string | number } }
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:50
 * @route '/repos/{repository}/dataset/disable'
 */
-disable.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+disable.post = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: disable.url(args, options),
     method: 'post',
 })
@@ -120,7 +120,7 @@ disable.post = (args: { repository: string | number | { slug: string | number } 
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
-export const retry = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const retry = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: retry.url(args, options),
     method: 'post',
 })
@@ -135,7 +135,7 @@ retry.definition = {
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
-retry.url = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions) => {
+retry.url = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { repository: args }
     }
@@ -168,7 +168,7 @@ retry.url = (args: { repository: string | number | { slug: string | number } } |
 * @see app/Http/Controllers/Repositories/RepositoryDatasetController.php:63
 * @route '/repos/{repository}/dataset/retry'
 */
-retry.post = (args: { repository: string | number | { slug: string | number } } | [repository: string | number | { slug: string | number } ] | string | number | { slug: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+retry.post = (args: { repository: string | { slug: string } } | [repository: string | { slug: string } ] | string | { slug: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: retry.url(args, options),
     method: 'post',
 })

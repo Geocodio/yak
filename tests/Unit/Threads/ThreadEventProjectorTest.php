@@ -253,3 +253,13 @@ it('keeps plain replies and the summary of a follow-up run out of the work summa
     'a reply with one heading' => "## Summary\n\nIt is blue.",
     'a follow-up run that rewrote the description' => "## What changed in this run\n\n- One\n\n## PR description\n\n## Summary\n\nNew.\n\n## Verified\n\nTests.",
 ]);
+
+it('projects the compacting state and the compaction boundary, and leaves out an agent\'s own compaction', function () {
+    $projector = new ThreadEventProjector;
+
+    expect($projector->project(['type' => 'system', 'subtype' => 'status', 'status' => 'compacting'])[0]['data'])->toBe(['role' => 'system', 'subtype' => 'compacting'])
+        ->and($projector->project(['type' => 'system', 'subtype' => 'status', 'status' => null]))->toBe([])
+        ->and($projector->project(['type' => 'system', 'subtype' => 'compact_boundary', 'compact_metadata' => ['trigger' => 'auto', 'pre_tokens' => 412000, 'post_tokens' => 38000, 'duration_ms' => 21000]])[0]['data'])
+        ->toBe(['role' => 'system', 'subtype' => 'compact_boundary', 'trigger' => 'auto', 'preTokens' => 412000, 'postTokens' => 38000, 'durationMs' => 21000])
+        ->and($projector->project(['type' => 'system', 'subtype' => 'compact_boundary', 'agent_id' => 'a1', 'compact_metadata' => ['trigger' => 'auto']]))->toBe([]);
+});

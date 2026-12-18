@@ -4,8 +4,8 @@ export const CAPTION_MAX_WIDTH = 1040;
 export const CAPTION_PADDING_X = 28;
 export const CAPTION_RULE_WIDTH = 6;
 export const CAPTION_FONT_SIZE = 30;
-/** A caption taller than three lines covers too much of the page. */
-export const CAPTION_MAX_LINES = 3;
+/** Captions are short labels for the action; more than two lines covers too much of the page. */
+export const CAPTION_MAX_LINES = 2;
 export const CAPTION_INNER_WIDTH = CAPTION_MAX_WIDTH - CAPTION_PADDING_X * 2 - CAPTION_RULE_WIDTH;
 
 const NARROW = new Set(['i', 'j', 'l', 'I', 't', 'f', 'r', '.', ',', ':', ';', "'", '!', '|', '(', ')', '[', ']', '`']);

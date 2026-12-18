@@ -8,6 +8,7 @@
     "idleDays": 0,
     "isDusty": false,
     "isFailed": false,
+    "isPausedForUpdate": false,
     "isPrivate": false,
     "isPublic": false,
     "isPublicRepo": false,

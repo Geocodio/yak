@@ -142,6 +142,16 @@
   when: incus_network_check.rc != 0
   changed_when: true
 
+- name: Point the sandbox bridge's dnsmasq at yak_dns_servers
+  ansible.builtin.shell: |
+    wanted="$(printf 'no-resolv\n'; printf 'server=%s\n' {{ yak_dns_servers | join(' ') }})"
+    if [ "$(incus network get yak-sandbox raw.dnsmasq)" != "$wanted" ]; then
+      incus network set yak-sandbox raw.dnsmasq "$wanted"
+      echo changed
+    fi
+  register: incus_sandbox_dns
+  changed_when: "'changed' in incus_sandbox_dns.stdout"
+
 - name: Configure default profile security options
   ansible.builtin.command: incus profile set default {{ item }}
   loop:

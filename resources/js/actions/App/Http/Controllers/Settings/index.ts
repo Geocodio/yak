@@ -1,3 +1,4 @@
+import PrReviewSettingsController from './PrReviewSettingsController'
 import McpServerController from './McpServerController'
 import ConnectionController from './ConnectionController'
 import ConnectionSignInController from './ConnectionSignInController'
@@ -18,6 +19,7 @@ import PeopleController from './PeopleController'
 import SshKeyController from './SshKeyController'
 
 const Settings = {
+    PrReviewSettingsController: Object.assign(PrReviewSettingsController, PrReviewSettingsController),
     McpServerController: Object.assign(McpServerController, McpServerController),
     ConnectionController: Object.assign(ConnectionController, ConnectionController),
     ConnectionSignInController: Object.assign(ConnectionSignInController, ConnectionSignInController),

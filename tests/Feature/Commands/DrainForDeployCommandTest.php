@@ -13,6 +13,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\DeployDrain;
 use Illuminate\Queue\RedisQueue;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
@@ -30,7 +31,8 @@ test('sets the drain cache flag', function () {
     $this->artisan('yak:drain', ['--wait' => 0, '--poll' => 1])
         ->assertSuccessful();
 
-    expect(Cache::get(PausesDuringDrain::CACHE_KEY))->toBe(PausesDuringDrain::ALL);
+    expect(Cache::get(PausesDuringDrain::CACHE_KEY))->toBe(PausesDuringDrain::ALL)
+        ->and(DeployDrain::startedAt())->not->toBeNull();
 });
 
 test('exits immediately when no Running tasks exist', function () {

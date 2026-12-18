@@ -1,9 +1,12 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\TriageReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\GitHubInstallationToken;
+use App\Models\Repository;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Bus;
@@ -178,4 +181,15 @@ it('ignores reviews entirely when the flag is off', function () {
     postReview()->assertOk()->assertWebhookJsonPath('skipped', 'review triage disabled');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
+});
+
+it('keeps dispatching TriageReviewJob and also queues the review thread sync for a PR a thread holds', function () {
+    $task = reviewedYakTask();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
+    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
+
+    postReview()->assertOk()->assertJsonPath('ok', true);
+
+    Bus::assertDispatched(TriageReviewJob::class, fn (TriageReviewJob $job) => $job->taskId === $task->id);
+    Bus::assertDispatched(SyncPullRequestReviewThreadsJob::class, fn (SyncPullRequestReviewThreadsJob $job) => $job->repoFullName === 'acme/web' && $job->prNumber === 9);
 });

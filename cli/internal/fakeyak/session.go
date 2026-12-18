@@ -3,9 +3,9 @@ package fakeyak
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	chunkCap = 1 << 20
+	chunkCap = 16 << 20
 	putCap   = 8 << 20
 )
 
@@ -256,12 +256,20 @@ func (s *Server) tree(w http.ResponseWriter, threadID int, sessionID string) {
 }
 
 type appendBody struct {
-	SessionID   string `json:"session_id"`
-	RelPath     string `json:"rel_path"`
-	Offset      int64  `json:"offset"`
-	Chunk       string `json:"chunk"`
-	ChunkSHA256 string `json:"chunk_sha256"`
-	TailSHA256  string `json:"tail_sha256"`
+	SessionID   string
+	RelPath     string
+	Offset      int64
+	ChunkSHA256 string
+	TailSHA256  string
+}
+
+// rawUpload reads an upload the way Yak takes it: the bytes as an octet-stream body, the fields in the query.
+func rawUpload(r *http.Request) ([]byte, bool) {
+	if r.Header.Get("Content-Type") != "application/octet-stream" {
+		return nil, false
+	}
+	body, err := io.ReadAll(r.Body)
+	return body, err == nil
 }
 
 func (s *Server) append(w http.ResponseWriter, r *http.Request, threadID int) {
@@ -279,21 +287,23 @@ func (s *Server) append(w http.ResponseWriter, r *http.Request, threadID int) {
 			return
 		}
 	}
-	var b appendBody
-	if json.NewDecoder(r.Body).Decode(&b) != nil {
+	q := r.URL.Query()
+	offset, offsetErr := strconv.ParseInt(q.Get("offset"), 10, 64)
+	b := appendBody{SessionID: q.Get("session_id"), RelPath: q.Get("rel_path"), Offset: offset, ChunkSHA256: q.Get("chunk_sha256"), TailSHA256: q.Get("tail_sha256")}
+	chunk, ok := rawUpload(r)
+	if !ok || offsetErr != nil {
 		writeErr(w, 422, "validation_failed", "Invalid body.", nil)
 		return
 	}
 	if !s.checkPath(w, b.SessionID, b.RelPath) {
 		return
 	}
-	chunk, err := base64.StdEncoding.DecodeString(b.Chunk)
-	if err != nil || modeOf(b.RelPath) != "append" || b.Offset < 0 {
+	if modeOf(b.RelPath) != "append" || b.Offset < 0 {
 		writeErr(w, 422, "validation_failed", "Invalid chunk.", nil)
 		return
 	}
 	if len(chunk) > chunkCap {
-		writeErr(w, 413, "payload_too_large", "Chunk is over 1 MiB.", nil)
+		writeErr(w, 413, "payload_too_large", "Chunk is over 16 MiB.", nil)
 		return
 	}
 	if hexSum(chunk) != b.ChunkSHA256 {
@@ -366,16 +376,12 @@ func (s *Server) checkpoint(w http.ResponseWriter, r *http.Request, threadID int
 }
 
 func (s *Server) putFile(w http.ResponseWriter, r *http.Request, threadID int) {
-	var b struct {
-		SessionID string `json:"session_id"`
-		RelPath   string `json:"rel_path"`
-		Content   string `json:"content"`
-	}
-	if json.NewDecoder(r.Body).Decode(&b) != nil || !s.checkPath(w, b.SessionID, b.RelPath) {
+	b := struct{ SessionID, RelPath string }{r.URL.Query().Get("session_id"), r.URL.Query().Get("rel_path")}
+	content, ok := rawUpload(r)
+	if !ok || !s.checkPath(w, b.SessionID, b.RelPath) {
 		return
 	}
-	content, err := base64.StdEncoding.DecodeString(b.Content)
-	if err != nil || modeOf(b.RelPath) == "append" {
+	if modeOf(b.RelPath) == "append" {
 		writeErr(w, 422, "validation_failed", "Invalid content.", nil)
 		return
 	}

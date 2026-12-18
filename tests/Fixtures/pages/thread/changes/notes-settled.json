@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -116,8 +117,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -329,7 +331,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
+                "uuid": "b524ef0f-eb20-42d1-b349-ab34b8b5dfec",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -408,7 +410,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
+                "uuid": "3c776605-6281-43e8-8514-884aa594e173",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -429,7 +431,7 @@
                 "state": "read",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
+                "sendKey": "0bc500dc-a802-4d10-a0d6-5ef97b9957c3",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": 21,
@@ -516,6 +518,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -632,7 +635,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -661,7 +666,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "ys78x8vt": "message-8145ee35-ed08-414c-900e-6e53f27bf7cd"
+            "a1wgkne1": "message-b524ef0f-eb20-42d1-b349-ab34b8b5dfec"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -769,6 +774,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -781,6 +787,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -791,7 +801,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -804,6 +814,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -838,7 +849,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
+                        "uuid": "b524ef0f-eb20-42d1-b349-ab34b8b5dfec",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -860,6 +871,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "b524ef0f-eb20-42d1-b349-ab34b8b5dfec",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -873,7 +902,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -883,24 +912,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "8145ee35-ed08-414c-900e-6e53f27bf7cd",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -1029,7 +1040,7 @@
                     "sequence": 21,
                     "type": "message.state",
                     "data": {
-                        "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
+                        "uuid": "3c776605-6281-43e8-8514-884aa594e173",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1062,7 +1073,7 @@
                     "sequence": 26,
                     "type": "message.state",
                     "data": {
-                        "uuid": "cbbce6ac-f606-4606-838c-39d654c39d94",
+                        "uuid": "3c776605-6281-43e8-8514-884aa594e173",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:31:02+00:00"
@@ -1272,12 +1283,13 @@
                         "avatarUrl": null,
                         "colour": 2
                     },
-                    "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
+                    "sendKey": "0bc500dc-a802-4d10-a0d6-5ef97b9957c3",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "done",
                     "outcomeSummary": "Used the helper.",
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 },
                 {
                     "id": 2,
@@ -1305,12 +1317,13 @@
                         "avatarUrl": null,
                         "colour": 1
                     },
-                    "sendKey": "32334e6a-30e9-44b9-b4af-49c50dcadcc2",
+                    "sendKey": "0bc500dc-a802-4d10-a0d6-5ef97b9957c3",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": "2026-03-02T09:30:31+00:00",
                     "outcome": "not_done",
                     "outcomeSummary": "The name is public API.",
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 }
             ],
             "waitingSendKeys": []

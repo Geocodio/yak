@@ -73,6 +73,11 @@ export function SectionPanel({ section, touch = false, onNavigate, onCollapse }:
                                 >
                                     <Icon size={touch ? 18 : 15} />
                                     <span className="flex-1">{item.label}</span>
+                                    {item.url === prReviews.url() && (operationsPanel?.tuningSuggestions ?? 0) > 0 ? (
+                                        <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-white" data-testid="pr-reviews-suggestions-badge" aria-label={`${operationsPanel?.tuningSuggestions} new review tuning suggestions`}>
+                                            {operationsPanel?.tuningSuggestions}
+                                        </span>
+                                    ) : null}
                                     {trailing[item.url] ? <span className={cn('text-[11.5px] tabular-nums', trailing[item.url]?.className)}>{trailing[item.url]?.text}</span> : null}
                                 </Link>
                             );

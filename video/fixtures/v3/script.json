@@ -2,7 +2,6 @@
   "version": 3,
   "task": { "id": 5487, "repo": "acme/example-site", "pr": 42 },
   "title": "ZIP-level demographics and national benchmarks in the Census guide",
-  "intro": "The Census demographics guide now documents all eleven ACS geography levels, explains ZIP-level data honestly, and shows how to benchmark against national averages.",
   "summary": [
     "Eleven ACS geography levels documented",
     "ZIP vs ZCTA explained, with the no-data case",

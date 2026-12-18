@@ -82,6 +82,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'threads/notes/NotesTray.tsx',
     'threads/output/useNoteModeKeys.ts',
     'threads/panels/changes/DiffViewer.tsx',
+    'threads/panels/review/ReviewPanel.tsx',
 ];
 
 test('no component binds a keydown listener of its own outside the allowlist', () => {

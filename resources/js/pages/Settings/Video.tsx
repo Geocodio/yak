@@ -22,7 +22,7 @@ type Props = PageProps<{
 
 const COLOR_FIELDS: { key: keyof VideoThemeData['colors']; label: string }[] = [
     { key: 'background', label: 'Background' },
-    { key: 'surface', label: 'Chapter card' },
+    { key: 'surface', label: 'Progress bar' },
     { key: 'ink', label: 'Text' },
     { key: 'muted', label: 'Muted text' },
     { key: 'accent', label: 'Accent' },
@@ -93,7 +93,7 @@ export default function Video({ theme, sample, renderPending, previewAvailable }
                             ))}
                         </div>
                         <p className="text-[12px] text-faint">
-                            Accent marks the focused element and the caption rule. Done is the checkmark color on the summary card.
+                            Accent rings the focused element and marks the caption. Progress bar fills along the bottom of the video. Done is the checkmark color on the recap card.
                         </p>
                     </div>
 

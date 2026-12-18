@@ -20,7 +20,7 @@ class RunawayGuard
     public const WALL_CLOCK = 'wall_clock';
 
     /** Task sources of work Yak starts by itself, without a person asking. */
-    public const SELF_STARTED_SOURCES = ['sentry', 'flaky-test', 'ci-failure', 'preview-repair'];
+    public const SELF_STARTED_SOURCES = ['sentry', 'flaky-test', 'ci-failure', 'preview-repair', 'tune-pr-reviews'];
 
     public function check(TaskRun $run, CarbonImmutable $now, int $assistantTurns): ?string
     {

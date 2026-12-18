@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonImmutable;
+use Database\Factories\ReviewAddressItemFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * One item of an address turn's plan: a Yak finding (`finding:<id>`), a teammate's review thread (`thread:<id>`) or
+ * a teammate's changes-requested review body (`review:<id>`). The plan card shows it with what Yak decided and why.
+ *
+ * @property int $id
+ * @property int $thread_id
+ * @property int|null $task_run_id
+ * @property string $repo
+ * @property int $pr_number
+ * @property string $pr_url
+ * @property string $item_key
+ * @property string $kind finding, teammate_thread or teammate_review
+ * @property string $source yak, deep or teammate
+ * @property string|null $author_login
+ * @property string|null $severity
+ * @property bool $is_question
+ * @property string|null $file_path
+ * @property int|null $line_number
+ * @property string $summary
+ * @property string $status
+ * @property string|null $why
+ * @property string|null $sha
+ * @property bool $as_suggested the fix was Yak's own suggestion, applied as written
+ * @property string|null $reply_body
+ * @property string|null $reply_status ready, posting, posted or failed
+ * @property int|null $reply_github_id
+ * @property string|null $reply_error
+ * @property int|null $reply_decided_by_user_id
+ * @property int|null $taken_off_by_user_id
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+class ReviewAddressItem extends Model
+{
+    /** @use HasFactory<ReviewAddressItemFactory> */
+    use HasFactory;
+
+    /** What Yak may set with mark_review_item. */
+    public const MARKS = ['fixing', 'fixed', 'wont_fix', 'handled', 'skipped', 'held'];
+
+    /** Statuses where the item is still Yak's to work on. */
+    public const OPEN_STATUSES = ['queued', 'fixing', 'asking'];
+
+    public const KIND_FINDING = 'finding';
+
+    public const KIND_TEAMMATE_THREAD = 'teammate_thread';
+
+    public const KIND_TEAMMATE_REVIEW = 'teammate_review';
+
+    protected $guarded = [];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_question' => 'boolean',
+            'as_suggested' => 'boolean',
+        ];
+    }
+
+    public function isFromTeammate(): bool
+    {
+        return $this->source === 'teammate';
+    }
+
+    /**
+     * The id of the row the key points at: a finding, a teammate thread or a teammate review.
+     */
+    public function subjectId(): int
+    {
+        return (int) substr($this->item_key, (int) strpos($this->item_key, ':') + 1);
+    }
+}

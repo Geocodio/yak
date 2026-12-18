@@ -24,6 +24,8 @@ use App\Services\Threads\Files\InvalidFilePath;
 use App\Support\ClientApi;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
@@ -54,6 +56,8 @@ return Application::configure(basePath: dirname(__DIR__))
         PollCommand::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // In local development there is no Google sign-in to finish, so a guest goes to the dev sign-in.
+        $middleware->redirectGuestsTo(fn (): string => app()->environment('local') ? route('letmein') : route('login'));
         $middleware->prepend(StampClientProtocol::class);
         // A saved file keeps its trailing newline and edge whitespace byte for byte.
         // A note keeps the lines it pins exactly as they are in the file, blank lines and indentation included. An API request is sent as typed: edge spaces, line breaks and an empty value are part of it.
@@ -91,6 +95,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['secret', 'code']);
         Integration::handles($exceptions);
+
+        // While Reverb restarts, every live event fails to broadcast; browsers catch up over HTTP, so one report a minute is enough.
+        $exceptions->throttle(fn (BroadcastException $e) => Limit::perMinute(1)->by('broadcast-failed'));
 
         // Internal endpoints (forward_auth targets) must return 401, not a login redirect.
         $exceptions->render(function (AuthenticationException $e, Request $request): Response|JsonResponse|SymfonyResponse|null {

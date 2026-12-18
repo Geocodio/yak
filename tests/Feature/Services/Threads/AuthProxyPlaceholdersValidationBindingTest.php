@@ -19,6 +19,17 @@ it('resolves a validation placeholder from exactly the validation address', func
         ->and($this->placeholders->resolve($placeholder, '127.0.0.1'))->toBeNull();
 });
 
+it('resolves a validation placeholder from any address in a comma separated list', function () {
+    config(['yak.threads.auth_proxy_validation_address' => '172.30.0.2, 172.30.0.3,172.30.0.4']);
+    $placeholder = $this->placeholders->issue('validation-7', $this->account, AuthProxyPlaceholders::VALIDATION_BINDING);
+
+    expect($this->placeholders->resolve($placeholder, '172.30.0.2')?->is($this->account))->toBeTrue()
+        ->and($this->placeholders->resolve($placeholder, '172.30.0.3')?->is($this->account))->toBeTrue()
+        ->and($this->placeholders->resolve($placeholder, '172.30.0.4')?->is($this->account))->toBeTrue()
+        ->and($this->placeholders->resolve($placeholder, '172.30.0.5'))->toBeNull()
+        ->and($this->placeholders->resolve($placeholder, ''))->toBeNull();
+});
+
 it('never resolves a thread placeholder issued with the sentinel', function () {
     $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, AuthProxyPlaceholders::VALIDATION_BINDING);
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Settings\AccountController;
+use App\Http\Controllers\Settings\AgentsMdController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Settings\LinearConnectionController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\Settings\PushDeviceController;
 use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
@@ -42,6 +44,9 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('settings/linear', [LinearConnectionController::class, 'update'])->name('settings.linear.update');
     Route::delete('settings/linear', [LinearConnectionController::class, 'disconnect'])->name('settings.linear.disconnect');
 
+    Route::get('settings/agents-md', [AgentsMdController::class, 'edit'])->name('settings.agents-md');
+    Route::put('settings/agents-md/{scope}', [AgentsMdController::class, 'update'])->whereIn('scope', ['team', 'personal'])->name('settings.agents-md.update');
+
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
     Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
@@ -69,6 +74,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
     Route::put('settings/limits', [LimitsController::class, 'update'])->name('settings.limits.update');
     Route::post('settings/limits/reset', [LimitsController::class, 'reset'])->name('settings.limits.reset');
+    Route::get('settings/pr-review', [PrReviewSettingsController::class, 'index'])->name('settings.pr-review');
+    Route::put('settings/pr-review', [PrReviewSettingsController::class, 'update'])->name('settings.pr-review.update');
+    Route::post('settings/pr-review/reset', [PrReviewSettingsController::class, 'reset'])->name('settings.pr-review.reset');
     Route::get('settings/people', [PeopleController::class, 'index'])->name('settings.people');
     Route::patch('settings/people/{user}', [PeopleController::class, 'update'])->name('settings.people.update');
     Route::get('settings/ssh-keys', [SshKeyController::class, 'index'])->name('settings.ssh-keys');

@@ -139,10 +139,8 @@ export {
 export type {
   Block,
   BuildBlocksInput,
-  ChapterBlock,
   ShotBlock,
   SummaryBlock,
-  TitleBlock,
   Timeline,
 } from './v3/blocks';
 export { buildChapters } from './v3/chapters';
