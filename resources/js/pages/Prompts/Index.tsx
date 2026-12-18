@@ -19,6 +19,8 @@ type Props = PageProps<{
     fixtureIndex: number;
     preview: PromptPreview;
     versions: PromptVersionRow[];
+    /** The "Tune PR reviews" suggestion this editor was opened from, with the prompt as it reads after the change. */
+    suggestion: { id: number; title: string; why: string; content: string | null } | null;
 }>;
 
 function readCsrfCookie(): string {
@@ -41,8 +43,8 @@ function computeVariableWarnings(content: string, variables: string[]): { unused
     return { unused, unknown };
 }
 
-export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex: initialFixtureIndex, preview: initialPreview, versions }: Props) {
-    const [content, setContent] = useState(prompt.content);
+export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex: initialFixtureIndex, preview: initialPreview, versions, suggestion }: Props) {
+    const [content, setContent] = useState(suggestion?.content ?? prompt.content);
     const [fixtureIndex, setFixtureIndex] = useState(initialFixtureIndex);
     const [preview, setPreview] = useState<PromptPreview>(initialPreview);
     const [showDiff, setShowDiff] = useState(false);
@@ -53,7 +55,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
     const [previewLoading, setPreviewLoading] = useState(false);
 
     useEffect(() => {
-        setContent(prompt.content);
+        setContent(suggestion?.content ?? prompt.content);
         setFixtureIndex(initialFixtureIndex);
         setPreview(initialPreview);
         setShowDiff(false);
@@ -63,7 +65,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
     const form = useForm({ content: prompt.content });
 
     const save = () => {
-        form.transform(() => ({ content }));
+        form.transform(() => ({ content, suggestion: suggestion?.id }));
         form.put(prompts.update.url(prompt.slug), { preserveScroll: true });
     };
 
@@ -205,6 +207,12 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
                 <PromptSidebar groups={groups} activeSlug={prompt.slug} />
 
                 <div className="flex min-w-0 flex-1 flex-col">
+                    {suggestion !== null && (
+                        <div className="border-b border-hair bg-accent-soft px-4 py-2 text-[12.5px]" data-testid="prompt-suggestion">
+                            <strong className="font-semibold">Suggested change: {suggestion.title}.</strong> {suggestion.content === null ? 'The prompt changed since the suggestion was made, so apply the edit by hand.' : 'The editor holds the prompt with the change made. Check it, then save.'}
+                            <span className="mt-0.5 block text-muted">{suggestion.why}</span>
+                        </div>
+                    )}
                     <div className="flex flex-col gap-1 border-b border-hair px-4 py-2">
                         <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[13px] font-medium">{prompt.label}</span>

@@ -5,6 +5,7 @@ import riskProfile from './risk-profile'
 import approvals from './approvals'
 import runs from './runs'
 import settings from './settings'
+import reviewDeep from './review-deep'
 import config from './config'
 import concerns from './concerns'
 import manifest from './manifest'
@@ -684,6 +685,7 @@ const repos = {
     approvals: Object.assign(approvals, approvals),
     runs: Object.assign(runs, runs),
     settings: Object.assign(settings, settings),
+    reviewDeep: Object.assign(reviewDeep, reviewDeep),
     update: Object.assign(update, update),
     destroy: Object.assign(destroy, destroy),
     toggleActive: Object.assign(toggleActive, toggleActive),

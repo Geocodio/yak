@@ -272,6 +272,44 @@ test.describe('the thread list', () => {
     });
 });
 
+test.describe('rating a finding', () => {
+    test('sends a thumbs up for the finding and says when it stays in Yak', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card');
+        const rating = page.getByTestId('finding-rating-1');
+
+        await rating.getByTestId('finding-rating-up-1').hover();
+        await expect(page.getByRole('tooltip')).toContainText('Saved in Yak only: link GitHub to post it there');
+        await rating.getByTestId('finding-rating-up-1').click();
+
+        expect((await yak.waitForSent('POST', '/review-findings/1/rating')).body).toMatchObject({ value: 'up' });
+    });
+
+    test('asks for a reason on a thumbs down and sends the one that was tapped', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card');
+
+        await page.getByTestId('finding-rating-down-2').click();
+        await expect(page.getByTestId('finding-rating-reasons-2')).toContainText('Noise / nitpick');
+        await page.getByTestId('finding-rating-note-2').fill('Already in the style guide');
+        await page.getByTestId('finding-rating-reason-noise').click();
+
+        expect((await yak.waitForSent('POST', '/review-findings/2/rating')).body).toMatchObject({ value: 'down', reason: 'noise', note: 'Already in the style guide' });
+        await expect(page.getByTestId('finding-rating-reasons-2')).toHaveCount(0);
+    });
+
+    test('keeps the rating and offers a retry when GitHub did not take the reaction', async ({ yak, page }) => {
+        await yak.open('thread/reviews/result-card', (props) => {
+            Object.assign(props.reviews.events[0].findings[0], { rating: { value: 'down', reason: 'wrong', note: null, github: 'failed', postsToGitHub: true } });
+        });
+        const failed = page.getByTestId('finding-rating-failed-1');
+
+        await expect(page.getByTestId('finding-rating-1')).toHaveAttribute('data-value', 'down');
+        await expect(failed).toContainText("GitHub didn't take it");
+        await failed.getByRole('button', { name: 'Retry' }).click();
+
+        expect((await yak.waitForSent('POST', '/review-findings/1/rating')).body).toMatchObject({ value: 'down', reason: 'wrong' });
+    });
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 

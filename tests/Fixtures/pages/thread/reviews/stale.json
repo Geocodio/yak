@@ -693,6 +693,13 @@
                     "findings": [
                         {
                             "id": 1,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            },
                             "severity": "should_fix",
                             "isQuestion": false,
                             "file": "app/Exports/UsageCsv.php",

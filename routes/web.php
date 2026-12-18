@@ -66,8 +66,10 @@ use App\Http\Controllers\PaletteSearchController;
 use App\Http\Controllers\PromptController;
 use App\Http\Controllers\PromptPreviewController;
 use App\Http\Controllers\PromptVersionController;
+use App\Http\Controllers\PrReviews\FindingRatingController;
 use App\Http\Controllers\PrReviews\PrReviewFeedbackController;
 use App\Http\Controllers\PrReviews\PrReviewForPrController;
+use App\Http\Controllers\PrReviews\ReviewTuningSuggestionController;
 use App\Http\Controllers\Repositories\ApprovalSettingsController;
 use App\Http\Controllers\Repositories\BulkRepositoryController;
 use App\Http\Controllers\Repositories\GitHubCiDetectController;
@@ -84,6 +86,7 @@ use App\Http\Controllers\ReviewPillController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\SharedFileController;
 use App\Http\Controllers\SkillController;
 use App\Http\Controllers\SystemController;
@@ -294,6 +297,10 @@ Route::middleware(['auth'])->group(function () {
         ->name('repos.settings.show')
         ->where('repository', '.+')
         ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+    Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
+        ->name('repos.review-deep.update')
+        ->middleware('can:manageRepositories')
+        ->where('repository', '.+');
     Route::patch('repos/{repository}', [RepositoryController::class, 'update'])
         ->name('repos.update')
         ->middleware('can:manageRepositories')
@@ -398,6 +405,10 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
+    Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.apply');
+    Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.dismiss');
+    Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageRepositories')->name('pr-reviews.suggestions.open-pull-request');
+    Route::post('review-findings/{finding}/rating', [FindingRatingController::class, 'store'])->name('review-findings.rating');
     Route::get('pr-reviews/for/{repoSlug}/{prNumber}', [PrReviewForPrController::class, 'show'])
         ->name('pr-reviews.for-pr')
         ->where('repoSlug', '.+')

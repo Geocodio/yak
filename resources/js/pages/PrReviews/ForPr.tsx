@@ -217,7 +217,8 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
     const isEmbed = useEmbed() !== null;
     const [shownIds, setShownIds] = useState<Set<string>>(() => new Set(window.location.hash.startsWith('#run-') ? [window.location.hash.slice(5)] : []));
     const [logTarget, setLogTarget] = useState<RunLogTarget | null>(null);
-    const hasLiveRun = runs.some((run) => run.isLive);
+    // A GitHub reaction that is still being posted: look again until it settles.
+    const hasLiveRun = runs.some((run) => run.isLive || (run.findings?.comments ?? []).some((comment) => comment.finding?.github === 'pending'));
     const poll = usePoll(5000, { only: ['runs', 'pullRequest'] }, { autoStart: false });
     const hasRuns = runs.length > 0;
 

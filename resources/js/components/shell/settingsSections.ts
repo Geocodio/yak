@@ -1,12 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, Gauge, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, Bell, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { channels, prompts, skills, system } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { limits, notifications, video } from '@/routes/settings';
+import { limits, notifications, prReview, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'system';
+export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'system';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -95,6 +95,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 icon: icon(Gauge),
                 description: 'How much Yak runs at once, how long things are kept, and how much it may spend. Only admins see this page. Changes apply to the next sandbox, task or cleanup run.',
                 keywords: ['capacity', 'sandboxes', 'budget', 'retention', 'memory', 'cap'],
+            },
+            {
+                slug: 'pr-review',
+                href: prReview.url(),
+                label: 'PR review',
+                icon: icon(GitPullRequestArrow),
+                description: 'When a pull request gets a deep review, and which specialists run it. Only admins see this page. A repository can override these on its own PR review settings.',
+                keywords: ['deep review', 'specialists', 'threshold', 'models'],
             },
             { slug: 'system', href: system.url(), label: 'System', icon: icon(Activity), description: 'Health and logs of the Yak installation.' },
         ],

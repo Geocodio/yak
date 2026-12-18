@@ -49,7 +49,18 @@ class BuiltInAutomations
         return Repository::query()->selectable()->where('is_active', true)
             ->when($automation === BuiltInAutomation::SentryIssues, fn ($query) => $query->whereJsonLength('sentry_projects', '>', 0))
             ->when($automation === BuiltInAutomation::PreviewRepairs, fn ($query) => $query->where('deployments_enabled', true))
+            ->when($automation === BuiltInAutomation::TunePrReviews, fn ($query) => $query->where('pr_review_enabled', true))
             ->orderBy('slug')->get();
+    }
+
+    /**
+     * The slugs of the repositories the job works in: the ones it can work in and that nobody left out.
+     *
+     * @return list<string>
+     */
+    public function allowedSlugs(BuiltInAutomation $automation): array
+    {
+        return array_values($this->repositories($automation)->reject(fn (Repository $repository): bool => $this->isExcluded($automation, $repository))->map(fn (Repository $repository): string => $repository->slug)->all());
     }
 
     public function isExcluded(BuiltInAutomation $automation, Repository $repository): bool

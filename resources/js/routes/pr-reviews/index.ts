@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
+import suggestions from './suggestions'
 import forPr91cad2 from './for-pr'
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::forPr
@@ -62,6 +63,7 @@ forPr.head = (args: { repoSlug: string | number, prNumber: string | number } | [
 })
 
 const prReviews = {
+    suggestions: Object.assign(suggestions, suggestions),
     forPr: Object.assign(forPr, forPr91cad2),
 }
 

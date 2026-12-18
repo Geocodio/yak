@@ -2,6 +2,7 @@ import { cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, ExternalLink, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { Prose } from '@/components/Prose';
+import { FindingRating } from '@/components/prReviews/FindingRating';
 import { clockTime, codeParts, SEVERITY_DOT, shownFindings } from '@/components/threads/reviews/reviewWords';
 import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panels/review/reviewFocus';
 import type { ReviewEvent, ReviewFindingLine } from '@/types/reviews';
@@ -34,15 +35,18 @@ export function FindingLine({ finding, pullRequest }: { finding: ReviewFindingLi
         <li className="flex gap-2.5 px-3 py-2" data-testid={`review-finding-${finding.id}`} data-severity={finding.severity}>
             <span aria-hidden className={cn('mt-[7px] size-1.5 shrink-0 rounded-pill', finding.isQuestion ? 'border border-faint bg-transparent' : SEVERITY_DOT[finding.severity])} />
             <div className="min-w-0 flex-1">
-                {actions === null ? (
-                    <div className="truncate font-mono text-[12px] text-muted" title={place}>
-                        {place}
-                    </div>
-                ) : (
-                    <button type="button" onClick={() => actions.openFinding(pullRequest, finding.id)} className="block max-w-full cursor-pointer truncate text-left font-mono text-[12px] text-muted hover:text-accent-text hover:underline" title={`Show ${place} in the code`} data-testid={`review-finding-open-${finding.id}`}>
-                        {place}
-                    </button>
-                )}
+                <div className="flex items-center gap-2">
+                    {actions === null ? (
+                        <div className="min-w-0 flex-1 truncate font-mono text-[12px] text-muted" title={place}>
+                            {place}
+                        </div>
+                    ) : (
+                        <button type="button" onClick={() => actions.openFinding(pullRequest, finding.id)} className="block min-w-0 flex-1 cursor-pointer truncate text-left font-mono text-[12px] text-muted hover:text-accent-text hover:underline" title={`Show ${place} in the code`} data-testid={`review-finding-open-${finding.id}`}>
+                            {place}
+                        </button>
+                    )}
+                    <FindingRating findingId={finding.id} rating={finding.rating} />
+                </div>
                 <p className="m-0 mt-0.5 text-[13px] leading-snug text-body">
                     <span className="sr-only">{finding.isQuestion ? 'Question: ' : finding.severity === 'must_fix' ? 'Must fix: ' : finding.severity === 'should_fix' ? 'Should fix: ' : 'Nit: '}</span>
                     <Sentence text={finding.body} />

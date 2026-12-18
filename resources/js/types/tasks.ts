@@ -1,4 +1,5 @@
 import type { PersonRef } from '@/types/people';
+import type { FindingRating } from '@/types/reviews';
 import type { TaskStatus } from '@/lib/status';
 
 export type TaskPr = {
@@ -274,6 +275,8 @@ export type DeploymentData = {
 } | null;
 
 export type FindingComment = {
+    /** The finding row of this comment, with the viewer's rating (only on a pull request's review page); null for data older than finding rows. */
+    finding?: ({ id: number } & FindingRating) | null;
     severity: 'must_fix' | 'should_fix' | 'consider' | string;
     path: string | null;
     line: number | null;

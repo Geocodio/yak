@@ -7,6 +7,8 @@ use App\Models\BranchDeployment;
 use App\Models\Observation;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\ReviewTuningSuggestion;
+use App\Models\User;
 
 /**
  * The Operations panel's live counts.
@@ -19,9 +21,13 @@ final class OperationsPanelData
      *     deploymentsRunning: int,
      *     prReviewsOpen: int,
      *     observationsNew: int,
+     *     tuningSuggestions: int,
      * }
+     *
+     * `tuningSuggestions` is how many suggestions of the weekly "Tune PR reviews" check wait for an answer; only an
+     * admin sees a number, because only an admin can answer.
      */
-    public static function for(): array
+    public static function for(?User $viewer = null): array
     {
         return [
             'counts' => [
@@ -39,6 +45,7 @@ final class OperationsPanelData
             'deploymentsRunning' => BranchDeployment::query()->where('status', DeploymentStatus::Running->value)->count(),
             'prReviewsOpen' => PrReview::query()->whereNull('dismissed_at')->whereNull('pr_closed_at')->count(),
             'observationsNew' => Observation::query()->where('created_at', '>=', now()->subDay())->count(),
+            'tuningSuggestions' => $viewer?->isAdmin() === true ? ReviewTuningSuggestion::query()->new()->count() : 0,
         ];
     }
 }
