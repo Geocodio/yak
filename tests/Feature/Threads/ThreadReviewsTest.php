@@ -303,15 +303,12 @@ it('is careful, with the reason, when a review called for a deep review', functi
     'the planner failed' => [['pipeline' => ['decision' => ['ran' => false, 'skip' => 'planner_failed']]]],
 ]);
 
-it('is careful for a must-fix finding, high risk and unknown risk', function (string $risk, string $code) {
-    $review = threadPostedReview(['risk_assessment' => ['risk' => $risk]]);
+it('is careful for a must-fix finding and high risk', function () {
+    $review = threadPostedReview(['risk_assessment' => ['risk' => 'high']]);
     threadReviewFinding($review, ['severity' => 'must_fix', 'resolution_status' => 'fixed']);
 
-    expect(array_column(threadReviewRow()['tier']['reasons'], 'code'))->toContain('must_fix')->toContain($code);
-})->with([
-    'high' => ['high', 'high_risk'],
-    'unknown' => ['unknown', 'unknown_risk'],
-]);
+    expect(array_column(threadReviewRow()['tier']['reasons'], 'code'))->toBe(['must_fix', 'high_risk']);
+});
 
 it('is careful for a risk stored as unknown or empty', function (?string $risk) {
     threadPostedReview(['risk_assessment' => ['event' => 'COMMENT', 'risk' => $risk]]);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bySeverity, codeParts, combineGlyphs, elapsedText, glyphLabel, hasLimitLifted, initialsOfLogin, placeByTime, shownFindings, skipText, stoppedSentence } from './reviewWords.ts';
+import { bySeverity, codeParts, combineGlyphs, deepSummary, elapsedText, glyphLabel, hasLimitLifted, initialsOfLogin, placeByTime, shownFindings, skipText, stoppedSentence } from './reviewWords.ts';
 
 const finding = (id, severity, isQuestion = false) => ({ id, severity, isQuestion, file: 'a.php', line: id, body: 'x', proof: null });
 
@@ -81,4 +81,10 @@ test('combines the chips of several pull requests into one', () => {
     assert.equal(combineGlyphs([null, undefined]), null);
     assert.deepEqual(combineGlyphs([{ tone: 'ok', mustFix: 0, activity: null }, { tone: 'fail', mustFix: 2, activity: 'held' }, { tone: 'warn', mustFix: 1, activity: 'running' }]), { tone: 'fail', mustFix: 3, activity: 'running' });
     assert.deepEqual(combineGlyphs([{ tone: null, mustFix: 0, activity: 'limit' }]), { tone: null, mustFix: 0, activity: 'limit' });
+});
+
+test('says what a finished deep review added and withdrew', () => {
+    assert.equal(deepSummary(1, 1), 'added 1 finding, withdrew 1 finding');
+    assert.equal(deepSummary(2, 0), 'added 2 findings');
+    assert.equal(deepSummary(0, 3), 'added nothing, withdrew 3 findings');
 });

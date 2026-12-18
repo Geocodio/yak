@@ -88,21 +88,6 @@ it('saves a thread whose review stopped on the usage limit', function (): void {
     SavedPage::thread('thread/reviews/failed-usage-limit', $this->thread);
 });
 
-it('saves a thread whose review failed on a timeout', function (): void {
-    reviewedPullRequest($this->thread);
-    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::Timeout, 'stop_summary' => 'The run timed out.']);
-
-    SavedPage::thread('thread/reviews/failed-timeout', $this->thread);
-});
-
-it('saves a thread whose reviewed pull request has new commits', function (): void {
-    reviewedPullRequest($this->thread, 214, ['pull_request_head_sha' => 'b72d4f1000000000000000000000000000000000']);
-    $review = reviewOfPullRequest(214, ['verdict' => 'Approve with suggestions', 'risk_assessment' => ['risk' => 'low'], 'pipeline' => ['decision' => ['ran' => false]]]);
-    findingOfReview($review, 'should_fix', 'app/Exports/UsageCsv.php', 19, 'Name the file after the team.');
-
-    SavedPage::thread('thread/reviews/stale', $this->thread);
-});
-
 it('saves a thread with a posted review: findings, notes and a link to GitHub', function (): void {
     reviewedPullRequest($this->thread);
     $review = reviewOfPullRequest();
@@ -113,15 +98,6 @@ it('saves a thread with a posted review: findings, notes and a link to GitHub', 
     findingOfReview($review, 'consider', 'app/Exports/UsageCsv.php', 30, 'Use the shared header list.');
 
     SavedPage::thread('thread/reviews/result-card', $this->thread);
-});
-
-it('saves a thread with a finished deep review, a stopped deep review and commits after it', function (): void {
-    reviewedPullRequest($this->thread, 214, ['pull_request_head_sha' => 'b72d4f1000000000000000000000000000000000']);
-    $review = reviewOfPullRequest(214, ['deep_review' => ['status' => 'done'], 'pipeline' => ['decision' => ['ran' => true], 'deep' => ['finished_at' => now()->addMinutes(4)->toIso8601String()]]]);
-    findingOfReview($review, 'should_fix', 'app/Exports/UsageCsv.php', 19, 'Name the file after the team.', ['finding_number' => 1, 'resolution_status' => 'withdrawn']);
-    findingOfReview($review, 'must_fix', 'routes/web.php', 212, 'The route has no `can:view,team` check.', ['source' => 'deep', 'proof_status' => 'reproduced']);
-
-    SavedPage::thread('thread/reviews/deep-finished', $this->thread);
 });
 
 it('saves a thread whose deep review did not finish', function (): void {

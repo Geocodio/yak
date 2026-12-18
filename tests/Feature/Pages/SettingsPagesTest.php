@@ -263,7 +263,6 @@ it('saves the limits page', function (): void {
 });
 
 it('saves the PR review settings page', function (): void {
-
     SavedPage::matches('settings/pr-review', $this->get(route('settings.pr-review')));
 });
 

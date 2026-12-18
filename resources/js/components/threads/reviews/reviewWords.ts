@@ -211,3 +211,12 @@ export function combineGlyphs(glyphs: (ReviewGlyph | null | undefined)[]): Revie
 
     return tone === null && activity === null ? null : { tone, mustFix: present.reduce((sum, glyph) => sum + glyph.mustFix, 0), activity };
 }
+
+function findingCount(count: number): string {
+    return `${count} finding${count === 1 ? '' : 's'}`;
+}
+
+/** What a finished deep review did: the findings it added and the ones it withdrew. */
+export function deepSummary(added: number, withdrawn: number): string {
+    return [added > 0 ? `added ${findingCount(added)}` : 'added nothing', withdrawn > 0 ? `withdrew ${findingCount(withdrawn)}` : null].filter((part): part is string => part !== null).join(', ');
+}

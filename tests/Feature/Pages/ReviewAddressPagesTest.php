@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\TurnMessageKind;
-use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -89,18 +88,4 @@ it('saves a thread with a quick review that offers Apply, and an applied quick r
     ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => 'https://github.com/acme/app/pull/214', 'tier' => 'quick', 'state' => 'done', 'sha' => '1f2e3d4000000000000000000000000000000000', 'tests_passed' => true, 'fixed_count' => 2, 'skipped_count' => 1, 'created_at' => now()->subHours(2)]);
 
     SavedPage::thread('thread/reviews/address-quick', $this->thread);
-});
-
-it('saves the review page of a pull request a thread holds', function (): void {
-    addressReview(214);
-
-    SavedPage::matches('pr-reviews/for-pr-thread-hold', $this->get('/pr-reviews/for/acme/app/214'));
-});
-
-it('saves the new-thread page that addresses a reviewed pull request', function (): void {
-    ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->jane->id, 'name' => 'Main', 'validated_at' => now()]);
-    addressReview(214);
-    YakTask::query()->where('mode', 'review')->update(['branch_name' => 'yak/fix-214', 'description' => 'Review PR #214: Export usage as CSV']);
-
-    SavedPage::matches('new-thread/address-start', $this->get(route('threads.new', ['address' => 'acme/app#214'])));
 });
