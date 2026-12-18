@@ -9,6 +9,7 @@ use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskStatus;
+use App\Jobs\SendNotificationJob;
 use App\Models\Artifact;
 use App\Models\DailyCost;
 use App\Models\Repository;
@@ -16,6 +17,7 @@ use App\Services\ArtifactPersister;
 use App\Services\ConcernsDraft;
 use App\Services\ConfigPullRequests;
 use App\Services\RepositoryConfig;
+use App\Services\ReviewTuning\ReviewTuningSuggestions;
 use App\Services\SandboxArtifactCollector;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
@@ -99,6 +101,27 @@ trait FinishesResearchRuns
         }
     }
 
+    /**
+     * Keeps the suggestions of a "Tune PR reviews" run and tells the admins once. The text of an answer that cannot be
+     * read stays in the summary for a person to see.
+     */
+    private function keepTuningSuggestions(string $output): string
+    {
+        try {
+            $kept = app(ReviewTuningSuggestions::class)->store($this->task, $output);
+        } catch (\Throwable $e) {
+            TaskLogger::error($this->task, 'Review tuning suggestions rejected', ['error' => $e->getMessage(), 'raw_output' => mb_substr($output, 0, 10000)]);
+
+            return "\n\nNo suggestions were kept: " . $e->getMessage();
+        }
+
+        if ($kept->isNotEmpty()) {
+            SendNotificationJob::dispatch($this->task, NotificationType::TuningSuggestions, $kept->count() . ($kept->count() === 1 ? ' new suggestion' : ' new suggestions') . ' for the PR reviews: ' . route('pr-reviews', ['tab' => 'suggestions']), personalize: false);
+        }
+
+        return "\n\nKept {$kept->count()} suggestion(s) for an admin to review.";
+    }
+
     private function handleSuccess(Repository $repository, AgentRunResult $result, SandboxShell $sandbox, string $containerName): void
     {
         $summary = $result->resultSummary;
@@ -121,6 +144,10 @@ trait FinishesResearchRuns
                     'raw_output' => mb_substr($result->resultSummary, 0, 10000),
                 ]);
             }
+        }
+
+        if (($context['tune_pr_reviews'] ?? false) === true) {
+            $summary .= $this->keepTuningSuggestions($summary);
         }
 
         $artifact = $this->collectHtmlArtifact($sandbox, $containerName);

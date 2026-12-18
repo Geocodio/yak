@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 2,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -257,6 +258,10 @@
                 "down": 1
             }
         ],
+        "tuning": {
+            "suggestions": [],
+            "applied": []
+        },
         "filters": {
             "repo": "",
             "severity": "",

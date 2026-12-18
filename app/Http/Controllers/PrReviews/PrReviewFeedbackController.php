@@ -4,6 +4,7 @@ namespace App\Http\Controllers\PrReviews;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PrReviewInProgressData;
+use App\Http\Resources\ReviewTuningData;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
@@ -34,6 +35,7 @@ class PrReviewFeedbackController extends Controller
         $sort = $request->string('sort', 'submitted_at')->toString();
         $dir = $request->string('dir', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
         $tab = $request->string('tab', 'all')->toString();
+        $tab = $tab === 'suggestions' && $request->user()?->isAdmin() !== true ? 'all' : $tab;
 
         $sortColumn = in_array($sort, self::SORTABLE_COLUMNS, true) ? $sort : 'submitted_at';
 
@@ -42,6 +44,8 @@ class PrReviewFeedbackController extends Controller
             'inProgress' => fn () => PrReviewInProgressData::list($repo),
             'stats' => fn () => $this->stats(),
             'reviewerStats' => fn () => $this->reviewerStats(),
+            // Only an admin can answer a suggestion, so only an admin is sent them.
+            'tuning' => fn (): ?array => $request->user()?->isAdmin() === true ? ReviewTuningData::forAdmin() : null,
             'filters' => [
                 'repo' => $repo,
                 'severity' => $severity,

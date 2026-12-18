@@ -237,7 +237,7 @@ class VisibilityRoutes
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             'repos', 'repos.create', 'repos.store', 'repos.bulk-store', 'repos.adding', 'repos.github-search', 'repos.github-detect', 'repos.edit', 'repos.runs.index', 'repos.runs.retry',
             'repos.update', 'repos.destroy', 'repos.toggle-active', 'repos.rerun-setup', 'repos.config.refresh',
-            'repos.config.migrate', 'repos.review-open-prs', 'repos.concerns.draft', 'repos.risk-profile.show',
+            'repos.config.migrate', 'repos.review-open-prs', 'repos.review-deep.update', 'repos.concerns.draft', 'repos.risk-profile.show',
             'repos.rebuild-deployments', 'repos.manifest.update', 'repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry', 'repos.sentry-alerts.retry',
             'repos.claude-account.update', 'repos.unattended-claude-account.update', 'repos.approvals.show', 'repos.approvals.update', 'repos.approvals.check', 'repos.approvals.review', 'repos.settings.show',
             'skills', 'skills.install', 'skills.update', 'skills.upgrade', 'skills.destroy',
@@ -250,6 +250,10 @@ class VisibilityRoutes
             'settings.linear', 'settings.linear.update', 'settings.linear.disconnect',
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
+            // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
+            'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
+            // A rating of a finding of a review: written for the person who rates, no thread data comes back.
+            'review-findings.rating',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.

@@ -121,4 +121,6 @@ export type OperationsPanelData = {
     deploymentsRunning: number;
     prReviewsOpen: number;
     observationsNew: number;
+    /** Suggestions of the weekly review tuning check that wait for an answer; zero unless the person is an admin. */
+    tuningSuggestions: number;
 };

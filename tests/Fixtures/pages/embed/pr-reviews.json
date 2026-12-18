@@ -92,6 +92,7 @@
             "mostDownvotedCategory": null
         },
         "reviewerStats": [],
+        "tuning": null,
         "filters": {
             "repo": "",
             "severity": "",
