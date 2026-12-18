@@ -4,6 +4,7 @@ use App\Actions\EnqueuePrReview;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\Enums\TaskMode;
+use App\Jobs\FinishFirstReviewStatusJob;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\Repository;
@@ -12,6 +13,7 @@ use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\StaleDeepReviews;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 const STALE_PR_URL = 'https://github.com/acme/app/pull/7';
 
@@ -31,6 +33,7 @@ function staleReview(string $sha, string $deepStatus, array $deep = []): PrRevie
 }
 
 it('cancels a pending or held deep review of an older commit and completes its check as superseded', function (array $deep) {
+    Queue::fake([FinishFirstReviewStatusJob::class]);
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     $stale = staleReview('old', 'pending', $deep);
 
@@ -44,10 +47,24 @@ it('cancels a pending or held deep review of an older commit and completes its c
         && str_ends_with($request->url(), '/repos/acme/app/check-runs/77')
         && $request['conclusion'] === 'neutral'
         && $request['output']['title'] === 'Superseded by a newer review');
+    Queue::assertPushed(FinishFirstReviewStatusJob::class, fn (FinishFirstReviewStatusJob $job): bool => $job->prReviewId === $stale->id && $job->state === 'failed');
 })->with([
     'pending' => [[]],
     'held' => [['held' => ['account' => 'a', 'percent' => 90, 'until' => '2027-01-01T00:00:00+00:00']]],
 ]);
+
+it('says on the first review that the cancelled deep review did not finish', function () {
+    Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
+    $stale = staleReview('old', 'cancelled', ['fast_github_review_id' => 7001, 'fast' => ['body' => 'First findings.']]);
+    $stale->update(['repo' => 'app']);
+
+    app()->call([new FinishFirstReviewStatusJob($stale->id, 'failed'), 'handle']);
+
+    Http::assertSent(fn ($request) => $request->method() === 'PUT'
+        && str_ends_with($request->url(), '/pulls/7/reviews/7001')
+        && str_contains((string) $request['body'], 'did not finish')
+        && str_ends_with((string) $request['body'], 'First findings.'));
+});
 
 it('leaves running, finished and same-commit deep reviews alone', function () {
     Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);

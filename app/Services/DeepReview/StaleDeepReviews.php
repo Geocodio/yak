@@ -2,6 +2,7 @@
 
 namespace App\Services\DeepReview;
 
+use App\Jobs\FinishFirstReviewStatusJob;
 use App\Models\PrReview;
 use App\Models\PrReviewCandidate;
 use App\Models\YakTask;
@@ -9,7 +10,7 @@ use App\Models\YakTask;
 /**
  * A deep review belongs to the commit it was planned on. When a newer review round starts for the pull request, a deep
  * review of an older commit that has not started (pending, or held until the usage window resets) is cancelled, so it
- * never posts against a stale commit. What an earlier deep review proved goes to the new round as hints.
+ * never posts against a stale commit, and its first review's status line says it stands alone. What an earlier deep review proved goes to the new round as hints.
  */
 class StaleDeepReviews
 {
@@ -42,6 +43,9 @@ class StaleDeepReviews
                 if ($review->task instanceof YakTask) {
                     app(ReviewCheck::class)->superseded($review->task);
                 }
+
+                // The first review still says a deeper review is coming; it now stands alone.
+                FinishFirstReviewStatusJob::dispatch($review->id, 'failed');
 
                 $cancelled++;
             });
