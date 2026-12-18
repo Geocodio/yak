@@ -183,6 +183,18 @@ test.describe('a thread in a public repo', () => {
     });
 });
 
+test.describe('a thread in a public repo on a phone', () => {
+    test.use(phone);
+
+    test('a tap on the badge opens the limits', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+
+        await page.getByTestId('thread-header-phone-meta').getByTestId('public-repo-trigger').tap();
+
+        await expect(page.getByTestId('public-repo-tooltip')).toContainText('Off for public repos');
+    });
+});
+
 test.describe('a thread that is not in a public repo, or has no limits', () => {
     test('shows no badge, strip, list or card', async ({ yak, page }) => {
         await yak.open('thread/cards/ready-for-pull-request');
