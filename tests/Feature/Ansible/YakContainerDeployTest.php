@@ -107,6 +107,15 @@ it('lets the worker requeue orphans only after a transition or with no retiring 
     expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0');
 });
 
+it('sends live updates from the workers through nginx in the web container, where Reverb runs', function () use ($workerTasks) {
+    $env = $workerTasks()[0]['community.docker.docker_container']['env'];
+    $nginx = (string) file_get_contents(base_path('docker/nginx-locations.conf'));
+
+    expect($env['REVERB_HOST'])->toBe('{{ yak_container_name }}')
+        ->and($env['REVERB_PORT'])->toBe('80')
+        ->and($nginx)->toMatch('~location /apps/ \{\s+proxy_pass http://127\.0\.0\.1:8080;~');
+});
+
 it('asserts the worker container reaches the auth proxy from its own address', function () use ($workerTasks) {
     $check = collect($workerTasks())->firstWhere('name', 'Assert the Yak worker container reaches the auth proxy from its yak-app address');
 
