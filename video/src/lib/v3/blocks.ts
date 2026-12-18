@@ -1,7 +1,7 @@
 import type { ManifestShot, Rect, Script, ScriptShot, Voiceover } from './types';
 import { BROWSER_BAR_HEIGHT, DEFAULT_FPS, voiceoverSeconds } from './types';
 
-export const WPM = 165;
+export const WPM = 145;
 export const READING_MINIMUM_SECONDS = 1.2;
 export const READING_PAD_SECONDS = 0.5;
 
@@ -13,25 +13,27 @@ export const READING_PAD_SECONDS = 0.5;
 export const TIMING = {
   shot: {
     /** The hold on the result after the action, before the next shot. */
-    holdMin: 1.0,
-    holdMax: 2.5,
+    holdMin: 1.15,
+    holdMax: 2.9,
     /** A focused shot holds long enough for the camera to settle on the result. */
-    focusHoldMin: 1.6,
+    focusHoldMin: 1.85,
+    /** The last shot lingers on the final result before the recap takes over. */
+    finalHold: 0.8,
     voiceoverPad: 0.4,
     voiceoverLead: 0.15,
   },
-  summary: { base: 2.2, perBullet: 0.35, ceiling: 5.0, voiceoverPad: 0.6, bulletStagger: 0.15 },
+  summary: { base: 2.6, perBullet: 0.4, ceiling: 5.8, voiceoverPad: 0.6, bulletStagger: 0.18 },
   /** Idle stretches (typing, loading, settling) play at least this much faster. */
-  gap: { speed: 3, maxSpeed: 8, maxSeconds: 0.8 },
+  gap: { speed: 3, maxSpeed: 8, maxSeconds: 0.9 },
   /** A shorter cut is hard to follow; its holds share out the difference. */
   minimumCutSeconds: 10,
-  crossfadeSeconds: 0.3,
-  fadeOutSeconds: 0.3,
-  zoomSeconds: 0.7,
+  crossfadeSeconds: 0.35,
+  fadeOutSeconds: 0.35,
+  zoomSeconds: 0.8,
   captionFadeSeconds: 0.25,
 } as const;
 
-/** Reading time = words / 165 wpm * 60 s + 0.5 s, never below 1.2 s. */
+/** Reading time = words / 145 wpm * 60 s + 0.5 s, never below 1.2 s. */
 export function readingSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(READING_MINIMUM_SECONDS, (words / WPM) * 60 + READING_PAD_SECONDS);
@@ -154,7 +156,7 @@ export type BuildBlocksInput = {
 
 /**
  * How long a shot holds its result: whatever reading time the caption still
- * needs once the action has played, between 1 and 2.5 s, and long enough for
+ * needs once the action has played, between 1.15 and 2.9 s, and long enough for
  * the camera to settle when the shot zooms onto a focus.
  */
 export function holdSeconds(say: string, playSeconds: number, rect: Rect | null | undefined, runsOn = false): number {
@@ -208,13 +210,14 @@ export function buildBlocks(input: BuildBlocksInput): Timeline {
     .filter((item): item is { shot: ScriptShot; manifestShot: ManifestShot } => item.manifestShot !== undefined);
   for (const [index, { shot, manifestShot }] of present.entries()) {
     const runsOn = present[index + 1]?.manifestShot.joined === true;
+    const finalHold = index === present.length - 1 ? TIMING.shot.finalHold : 0;
     const segments = clipSegments(manifestShot.start, Math.max(manifestShot.start, manifestShot.end), manifestShot.gaps ?? []);
     const playSeconds = playedSeconds(segments);
     const lineSeconds = voiceoverSeconds(voiceover, shot.id);
     const readable = Math.max(
       playSeconds + holdSeconds(shot.say, playSeconds, manifestShot.rect, runsOn),
       lineSeconds === null ? 0 : TIMING.shot.voiceoverLead + lineSeconds + TIMING.shot.voiceoverPad,
-    );
+    ) + finalHold;
     planned.push({ shot, manifestShot, segments, playSeconds, readable, runsOn });
   }
 

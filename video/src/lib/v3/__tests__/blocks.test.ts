@@ -112,13 +112,20 @@ describe('shot timing', () => {
     expect(block.durationSeconds).toBeCloseTo(TIMING.crossfadeSeconds + 3 + TIMING.shot.holdMin, 1);
   });
 
+  it('lingers on the last shot before the recap', () => {
+    const m = manifest();
+    m.shots = m.shots.map((s) => ({ ...s, end: 6 }));
+    const shots = shotBlocks(build(script(), m).blocks);
+    expect(shots[2].holdSeconds).toBeCloseTo(shots[1].holdSeconds + TIMING.shot.finalHold, 1);
+  });
+
   it('holds a focused shot long enough for the camera to settle', () => {
     const m = manifest();
     m.shots = m.shots.map((s) => ({ ...s, end: 6 }));
     expect(firstShot(build(script(), m).blocks).holdSeconds).toBeCloseTo(TIMING.shot.focusHoldMin, 1);
   });
 
-  it('holds longer when the caption still needs reading time, up to 2.5 s', () => {
+  it('holds longer when the caption still needs reading time, up to 2.9 s', () => {
     const say = Array.from({ length: 6 }, () => 'word').join(' ');
     expect(holdSeconds(say, 0.5, null)).toBeCloseTo(readingSeconds(say) - 0.5, 6);
     expect(holdSeconds(`${say} ${say}`, 0, null)).toBe(TIMING.shot.holdMax);
@@ -199,7 +206,7 @@ describe('clip segments', () => {
       { outStart: 0.5, srcStart: 0.5, srcEnd: 1, speed: 3 },
       { outStart: 0.5 + 0.5 / 3, srcStart: 1, srcEnd: 2, speed: 1 },
     ]);
-    expect(clipSegments(0, 4, [[0, 4]])[0].speed).toBe(5);
+    expect(clipSegments(0, 4.5, [[0, 4.5]])[0].speed).toBe(5);
     expect(clipSegments(0, 20, [[0, 20]])[0].speed).toBe(8);
   });
 
@@ -223,9 +230,9 @@ describe('clip segments', () => {
 });
 
 describe('recap timing', () => {
-  it('is 2.2 s plus 0.35 s per bullet, capped at 5 s', () => {
+  it('is 2.6 s plus 0.4 s per bullet, capped at 5.8 s', () => {
     const three = summary(build(script({ summary: ['a', 'b', 'c'] }), manifest()).blocks);
-    expect(three.durationSeconds).toBeCloseTo(TIMING.crossfadeSeconds + 2.2 + 3 * 0.35, 1);
+    expect(three.durationSeconds).toBeCloseTo(TIMING.crossfadeSeconds + 2.6 + 3 * 0.4, 1);
     const many = summary(build(script({ summary: Array.from({ length: 12 }, (_, i) => `b${i}`) }), manifest()).blocks);
     expect(many.durationSeconds).toBeCloseTo(TIMING.crossfadeSeconds + TIMING.summary.ceiling, 1);
   });

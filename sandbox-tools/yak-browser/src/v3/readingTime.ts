@@ -1,10 +1,10 @@
 import type { Action, Script } from './types.ts';
 
-const WORDS_PER_MINUTE = 165;
+const WORDS_PER_MINUTE = 145;
 const READING_PAD_SECONDS = 0.5;
 const READING_FLOOR_SECONDS = 1.2;
 
-/** Mirrors video/src/lib/v3/blocks.ts: words / 165 wpm x 60 s + 0.5 s, with a 1.2 s floor. */
+/** Mirrors video/src/lib/v3/blocks.ts: words / 145 wpm x 60 s + 0.5 s, with a 1.2 s floor. */
 export function readingTimeSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter((w) => w.length > 0).length;
   return Math.max(READING_FLOOR_SECONDS, (words / WORDS_PER_MINUTE) * 60 + READING_PAD_SECONDS);
@@ -35,16 +35,17 @@ export const MINIMUM_CUT_SECONDS = 10;
 
 /**
  * Estimate of the cut (video/src/lib/v3/blocks.ts) before anything is
- * recorded: each shot's action with its gaps sped up, a 1-2.5 s hold, a
- * 0.3 s crossfade between shots, and the recap card.
+ * recorded: each shot's action with its gaps sped up, a 1.15-2.9 s hold, a
+ * 0.35 s crossfade between shots, a longer last hold, and the recap card.
  */
 export function estimatedCutSeconds(script: Script): number {
   const shots = script.shots.reduce((total, shot) => {
     const play = (Array.isArray(shot.do) ? shot.do : []).reduce((sum, action, i) => sum + actionSeconds(action, i === 0), 0);
-    const hold = clamp(readingTimeSeconds(shot.say) - play, shot.focus === undefined ? 1.0 : 1.6, 2.5);
+    const hold = clamp(readingTimeSeconds(shot.say) - play, shot.focus === undefined ? 1.15 : 1.85, 2.9);
     return total + play + hold;
   }, 0);
-  const crossfades = script.shots.length * 0.3;
-  const recap = Math.min(5, 2.2 + 0.35 * script.summary.length) + 0.3;
-  return Math.max(MINIMUM_CUT_SECONDS, shots + crossfades + recap);
+  const finalHold = script.shots.length > 0 ? 0.8 : 0;
+  const crossfades = script.shots.length * 0.35;
+  const recap = Math.min(5.8, 2.6 + 0.4 * script.summary.length) + 0.35;
+  return Math.max(MINIMUM_CUT_SECONDS, shots + finalHold + crossfades + recap);
 }

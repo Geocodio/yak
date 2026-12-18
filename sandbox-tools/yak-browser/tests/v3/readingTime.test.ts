@@ -9,9 +9,9 @@ test('reading time has a 1.2 s floor', () => {
   assert.strictEqual(readingTimeSeconds('   '), 1.2);
 });
 
-test('reading time is words / 165 wpm plus 0.5 s', () => {
-  const words = new Array(33).fill('word').join(' ');
-  // 33 / 165 * 60 = 12 s, + 0.5
+test('reading time is words / 145 wpm plus 0.5 s', () => {
+  const words = new Array(29).fill('word').join(' ');
+  // 29 / 145 * 60 = 12 s, + 0.5
   assert.ok(Math.abs(readingTimeSeconds(words) - 12.5) < 0.001);
 });
 
