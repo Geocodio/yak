@@ -182,3 +182,16 @@ it('asks the teammates again instead of starting a round Yak must not review, su
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers'));
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/replies') && $request['body'] === 'Fixed.');
 });
+
+it('saves an edited teammate reply as ready, and refuses one already posted', function (): void {
+    $item = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => 'thread:1', 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'reply_body' => 'Old text.', 'reply_status' => 'failed', 'reply_error' => 'The review thread is resolved.']);
+
+    $this->actingAs($this->jane)->put(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'New text.'])->assertRedirect();
+
+    expect($item->refresh())->reply_body->toBe('New text.')->reply_status->toBe('ready')->reply_error->toBeNull();
+
+    $item->update(['reply_status' => 'posted']);
+    $this->actingAs($this->jane)->put(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'Too late.'])->assertStatus(422);
+
+    expect($item->refresh()->reply_body)->toBe('New text.');
+});
