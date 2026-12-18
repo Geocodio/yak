@@ -53,12 +53,23 @@ class RunThreadTaskActionJob extends ThreadActionJob
 
         if ($this->action === self::RETRY) {
             $run->heartbeat('Checking the pull request on GitHub');
+
+            // A cancel that won the race for the row ended the run: nothing is retried.
+            if ($run->status !== 'pending') {
+                return;
+            }
+
             $run->succeed(['sentence' => $actions->retry($thread)->sentence]);
 
             return;
         }
 
         $run->heartbeat('Reading the pull request on GitHub');
+
+        if ($run->status !== 'pending') {
+            return;
+        }
+
         $outcome = $actions->requestReview($thread);
         $reviewThread = $outcome->isNewReview ? $outcome->task->thread : null;
         $user = User::query()->find($this->userId);
@@ -79,6 +90,11 @@ class RunThreadTaskActionJob extends ThreadActionJob
         $taskActions = app(TaskActions::class);
 
         $run->heartbeat('Reading the pull request on GitHub');
+
+        if ($run->status !== 'pending') {
+            return;
+        }
+
         $outcome = $this->action === self::RETRY_TASK ? $taskActions->retry($task) : $taskActions->rerunReview($task);
 
         $run->succeed(['sentence' => $outcome->sentence, 'status' => $outcome->status]);
