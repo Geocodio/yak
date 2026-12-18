@@ -1510,6 +1510,59 @@ GRAPHQL;
         ];
     }
 
+    /**
+     * The App's webhook deliveries since a moment that GitHub counts as failed, newest first. Each attempt is its own
+     * entry; attempts of one event share the `guid`. Throws when GitHub does not answer.
+     *
+     * @return list<array{id: int, guid: string, status: string, status_code: int, event: string, action: ?string, repository_id: ?int}>
+     */
+    public function failedWebhookDeliveries(\DateTimeInterface $since): array
+    {
+        $deliveries = [];
+        $cursor = null;
+
+        do {
+            $response = $this->appClient()
+                ->get('https://api.github.com/app/hook/deliveries', array_filter(['status' => 'failure', 'per_page' => 100, 'cursor' => $cursor]))
+                ->throw();
+
+            foreach ((array) $response->json() as $delivery) {
+                if (CarbonImmutable::parse($delivery['delivered_at'])->lt($since)) {
+                    return $deliveries;
+                }
+
+                $deliveries[] = [
+                    'id' => (int) $delivery['id'],
+                    'guid' => (string) $delivery['guid'],
+                    'status' => (string) $delivery['status'],
+                    'status_code' => (int) $delivery['status_code'],
+                    'event' => (string) $delivery['event'],
+                    'action' => $delivery['action'] ?? null,
+                    'repository_id' => $delivery['repository_id'] ?? null,
+                ];
+            }
+
+            $cursor = preg_match('/[?&]cursor=([^&>]+)[^>]*>; rel="next"/', $response->header('Link'), $match) === 1 ? urldecode($match[1]) : null;
+        } while ($cursor !== null);
+
+        return $deliveries;
+    }
+
+    /** Asks GitHub to send one webhook delivery again. Throws when GitHub refuses. */
+    public function resendWebhookDelivery(int $deliveryId): void
+    {
+        $this->appClient()->post("https://api.github.com/app/hook/deliveries/{$deliveryId}/attempts")->throw();
+    }
+
+    /** A client that signs in as the App itself, for the endpoints that take no installation token. */
+    private function appClient(): PendingRequest
+    {
+        return Http::withToken($this->generateJwt())
+            ->connectTimeout(5)
+            ->timeout(10)
+            ->withHeaders(['Accept' => 'application/vnd.github+json']);
+    }
+
     public function generateJwt(): string
     {
         $appId = (string) config('yak.channels.github.app_id');

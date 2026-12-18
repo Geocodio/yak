@@ -41,6 +41,8 @@ beforeEach(function () {
     config()->set('yak.followup.github_review_triage_enabled', true);
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
+    Http::preventStrayRequests();
+    Http::fake(['api.github.com/repos/*/issues/comments/*/reactions' => Http::response(['id' => 1], 201)]);
 
     // The webhook only acknowledges; ProcessWebhookJob runs the handler, so it stays real while the jobs it queues are faked.
     Queue::fake()->except(ProcessWebhookJob::class);
