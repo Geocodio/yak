@@ -451,6 +451,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -1025,7 +1026,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
     "sharedProps": [
         "errors",
         "userActionRuns",
