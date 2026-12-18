@@ -50,7 +50,12 @@ class ThreadTaskActionController extends Controller
     public function cancelRetry(Thread $thread): RedirectResponse
     {
         return $this->respond($thread, function () use ($thread): null {
-            ActionRuns::latest($thread, self::RETRY_KIND)?->cancel();
+            $run = ActionRuns::latest($thread, self::RETRY_KIND);
+
+            // A run that has reported a step already started its work, so it is left to finish.
+            if ($run?->status === 'pending' && $run->message === null) {
+                $run->cancel();
+            }
 
             return null;
         });

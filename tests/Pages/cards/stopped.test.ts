@@ -107,6 +107,25 @@ test.describe('the stop card', () => {
             await expect(page.getByTestId('stop-retry')).toBeEnabled();
         });
 
+        test('hides Cancel once the job has started', async ({ yak, page }) => {
+            await yak.open('thread/cards/stopped', (props) => {
+                props.actionRuns = { 'task.retry': { ...retryRun('pending')['task.retry'], message: 'Checking the pull request on GitHub' } };
+            });
+
+            await expect(page.getByTestId('stop-retry')).toBeDisabled();
+            await expect(page.getByTestId('stop-cancel-retry')).toHaveCount(0);
+        });
+
+        test('ignores a failed Retry from before this stop', async ({ yak, page }) => {
+            await yak.open('thread/cards/stopped', (props) => {
+                props.stopped = { ...props.stopped!, stoppedAt: new Date(Date.parse(savedPage('thread/cards/stopped').savedAt) - 60_000).toISOString() };
+                props.actionRuns = { 'task.retry': { ...retryRun('failed', 'Yak stopped hearing from this job. Try again.')['task.retry'], finishedAt: new Date(Date.parse(savedPage('thread/cards/stopped').savedAt) - 3_600_000).toISOString() } };
+            });
+
+            await expect(page.getByTestId('stop-retry-failure')).toHaveCount(0);
+            await expect(page.getByTestId('stop-retry')).toHaveText('Retry');
+        });
+
         test('says nothing about a Retry the person took back', async ({ yak, page }) => {
             await yak.open('thread/cards/stopped', (props) => {
                 props.actionRuns = retryRun('failed', 'Cancelled before it started.', { reason: 'cancelled' });

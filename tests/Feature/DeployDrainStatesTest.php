@@ -156,3 +156,23 @@ test('cancelling a retry ends the pending run and its queued job does nothing', 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($run->fresh()->status)->toBe('failed');
 });
+
+test('cancelling a retry leaves a run that already started', function () {
+    Queue::fake();
+    $this->withoutVite();
+    Repository::factory()->create(['slug' => 'web', 'is_active' => true]);
+    $task = YakTask::factory()->failed()->create(['mode' => TaskMode::Fix, 'repo' => 'web', 'pr_url' => null]);
+    $thread = Thread::query()->findOrFail($task->thread_id);
+    $run = ActionRun::factory()->create(['subject_type' => $thread->getMorphClass(), 'subject_id' => $thread->id, 'kind' => 'task.retry', 'status' => 'pending', 'message' => 'Checking the pull request on GitHub']);
+
+    $this->actingAs(User::factory()->create())->delete(route('threads.cancel-retry', $thread))->assertRedirect();
+
+    expect($run->fresh()->status)->toBe('pending');
+});
+
+test('a stop carries when it happened', function () {
+    $task = YakTask::factory()->failed()->create(['completed_at' => now()]);
+    $task->recordStop(TaskStop::yakSideProblem('x'));
+
+    expect(TaskStopSummary::for($task->fresh())['stoppedAt'])->toBe($task->completed_at->toIso8601String());
+});
