@@ -7,6 +7,7 @@ use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 
@@ -50,6 +51,7 @@ class TeammateReviewSync
         $this->storeThreads($slug, $prNumber, $prUrl, $threads, $botLogin);
 
         ThreadPageRevision::bumpForPullRequest($prUrl);
+        rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
     }
 
     /**

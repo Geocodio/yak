@@ -6,6 +6,7 @@ use App\Mcp\Tools\AddRepository;
 use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Mcp\Tools\ApprovePlan;
+use App\Mcp\Tools\AskReviewQuestions;
 use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\FindThreads;
@@ -16,21 +17,25 @@ use App\Mcp\Tools\LinkLinearIssue;
 use App\Mcp\Tools\ListAutomations;
 use App\Mcp\Tools\ListDecisions;
 use App\Mcp\Tools\ListThreads;
+use App\Mcp\Tools\MarkReviewItem;
 use App\Mcp\Tools\MergePullRequest;
 use App\Mcp\Tools\OfferChoice;
 use App\Mcp\Tools\ProposeAutomation;
 use App\Mcp\Tools\ProposePlan;
+use App\Mcp\Tools\QueueReviewReply;
 use App\Mcp\Tools\RaiseDecision;
 use App\Mcp\Tools\ReadThread;
 use App\Mcp\Tools\ReportJointTest;
 use App\Mcp\Tools\ReportNoteOutcome;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\RequestDetails;
+use App\Mcp\Tools\RequestFollowUpReview;
 use App\Mcp\Tools\RequestGitHubLink;
 use App\Mcp\Tools\RequestPreview;
 use App\Mcp\Tools\RequestRefresh;
 use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
+use App\Mcp\Tools\ReviewItems;
 use App\Mcp\Tools\RunAutomation;
 use App\Mcp\Tools\SendApiRequest;
 use App\Mcp\Tools\SendMessage;
@@ -39,11 +44,13 @@ use App\Mcp\Tools\SetMergeOrder;
 use App\Mcp\Tools\SpawnThread;
 use App\Mcp\Tools\ThreadPullRequest;
 use App\Mcp\Tools\ThreadStatus;
+use App\Mcp\Tools\UpdateReviewQuestions;
 use App\Mcp\Tools\UpdateSteps;
 use App\Mcp\Tools\WaitForThread;
 use App\Mcp\Tools\YakTool;
 use App\Models\Thread;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
+use App\Services\Threads\ThreadReviewFlow;
 
 /**
  * The list of Yak tool classes, the one place a thread's runner and the local endpoint both read.
@@ -67,6 +74,15 @@ class YakToolCatalog
         SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
     ];
 
+    /**
+     * The tools of the address turn, listed only while thread reviews are on.
+     *
+     * @var list<class-string<YakTool>>
+     */
+    private const array REVIEW_TOOLS = [
+        ReviewItems::class, MarkReviewItem::class, QueueReviewReply::class, AskReviewQuestions::class, UpdateReviewQuestions::class, RequestFollowUpReview::class,
+    ];
+
     /** @var list<class-string<YakTool>>|null */
     private static ?array $fake = null;
 
@@ -85,7 +101,7 @@ class YakToolCatalog
      */
     public static function all(): array
     {
-        return self::$fake ?? self::TOOLS;
+        return self::$fake ?? (ThreadReviewFlow::enabled() ? [...self::TOOLS, ...self::REVIEW_TOOLS] : self::TOOLS);
     }
 
     public static function find(string $name): ?YakTool

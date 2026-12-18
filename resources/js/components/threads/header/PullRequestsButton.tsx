@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
-import { Link } from '@inertiajs/react';
-import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest } from 'lucide-react';
+import { Link, router } from '@inertiajs/react';
+import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest, ListChecks } from 'lucide-react';
 import { useState } from 'react';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
@@ -10,12 +10,13 @@ import { StateIcon } from '@/components/threads/board/StateIcon';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { show } from '@/routes/threads';
 import { show as showPullRequests } from '@/routes/threads/pull-requests';
+import { address as addressReview } from '@/routes/threads/reviews';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SeveralPullRequestsList } from '@/components/threads/header/merge/PullRequestMenu';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
-import type { ReviewGlyph } from '@/types/reviews';
+import type { ReviewAddress, ReviewGlyph } from '@/types/reviews';
 
 const DOT_CLASS: Record<PullRequestLink['state'], string> = {
     open: 'bg-ok',
@@ -47,7 +48,7 @@ function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateT
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** The reviews of these pull requests, as one chip. */ review?: ReviewGlyph | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback; only while thread reviews are on. */ address?: ReviewAddress; /** The reviews of these pull requests, as one chip. */ review?: ReviewGlyph | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;
@@ -62,6 +63,8 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
     const count = isAllMerged ? `${total} merged` : total === 1 ? '1 pull request' : `${total} pull requests`;
     const [number, noun] = count.split(/ (?=pull requests?$)/);
     const Icon = isAllMerged ? GitMerge : GitPullRequest;
+
+    const addressable = (address?.pullRequests ?? []).filter((entry) => entry.canAddress).reduce((sum, entry) => sum + entry.openItems, 0);
 
     const openAll = () => {
         const { blocked } = openPullRequests(pullRequests);
@@ -163,6 +166,21 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                                         </li>
                                     ))}
                                 </ul>
+                            </div>
+                        )}
+                        {addressable > 0 && address?.isAddressing === false && (
+                            <div className="border-t border-hair py-1">
+                                <MenuLine
+                                    icon={<ListChecks size={14} aria-hidden />}
+                                    onClick={() => {
+                                        flow.setOpenMenu(null);
+                                        router.post(addressReview.url(flow.thread.id), {}, { preserveScroll: true });
+                                    }}
+                                    testId="address-review-feedback"
+                                    trailing={<span className="tnum text-[11.5px] text-muted">{addressable} {addressable === 1 ? 'item' : 'items'}</span>}
+                                >
+                                    Address review feedback
+                                </MenuLine>
                             </div>
                         )}
                         {isBlocked ? (

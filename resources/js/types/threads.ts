@@ -19,6 +19,7 @@ import type {
     WaitingForPlace,
 } from '@/types/redesign';
 import type { ThreadReviews } from '@/types/reviews';
+import type { PickedWork } from '@/types/existing-work';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -559,7 +560,7 @@ export type ThreadMessage = {
     effort: string | null;
     state: 'pending' | 'read' | 'cancelled';
     canEditText: boolean;
-    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | null;
+    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | null;
     sendKey: string | null;
     mode: 'steer' | 'queue' | null;
     sentAt: string;
@@ -683,6 +684,8 @@ export type NewThreadPageData = {
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;
+    /** A reviewed pull request to address, from `?address=owner/repo#N`, with the request filled in. */
+    addressStart?: { work: PickedWork; text: string };
 };
 
 export type StartRepositoryRole = 'changes' | 'context';

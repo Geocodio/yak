@@ -21,6 +21,7 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import type { ActionRun } from '@/types/async';
+import type { PullRequestThreadHold } from '@/types/reviews';
 import type { PrReviewForPrSummary, PrReviewPullRequest, PrReviewRun, PrReviewRunStatus } from '@/types/prReviews';
 
 type Props = PageProps<{
@@ -31,6 +32,8 @@ type Props = PageProps<{
     modelLabels: Record<string, string>;
     /** The latest re-run of the review, while pending or just finished. */
     actionRun: ActionRun | null;
+    /** Whether a thread holds the pull request; only while thread reviews are on. */
+    threadHold?: PullRequestThreadHold | null;
 }>;
 
 const STATUS: Record<PrReviewRunStatus, { label: string; tone: 'ok' | 'fail' | 'info' | 'neutral' }> = {
@@ -208,7 +211,30 @@ function SidePanel({ panel }: { panel: PrReviewPullRequest }) {
     );
 }
 
-export default function ForPr({ pr, runs, pullRequest, description, modelLabels, actionRun }: Props) {
+/** Yak fixes and replies only through a thread that holds the pull request: this says which, or offers to start one. */
+function ThreadHoldCallout({ hold }: { hold: PullRequestThreadHold }) {
+    if (hold.isHeld && hold.threadUrl === null) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-3 border-b border-hair bg-info-soft px-4 py-3 text-[13px] sm:px-5" data-testid="thread-hold-callout" data-held={hold.isHeld}>
+            <span className="min-w-0 flex-1 text-body">{hold.isHeld ? 'A thread holds this pull request.' : 'No thread holds this pull request.'}</span>
+            {hold.isHeld && hold.threadUrl !== null && (
+                <Link href={hold.threadUrl} className={linkButtonClass} data-testid="thread-hold-open">
+                    Open thread
+                </Link>
+            )}
+            {!hold.isHeld && hold.startUrl !== null && (
+                <Link href={hold.startUrl} className={linkButtonClass} data-testid="thread-hold-start">
+                    Work through this review in a thread
+                </Link>
+            )}
+        </div>
+    );
+}
+
+export default function ForPr({ pr, runs, pullRequest, description, modelLabels, actionRun, threadHold = null }: Props) {
     const form = useForm({});
     const isRerunPending = form.processing || actionRun?.status === 'pending';
 
@@ -302,6 +328,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 />
             )}
 
+            {!isEmbed && threadHold !== null && <ThreadHoldCallout hold={threadHold} />}
             {actionRun?.status === 'pending' && (
                 <div className="border-b border-hair px-4 py-3 sm:px-5">
                     <PendingAction run={actionRun} status="Fetching the pull request from GitHub and queueing the review" />

@@ -94,6 +94,8 @@ final class ThreadActionRefused extends RuntimeException
 
     public const GITHUB_TOKEN_NEEDED = 'github_token_needed';
 
+    public const REVIEW_ADDRESS = 'review_address';
+
     /**
      * @param  array<string, mixed>  $details
      */

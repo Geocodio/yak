@@ -1,9 +1,12 @@
-import { cn } from '@geocodio/console-ui';
+import { router } from '@inertiajs/react';
+import { Button, cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, ExternalLink, ScanSearch } from 'lucide-react';
 import { useState } from 'react';
 import { Prose } from '@/components/Prose';
 import { FindingRating } from '@/components/prReviews/FindingRating';
+import { initiallyTicked } from '@/components/threads/reviews/reviewAddress';
 import { clockTime, codeParts, SEVERITY_DOT, shownFindings } from '@/components/threads/reviews/reviewWords';
+import { apply as applyFixes } from '@/routes/threads/reviews';
 import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panels/review/reviewFocus';
 import type { ReviewEvent, ReviewFindingLine } from '@/types/reviews';
 
@@ -27,12 +30,18 @@ function Sentence({ text }: { text: string }) {
     );
 }
 
-export function FindingLine({ finding, pullRequest }: { finding: ReviewFindingLine; pullRequest: ReviewPullRequestRef }) {
+/** A tick box beside a finding, on a quick card that offers Apply. */
+type FindingTick = { ticked: number[]; onToggle: (id: number) => void };
+
+export function FindingLine({ finding, pullRequest, tick }: { finding: ReviewFindingLine; pullRequest: ReviewPullRequestRef; tick?: FindingTick }) {
     const actions = useReviewCodeActions();
     const place = `${finding.file}:${finding.line}`;
 
     return (
         <li className="flex gap-2.5 px-3 py-2" data-testid={`review-finding-${finding.id}`} data-severity={finding.severity}>
+            {tick !== undefined && (
+                <input type="checkbox" checked={tick.ticked.includes(finding.id)} onChange={() => tick.onToggle(finding.id)} aria-label={`Apply the fix at ${place}`} className="mt-[3px] size-4 shrink-0 cursor-pointer accent-[var(--color-accent)]" data-testid={`review-apply-tick-${finding.id}`} />
+            )}
             <span aria-hidden className={cn('mt-[7px] size-1.5 shrink-0 rounded-pill', finding.isQuestion ? 'border border-faint bg-transparent' : SEVERITY_DOT[finding.severity])} />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
@@ -63,7 +72,7 @@ export function FindingLine({ finding, pullRequest }: { finding: ReviewFindingLi
 }
 
 /** A list of findings with its first few shown and the rest behind "N more findings". */
-export function FindingList({ findings, testId, pullRequest }: { findings: ReviewFindingLine[]; testId: string; pullRequest: ReviewPullRequestRef }) {
+export function FindingList({ findings, testId, pullRequest, tick }: { findings: ReviewFindingLine[]; testId: string; pullRequest: ReviewPullRequestRef; tick?: FindingTick }) {
     const [isOpen, setIsOpen] = useState(false);
     const { shown, more } = shownFindings(findings);
 
@@ -72,9 +81,9 @@ export function FindingList({ findings, testId, pullRequest }: { findings: Revie
             {shown.length > 0 && (
                 <ul className="m-0 flex list-none flex-col divide-y divide-hair p-0" data-testid={testId}>
                     {shown.map((finding) => (
-                        <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} />
+                        <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} tick={tick} />
                     ))}
-                    {isOpen && more.map((finding) => <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} />)}
+                    {isOpen && more.map((finding) => <FindingLine key={finding.id} finding={finding} pullRequest={pullRequest} tick={tick} />)}
                 </ul>
             )}
             {more.length > 0 && (
@@ -115,10 +124,14 @@ function LooksGoodToMe({ event, aux }: { event: ReviewEvent; aux: string[] }) {
 
 /**
  * What happened when a review round posted: its verdict, the most severe open findings, the reviewer's notes, and a
- * link to the review on GitHub. It is history, so it holds no counts, spinners or buttons that start work.
+ * link to the review on GitHub. It is history, so it holds no counts, spinners or buttons that start work, except on a
+ * quick review: there the choice lives on the card, with a tick per finding and Apply.
  */
-export function ReviewResultCard({ event }: { event: ReviewEvent }) {
+export function ReviewResultCard({ event, threadId, canApply = false }: { event: ReviewEvent; threadId?: string; canApply?: boolean }) {
     const [isNotesOpen, setIsNotesOpen] = useState(false);
+    const [ticked, setTicked] = useState(() => initiallyTicked(event.findings));
+    const [isApplying, setIsApplying] = useState(false);
+    const tick = canApply && threadId !== undefined ? { ticked, onToggle: (id: number) => setTicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id])) } : undefined;
     const hasNotes = event.summaryHtml.trim() !== '';
     const isClean = event.findings.length === 0 && event.totalFindings === 0;
     const aux = [event.isFollowUp ? 'follow-up review' : 'fast review', event.sha?.slice(0, 7), clockTime(event.at)].filter((part): part is string => part !== undefined && part !== null);
@@ -141,7 +154,7 @@ export function ReviewResultCard({ event }: { event: ReviewEvent }) {
             )}
             {event.findings.length > 0 ? (
                 <div className="border-t border-hair">
-                    <FindingList findings={event.findings} testId={`review-findings-${event.key}`} pullRequest={event.pullRequest} />
+                    <FindingList findings={event.findings} testId={`review-findings-${event.key}`} pullRequest={event.pullRequest} tick={tick} />
                 </div>
             ) : isClean ? null : (
                 <p className="m-0 border-t border-hair px-3 py-2 text-[12.5px] text-muted" data-testid="review-result-clean">
@@ -159,6 +172,23 @@ export function ReviewResultCard({ event }: { event: ReviewEvent }) {
                             <Prose html={event.summaryHtml} />
                         </div>
                     )}
+                </div>
+            )}
+            {tick !== undefined && threadId !== undefined && (
+                <div className="flex items-center justify-end gap-2 border-t border-hair px-3 py-2" data-testid="review-apply">
+                    <span className="mr-auto text-[12px] text-muted">Quick review: Yak applies the ticked fixes in a short turn.</span>
+                    <Button
+                        variant="primary"
+                        disabled={ticked.length === 0}
+                        pending={isApplying}
+                        onClick={() => {
+                            setIsApplying(true);
+                            router.post(applyFixes.url([threadId, event.pullRequest.number]), { findings: ticked, repo: event.pullRequest.repo }, { preserveScroll: true, onFinish: () => setIsApplying(false) });
+                        }}
+                        data-testid="review-apply-button"
+                    >
+                        Apply {ticked.length} {ticked.length === 1 ? 'fix' : 'fixes'}
+                    </Button>
                 </div>
             )}
             {event.githubUrl !== null && (

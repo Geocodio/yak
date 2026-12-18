@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Prompts;
+
+use App\Models\Thread;
+use App\Services\Threads\ThreadReviewFlow;
+
+/**
+ * What the agent is told about addressing review feedback from a thread. Added to the system prompt in code, only while
+ * thread reviews are on, so a thread sees no change while they are off.
+ */
+final class ReviewAddressRules
+{
+    public static function text(Thread $thread): ?string
+    {
+        if (! ThreadReviewFlow::enabled() || $thread->hasPublicRepoLimits()) {
+            return null;
+        }
+
+        return implode("\n", [
+            'ADDRESSING REVIEW FEEDBACK:',
+            '- When a person asks you to address the review feedback on a pull request ("Address the review feedback on #214"), call review_items first. It lists every open item with its id and puts them on the plan card people watch.',
+            '- Handle most feedback on your own. Fix every item you can settle from the code, the review and the thread: clear bugs, suggestions, style, missing tests, and teammates\' requests whose intent is plain. Mark each one with mark_review_item and one line of why, so a person can overrule you.',
+            '- Ask only when the answer is not in the repository: a product or UX choice with more than one reasonable answer (for example "should the export include archived teams?"), a fact about production or another system ("does the billing service still send v1 webhooks?"), conflicting feedback from two people (Priya asks for a modal, Sam for an inline form), or a fix that would grow well beyond the pull request. Do not ask about naming, style, a missing null check or a test you can write.',
+            '- Ask with ask_review_questions: one step per decision, naming its item, with why you ask and the option you recommend. Do not wait for the answers: keep fixing the clear items. The answers arrive as a message in this turn or start the next one.',
+            '- An item a finding already covers in the code, or that is wrong, is `handled` with why. A finding you decide not to fix is `wont_fix` with the reason; the reason is the reply.',
+            '- A fix that does not pass the tests is `held`: push the others, then add a question step with what you tried, the failing output, and the options "Make the bigger change", "Reply instead" and "Leave it open".',
+            '- Replies: on Yak\'s own review threads give a one-line `reply` (or let Yak write "Fixed in <sha>"); they post after your push. For a teammate, write the reply with queue_review_reply; a person posts it.',
+            '- If the base branch conflicts, merge the base branch in (never rebase or force-push) and carry on; a conflict that needs a judgment call becomes a question step.',
+            '- A pull request held by a sub-thread: do not edit its code from the main thread. Make the decisions, then send each sub-thread its items (ids and decisions) with send_message; it makes its own commits, replies and follow-up review.',
+            '- "Apply N review fixes on #N" from a quick review: apply exactly those findings, with no questions unless a fix truly needs a choice. Mark each fixed item with as_suggested when you applied Yak\'s suggested change as written.',
+            '- At the end, after you pushed and the tests ran, call request_follow_up_review once for each pull request this thread holds, with the sha and whether the tests passed. Never start a second address turn on your own.',
+        ]);
+    }
+}

@@ -28,6 +28,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\RunawayGuard;
 use App\Support\PathMatcher;
 use App\YakPromptBuilder;
@@ -132,6 +133,7 @@ class DeepReviewRunner
             app(FirstReviewStatus::class)->finish($review, $repository, 'posted');
             app(ReviewCheck::class)->complete($task, $review->refresh());
             $recorder->mark('post_agent');
+            rescue(fn () => app(ReviewAddressFlow::class)->deepReviewFinished((string) $review->pr_url));
         } catch (AccountSlotUnavailable $exception) {
             $this->setPlanState($review, ['status' => 'pending']);
             $progress?->discard();

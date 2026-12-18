@@ -162,6 +162,18 @@ An operator switch, off by default; with it off nothing below applies. With it o
 - Yak never approves a pull request that holds its own commits, even one a person asked for.
 - A deep review of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
 
+### Addressing feedback in threads
+
+With `YAK_PR_REVIEW_THREAD_REVIEWS` on, a thread works through the review of the pull requests it holds:
+
+- **Address N items** (Overview, the header pull request menu) posts "Address the review feedback on #N" as the person's message and starts or joins a turn. Anyone who can drive the thread may press it; a guest thread shows the reviews read-only. On a main thread it covers the pull requests of its sub-threads too, and each sub-thread gets its items once the decisions are made.
+- The turn lists the open items (Yak's findings, also the ones the cap left out, deep review findings, and what teammates who may start Yak asked for), fixes everything the code, the review and the thread settle, and shows a live plan card with one line of why per item. Clicking an item Yak has not reached takes it off the plan.
+- Questions go on a review question card kept on the server. The turn does not pause; anyone who can drive the thread may answer, and the answers arrive in the running turn or start the next one.
+- After the push, replies on Yak's own review threads post on their own. Replies to teammates wait as "ready to post" and post as the Yak app on one click, naming who decided.
+- The turn ends by starting the next review round. Teammates who asked for changes are asked again once a round has no must-fix left, or right away when that round stopped on the usage limit.
+- A quick review offers **Apply N fixes** on its card. When every fix was Yak's own suggestion applied as written, no new round runs (except on repositories with approval on), and the reviewers are asked again right away.
+- Yak never fixes or replies on a pull request no thread holds. Its review page offers to start a thread that takes it over, with the request filled in.
+
 ## Linear Ticket Context
 
 If a PR body or title references a Linear ticket identifier (e.g. `GEO-1234`), and the Yak instance has an active Linear OAuth connection, Yak fetches the ticket's title and description and injects them into the review prompt. A new rubric category, **Ticket Alignment**, becomes available; Claude flags cases where the PR drifts from what the ticket actually asked for.
