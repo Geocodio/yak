@@ -75,7 +75,7 @@ After the fast review, a planner decides. Any one of these starts a deep review:
 - the change has 1,000 or more changed lines of code (`YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES`). Tests, docs, lockfiles, fixtures and generated files are not counted
 - the change touches a concern from `.yak/risk-profile.yml`, or Yak cannot tell how risky it is
 
-A change that touches an `always_human` concern counts as **critical**. A deep review is the largest single use of the shared Claude account, so when the account is at 80% or more of its 5-hour window (`YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE`), it waits for the reset.
+A change that touches an `always_human` concern counts as **critical**. A deep review is the largest single use of the shared Claude account, so when the account is at 80% or more of its 5-hour window (`YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE`), it waits for the reset. Each account also runs a limited number of deep reviews at once (2 unless you change it, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
 
 ### The specialists
 

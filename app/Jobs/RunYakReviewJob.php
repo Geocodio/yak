@@ -32,6 +32,8 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\FirstReviewStatus;
@@ -233,6 +235,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($this->isWaitingForDeepReviewPlace($metadata)) {
+            $this->task->update(['status' => TaskStatus::Pending]);
+            $this->release(30);
+
+            return;
+        }
+
         $startedAt = time();
         $sandbox = app(IncusSandboxManager::class);
         $containerName = null;
@@ -381,6 +390,27 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
             $recorder->finish();
         }
+    }
+
+    /**
+     * Whether only the deep pass is left and its Claude account runs its full number of deep reviews. Asked
+     * before the sandbox starts, so a waiting review does not build one on every try.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private function isWaitingForDeepReviewPlace(array $metadata): bool
+    {
+        $review = PrReview::where('yak_task_id', $this->task->id)
+            ->where('commit_sha_reviewed', (string) ($metadata['head_sha'] ?? ''))
+            ->first();
+
+        if (($review->deep_review['status'] ?? null) !== 'pending') {
+            return false;
+        }
+
+        $account = app(ClaudeAccountResolver::class)->systemAccountFor($this->task->repo)?->standIn();
+
+        return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
 
     /**

@@ -6,7 +6,7 @@ import { Prose } from '@/components/Prose';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadMessage } from '@/types/threads';
-import { isPinnableRequest, pinnedRequest } from './pinnedRequest';
+import { isPinnableRequest, pinnedRequest } from './requestPinning';
 import { Timestamp } from './Timestamp';
 
 /** How long the request a reader jumped to keeps its mark. */

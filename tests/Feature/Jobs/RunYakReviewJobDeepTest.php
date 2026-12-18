@@ -23,6 +23,7 @@ use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewPrompts;
@@ -627,6 +628,36 @@ it('holds the deep run until the 5-hour window resets when the account is near i
         ->toContain('Deep review waits: Claude account Shared is at 86% of its 5-hour limit')
         ->and(PrReviewPipelineData::for($task->fresh(), $review)['lead']['held'])->toBe($held);
     $job->assertReleased((int) ceil(now()->diffInSeconds(CarbonImmutable::parse($held['until']))));
+});
+
+it('reads the usage of the account that covers the shared one', function () {
+    $shared = deepJobAccountAt(0.99);
+    $personal = ClaudeAccount::factory()->for(User::factory(), 'owner')->create();
+    $shared->forceFill(['covered_by_account_id' => $personal->id, 'covered_until' => now()->addHour(), 'usage_limit_resets_at' => now()->addHour()])->save();
+    $setup = deepJobSetup();
+
+    deepJobRun($setup);
+
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['status'])->toBe('done');
+});
+
+it('waits without a sandbox when the account runs its full number of deep reviews', function () {
+    $account = ClaudeAccount::factory()->system()->create(['is_default' => true, 'max_concurrent_deep_reviews' => 1]);
+    TaskRun::factory()->create(['kind' => TaskRunKind::ReviewDeep, 'claude_account_id' => $account->id, 'account_slot_held_at' => now()]);
+    $setup = deepJobSetup(['queueDeep' => false]);
+    PrReview::factory()->create([
+        'yak_task_id' => $setup['task']->id, 'repo' => 'acme/widgets', 'pr_number' => 42,
+        'commit_sha_reviewed' => json_decode($setup['task']->context, true)['head_sha'], 'deep_review' => ['status' => 'pending'],
+    ]);
+    $job = new RunYakReviewJob($setup['task']);
+    $job->withFakeQueueInteractions();
+
+    $job->handle($setup['agent']);
+
+    expect($setup['task']->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($setup['agent']->calls)->toBe([])
+        ->and($setup['state']->destroyed ?? false)->toBeFalse();
+    $job->assertReleased(30);
 });
 
 it('runs the deep pass when the account is below the limit or its reading is from a window that has reset', function (float $utilisation, string $resetsIn) {

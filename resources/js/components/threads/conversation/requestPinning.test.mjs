@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { endsPinnedRequest, isPinnableRequest, pinnedRequest } from './pinnedRequest.ts';
+import { endsPinnedRequest, isPinnableRequest, pinnedRequest } from './requestPinning.ts';
 
 test('nothing is pinned while every request is below the top edge', () => {
     assert.equal(pinnedRequest([{ top: 90, bottom: 120 }, { top: 600, bottom: 700 }]), null);

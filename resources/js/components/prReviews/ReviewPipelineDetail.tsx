@@ -191,7 +191,7 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
             <Text>
                 {lead.held !== null
                     ? `Waits for the 5-hour limit of the ${lead.held.account} account (${lead.held.percent}%). Starts after ${clock(lead.held.until)}.`
-                    : 'The lead agent starts once a sandbox is free.'}
+                    : 'The lead agent starts once the Claude account and a sandbox are free.'}
             </Text>
         ) : (
             <>

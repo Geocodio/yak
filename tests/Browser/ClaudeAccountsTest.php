@@ -36,10 +36,12 @@ test('a person adds an account and replaces a secret', function () {
         ->click('[aria-label="More actions for Work"]')
         ->click('Edit name and appearance')
         ->fill('[data-testid="account-max-concurrent-turns"]', '7')
+        ->fill('[data-testid="account-max-concurrent-deep-reviews"]', '4')
         ->click('[data-testid="account-edit-save"]')
         ->assertDontSee('Edit Work');
 
-    expect($account->refresh()->max_concurrent_turns)->toBe(7);
+    expect($account->refresh()->max_concurrent_turns)->toBe(7)
+        ->and($account->max_concurrent_deep_reviews)->toBe(4);
 
     $page->click('[aria-label="More actions for Work"]')
         ->click('Remove account')

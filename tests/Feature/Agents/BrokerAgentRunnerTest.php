@@ -169,6 +169,16 @@ it('returns a failure for a usage limit', function () {
         ->and($result->resultSummary)->toContain('usage limit');
 });
 
+it('keeps what a run used when it dies at a usage limit', function () {
+    ($this->feed)('usage-limit', fn (array $line): array => ($line['type'] ?? null) === 'result' ? [...$line, 'total_cost_usd' => 6.34] : $line);
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->failureCategory())->toBe('usage_limit')
+        ->and($result->costUsd)->toBe(6.34);
+});
+
 it('marks the account invalid when authentication fails', function () {
     ($this->feed)('authentication-failed');
 
