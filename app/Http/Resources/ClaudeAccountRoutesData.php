@@ -47,9 +47,12 @@ final class ClaudeAccountRoutesData
         $slugs = $only !== null ? [(string) $only->slug] : array_values(Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->get(['id', 'slug'])->map(fn (Repository $repository): string => (string) $repository->slug)->all());
         $cells = self::cells($slugs, $user);
         $costs = self::costs();
+        $othersAccountIds = ClaudeAccount::query()->whereNotNull('owner_user_id')->where('owner_user_id', '!=', $user->id)->pluck('id')->all();
+        // What an account spends is part of its usage, which only its owner sees.
+        $cost = fn (string $slug, string $work): float => in_array($cells[$slug][$work]['accountId'], $othersAccountIds, true) ? 0.0 : ($costs[$slug][$work] ?? 0.0);
 
         $repositories = array_map(fn (string $slug): array => ['slug' => $slug, 'cells' => $cells[$slug], 'costs' => [
-            'reviews' => $costs[$slug]['reviews'] ?? 0.0, 'observations' => $costs[$slug]['observations'] ?? 0.0, 'setup' => $costs[$slug]['setup'] ?? 0.0,
+            'reviews' => $cost($slug, 'reviews'), 'observations' => $cost($slug, 'observations'), 'setup' => $cost($slug, 'setup'),
         ]], $slugs);
         usort($repositories, fn (array $a, array $b): int => [array_sum($b['costs']), $a['slug']] <=> [array_sum($a['costs']), $b['slug']]);
 

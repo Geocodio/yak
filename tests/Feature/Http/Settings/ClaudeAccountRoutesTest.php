@@ -143,6 +143,7 @@ it('runs the stopped reviews again only when asked, and skips the ones that ran 
     stoppedReview($this->personal, 6);
     PrReview::factory()->create(['pr_url' => 'https://github.com/acme/web/pull/6', 'pr_merged_at' => now()]);
     stoppedReview($this->shared, 7);
+    TaskRun::factory()->create(['yak_task_id' => stoppedReview($this->personal, 9)->id, 'claude_account_id' => $this->personal->id, 'kind' => TaskRunKind::ReviewDeep]);
     stoppedReview($this->personal, 8);
     YakTask::query()->where('external_id', 'https://github.com/acme/web/pull/8')->update(['pr_url' => 'https://github.com/acme/web/pull/8']);
     app(RecordPullRequestOutcome::class)->record('https://github.com/acme/web/pull/8', merged: true);
@@ -212,4 +213,24 @@ it('names the weekly limit also when it resets within five hours', function () {
 
     $this->personal->update(['usage_limit_resets_at' => now()->addHour()]);
     expect($window())->toBe('five_hour');
+});
+
+it('hides the cost of work on a person\'s own account from everyone else', function () {
+    TaskRun::factory()->create(['cost_usd' => 4, 'recorded_cost_usd' => 0, 'repo' => 'acme/web', 'kind' => TaskRunKind::Review]);
+    TaskRun::factory()->create(['cost_usd' => 2, 'recorded_cost_usd' => 0, 'repo' => 'acme/web', 'kind' => TaskRunKind::Setup]);
+    ($this->route)('acme/web', 'reviews', $this->personal->id);
+    $costs = fn (User $viewer): array => collect(ClaudeAccountRoutesData::for($viewer)['repositories'])->firstWhere('slug', 'acme/web')['costs'];
+
+    expect($costs($this->admin))->toBe(['reviews' => 4.0, 'observations' => 0.0, 'setup' => 2.0])
+        ->and($costs($this->member))->toBe(['reviews' => 0.0, 'observations' => 0.0, 'setup' => 2.0]);
+});
+
+it('refuses a shared account that is not the default for the threads of all repositories', function () {
+    $this->personal->markDefaultFor($this->admin);
+    $other = ClaudeAccount::factory()->system()->create(['validated_at' => now(), 'is_default' => false]);
+
+    ($this->route)('*', 'threads', $other->id)->assertSessionHasErrors();
+
+    expect($this->personal->fresh()->is_default)->toBeTrue();
+    ($this->route)('acme/web', 'threads', $other->id)->assertSessionHasNoErrors();
 });

@@ -27,12 +27,16 @@ final class StoppedReviews
      */
     public function on(ClaudeAccount $account): array
     {
-        $taskIds = TaskRun::query()
-            ->where('claude_account_id', $account->id)
+        // A task can run its review again, so only its last run says whether it is stopped.
+        $lastRuns = TaskRun::query()
             ->whereIn('kind', [TaskRunKind::Review, TaskRunKind::ReviewDeep])
-            ->whereIn('error_subtype', self::REASONS)
             ->where('started_at', '>=', now()->subDays(self::DAYS))
-            ->distinct()
+            ->groupBy('yak_task_id')
+            ->selectRaw('max(id)');
+        $taskIds = TaskRun::query()
+            ->whereIn('id', $lastRuns)
+            ->where('claude_account_id', $account->id)
+            ->whereIn('error_subtype', self::REASONS)
             ->pluck('yak_task_id');
 
         $tasks = YakTask::query()->withoutGlobalScopes()->whereIn('id', $taskIds)->orderBy('id')->get()->keyBy('external_id');

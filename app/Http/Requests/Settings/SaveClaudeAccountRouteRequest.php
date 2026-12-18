@@ -8,6 +8,7 @@ use App\Models\ClaudeAccountRoute;
 use App\Models\Repository;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /**
@@ -43,6 +44,15 @@ class SaveClaudeAccountRouteRequest extends FormRequest
 
                 if ($account === null || ! $account->isUsable() || (! $account->isSystem() && $account->owner_user_id !== $this->user()?->id)) {
                     $fail('Pick one of your own accounts or a shared account that works.');
+
+                    return;
+                }
+
+                $route = (array) $this->input(Str::beforeLast($attribute, '.'));
+
+                // A person without a default account gets the shared default, so no other shared one can be theirs everywhere.
+                if (($route['repo'] ?? null) === ClaudeAccountRoute::ALL_REPOSITORIES && ($route['work'] ?? null) === self::THREADS && $account->isSystem() && ! $account->is_default) {
+                    $fail('Pick one of your own accounts or the default shared account.');
                 }
             }],
         ];

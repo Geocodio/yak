@@ -235,7 +235,7 @@ class OneShotRuns
         // The accounts page shows the stop and offers the stand-in from this time, also when Claude sent no usage reading.
         $account->recordUsageLimit($failure->resetsAt);
 
-        app(UsageLimitNotice::class)->send($account, $failure->resetsAt);
+        app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at);
 
         return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
     }

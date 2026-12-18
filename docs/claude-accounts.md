@@ -98,7 +98,7 @@ There are two ways to change a route:
 
 Each change saves at once, and the message offers **Undo**. The amounts are the recorded cost of the last 7 days.
 
-When an admin routes work to their own account, only that work runs on it. Nobody else can pick the account for their threads. Other people see it as, for example, "Jane's account", without its name or usage, here and in threads and reviews. A thread that Yak opened on it keeps it, also when a teammate replies.
+When an admin routes work to their own account, only that work runs on it. Nobody else can pick the account for their threads. Other people see it as, for example, "Jane's account", without its name, usage or cost, here and in threads and reviews. A thread that Yak opened on it keeps it, also when a teammate replies.
 
 ### When a routed account stops
 
