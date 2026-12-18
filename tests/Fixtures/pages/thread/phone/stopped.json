@@ -159,7 +159,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -621,7 +621,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "ha45a7cm": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
+            "pxehcyje": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -679,6 +679,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -689,7 +693,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

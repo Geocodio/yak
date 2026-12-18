@@ -50,6 +50,7 @@ Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOv
 // scheduler report every failing run, even a single blip, as an exception.
 Schedule::command('yak:healthcheck --exit-zero')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
+Schedule::command('yak:tune-pr-reviews')->weeklyOn(1, '08:00')->withoutOverlapping(120);
 Schedule::command('yak:observations:prune')->daily();
 Schedule::command('yak:telemetry:prune')->daily();
 Schedule::command('telemetry:flush')->everyMinute()->withoutOverlapping(5);

@@ -7,6 +7,7 @@ import { Badge, Button, Checkbox, ConfirmDialog, Skeleton } from '@geocodio/cons
 import { useState, type ReactNode } from 'react';
 import { ConfigSourceBadge, LockedField } from '@/components/repositories/ConfigSourceBadge';
 import { CoOwnerGateStatus, CoOwnerGateStatusSkeleton } from '@/components/repositories/CoOwnerGateStatus';
+import { DeepReviewOverrides } from '@/components/repositories/settings/DeepReviewOverrides';
 import { PathExcludes } from '@/components/repositories/PathExcludes';
 import { InstantToggle } from '@/components/repositories/settings/InstantToggle';
 import { SectionSaveBar } from '@/components/repositories/settings/SectionSaveBar';
@@ -17,6 +18,7 @@ import { useLeaveGuard } from '@/lib/useLeaveGuard';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { show as showPrompt } from '@/routes/prompts';
 import repos from '@/routes/repos';
+import type { DeepReviewSettingsProps } from '@/types/reviewSettings';
 import type { PageProps } from '@/types/shared';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerGateStatus as CoOwnerGateStatusData, RepositoryDocsLinks, RepositoryOptions, YakConfig } from '@/types/repositories';
@@ -30,10 +32,12 @@ type Props = PageProps<{
     coOwnerGate: Fetched<CoOwnerGateStatusData | null>;
     requiredChecks: Fetched<RequiredChecks>;
     yakConfig: Fetched<YakConfig>;
+    deepReview: DeepReviewSettingsProps;
+    canManage: boolean;
     actionRuns?: Record<string, ActionRun>;
 }>;
 
-export default function Review({ header, repository, docsLinks, coOwnerGate, requiredChecks, yakConfig: fetchedYakConfig, actionRuns, options }: Props) {
+export default function Review({ header, repository, docsLinks, coOwnerGate, requiredChecks, yakConfig: fetchedYakConfig, actionRuns, options, deepReview, canManage }: Props) {
     const yakConfig = fetchedYakConfig.data ?? undefined;
     const openPrsRun = actionRuns?.['review-open-prs'] ?? null;
     const openPrsResult = openPrsRun?.status === 'done' ? (openPrsRun.result as { message?: string; link?: { label: string; href: string } | null } | null) : null;
@@ -147,6 +151,8 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
                     <PathExcludes value={form.data.path_excludes} defaults={options.defaultPathExcludes} onChange={(value) => form.setData('path_excludes', value)} />
                 </div>
             ) : null}
+
+            {isPrReviewOn && <DeepReviewOverrides slug={repository.slug} deepReview={deepReview} canManage={canManage} />}
 
             <div className="mb-4">
                 <FetchedSection

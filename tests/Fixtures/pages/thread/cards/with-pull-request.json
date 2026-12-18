@@ -47,7 +47,8 @@
                             "repo": "acme/widgets",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -134,7 +135,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -633,6 +634,86 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 12,
+                        "repo": "acme/widgets",
+                        "url": "https://github.com/acme/app/pull/12",
+                        "headSha": null,
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "none",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/widgets/12",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/12",
+                        "number": 12,
+                        "repo": "acme/widgets",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/12",
+                    "number": 12,
+                    "repo": "acme/widgets",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -643,7 +724,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

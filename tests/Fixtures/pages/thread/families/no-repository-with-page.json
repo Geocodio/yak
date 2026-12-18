@@ -609,7 +609,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": true,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "5fb413740a866f654ca5be4f8e61db61",

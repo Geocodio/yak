@@ -47,7 +47,8 @@
                             "repo": "acme/docs",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -141,7 +142,8 @@
                                     "repo": "acme/docs",
                                     "additions": null,
                                     "deletions": null,
-                                    "changedFiles": null
+                                    "changedFiles": null,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -332,7 +334,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "itaque-non-enim-enim",
+            "name": "doloribus-ab-similique",
             "title": "Add team invites",
             "repo": "acme/app",
             "kind": "general",
@@ -453,7 +455,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Quae ut sit illo facilis accusamus.",
+                "text": "Molestias sapiente eligendi consequuntur et ea.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -482,7 +484,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Quae ut sit illo facilis accusamus.</p>\n",
+                "bodyHtml": "<p>Molestias sapiente eligendi consequuntur et ea.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -640,7 +642,7 @@
             "moveTargets": [
                 "acme/customer-notifications",
                 "acme/docs",
-                "repudiandae-velit"
+                "saepe-ullam"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -857,6 +859,86 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 19,
+                        "repo": "acme/docs",
+                        "url": "https://github.com/acme/docs/pull/19",
+                        "headSha": null,
+                        "title": "Build the docs part",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/docs/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/docs/19",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/docs/pull/19",
+                        "number": 19,
+                        "repo": "acme/docs",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/docs/pull/19",
+                    "number": 19,
+                    "repo": "acme/docs",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -867,7 +949,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -932,7 +1014,7 @@
                 "name": "Team account",
                 "kind": "setup_token",
                 "isYours": false,
-                "ownerName": "Prof. Julianne Roberts",
+                "ownerName": "Travon Dickens",
                 "isShared": true
             },
             "model": "sonnet",
@@ -1079,7 +1161,7 @@
                 {
                     "id": 1,
                     "fromName": "docs",
-                    "toName": "itaque-non-enim-enim",
+                    "toName": "doloribus-ab-similique",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:30:00+00:00"

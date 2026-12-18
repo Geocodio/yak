@@ -8,7 +8,7 @@ import type { StartScreenPageData } from '@/types/home';
 import type { PageProps } from '@/types/shared';
 import type { NewThreadPageData } from '@/types/threads';
 
-export default function New({ repos, picker, defaultRepo, myPullRequests }: PageProps<NewThreadPageData & StartScreenPageData>) {
+export default function New({ repos, picker, defaultRepo, myPullRequests, addressStart }: PageProps<NewThreadPageData & StartScreenPageData>) {
     const dismiss = () => (window.history.length > 1 ? window.history.back() : router.visit(home.url()));
     const canStart = repos.length > 0 && picker.accounts.some((account) => account.usable !== false);
 
@@ -16,7 +16,7 @@ export default function New({ repos, picker, defaultRepo, myPullRequests }: Page
         <>
             <Head title="New thread" />
             {canStart ? (
-                <StartScreen testId="new-thread-page" myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus onDismiss={dismiss} />
+                <StartScreen testId="new-thread-page" myPullRequests={myPullRequests} addressStart={addressStart} repos={repos} picker={picker} defaultRepo={defaultRepo} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus onDismiss={dismiss} />
             ) : (
                 <div className="mx-auto w-full max-w-[660px] px-4 py-12 sm:px-8" data-testid="new-thread-page">
                     <StartThreadPanel repos={repos} picker={picker} defaultRepo={defaultRepo} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus onDismiss={dismiss} />

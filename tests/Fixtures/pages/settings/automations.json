@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": true,
@@ -487,6 +488,26 @@
                     "Tell the author of the PR whose preview failed"
                 ],
                 "isActive": false,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
+            },
+            {
+                "id": "tune-pr-reviews",
+                "name": "Tune PR reviews",
+                "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
+                "trigger": "time",
+                "triggerText": "Mondays at 08:00, from the last four weeks of reviews",
+                "may": [
+                    "Read the code and a file of the last four weeks of review feedback",
+                    "Write suggestions for the admins to apply or dismiss",
+                    "Tell the admins once a week when there are new suggestions"
+                ],
+                "isActive": true,
                 "setUpUrl": null,
                 "repositories": [],
                 "runs": [],

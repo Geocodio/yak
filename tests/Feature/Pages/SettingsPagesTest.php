@@ -274,6 +274,10 @@ it('saves the limits page', function (): void {
     SavedPage::matches('settings/limits', $this->get(route('settings.limits')));
 });
 
+it('saves the PR review settings page', function (): void {
+    SavedPage::matches('settings/pr-review', $this->get(route('settings.pr-review')));
+});
+
 it('saves the Linear page', function (): void {
     SavedPage::matches('settings/linear', $this->get(route('settings.linear')));
 });

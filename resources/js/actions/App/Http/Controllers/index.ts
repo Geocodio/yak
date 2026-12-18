@@ -15,15 +15,14 @@ import UsageLimitsController from './UsageLimitsController'
 import UsageCoverController from './UsageCoverController'
 import AnalyticsController from './AnalyticsController'
 import Repositories from './Repositories'
+import Settings from './Settings'
 import ObservationController from './ObservationController'
-import YakUpdateController from './YakUpdateController'
 import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
 import SystemController from './SystemController'
 import ChannelController from './ChannelController'
 import SkillController from './SkillController'
 import MarketplaceController from './MarketplaceController'
-import Settings from './Settings'
 import PromptController from './PromptController'
 import PromptPreviewController from './PromptPreviewController'
 import PromptVersionController from './PromptVersionController'
@@ -55,15 +54,14 @@ const Controllers = {
     UsageCoverController: Object.assign(UsageCoverController, UsageCoverController),
     AnalyticsController: Object.assign(AnalyticsController, AnalyticsController),
     Repositories: Object.assign(Repositories, Repositories),
+    Settings: Object.assign(Settings, Settings),
     ObservationController: Object.assign(ObservationController, ObservationController),
-    YakUpdateController: Object.assign(YakUpdateController, YakUpdateController),
     ChangelogController: Object.assign(ChangelogController, ChangelogController),
     HealthController: Object.assign(HealthController, HealthController),
     SystemController: Object.assign(SystemController, SystemController),
     ChannelController: Object.assign(ChannelController, ChannelController),
     SkillController: Object.assign(SkillController, SkillController),
     MarketplaceController: Object.assign(MarketplaceController, MarketplaceController),
-    Settings: Object.assign(Settings, Settings),
     PromptController: Object.assign(PromptController, PromptController),
     PromptPreviewController: Object.assign(PromptPreviewController, PromptPreviewController),
     PromptVersionController: Object.assign(PromptVersionController, PromptVersionController),

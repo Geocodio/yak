@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadReviewFlow;
 
 class StartSecondRound
 {
@@ -30,6 +31,12 @@ class StartSecondRound
         $prUrl = (string) $pullRequest['html_url'];
 
         if ($repository->approvalLevel() < 2) {
+            return false;
+        }
+
+        // A thread's address turn asks for the next round; a quiet period never does. No automatic trigger retries a
+        // review that stopped.
+        if (($trigger === 'quiet_period' && ThreadReviewFlow::holds($prUrl)) || $this->lastReviewStopped($prUrl)) {
             return false;
         }
 
@@ -102,7 +109,7 @@ class StartSecondRound
     /**
      * Whether Yak's last review task for the pull request failed, so no review of it stands for that run.
      */
-    private function lastReviewStopped(string $prUrl): bool
+    public function lastReviewStopped(string $prUrl): bool
     {
         $status = YakTask::query()
             ->withoutGlobalScopes()

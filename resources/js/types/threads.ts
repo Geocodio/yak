@@ -18,6 +18,8 @@ import type {
     ThreadBoard,
     WaitingForPlace,
 } from '@/types/redesign';
+import type { ThreadReviews } from '@/types/reviews';
+import type { PickedWork } from '@/types/existing-work';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -412,6 +414,8 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the review state of each pull request of the thread and its sub-threads, and the review events of the conversation. */
+    reviews: ThreadReviews;
     /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
     familyLinearIssues: LinearIssueLinks;
     /** Web only: the linked ticket Yak holds for an answer, or null. */
@@ -557,7 +561,7 @@ export type ThreadMessage = {
     effort: string | null;
     state: 'pending' | 'read' | 'cancelled';
     canEditText: boolean;
-    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | null;
+    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | null;
     sendKey: string | null;
     mode: 'steer' | 'queue' | null;
     sentAt: string;
@@ -683,6 +687,8 @@ export type NewThreadPageData = {
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;
+    /** A reviewed pull request to address, from `?address=owner/repo#N`, with the request filled in. */
+    addressStart?: { work: PickedWork; text: string };
 };
 
 export type StartRepositoryRole = 'changes' | 'context';

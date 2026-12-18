@@ -1,3 +1,4 @@
+import PrReviewSettingsController from './PrReviewSettingsController'
 import McpServerController from './McpServerController'
 import ConnectionController from './ConnectionController'
 import ConnectionSignInController from './ConnectionSignInController'
@@ -6,7 +7,6 @@ import EmailAddressController from './EmailAddressController'
 import GitHubAccountController from './GitHubAccountController'
 import AccountController from './AccountController'
 import LinearConnectionController from './LinearConnectionController'
-import AgentsMdController from './AgentsMdController'
 import NotificationController from './NotificationController'
 import ThreadListPreferenceController from './ThreadListPreferenceController'
 import PushDeviceController from './PushDeviceController'
@@ -19,6 +19,7 @@ import PeopleController from './PeopleController'
 import SshKeyController from './SshKeyController'
 
 const Settings = {
+    PrReviewSettingsController: Object.assign(PrReviewSettingsController, PrReviewSettingsController),
     McpServerController: Object.assign(McpServerController, McpServerController),
     ConnectionController: Object.assign(ConnectionController, ConnectionController),
     ConnectionSignInController: Object.assign(ConnectionSignInController, ConnectionSignInController),
@@ -27,7 +28,6 @@ const Settings = {
     GitHubAccountController: Object.assign(GitHubAccountController, GitHubAccountController),
     AccountController: Object.assign(AccountController, AccountController),
     LinearConnectionController: Object.assign(LinearConnectionController, LinearConnectionController),
-    AgentsMdController: Object.assign(AgentsMdController, AgentsMdController),
     NotificationController: Object.assign(NotificationController, NotificationController),
     ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),

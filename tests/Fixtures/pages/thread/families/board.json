@@ -47,7 +47,8 @@
                             "repo": "acme/app",
                             "additions": 30,
                             "deletions": 4,
-                            "changedFiles": 3
+                            "changedFiles": 3,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -94,7 +95,8 @@
                                     "repo": "acme/app",
                                     "additions": 30,
                                     "deletions": 4,
-                                    "changedFiles": 3
+                                    "changedFiles": 3,
+                                    "review": null
                                 }
                             ],
                             "isPrivate": false,
@@ -1049,6 +1051,86 @@
                 "changedFiles": 3
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 12,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/app/pull/12",
+                        "headSha": null,
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/app/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/app/12",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/12",
+                        "number": 12,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/12",
+                    "number": 12,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -1059,7 +1141,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1098,7 +1180,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "ybn63net",
+                        "childThreadId": "32kv3dcs",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1121,7 +1203,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "94swdhft",
+                        "childThreadId": "56tnntz0",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1144,7 +1226,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "269d0gey",
+                        "childThreadId": "zmhmzhpk",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

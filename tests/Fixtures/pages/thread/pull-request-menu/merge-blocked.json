@@ -47,7 +47,8 @@
                             "repo": "acme/api",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -665,6 +666,86 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 418,
+                        "repo": "acme/api",
+                        "url": "https://github.com/acme/widgets/pull/418",
+                        "headSha": "418418418418418418418418abcdef01",
+                        "title": "Change number 418",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/api/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/api/418",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/widgets/pull/418",
+                        "number": 418,
+                        "repo": "acme/api",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/418",
+                    "number": 418,
+                    "repo": "acme/api",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 2,
+                        "total": 2
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -675,7 +756,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "518288e6b8124fcf8b7cf2f25aae803c",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -737,9 +818,23 @@
                         "showKey": "5bfbdad8984f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 4,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "eb85fe766fc1"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 3,
+            "latestSequence": 4,
             "source": "database"
         },
         "/threads/thread01/environment": {

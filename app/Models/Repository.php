@@ -57,6 +57,7 @@ use InvalidArgumentException;
  * @property list<array{name: string, description: string, argumentHint: ?string, kind: 'skill'|'command'}>|null $slash_commands
  * @property CarbonImmutable|null $slash_commands_captured_at
  * @property array<string, mixed>|null $pr_review_policy
+ * @property array<string, mixed>|null $pr_review_deep_overrides
  * @property bool $deployments_enabled
  * @property string|null $public_site_url
  * @property CarbonImmutable|null $config_read_at
@@ -213,6 +214,7 @@ class Repository extends Model
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',
             'pr_review_policy' => 'array',
+            'pr_review_deep_overrides' => 'array',
             'deployments_enabled' => 'boolean',
             'preview_repair_enabled' => 'boolean',
             'preview_notes_policy_rewrite_enabled' => 'boolean',

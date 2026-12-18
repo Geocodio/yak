@@ -14,6 +14,8 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ReviewFailureKind;
+use App\Enums\ReviewSkipCode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -30,17 +32,21 @@ use App\Models\DailyCost;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
+use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
+use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\IncusSandboxManager;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\ReviewApprovalPolicy;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\ReviewGraphics\FindingsTable;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
@@ -49,6 +55,7 @@ use App\Services\ReviewOutputParser;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
+use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
@@ -102,6 +109,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
      * @var array<int, ReviewFinding>
      */
     private array $postedFindings = [];
+
+    /** Set when the failure is known before the error reaches handleError(). */
+    private ?ReviewFailureKind $failureKind = null;
 
     /**
      * Releases from PausesDuringDrain and from a busy Claude account
@@ -161,6 +171,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->runTask($agent);
         } finally {
             TaskContext::clear();
+            rescue(fn () => app(ReviewAddressRounds::class)->reviewEnded($this->task->refresh()));
         }
     }
 
@@ -192,7 +203,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $failure = isset($review->deep_review['held'])
                 ? 'The Claude account stayed near its 5-hour limit, so the deep review never started.'
                 : 'The review job stopped before the deep review finished.';
-            $review->update(['deep_review' => [...$review->deep_review, 'status' => 'failed', 'failure' => $failure]]);
+            $review->update(['deep_review' => [
+                ...$review->deep_review,
+                'status' => 'failed',
+                'failure' => $failure,
+                'failure_kind' => (isset($review->deep_review['held']) ? ReviewFailureKind::UsageLimit : ReviewFailureKind::Other)->value,
+                'resets_at' => $review->deep_review['held']['until'] ?? null,
+            ]]);
             app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
         } catch (\Throwable $e) {
             Log::warning('Could not mark the unfinished deep review as failed', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
@@ -203,7 +220,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         $repository = Repository::where('slug', $this->task->repo)->first();
 
-        if ($repository === null || ! $repository->settings()->reviewEnabled()) {
+        // A review a person asked for once runs while reviews are off for the repository.
+        if ($repository === null || (! $repository->settings()->reviewEnabled() && ($this->metadata()['skip_bypass'] ?? null) !== ReviewSkipCode::ReviewDisabled->value)) {
             $this->handleError('Repository missing or PR review not enabled');
 
             return;
@@ -323,6 +341,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ]);
 
                 $recorder->failed($e, 'review_parse');
+                $this->failureKind = ReviewFailureKind::Output;
 
                 throw $e;
             }
@@ -567,6 +586,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $this->task->pr_url,
                 $changedFiles,
                 includeResolved: $repository->approvalLevel() >= 2,
+                readFileAtHead: fn (string $path): ?string => $this->readFileAtHead($sandbox, $containerName, $path, $metadata),
             )
             : [];
 
@@ -586,6 +606,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'linearTicket' => $this->isLimited() ? null : $this->tryFetchLinearTicket($metadata),
             'priorFindings' => $priorFindings,
             'deepReviewAvailable' => $isDeepReviewAvailable,
+            'deepReviewHints' => $this->task->pr_url !== null
+                ? app(StaleDeepReviews::class)->hints($this->task->pr_url, (string) $head)
+                : [],
         ];
     }
 
@@ -725,8 +748,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $priorFindings = $parsed->priorFindings;
         $rollupLine = '';
+        // Answered fixes this review did not look at again: they wait for a review that confirms them.
+        $unconfirmed = [];
 
         if ($priorFindings !== []) {
+            // Threads of findings that no longer apply (fixed or withdrawn) are resolved once the reply is on them.
+            $noLongerApplies = [];
             $existingComments = PrReviewComment::query()
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
                 ->get()
@@ -738,8 +765,26 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     continue;
                 }
 
-                if ($row->resolution_reply_github_id !== null) {
+                // A finding an address turn already answered and marked fixed or won't fix is re-judged here: a confirmed
+                // fix resolves the thread without a second reply, and only a different verdict replies.
+                $wasAnswered = $row->resolution_reply_github_id !== null
+                    && in_array($row->resolution_status, [ParsedPriorFinding::STATUS_FIXED, PrReviewFinding::STATUS_WONT_FIX], true);
+
+                if ($row->resolution_reply_github_id !== null && ! $wasAnswered) {
                     // Already handled on a prior attempt — idempotent skip.
+                    continue;
+                }
+
+                if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_UNTOUCHED) {
+                    $unconfirmed[] = $pf->commentId;
+
+                    continue;
+                }
+
+                if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_FIXED) {
+                    $row->update(['resolution_status' => ParsedPriorFinding::STATUS_FIXED]);
+                    $noLongerApplies[] = $pf->commentId;
+
                     continue;
                 }
 
@@ -766,6 +811,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'resolution_status' => $pf->status,
                     'resolution_reply_github_id' => $replyId,
                 ]);
+
+                if ($replyId !== null && in_array($pf->status, [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN], true)) {
+                    $noLongerApplies[] = $pf->commentId;
+                }
+            }
+
+            if ($noLongerApplies !== []) {
+                $github->resolveReviewThreadsOf($installationId, $repository->github_full_name, $prNumber, $noLongerApplies);
             }
         }
 
@@ -931,6 +984,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'risk_assessment' => $decision + [
                 'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
                 'findings_count' => count($parsed->findings),
+                'risk' => $unfiltered->risk,
             ],
             'submitted_at' => now(),
             'pipeline' => [
@@ -946,7 +1000,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'skip' => $plan->skipReason,
                     'reasons' => array_column($plan->reasons, 'text'),
                     'changed_lines' => $plan->changedLines,
-                    'large_change_lines' => (int) config('yak.pr_review.deep.large_change_lines'),
+                    'large_change_lines' => app(DeepReviewSettings::class)->resolve($repository)['large_change_lines'],
                 ],
                 'posted_first_at' => now()->toIso8601String(),
                 'first_tally' => ReviewWording::tally(array_column($parsed->findings, 'severity')),
@@ -1028,6 +1082,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         if ($priorFindings !== []) {
             PrReviewComment::query()
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
+                ->whereNotIn('github_comment_id', $unconfirmed)
                 ->whereNull('resolved_in_review_id')
                 ->update(['resolved_in_review_id' => $review->id]);
         }
@@ -1091,6 +1146,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         }
 
         $records = ReviewLineComments::record($review, $placed, $returnedComments);
+
+        try {
+            app(ReviewFindingRecorder::class)->recordFast($review, $parsed->findings, count($findings), $placed, $records);
+        } catch (\Throwable $e) {
+            TaskLogger::warning($this->task, 'Could not store the findings of the review', ['error' => $e->getMessage()]);
+        }
 
         if ($plan->shouldRun) {
             $this->storeFastCommentIds($review, $placed, $records);
@@ -1397,6 +1458,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'status' => TaskStatus::Failed,
             'error_log' => $message,
             'completed_at' => now(),
+            'failure_kind' => $this->failureKind ?? ReviewFailureKind::classify($message, $stop),
+            'resets_at' => $stop !== null && TaskStop::isUsageLimitStop($stop) ? $stop->resetsAt : null,
         ]);
 
         TaskLogger::log($this->task, 'Review failed', TaskStop::failureLogLevel($stop), ['error' => $message]);

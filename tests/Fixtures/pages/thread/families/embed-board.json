@@ -714,6 +714,86 @@
                 "changedFiles": 3
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 12,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/app/pull/12",
+                        "headSha": null,
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/app/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/app/12",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/12",
+                        "number": 12,
+                        "repo": "acme/app",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/12",
+                    "number": 12,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -724,7 +804,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -763,7 +843,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "nzgfrb5g",
+                        "childThreadId": "266bpx21",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -786,7 +866,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "61590s3m",
+                        "childThreadId": "9mje86f0",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -809,7 +889,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "0c34cdrj",
+                        "childThreadId": "vt4sj8ax",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

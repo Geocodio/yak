@@ -25,6 +25,7 @@ use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\PromptResolver;
+use App\Services\ReviewTuning\ReviewTuningFiles;
 use App\Services\TaskLogger;
 use App\Support\TaskContext;
 use App\YakPromptBuilder;
@@ -185,14 +186,23 @@ class ResearchYakJob implements ShouldBeUnique, ShouldQueue
     {
         $context = json_decode((string) $this->task->context, true) ?: [];
         $riskProfile = ($context['risk_profile_draft'] ?? false) === true;
+        $isTuning = ($context['tune_pr_reviews'] ?? false) === true;
 
         app(IssueImages::class)->storeForTask($this->task);
 
         $this->startThreadTurn(
             $repository,
             TaskRunKind::Research,
-            fn (): string => $this->promptFor(fn (): string => $riskProfile ? app(PromptResolver::class)->render('tasks-risk-profile') : YakPromptBuilder::taskPrompt($this->task)),
-            function (SandboxShell $shell, Thread $thread) use ($repository, $riskProfile): void {
+            fn (): string => $this->promptFor(fn (): string => match (true) {
+                $riskProfile => app(PromptResolver::class)->render('tasks-risk-profile'),
+                $isTuning => app(ReviewTuningFiles::class)->prompt(),
+                default => YakPromptBuilder::taskPrompt($this->task),
+            }),
+            function (SandboxShell $shell, Thread $thread) use ($repository, $riskProfile, $isTuning, $context): void {
+                if ($isTuning) {
+                    app(ReviewTuningFiles::class)->stage($shell, $thread, CarbonImmutable::parse((string) ($context['window_end'] ?? 'now')));
+                }
+
                 if ($repository->is_workspace || (! $riskProfile && $thread->runs()->exists())) {
                     return;
                 }

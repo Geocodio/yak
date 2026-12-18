@@ -5,6 +5,7 @@ use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
+use App\Models\ReviewTuningSuggestion;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -184,11 +185,13 @@ it('renames the slug and moves tasks, threads and the old URL to the new slug', 
     ]);
     $task = YakTask::factory()->create(['repo' => 'acme/old-name']);
     $thread = Thread::factory()->create(['repo' => 'acme/old-name']);
+    $suggestion = ReviewTuningSuggestion::factory()->create(['scope' => 'acme/old-name']);
 
     postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
 
     expect($repo->refresh()->slug)->toBe('acme/new-name')
         ->and($task->refresh()->repo)->toBe('acme/new-name')
+        ->and($suggestion->refresh()->scope)->toBe('acme/new-name')
         ->and($thread->refresh()->repo)->toBe('acme/new-name')
         ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->value('repository_id'))->toBe($repo->id)
         ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repo->id);

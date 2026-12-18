@@ -15,6 +15,7 @@ use App\Models\YakTask;
 use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
+use App\Prompts\ReviewAddressRules;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
@@ -52,7 +53,7 @@ class YakPromptBuilder
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
-        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread)] as $section) {
+        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread), ReviewAddressRules::text($thread)] as $section) {
             if ($section === null) {
                 continue;
             }
@@ -687,6 +688,7 @@ class YakPromptBuilder
             'linearTicket' => $metadata['linearTicket'] ?? null,
             'priorFindings' => (array) ($metadata['priorFindings'] ?? []),
             'deepReviewAvailable' => (bool) ($metadata['deepReviewAvailable'] ?? false),
+            'deepReviewHints' => (array) ($metadata['deepReviewHints'] ?? []),
         ]);
     }
 

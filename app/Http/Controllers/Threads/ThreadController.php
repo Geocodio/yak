@@ -27,6 +27,7 @@ use App\Http\Resources\ThreadQueueData;
 use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Http\Resources\ThreadRecapData;
 use App\Http\Resources\ThreadRequestData;
+use App\Http\Resources\ThreadReviewsData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
@@ -100,6 +101,7 @@ class ThreadController extends Controller
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'reviews' => ThreadReviewsData::for($thread, $viewer),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             'isWithoutRepository' => $thread->isWorkspaceOnly() && ! $thread->repositories()->where('role', '!=', RepositoryRole::Primary)->exists(),
