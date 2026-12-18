@@ -59,7 +59,7 @@ it('lists the findings that count for a pull request, settled ones too, with the
             'discussion' => ['thumbsUp' => 2, 'thumbsDown' => 1, 'threads' => [['login' => 'priya', 'isResolved' => false, 'url' => 'https://github.com/acme/widgets/pull/42#discussion_r9', 'comments' => [['author' => 'priya', 'bodyHtml' => "<p>Agreed.</p>\n", 'createdAt' => '2026-03-02T09:00:00Z']]]]],
         ])
         ->and($body[0]['bodyHtml'])->toContain('The export loads every row.')->not->toContain('chunk()')
-        ->and($body[1])->toMatchArray(['placement' => 'capped', 'githubUrl' => null, 'change' => null, 'proofRun' => null]);
+        ->and(collect($body)->firstWhere('file', 'routes/web.php'))->toMatchArray(['placement' => 'capped', 'githubUrl' => null, 'change' => null, 'proofRun' => null]);
 });
 
 it('reads a suggestion block from the posted body when no candidate holds one', function () {
