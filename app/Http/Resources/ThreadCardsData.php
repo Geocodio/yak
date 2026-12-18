@@ -30,7 +30,7 @@ use App\Services\Threads\ThreadTurns;
  *     repositoryQuestion: array{prompt: string, options: list<string>, selected: ?string, canAnswer: bool}|null,
  *     earlyWarning: Notice|null,
  *     coOwner: array<string, mixed>|null,
- *     stopped: array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool}|null,
+ *     stopped: array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}|null,
  *     actions: array{canStop: bool, canRetry: bool, canCancel: bool, canMove: bool, moveTargets: list<string>, canRequestReview: bool, canRetryRender: bool},
  *     card: 'question'|'repository_question'|'early_warning'|'co_owner'|'stopped'|null,
  * }
@@ -171,7 +171,7 @@ final class ThreadCardsData
     }
 
     /**
-     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool}|null
+     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}|null
      */
     private static function stopped(YakTask $head): ?array
     {
@@ -184,11 +184,12 @@ final class ThreadCardsData
                 'isWaitingForSetup' => false,
                 'isSandboxOutOfMemory' => false,
                 'isRestartedForUpdate' => false,
+                'stoppedAt' => null,
             ];
         }
 
         if ($head->status === TaskStatus::Cancelled) {
-            return ['kind' => 'cancelled', 'summary' => 'This request was cancelled.', 'detail' => null, 'nextStep' => 'Start a new request to try again.', 'isWaitingForSetup' => false, 'isSandboxOutOfMemory' => false, 'isRestartedForUpdate' => false];
+            return ['kind' => 'cancelled', 'summary' => 'This request was cancelled.', 'detail' => null, 'nextStep' => 'Start a new request to try again.', 'isWaitingForSetup' => false, 'isSandboxOutOfMemory' => false, 'isRestartedForUpdate' => false, 'stoppedAt' => null];
         }
 
         return TaskStopSummary::for($head);

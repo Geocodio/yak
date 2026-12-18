@@ -556,7 +556,8 @@
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false,
-            "isRestartedForUpdate": false
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -573,7 +574,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "x9pg87ea": "message-a0179ae7-44c7-4f1f-9474-99be22cc6c91"
+            "waph5yd7": "message-95120263-929b-42fb-8ae9-34070a32bc55"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],

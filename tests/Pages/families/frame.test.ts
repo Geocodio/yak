@@ -21,7 +21,7 @@ test('keeps the frame layout after an action that answers with the address of th
     await page.setViewportSize({ width: 1440, height: 900 });
     yak.serve('thread/families/co-owner-failed-sub-thread', (props) => {
         props.card = 'stopped';
-        props.stopped = { kind: 'yak_stopped', summary: 'CI failed twice on the same test.', detail: null, nextStep: 'Retry it.', isWaitingForSetup: false, isSandboxOutOfMemory: false, isRestartedForUpdate: false };
+        props.stopped = { kind: 'yak_stopped', summary: 'CI failed twice on the same test.', detail: null, nextStep: 'Retry it.', isWaitingForSetup: false, isSandboxOutOfMemory: false, isRestartedForUpdate: false, stoppedAt: null };
     });
     yak.answer('POST', '/threads/dcs00001/retry', { status: 303, headers: { location: '/threads/dcs00001' } });
     await yak.open('thread/families/pull-requests', undefined, '/threads/thread01#panel=thread:dcs00001');

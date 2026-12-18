@@ -289,6 +289,7 @@ describe('co-owner request states', function () {
                 'isWaitingForSetup' => false,
                 'isSandboxOutOfMemory' => false,
                 'isRestartedForUpdate' => false,
+                'stoppedAt' => null,
             ]);
     });
 
