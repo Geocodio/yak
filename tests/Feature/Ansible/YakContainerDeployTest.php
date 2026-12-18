@@ -84,6 +84,7 @@ it('picks the worker address no retiring worker holds and fails when both are ta
     $fail = $all[$indexOf($all, 'Fail when both worker addresses are held by retiring worker containers')];
 
     expect(json_encode($choose))->toContain('difference')->toContain('yak_worker_addresses')
+        ->toContain('yak_current_worker_info')
         ->and($fail['when'])->toContain('yak_worker_address | length == 0');
 });
 

@@ -180,9 +180,15 @@
   changed_when: false
   check_mode: false
 
+- name: Read the address of this release's worker container, when it already runs
+  community.docker.docker_container_info:
+    name: "{{ yak_worker_container_name }}"
+  register: yak_current_worker_info
+
+# A deploy of the same release keeps its worker's address, so Docker does not recreate the worker.
 - name: Choose the address of this release's worker container
   ansible.builtin.set_fact:
-    yak_worker_address: "{{ yak_worker_addresses | difference(yak_retiring_worker_networks.results | map(attribute='stdout') | map('from_json') | map(attribute=yak_app_network_name) | map(attribute='IPAddress') | list) | first | default('') }}"
+    yak_worker_address: "{{ (yak_current_worker_info.container.NetworkSettings.Networks[yak_app_network_name].IPAddress | default('')) if (yak_current_worker_info.exists and yak_current_worker_info.container.State.Running | default(false)) else (yak_worker_addresses | difference(yak_retiring_worker_networks.results | map(attribute='stdout') | map('from_json') | map(attribute=yak_app_network_name) | map(attribute='IPAddress') | list) | first | default('')) }}"
 
 - name: Fail when both worker addresses are held by retiring worker containers
   ansible.builtin.fail:
