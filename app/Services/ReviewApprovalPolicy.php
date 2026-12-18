@@ -505,7 +505,8 @@ class ReviewApprovalPolicy
     /**
      * Holds while any stored earlier Yak finding on this pull request is open. A
      * finding is closed only when Yak recorded it as fixed or withdrawn, or this
-     * round's review reports it so. A resolved GitHub thread proves nothing: the
+     * round's review reports it so. A should-fix or nit answered "won't fix" is
+     * closed too; a must-fix answered so still holds for a person. A resolved GitHub thread proves nothing: the
      * pull request author can resolve threads. Independent of what the reviewer
      * chose to report.
      *
@@ -527,14 +528,14 @@ class ReviewApprovalPolicy
             }
         }
 
-        // A finding a person answered with "don't fix" is closed for the gate.
-        $storedClosed = [...$closedStatuses, PrReviewFinding::STATUS_WONT_FIX];
-
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($query) => $query->where('pr_url', $prUrl))
-            ->get(['github_comment_id', 'resolution_status']);
+            ->get(['github_comment_id', 'resolution_status', 'severity']);
         foreach ($comments as $comment) {
-            $isClosed = in_array($comment->resolution_status, $storedClosed, true)
+            // "Won't fix" can be set by anyone who answers, the author included, so it never clears a must-fix.
+            $isWontFixAllowed = $comment->resolution_status === PrReviewFinding::STATUS_WONT_FIX && $comment->severity !== 'must_fix';
+            $isClosed = in_array($comment->resolution_status, $closedStatuses, true)
+                || $isWontFixAllowed
                 || isset($reportedClosed[(int) $comment->github_comment_id]);
             if (! $isClosed) {
                 return ['An earlier Yak finding is still open.'];

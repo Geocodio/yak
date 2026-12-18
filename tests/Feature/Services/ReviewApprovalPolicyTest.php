@@ -396,10 +396,10 @@ it('holds when the live pull request no longer matches the review', function (ca
     'live author empty' => [fn ($t) => $t->livePullRequest['user'] = [], 'Pull request author is unknown.'],
 ]);
 
-function earlierComment(?string $status, int $commentId = 900): void
+function earlierComment(?string $status, int $commentId = 900, string $severity = 'should_fix'): void
 {
     $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => POLICY_PR_URL]);
-    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => $commentId, 'resolution_status' => $status]);
+    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => $commentId, 'resolution_status' => $status, 'severity' => $severity]);
 }
 
 function fakeThreads(bool $isResolved, int $commentId = 900): void
@@ -444,11 +444,19 @@ it('approves when Yak recorded every earlier finding as closed or reports it clo
     expect(policyEvaluate(policyFiles(), $review)['candidate'])->toBe('APPROVE');
 });
 
-it('counts a won\'t-fix finding as closed', function () {
-    earlierComment('wont_fix');
+it('counts a won\'t-fix should-fix or nit finding as closed', function (string $severity) {
+    earlierComment('wont_fix', severity: $severity);
     fakePolicyClassifier();
 
     expect(policyEvaluate(policyFiles(), policyReview())['candidate'])->toBe('APPROVE');
+})->with(['should_fix', 'consider']);
+
+it('holds a won\'t-fix must-fix finding for a person to approve', function () {
+    earlierComment('wont_fix', severity: 'must_fix');
+    fakeThreads(false);
+    Ai::fakeAgent(ConcernClassifier::class, [policyAnswer()]);
+
+    expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toContain('An earlier Yak finding is still open.');
 });
 
 it('never approves a pull request a person asked Yak for when it holds Yak commits', function () {
