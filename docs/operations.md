@@ -46,7 +46,7 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 
 ## Queues and Workers
 
-All queues use Redis. The workers run inside the container under Supervisor.
+All queues use Redis. The workers run inside the container under cbox-init, the process manager of the [cbox base image](https://github.com/cboxdk/php-baseimages), defined per container role in `docker/cbox-init/` (`web.yaml`, `worker.yaml`, and `all.yaml` for both in one container).
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
@@ -59,7 +59,9 @@ All queues use Redis. The workers run inside the container under Supervisor.
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 | `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |
 
-All worker programs belong to the Supervisor group `yak-workers`, so they are named `yak-workers:<program>` in `supervisorctl`, and they stop together.
+Every worker gets the stop signal at the same moment and finishes its current job; the signal reaches the PHP worker alone, so the processes its job started keep running until it is done. `docker exec yak cbox-init list` shows each program, its scale and its restarts.
+
+The image can also run as two containers: `web` (nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket) and `worker` (every queue worker), with `migrate` as a one-off command before they start. With no command it runs everything, migrating first.
 
 The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
 

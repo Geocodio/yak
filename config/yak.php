@@ -91,7 +91,7 @@ return [
     |
     | Files attached to a dashboard message (new task, reply, steering or
     | follow-up). Keep max_files * max_file_kb under PHP's post_max_size
-    | and nginx's client_max_body_size (docker/php.ini, docker/nginx.conf).
+    | and nginx's client_max_body_size (docker/php.ini, NGINX_CLIENT_MAX_BODY_SIZE in the Dockerfile).
     |
     */
 

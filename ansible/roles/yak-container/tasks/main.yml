@@ -68,7 +68,7 @@
 # storage/logs is bind-mounted below so a container recreate (every deploy)
 # no longer truncates it. Rotate it the same way as Caddy's logs (see the
 # ssl role): copytruncate, because the `single` Laravel driver and every
-# supervisord program hold their log file handles open for the life of the
+# program the container runs holds its log file handle open for the life of the
 # process, so a rename-based rotation would just keep writing into the
 # renamed file. copytruncate truncates the file in place, which both
 # writers tolerate without reopening.
@@ -167,7 +167,7 @@
     env_file: /etc/yak/env
     recreate: true
     # Docker kills the container 10 s after asking it to stop unless told otherwise, which cut
-    # supervisord's per-worker stopwaitsecs short and killed renders and other jobs mid-run.
+    # each worker's stop window short and killed renders and other jobs mid-run.
     # 930 s outlasts every worker but yak-claude (yak:drain empties that one before this step).
     stop_timeout: 930
     healthcheck:
