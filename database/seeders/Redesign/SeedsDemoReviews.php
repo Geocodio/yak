@@ -15,6 +15,7 @@ use App\Models\PrReviewCandidate;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewRating;
+use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -65,6 +66,7 @@ trait SeedsDemoReviews
             $this->addressInProgress();
             $this->finishedSecondRound();
             $this->quickReview();
+            $this->reviewsBeforeAndAfter();
             $this->pullRequestNoThreadHolds();
             $this->tuningAndOverrides();
         });
@@ -376,6 +378,29 @@ trait SeedsDemoReviews
         $this->finding($review, 'consider', 'docs/importer/columns.md', 4, 'nit: end the sentence with a full stop.');
         $this->finding($review, 'consider', 'docs/importer/index.md', 3, 'nit: link the column page.');
         $this->diff($thread, [['docs/importer/columns.md', DiffFileStatus::Modified, 3, 3, $this->newFilePatch(['# Columns', 'Map each colum to a field', '', 'Unmapped columns are skipped'])], ['docs/importer/index.md', DiffFileStatus::Modified, 1, 1, $this->newFilePatch(['# Importer', 'Start here', 'Then read columns'])]]);
+    }
+
+    /**
+     * The Review tab before and after a review: one queued, one running, one skipped as a fork, and one merged.
+     */
+    private function reviewsBeforeAndAfter(): void
+    {
+        $queued = $this->reviewThread('acme-app', 'Show the plan name in the invoice header', 140, 45, 'passing');
+        $this->headOfPullRequest($queued, 140, sha1('queued-head'));
+        $this->reviewTask('acme-app', 140, ['status' => TaskStatus::Pending, 'started_at' => null, 'completed_at' => null]);
+
+        $running = $this->reviewThread('acme-app', 'Paginate the audit log', 141, 46, 'passing');
+        $this->headOfPullRequest($running, 141, sha1('running-head'));
+        $this->reviewTask('acme-app', 141, ['status' => TaskStatus::Running, 'started_at' => now()->subMinutes(2), 'completed_at' => null]);
+
+        $fork = $this->reviewThread('acme-app', 'Translate the settings page', 142, 47, 'passing');
+        $this->headOfPullRequest($fork, 142, sha1('fork-head'));
+        PrReviewSkip::query()->create(['pr_url' => $this->prUrl('acme-app', 142), 'repo' => 'acme-app', 'pr_number' => 142, 'head_sha' => sha1('fork-head'), 'code' => 'fork', 'reason' => 'From a fork', 'skipped_at' => now()]);
+
+        $merged = $this->reviewThread('acme-app', 'Cache the pricing table', 143, 48, 'passing');
+        $this->headOfPullRequest($merged, 143, sha1('merged-head'), ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+        $review = $this->postedReview('acme-app', 143, ['commit_sha_reviewed' => sha1('merged-head'), 'verdict' => 'Approve with suggestions', 'summary' => 'One suggestion.', 'risk_assessment' => ['risk' => 'low'], 'pipeline' => ['decision' => ['ran' => false]]]);
+        $this->finding($review, 'should_fix', 'app/Billing/PricingTable.php', 12, 'Forget the cached table when a price changes.', ['resolution_status' => 'fixed']);
     }
 
     /**
