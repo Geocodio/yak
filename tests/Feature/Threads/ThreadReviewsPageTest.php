@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\RecordThreadStatesJob;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
@@ -16,6 +17,8 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ThreadPullRequestsPanel;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadPageRevision;
@@ -409,4 +412,43 @@ it('shows the viewer their own rating of a finding and whether it posts to GitHu
 
     expect($lines[$inline->id]['rating'])->toBe(['value' => 'down', 'reason' => 'noise', 'note' => null, 'github' => 'failed', 'postsToGitHub' => true])
         ->and($lines[$nitpick->id]['rating'])->toBe(['value' => null, 'reason' => null, 'note' => null, 'github' => null, 'postsToGitHub' => false]);
+});
+
+it('says whether the pull request is open, a draft, merged or closed', function () {
+    expect(reviewsPageStatus()['pullRequest'])->toMatchArray(['state' => 'open', 'isDraft' => false, 'closedAt' => null]);
+
+    $this->holder->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
+    expect(reviewsPageStatus()['pullRequest'])->toMatchArray(['state' => 'merged', 'closedAt' => now()->toIso8601String()]);
+
+    $this->holder->update(['pull_request_state' => 'open', 'pull_request_is_draft' => true, 'pull_request_closed_at' => null]);
+    expect(reviewsPageStatus()['pullRequest'])->toMatchArray(['state' => 'open', 'isDraft' => true]);
+});
+
+it('offers to review a skipped pull request once only to a viewer with write access, never for a draft, and asks GitHub in a job', function () {
+    Queue::fake();
+    $this->viewer->update(['github_id' => 501, 'github_login' => 'jane']);
+    PrReviewSkip::factory()->create(['pr_url' => REVIEWS_PAGE_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'code' => 'fork', 'reason' => 'From a fork']);
+
+    expect(reviewsPageStatus()['canReviewOnce'])->toBeFalse();
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->viewer), 'write');
+    expect(reviewsPageStatus())->toMatchArray(['canReviewOnce' => true, 'reviewOnce' => null]);
+
+    PrReviewSkip::query()->update(['code' => 'draft', 'reason' => 'Draft']);
+    expect(reviewsPageStatus()['canReviewOnce'])->toBeFalse();
+
+    PrReviewSkip::query()->update(['code' => 'fork', 'reason' => 'From a fork']);
+    $this->holder->update(['pull_request_state' => 'merged']);
+    expect(reviewsPageStatus()['canReviewOnce'])->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('links Yak-authored pull requests skipped for self-review to the setting, for an admin only', function () {
+    PrReviewSkip::factory()->create(['pr_url' => REVIEWS_PAGE_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'code' => 'yak_authored_self_review_off', 'reason' => 'Yak-authored, self-review off']);
+
+    expect(reviewsPageStatus()['settingsUrl'])->toBeNull();
+
+    $this->viewer->forceFill(['is_admin' => true])->save();
+    expect(reviewsPageStatus()['settingsUrl'])->toBe(route('settings.limits'));
 });

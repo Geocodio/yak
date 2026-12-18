@@ -1,3 +1,5 @@
+import type { ActionRun } from '@/types/async';
+
 /** What the thread page knows of the reviews of its pull requests. Mirrors the array shapes of `ThreadReviewsData`. */
 export type ReviewTone = 'fail' | 'warn' | 'ok';
 
@@ -17,7 +19,7 @@ export type ReviewFailure = { kind: ReviewFailureKind; resetsAt: string | null; 
 export type ReviewTeammate = { login: string; state: 'approved' | 'changes_requested' | 'commented' | 'requested'; openThreads: number };
 
 export type PullRequestReview = {
-    pullRequest: { number: number; repo: string; url: string; headSha: string | null; title: string | null };
+    pullRequest: { number: number; repo: string; url: string; headSha: string | null; title: string | null; state: 'open' | 'merged' | 'closed'; isDraft: boolean; closedAt: string | null };
     isPrimary: boolean;
     state: ReviewState;
     skip: { code: string; reason: string } | null;
@@ -34,12 +36,16 @@ export type PullRequestReview = {
     teammates: ReviewTeammate[];
     /** While Yak reviews: when the run started. */
     startedAt: string | null;
-    /** While reviews are off: the repository's review settings. */
+    /** While reviews are off: the repository's review settings; skipped as Yak's own pull request: the setting for self-review, for an admin. */
     settingsUrl: string | null;
     /** The page of this pull request's review runs and their logs. */
     runLogUrl: string;
     /** Whether the thread's own review request can run for this pull request. */
     canRequestReview: boolean;
+    /** Whether the viewer, with write access to the repository, may review this skipped pull request once. */
+    canReviewOnce: boolean;
+    /** The latest "Review this PR once" run: pending, failed, or done a moment ago. */
+    reviewOnce: ActionRun | null;
     glyph: ReviewGlyph | null;
 };
 
@@ -185,6 +191,8 @@ export type AddressStep = {
     options: { label: string; example: string; description: string; recommended: boolean }[];
     /** `other` is the note the person wrote under the options. */
     answer: { choices: string[]; other: string | null; byName: string; at: string } | null;
+    /** The viewer's own pick and note that are not saved as the answer yet; they survive a reload and a failed send. */
+    draft: { choices: string[]; other: string | null } | null;
     finding: AddressFinding | null;
 };
 

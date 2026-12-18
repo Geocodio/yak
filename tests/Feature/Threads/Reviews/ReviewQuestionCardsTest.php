@@ -4,9 +4,11 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadReviewAddressData;
 use App\Models\User;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadReviews;
 
 require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
 
@@ -116,4 +118,31 @@ it('sends the answers into the thread, and only once the sender saw the current 
     $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 2])->assertSessionHasNoErrors();
 
     expect($card->refresh()->state)->toBe('sent')->and($card->sent_by_user_id)->toBe($this->jane->id);
+});
+
+it('keeps each person their own unsent pick and note until the answer is saved', function (): void {
+    $this->thread->update(['visibility' => ThreadVisibility::Team]);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $this->cards->ask($this->thread, null, [reviewStep('Export')]);
+    $card = $this->cards->open($this->thread);
+
+    $this->actingAs($this->jane)
+        ->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => ['Stream it', 'Not an option'], 'other' => ' Use the team’s short name. '])
+        ->assertOk();
+    $this->actingAs($priya)->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => ['Leave it'], 'other' => null])->assertOk();
+
+    $steps = fn (User $viewer): array => ThreadReviewAddressData::for($this->thread, $viewer, app(ThreadReviews::class)->forThread($this->thread))['questions']['steps'];
+    expect($steps($this->jane)[0]['draft'])->toBe(['choices' => ['Stream it'], 'other' => 'Use the team’s short name.'])
+        ->and($steps($priya)[0]['draft'])->toBe(['choices' => ['Leave it'], 'other' => null])
+        ->and($steps($this->jane)[0]['answer'])->toBeNull();
+
+    $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it'], 'other' => 'Use the team’s short name.']]);
+
+    expect($steps($this->jane)[0]['draft'])->toBeNull()
+        ->and($steps($priya)[0]['draft'])->toBe(['choices' => ['Leave it'], 'other' => null]);
+
+    $card->refresh()->update(['state' => 'sent']);
+    $this->actingAs($priya)->putJson(route('threads.review-questions.draft', [$this->thread, $card]), ['step' => 's1', 'choices' => [], 'other' => 'Late.'])
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'These questions were already answered.']);
 });

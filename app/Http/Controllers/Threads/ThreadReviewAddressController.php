@@ -8,10 +8,13 @@ use App\Http\Requests\Threads\Reviews\AddressReviewRequest;
 use App\Http\Requests\Threads\Reviews\AnswerReviewQuestionsRequest;
 use App\Http\Requests\Threads\Reviews\ApplyReviewFixesRequest;
 use App\Http\Requests\Threads\Reviews\PostReviewReplyRequest;
+use App\Http\Requests\Threads\Reviews\ReviewPullRequestOnceRequest;
+use App\Http\Requests\Threads\Reviews\SaveReviewDraftRequest;
 use App\Http\Requests\Threads\Reviews\SendReviewAnswersRequest;
 use App\Http\Requests\Threads\Reviews\TakeOffReviewItemRequest;
 use App\Http\Requests\Threads\Reviews\UpdateReviewReplyRequest;
 use App\Jobs\Threads\PostReviewReplyJob;
+use App\Jobs\Threads\ReviewPullRequestOnceJob;
 use App\Models\ActionRun;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
@@ -22,13 +25,16 @@ use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadPageRevision;
+use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
 /**
  * The buttons of addressing review feedback in a thread: Address, Apply, the review question card, taking an item off
- * the plan, and the replies to teammates. Anyone who can drive the thread may press them. Nothing here calls GitHub:
- * a turn starts, or a job is queued.
+ * the plan, the replies to teammates, and "Review this PR once". Anyone who can drive the thread may press them; the
+ * job behind "Review this PR once" also checks write access to the repository. Nothing here calls GitHub: a turn
+ * starts, or a job is queued.
  */
 class ThreadReviewAddressController extends Controller
 {
@@ -61,6 +67,22 @@ class ThreadReviewAddressController extends Controller
         }
 
         return back();
+    }
+
+    /**
+     * Keeps the person's unsent pick and note; answers JSON so typing never reloads the page.
+     */
+    public function draft(SaveReviewDraftRequest $request, Thread $thread, ReviewQuestionCard $card, ReviewQuestionCards $cards): JsonResponse
+    {
+        $this->guard($thread, $card->thread_id);
+
+        try {
+            $cards->saveDraft($card, $this->person(), (string) $request->validated('step'), ['choices' => $request->validated('choices'), 'other' => $request->validated('other')]);
+        } catch (ThreadActionRefused $refusal) {
+            return response()->json(['message' => $refusal->getMessage()], 422);
+        }
+
+        return response()->json(['saved' => true]);
     }
 
     public function send(SendReviewAnswersRequest $request, Thread $thread, ReviewQuestionCard $card, ReviewQuestionCards $cards): RedirectResponse
@@ -110,6 +132,17 @@ class ThreadReviewAddressController extends Controller
         $person = $this->person();
         $asComment = $request->boolean('as_comment');
         ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
+
+        return back();
+    }
+
+    public function once(ReviewPullRequestOnceRequest $request, Thread $thread, int $number, ThreadReviews $reviews): RedirectResponse
+    {
+        $repo = (string) $request->validated('repo');
+        abort_if($reviews->rowFor($thread, $number, $repo) === null, 404);
+
+        $person = $this->person();
+        ActionRuns::startAndDispatch($thread, ReviewPullRequestOnceJob::kind($repo, $number), $person, fn (ActionRun $run) => ReviewPullRequestOnceJob::dispatch($run->id, $person->id, $repo, $number));
 
         return back();
     }

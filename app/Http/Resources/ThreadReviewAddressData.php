@@ -30,7 +30,7 @@ use App\Support\Markdown;
  * @phpstan-import-type ReviewQuestionStep from ReviewQuestionCard
  *
  * @phpstan-type AddressFinding array{id: int, severity: string, source: string, isQuestion: bool, file: string, line: int, proof: ?string, bodyHtml: string, pullRequest: array{number: int, repo: string}}
- * @phpstan-type AddressStep array{id: string, label: string, question: string, found: ?string, why: ?string, recommendation: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, example: string, description: string, recommended: bool}>, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, finding: ?AddressFinding}
+ * @phpstan-type AddressStep array{id: string, label: string, question: string, found: ?string, why: ?string, recommendation: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, example: string, description: string, recommended: bool}>, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, draft: ?array{choices: list<string>, other: ?string}, finding: ?AddressFinding}
  * @phpstan-type AddressQuestions array{id: int, version: int, steps: list<AddressStep>, canAnswer: bool}
  * @phpstan-type AddressItem array{id: int, key: string, pullRequest: array{number: int, repo: string}, group: string, source: string, authorLogin: ?string, severity: ?string, isQuestion: bool, file: ?string, line: ?int, findingId: ?int, summary: string, status: string, why: ?string, sha: ?string, canTakeOff: bool, reply: ?array{body: string, status: string, error: ?string, canPost: bool}}
  * @phpstan-type AddressPlan array{runId: int, at: string, isRunning: bool, tier: ?string, closedNote: ?string, pullRequests: list<array{number: int, repo: string}>, items: list<AddressItem>}
@@ -78,7 +78,7 @@ final class ThreadReviewAddressData
             'pullRequests' => $pullRequests,
             'isAddressing' => $isAddressing,
             'plan' => $plan === null ? null : [...$plan, 'tier' => $tiers[(string) ReviewAddressItem::query()->where('task_run_id', $plan['runId'])->value('pr_url')] ?? null],
-            'questions' => self::questions($thread, $canDrive),
+            'questions' => self::questions($thread, $canDrive, $viewer),
             'rounds' => self::rounds($thread),
         ];
     }
@@ -143,13 +143,15 @@ final class ThreadReviewAddressData
     /**
      * @return AddressQuestions|null
      */
-    private static function questions(Thread $thread, bool $canDrive): ?array
+    private static function questions(Thread $thread, bool $canDrive, ?User $viewer): ?array
     {
         $card = app(ReviewQuestionCards::class)->open($thread);
 
         if ($card === null) {
             return null;
         }
+
+        $drafts = $viewer === null ? [] : ($card->drafts[(string) $viewer->id] ?? []);
 
         $findings = PrReviewFinding::query()->whereIn('id', array_filter(array_column($card->steps, 'findingId')))->get()->keyBy('id');
         $cards = app(ReviewQuestionCards::class);
@@ -158,7 +160,7 @@ final class ThreadReviewAddressData
             'id' => $card->id,
             'version' => $card->version,
             'canAnswer' => $canDrive,
-            'steps' => array_map(function (array $step) use ($findings, $cards): array {
+            'steps' => array_map(function (array $step) use ($findings, $cards, $drafts): array {
                 $finding = $step['findingId'] === null ? null : $findings->get($step['findingId']);
 
                 return [
@@ -173,6 +175,7 @@ final class ThreadReviewAddressData
                     'multiSelect' => $step['multiSelect'],
                     'options' => array_map(fn (array $option): array => ['label' => $option['label'], 'example' => $option['example'] ?? '', 'description' => $option['description'], 'recommended' => $option['recommended']], $step['options']),
                     'answer' => $step['answer'] === null ? null : ['choices' => $step['answer']['choices'], 'other' => $step['answer']['other'], 'byName' => $step['answer']['byName'], 'at' => $step['answer']['at']],
+                    'draft' => isset($drafts[$step['id']]) ? ['choices' => $drafts[$step['id']]['choices'], 'other' => $drafts[$step['id']]['other']] : null,
                     'finding' => $finding === null ? null : [
                         'id' => $finding->id,
                         'severity' => $finding->severity,

@@ -15,6 +15,7 @@ use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\ReviewFailureKind;
+use App\Enums\ReviewSkipCode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -219,7 +220,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         $repository = Repository::where('slug', $this->task->repo)->first();
 
-        if ($repository === null || ! $repository->settings()->reviewEnabled()) {
+        // A review a person asked for once runs while reviews are off for the repository.
+        if ($repository === null || (! $repository->settings()->reviewEnabled() && ($this->metadata()['skip_bypass'] ?? null) !== ReviewSkipCode::ReviewDisabled->value)) {
             $this->handleError('Repository missing or PR review not enabled');
 
             return;

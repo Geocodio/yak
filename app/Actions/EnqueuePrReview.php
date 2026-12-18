@@ -18,10 +18,13 @@ class EnqueuePrReview
 {
     /**
      * @param  array<string, mixed>  $prPayload
+     * @param  ?ReviewSkipCode  $bypass  the one skip reason this review ignores, when a person asked for it once
      */
-    public function __invoke(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null): ?YakTask
+    public function __invoke(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null, ?ReviewSkipCode $bypass = null): ?YakTask
     {
-        if ($this->originSkipReason($repository, $prPayload) !== null) {
+        $originSkip = $this->originSkipCode($repository, $prPayload);
+
+        if ($originSkip !== null && $originSkip !== $bypass) {
             return null;
         }
 
@@ -63,6 +66,7 @@ class EnqueuePrReview
                 'body' => (string) ($prPayload['body'] ?? ''),
                 'review_scope' => $reviewScope,
                 'incremental_base_sha' => $incrementalBaseSha,
+                'skip_bypass' => $bypass?->value,
             ]),
             'status' => 'pending',
         ]);
@@ -164,9 +168,9 @@ class EnqueuePrReview
     /**
      * @param  array<string, mixed>  $prPayload
      */
-    public function dispatch(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null): ?YakTask
+    public function dispatch(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null, ?ReviewSkipCode $bypass = null): ?YakTask
     {
-        $task = $this($repository, $prPayload, $reviewScope, $incrementalBaseSha);
+        $task = $this($repository, $prPayload, $reviewScope, $incrementalBaseSha, $bypass);
 
         if ($task !== null && ! $this->isAwaitingSetup($repository)) {
             TaskJobResolver::dispatch($task);

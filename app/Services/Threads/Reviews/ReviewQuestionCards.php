@@ -115,6 +115,7 @@ class ReviewQuestionCards
             }
 
             $steps = $card->steps;
+            $drafts = $card->drafts ?? [];
 
             foreach ($steps as $index => $step) {
                 if (! array_key_exists($step['id'], $answers)) {
@@ -125,11 +126,8 @@ class ReviewQuestionCards
                     throw self::refused("That question is no longer asked: {$step['removedReason']}");
                 }
 
-                $given = $answers[$step['id']];
-                $labels = array_column($step['options'], 'label');
-                $choices = array_values(array_intersect(array_map(strval(...), array_filter((array) ($given['choices'] ?? []), is_scalar(...))), $labels));
-                $choices = $step['multiSelect'] ? $choices : array_slice($choices, 0, 1);
-                $other = is_string($given['other'] ?? null) && trim($given['other']) !== '' ? Str::limit(trim($given['other']), 2000) : null;
+                [$choices, $other] = $this->given($step, $answers[$step['id']]);
+                unset($drafts[(string) $person->id][$step['id']]);
 
                 $steps[$index]['answer'] = $choices === [] && $other === null ? null : [
                     'choices' => $choices,
@@ -140,11 +138,53 @@ class ReviewQuestionCards
                 ];
             }
 
-            $card->forceFill(['steps' => $steps])->save();
+            $card->forceFill(['steps' => $steps, 'drafts' => array_filter($drafts)])->save();
             ThreadPageRevision::bump($card->thread_id);
 
             return $card;
         });
+    }
+
+    /**
+     * Keeps one person's unsent pick and note for a step, so a reload, another device or a failed send does not lose
+     * them. Saving the answer clears it. Nobody else sees a draft, so the page is not told to reload.
+     *
+     * @param  array{choices?: mixed, other?: mixed}  $given
+     *
+     * @throws ThreadActionRefused
+     */
+    public function saveDraft(ReviewQuestionCard $card, User $person, string $stepId, array $given): void
+    {
+        DB::transaction(function () use ($card, $person, $stepId, $given): void {
+            $card = ReviewQuestionCard::query()->lockForUpdate()->findOrFail($card->id);
+            $step = collect($card->steps)->firstWhere('id', $stepId);
+
+            if ($card->state !== 'open' || $step === null) {
+                throw self::refused('These questions were already answered.');
+            }
+
+            [$choices, $other] = $this->given($step, $given);
+            $drafts = $card->drafts ?? [];
+            $drafts[(string) $person->id][$stepId] = ['choices' => $choices, 'other' => $other, 'at' => now()->toIso8601String()];
+
+            $card->forceFill(['drafts' => $drafts])->save();
+        });
+    }
+
+    /**
+     * The picks that are options of the step, one unless it takes several, and the trimmed note.
+     *
+     * @param  ReviewQuestionStep  $step
+     * @param  array{choices?: mixed, other?: mixed}  $given
+     * @return array{0: list<string>, 1: ?string}
+     */
+    private function given(array $step, array $given): array
+    {
+        $labels = array_column($step['options'], 'label');
+        $choices = array_values(array_intersect(array_map(strval(...), array_filter((array) ($given['choices'] ?? []), is_scalar(...))), $labels));
+        $other = is_string($given['other'] ?? null) && trim($given['other']) !== '' ? Str::limit(trim($given['other']), 2000) : null;
+
+        return [$step['multiSelect'] ? $choices : array_slice($choices, 0, 1), $other];
     }
 
     /**
