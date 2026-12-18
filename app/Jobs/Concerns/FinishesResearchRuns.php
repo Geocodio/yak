@@ -199,7 +199,7 @@ trait FinishesResearchRuns
             return;
         }
 
-        TaskLogger::error($this->task, 'Task failed', ['error' => $errorMessage]);
+        TaskLogger::log($this->task, 'Task failed', TaskStop::failureLogLevel($stop), ['error' => $errorMessage]);
 
         $this->task->update([
             'status' => TaskStatus::Failed,
