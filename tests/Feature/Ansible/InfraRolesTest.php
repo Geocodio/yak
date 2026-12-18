@@ -420,6 +420,18 @@ it('resolves DNS for Docker and the sandboxes through yak_dns_servers', function
         ->and($task['ansible.builtin.shell'])->toContain("printf 'server=%s\\n' {{ yak_dns_servers | join(' ') }}");
 });
 
+it('leaves the MariaDB data folder to the uid MariaDB runs as', function () use ($ansibleYaml) {
+    $folder = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Ensure MariaDB data directory exists')['ansible.builtin.file'];
+
+    expect($folder['owner'])->toBe('{{ mariadb_container_uid }}')
+        ->and($folder['group'])->toBe('{{ mariadb_container_uid }}')
+        ->and($ansibleYaml('ansible/group_vars/yak.yml')['mariadb_container_uid'])->toBe(999);
+});
+
+it('keeps module arguments out of the host journal from either folder a deploy runs in', function (string $config) {
+    expect(file_get_contents(base_path($config)))->toMatch('/^no_target_syslog = true$/m');
+})->with(['ansible.cfg', 'ansible/ansible.cfg']);
+
 it('gives MariaDB two minutes to stop, also on a container that already runs', function () use ($ansibleYaml) {
     $container = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Run MariaDB container')['community.docker.docker_container'];
 

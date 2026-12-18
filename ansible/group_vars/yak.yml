@@ -22,6 +22,8 @@ ufw_allowed_ports:
 
 mariadb_container_name: yak-mariadb
 mariadb_data_path: /home/yak/mariadb-data
+# The mysql user inside the mariadb image.
+mariadb_container_uid: 999
 redis_container_name: yak-redis
 # Thread stream contents live here, so it sits outside /home/yak and is mode 0700.
 redis_data_path: /var/lib/yak/redis
