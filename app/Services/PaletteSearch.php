@@ -73,12 +73,12 @@ class PaletteSearch
     }
 
     /**
-     * The thread id in a query that is an id, or a thread address ending in one, so a person can jump to a thread
+     * The thread id in a query that is an id, or a thread address ending in one (before any query or fragment), so a person can jump to a thread
      * without typing its URL.
      */
     private function publicId(string $query): ?string
     {
-        return preg_match('~(?:^|/)([0-9a-hjkmnp-tv-z]{8})/?$~', mb_strtolower($query), $matches) === 1 ? $matches[1] : null;
+        return preg_match('~(?:^|/)([0-9a-hjkmnp-tv-z]{8})/?(?:[?#].*)?$~', mb_strtolower($query), $matches) === 1 ? $matches[1] : null;
     }
 
     /**

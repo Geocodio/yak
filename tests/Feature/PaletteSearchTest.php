@@ -228,6 +228,8 @@ test('finds a thread by its id or a pasted thread address, ahead of other matche
     [' HDZHGGY4 ', ['The one', 'mentions hdzhggy4 in its title']],
     ['https://yak.example.com/threads/hdzhggy4', ['The one']],
     ['https://yak.example.com/threads/hdzhggy4/', ['The one']],
+    ['https://yak.example.com/threads/hdzhggy4#card-co-owner', ['The one']],
+    ['https://yak.example.com/threads/hdzhggy4?panel=changes', ['The one']],
 ]);
 
 test('never finds another user\'s private thread by its id', function () {
