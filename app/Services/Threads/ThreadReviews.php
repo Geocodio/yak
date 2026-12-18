@@ -156,8 +156,11 @@ class ThreadReviews
     {
         $urls = array_values(array_map(fn (ThreadRepository $row): string => (string) $row->pull_request_url, $rows->all()));
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
-        $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
-        $findings = PrReviewFinding::query()->whereIn('pr_url', $urls)->get()->groupBy('pr_url');
+        // Only the columns a row reads: the sidebar builds rows for every open pull request.
+        $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')
+            ->get(['id', 'pr_url', 'status', 'failure_kind', 'resets_at', 'stop_summary', 'error_log', 'created_at'])->groupBy('pr_url');
+        $findings = PrReviewFinding::query()->whereIn('pr_url', $urls)
+            ->get(['id', 'pr_url', 'pr_review_id', 'severity', 'is_question', 'resolution_status', 'placement'])->groupBy('pr_url');
         $skips = PrReviewSkip::query()->whereIn('pr_url', $urls)->get()->keyBy('pr_url');
         $openThreads = PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->where('is_resolved', false)->get()->groupBy('pr_url');
         $teammateReviews = PrTeammateReview::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
