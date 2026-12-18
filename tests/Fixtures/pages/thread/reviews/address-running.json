@@ -453,6 +453,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -472,6 +473,7 @@
                 "startedAt": "2026-03-02T09:11:00+00:00",
                 "isRunning": true
             },
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -1390,7 +1392,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "1634d7256e3a5fdfe379344732a7cc3f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1421,7 +1423,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "24991e3f053d"
+                        "showKey": "40e4559d2c76"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1435,7 +1437,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e820471530f5"
+                        "showKey": "ebf359e6aae6"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1449,7 +1451,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c718691e0537"
+                        "showKey": "eca459e0b0dc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

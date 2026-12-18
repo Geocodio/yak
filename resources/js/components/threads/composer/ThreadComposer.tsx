@@ -31,6 +31,8 @@ import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
 import { WorkingBar } from './WorkingBar';
+import { composerBar } from './composerBar';
+import { ConflictBar } from './ConflictBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
@@ -77,6 +79,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = isWaitingForReview || composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
+    const bar = composerBar(composer, queued.length > 0);
     const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
 
     // A thread starts on Ask Yak; a sent comment switches back too.
@@ -378,7 +381,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
-                    {composer.turn?.isRunning === true && <WorkingBar since={composer.turn.startedAt} />}
+                    {bar?.kind === 'working' && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
+                    {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     <AgentsBar />
                     <QueuedMessages
                         messages={queued}

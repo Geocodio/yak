@@ -11,9 +11,12 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\ThreadTasks;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -59,6 +62,7 @@ final class ThreadMilestonesData
             }
         }
 
+        $found = [...$found, ...self::now($thread, $runs)];
         $milestones = [];
 
         foreach ($runs as $run) {
@@ -72,6 +76,37 @@ final class ThreadMilestonesData
         }
 
         return $milestones;
+    }
+
+    /**
+     * What the pull request does now, after the newest run: its push is on the way, its checks run, or it has conflicts
+     * that nobody works on.
+     *
+     * @param  Collection<int, TaskRun>  $runs  oldest first
+     * @return list<array{0: string, 1: array{key: string, label: string, tone: string, url: ?string}}>
+     */
+    private static function now(Thread $thread, Collection $runs): array
+    {
+        $newest = $runs->last();
+
+        if ($newest === null || in_array($newest->turn_state, ThreadTurns::ACTIVE_STATES, true)) {
+            return [];
+        }
+
+        foreach (ThreadRepository::query()->where('thread_id', $thread->id)->openPullRequests()->whereNotNull('pull_request_number')->orderBy('id')->get() as $row) {
+            $milestone = match (true) {
+                ConflictFixes::progressOf($row) === 'pushing' => ['key' => 'pushing', 'label' => "Pushing to #{$row->pull_request_number}", 'tone' => 'running', 'url' => null],
+                $row->conflict_fix_state === null && $row->pull_request_mergeable_state === 'dirty' => ['key' => 'conflicts', 'label' => 'Conflicts with ' . app(ConflictFixes::class)->baseOf($row), 'tone' => 'bad', 'url' => null],
+                $row->conflict_fix_run_id === $newest->id && $row->ci_status === 'running' => ['key' => 'checks_running', 'label' => 'Checks running', 'tone' => 'running', 'url' => null],
+                default => null,
+            };
+
+            if ($milestone !== null) {
+                return [[(string) $newest->id, $milestone]];
+            }
+        }
+
+        return [];
     }
 
     /**
@@ -158,7 +193,7 @@ final class ThreadMilestonesData
         $artifacts = Artifact::query()->whereIn('yak_task_id', $ids)->where(fn ($query) => $query->where('role', 'cut')->orWhere(fn ($reports) => $reports->researchReports()))->orderBy('id')->get();
 
         return [
-            'logs' => TaskLog::query()->whereIn('yak_task_id', $ids)->where('message', ProcessCIResultJob::RESULT_LOG_MESSAGE)->orderBy('id')->get()->groupBy('yak_task_id'),
+            'logs' => TaskLog::query()->whereIn('yak_task_id', $ids)->whereIn('message', [ProcessCIResultJob::RESULT_LOG_MESSAGE, ConflictFixes::PUSHED_LOG_MESSAGE])->orderBy('id')->get()->groupBy('yak_task_id'),
             'held' => array_fill_keys(CoOwnerRequest::query()->whereIn('task_id', $ids)->where('status', CoOwnerRequestStatus::Pending)->get()->map(fn (CoOwnerRequest $request): int => $request->task_id)->all(), true),
             'cut' => $artifacts->where('role', 'cut')->groupBy('yak_task_id')->map(fn (Collection $group) => $group->last())->filter(),
             'reports' => $artifacts->where('type', 'research')->groupBy('yak_task_id')->map(fn (Collection $group) => $group->last())->filter(),
@@ -184,14 +219,28 @@ final class ThreadMilestonesData
             return (string) ($owner ?? $runs->last())->id;
         };
         $found = [];
+        // A conflict fix names the commit it pushed.
+        $conflictFixes = ($loaded['logs'][$task->id] ?? collect())->where('message', ConflictFixes::PUSHED_LOG_MESSAGE)->map(fn (TaskLog $log): int => (int) ($log->metadata['run_id'] ?? 0))->all();
 
-        foreach ($runs->isEmpty() ? ($task->branch_name !== null ? [$task] : []) : $runs->filter(fn (TaskRun $run): bool => (int) $run->commits > 0) as $pusher) {
+        foreach ($runs->isEmpty() ? ($task->branch_name !== null ? [$task] : []) : $runs->filter(fn (TaskRun $run): bool => (int) $run->commits > 0 && ! in_array($run->id, $conflictFixes, true)) as $pusher) {
             $found[] = [$pusher instanceof TaskRun ? (string) $pusher->id : $task->public_id, ['key' => 'pushed', 'label' => $task->branch_name ? "Pushed {$task->branch_name}" : 'Pushed', 'tone' => 'ok', 'url' => null]];
         }
 
         $ciByOwner = [];
 
         foreach ($loaded['logs'][$task->id] ?? [] as $log) {
+            if ($log->message === ConflictFixes::PUSHED_LOG_MESSAGE) {
+                $runId = (string) ($log->metadata['run_id'] ?? '');
+
+                if (($log->metadata['resolved'] ?? false) === true) {
+                    $found[] = [$runId, ['key' => 'conflicts_resolved', 'label' => 'Conflicts resolved', 'tone' => 'ok', 'url' => null]];
+                }
+
+                $found[] = [$runId, ['key' => 'pushed', 'label' => 'Pushed ' . substr((string) ($log->metadata['sha'] ?? ''), 0, 7), 'tone' => 'ok', 'url' => null]];
+
+                continue;
+            }
+
             $ciByOwner[$ownerOf($log->created_at)] = ($log->metadata['passed'] ?? false) === true;
         }
 

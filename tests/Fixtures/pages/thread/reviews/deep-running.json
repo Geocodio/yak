@@ -451,6 +451,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -463,6 +464,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -1068,7 +1070,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "1634d7256e3a5fdfe379344732a7cc3f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1099,7 +1101,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "816f31695c90"
+                        "showKey": "99910ee9f932"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1113,7 +1115,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "830f50e34f7f"
+                        "showKey": "6285f2d54586"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1127,7 +1129,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "befbd0d38636"
+                        "showKey": "64b186a7d83f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

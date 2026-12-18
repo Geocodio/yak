@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ConflictFixState;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
@@ -44,6 +45,10 @@ use Illuminate\Support\Str;
  * @property array<string, string>|null $pull_request_reviewed_marks lower-cased login => head sha marked reviewed in Yak
  * @property bool|null $base_has_required_checks
  * @property string|null $pull_request_mergeable_state
+ * @property string|null $pull_request_base_branch
+ * @property ConflictFixState|null $conflict_fix_state
+ * @property int|null $conflict_fix_run_id the turn of the latest conflict fix
+ * @property string|null $conflict_fix_head_sha the commit Yak last tried to fix the conflicts of
  * @property Carbon|null $pull_request_opened_at
  * @property string|null $pull_request_head_sha
  * @property int $ci_retry_count
@@ -90,6 +95,13 @@ class ThreadRepository extends Model
      */
     protected static function booted(): void
     {
+        // GitHub has not judged the new commit yet, so the conflicts of the one before it say nothing about it.
+        static::saving(function (self $row): void {
+            if ($row->exists && $row->isDirty('last_pushed_sha') && ! $row->isDirty('pull_request_mergeable_state') && $row->pull_request_mergeable_state === 'dirty') {
+                $row->pull_request_mergeable_state = 'unknown';
+            }
+        });
+
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
@@ -99,7 +111,9 @@ class ThreadRepository extends Model
                 ThreadPageRevision::bumpForPullRequest($row->pull_request_url);
             }
 
-            if ($row->wasChanged('pull_request_number') || ($row->pull_request_number !== null && ($row->wasRecentlyCreated || $row->wasChanged(['pull_request_state', 'pull_request_is_draft', 'ci_status'])))) {
+            $hasNewConflictState = $row->wasChanged('conflict_fix_state') || ($row->wasChanged('pull_request_mergeable_state') && in_array('dirty', [$row->pull_request_mergeable_state, $row->getPrevious()['pull_request_mergeable_state'] ?? null], true));
+
+            if ($row->wasChanged('pull_request_number') || ($row->pull_request_number !== null && ($hasNewConflictState || $row->wasRecentlyCreated || $row->wasChanged(['pull_request_state', 'pull_request_is_draft', 'ci_status'])))) {
                 ThreadShowChanged::publish($row->thread_id);
             }
         });
@@ -112,6 +126,7 @@ class ThreadRepository extends Model
     {
         return [
             'role' => RepositoryRole::class,
+            'conflict_fix_state' => ConflictFixState::class,
             'setup_status' => RepositorySetupStatus::class,
             'setup_started_at' => 'datetime',
             'ci_checks' => 'array',
@@ -226,6 +241,9 @@ class ThreadRepository extends Model
             'pull_request_opened_at' => null,
             'pull_request_reviews' => null,
             'pull_request_mergeable_state' => null,
+            'pull_request_base_branch' => null,
+            'conflict_fix_state' => null,
+            'conflict_fix_head_sha' => null,
             'pull_request_head_sha' => null,
             'additions' => null,
             'deletions' => null,

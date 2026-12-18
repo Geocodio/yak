@@ -23,6 +23,7 @@ use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -185,6 +186,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             // A released job has not done its sandbox work yet, so its retry starts the queued turn instead.
             if (! $isReleased) {
+                try {
+                    app(ConflictFixes::class)->afterTurn($run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
                 try {
                     app(LiveActivities::class)->turnSettled($run);
                 } catch (\Throwable $e) {

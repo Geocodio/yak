@@ -35,6 +35,7 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
@@ -228,7 +229,7 @@ class ThreadDriver
             }
 
             $tracker = $this->trackerFor($run);
-            $tracker->requestWaiting($run->task !== null && PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task));
+            $tracker->requestWaiting($run->task !== null && (PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task) || ConflictFixes::isWaitingIn($thread)));
             $this->isolated(function () use ($thread, $run, $tracker, &$events): void {
                 $this->applyChange($thread, $run, $tracker, $tracker->tick(CarbonImmutable::now()), $events);
             });

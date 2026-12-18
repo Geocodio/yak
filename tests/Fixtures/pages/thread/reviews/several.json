@@ -104,8 +104,8 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "3jgmbrhd",
-                            "title": "Dolor et officiis.",
+                            "id": "zf6p2af9",
+                            "title": "Sequi sunt atque qui et.",
                             "repo": "acme/mobile",
                             "step": null,
                             "status": "stopped",
@@ -151,7 +151,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Dolor et officiis.",
+                            "name": "Sequi sunt atque qui et.",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -163,8 +163,8 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "ns3h6t6p",
-                            "title": "Cupiditate quae ut sit.",
+                            "id": "qv1406ce",
+                            "title": "Fuga commodi rerum.",
                             "repo": "acme/website",
                             "step": null,
                             "status": "stopped",
@@ -214,7 +214,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Cupiditate quae ut sit.",
+                            "name": "Fuga commodi rerum.",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -380,7 +380,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "at-quia",
+            "name": "velit-est-exercitationem",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -610,6 +610,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -622,6 +623,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -750,9 +752,9 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "3jgmbrhd",
-                    "name": "et-consequatur-enim-excepturi",
-                    "title": "Dolor et officiis.",
+                    "id": "zf6p2af9",
+                    "name": "eius-vel-aperiam-porro",
+                    "title": "Sequi sunt atque qui et.",
                     "kind": "general",
                     "state": "starting",
                     "step": null,
@@ -760,9 +762,9 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "ns3h6t6p",
-                    "name": "et-consequatur-earum-aut",
-                    "title": "Cupiditate quae ut sit.",
+                    "id": "qv1406ce",
+                    "name": "sint-eveniet-ea",
+                    "title": "Fuga commodi rerum.",
                     "kind": "general",
                     "state": "starting",
                     "step": null,
@@ -793,11 +795,11 @@
             "anchorSequence": 7,
             "rows": [
                 {
-                    "key": "et-consequatur-enim-excepturi",
-                    "threadId": "3jgmbrhd",
+                    "key": "eius-vel-aperiam-porro",
+                    "threadId": "zf6p2af9",
                     "position": null,
-                    "name": "Dolor et officiis.",
-                    "title": "Dolor et officiis.",
+                    "name": "Sequi sunt atque qui et.",
+                    "title": "Sequi sunt atque qui et.",
                     "repo": "acme/mobile",
                     "model": "sonnet",
                     "modelLabel": "Sonnet 5.5",
@@ -847,11 +849,11 @@
                     }
                 },
                 {
-                    "key": "et-consequatur-earum-aut",
-                    "threadId": "ns3h6t6p",
+                    "key": "sint-eveniet-ea",
+                    "threadId": "qv1406ce",
                     "position": null,
-                    "name": "Cupiditate quae ut sit.",
-                    "title": "Cupiditate quae ut sit.",
+                    "name": "Fuga commodi rerum.",
+                    "title": "Fuga commodi rerum.",
                     "repo": "acme/website",
                     "model": "sonnet",
                     "modelLabel": "Sonnet 5.5",
@@ -1232,7 +1234,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "1634d7256e3a5fdfe379344732a7cc3f",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1263,7 +1265,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "816f31695c90"
+                        "showKey": "99910ee9f932"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1277,7 +1279,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "830f50e34f7f"
+                        "showKey": "6285f2d54586"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1291,7 +1293,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "befbd0d38636"
+                        "showKey": "64b186a7d83f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1305,7 +1307,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "32178fff80b5"
+                        "showKey": "5e625dd6093a"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1319,7 +1321,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "bcc2f21561e1"
+                        "showKey": "053da4517133"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1333,7 +1335,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "bcc2f21561e1"
+                        "showKey": "053da4517133"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1347,7 +1349,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "9f2d8b6d44db"
+                        "showKey": "d781fee95ebe"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1401,9 +1403,9 @@
             "parent": null,
             "children": [
                 {
-                    "id": "3jgmbrhd",
-                    "name": "et-consequatur-enim-excepturi",
-                    "title": "Dolor et officiis.",
+                    "id": "zf6p2af9",
+                    "name": "eius-vel-aperiam-porro",
+                    "title": "Sequi sunt atque qui et.",
                     "kind": "general",
                     "model": "sonnet",
                     "effort": null,
@@ -1421,9 +1423,9 @@
                     "canOverride": false
                 },
                 {
-                    "id": "ns3h6t6p",
-                    "name": "et-consequatur-earum-aut",
-                    "title": "Cupiditate quae ut sit.",
+                    "id": "qv1406ce",
+                    "name": "sint-eveniet-ea",
+                    "title": "Fuga commodi rerum.",
                     "kind": "general",
                     "model": "sonnet",
                     "effort": null,
