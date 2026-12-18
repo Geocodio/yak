@@ -4,7 +4,6 @@ package session
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -76,14 +75,11 @@ func (s Store) Append(ctx context.Context, threadID int, f AppendRequest) (int64
 	var out struct {
 		Length int64 `json:"length"`
 	}
-	err := s.Client.Do(ctx, http.MethodPost, sessionPath(threadID, "append"), map[string]any{
-		"session_id":   f.SessionID,
-		"rel_path":     f.RelPath,
-		"offset":       f.Offset,
-		"chunk":        base64.StdEncoding.EncodeToString(f.Chunk),
-		"chunk_sha256": hexSum(f.Chunk),
-		"tail_sha256":  hexSum(f.Tail),
-	}, &out)
+	q := fileQuery(f.SessionID, f.RelPath)
+	q.Set("offset", strconv.FormatInt(f.Offset, 10))
+	q.Set("chunk_sha256", hexSum(f.Chunk))
+	q.Set("tail_sha256", hexSum(f.Tail))
+	err := s.Client.Upload(ctx, http.MethodPost, sessionPath(threadID, "append"), q, f.Chunk, &out)
 	if e, ok := api.AsError(err); ok && e.Status == http.StatusConflict && e.Code == "session_conflict" {
 		length, _ := e.Body["length"].(float64)
 		if e.Body["reason"] == "gap" {
@@ -115,9 +111,7 @@ func (s Store) PutFile(ctx context.Context, threadID int, sessionID, relPath str
 	var out struct {
 		Stored bool `json:"stored"`
 	}
-	err := s.Client.Do(ctx, http.MethodPut, sessionPath(threadID, "file"), map[string]string{
-		"session_id": sessionID, "rel_path": relPath, "content": base64.StdEncoding.EncodeToString(content),
-	}, &out)
+	err := s.Client.Upload(ctx, http.MethodPut, sessionPath(threadID, "file"), fileQuery(sessionID, relPath), content, &out)
 	return out.Stored, err
 }
 

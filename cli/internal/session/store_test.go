@@ -121,9 +121,9 @@ func TestImmutableFirstWriteWins(t *testing.T) {
 	}
 }
 
-func TestChunkOver1MiBIs413(t *testing.T) {
+func TestChunkOver16MiBIs413(t *testing.T) {
 	f := newFixture(t)
-	big := string(bytes.Repeat([]byte("a"), 1<<20+1))
+	big := string(bytes.Repeat([]byte("a"), 16<<20+1))
 	_, err := f.append(t, testSID+".jsonl", 0, big, "")
 	if e, ok := api.AsError(err); !ok || e.Status != http.StatusRequestEntityTooLarge {
 		t.Fatalf("got %v", err)
