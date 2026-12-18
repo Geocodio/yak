@@ -285,11 +285,15 @@ class ReviewAddressItems
 
         $settled = ReviewAddressItem::query()->where('pr_url', $pr['url'])->where('source', 'teammate')->whereIn('status', self::SETTLED)->get()->groupBy('item_key');
         $repoFullName = Repository::githubNameFor($pr['repo']);
-        $mayStart = fn (string $login): bool => $this->mayStartYak($repoFullName, $login, $mayLookUp);
+        $mayStartByLogin = [];
+        $mayStart = function (string $login) use ($repoFullName, $mayLookUp, &$mayStartByLogin): bool {
+            return $mayStartByLogin[strtolower($login)] ??= $this->mayStartYak($repoFullName, $login, $mayLookUp);
+        };
 
         foreach (PrTeammateReviewThread::query()->where('pr_url', $pr['url'])->where('is_resolved', false)->orderBy('id')->get() as $teammateThread) {
             $key = "thread:{$teammateThread->id}";
-            $lastSettled = $settled->get($key)?->max('updated_at');
+            // From when the item entered a plan: a comment after that is one Yak has not seen, whenever it settled.
+            $lastSettled = $settled->get($key)?->max('created_at');
 
             if (! $mayStart($teammateThread->author_login)) {
                 continue;
@@ -321,7 +325,8 @@ class ReviewAddressItems
             ];
         }
 
-        $latestByAuthor = PrTeammateReview::query()->where('pr_url', $pr['url'])->orderBy('id')->get()->keyBy(fn (PrTeammateReview $review): string => strtolower($review->author_login));
+        // A comment review leaves a teammate's standing state as it was, as on GitHub.
+        $latestByAuthor = PrTeammateReview::query()->where('pr_url', $pr['url'])->where('state', '!=', 'commented')->orderBy('id')->get()->keyBy(fn (PrTeammateReview $review): string => strtolower($review->author_login));
 
         foreach ($latestByAuthor as $review) {
             $key = "review:{$review->id}";

@@ -165,7 +165,7 @@ class ReviewAddressFlow
     {
         $this->forEachRunningPlan($prUrl, function (Thread $thread, TaskRun $run, Collection $before) use ($prUrl, $news, $removedReason): void {
             $number = (int) $before->first()?->pr_number;
-            $fresh = array_values(array_filter($this->items->openItems($thread, $number), fn (array $item): bool => $item['pr']['url'] === $prUrl));
+            $fresh = array_values(array_filter($this->items->openItems($thread, $number, mayLookUp: true), fn (array $item): bool => $item['pr']['url'] === $prUrl));
             $this->items->syncPlan($thread, $run, $fresh, [$prUrl]);
 
             $after = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $prUrl)->get();
