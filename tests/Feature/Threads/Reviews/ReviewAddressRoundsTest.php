@@ -143,3 +143,25 @@ it('asks the teammates again once the next round has no must-fix, or at once wit
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['priya-shah']);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/issues/214/comments') && str_contains((string) ($request->data()['body'] ?? ''), 'usage limit'));
 });
+
+it('asks the teammates again instead of starting a round Yak must not review, such as a draft', function (): void {
+    planItem(addressFinding($this->review, 'should_fix', [], githubCommentId: 7001), $this->run, ['status' => 'fixed', 'as_suggested' => false, 'sha' => null]);
+    $this->jane->update(['github_id' => 5150]);
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'draft' => true, 'number' => 214, 'html_url' => $this->review->pr_url, 'head' => ['sha' => 'b72d4f1000', 'ref' => 'fix', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'a1', 'ref' => 'main'], 'user' => ['login' => 'jane', 'id' => 5150]]),
+        'api.github.com/repos/acme/app/pulls/214/requested_reviewers' => Http::response([], 201),
+        'api.github.com/repos/acme/app/pulls/214/comments/*' => Http::response(['id' => 9001], 201),
+    ]);
+    Queue::fake([FinishAddressRoundJob::class]);
+    $round = finishRound($this);
+    $round->update(['sha' => null]);
+    $reviewTasks = YakTask::query()->where('mode', TaskMode::Review)->count();
+
+    (new FinishAddressRoundJob(ActionRuns::latest($this->thread, "address-round:{$round->id}")->id, $round->id))->handle();
+
+    expect(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe($reviewTasks);
+    expect($round->refresh())->state->toBe('done')->rerequested_at->not->toBeNull();
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers'));
+    Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/replies') && $request['body'] === 'Fixed.');
+});

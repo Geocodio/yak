@@ -5,7 +5,6 @@ namespace App\Jobs\Threads;
 use App\Actions\EnqueuePrReview;
 use App\Channels\GitHub\AppService;
 use App\Models\ActionRun;
-use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
@@ -52,16 +51,19 @@ class FinishAddressRoundJob extends ThreadActionJob
             $this->answer($github, $installationId, $repoFullName, $round, $item);
         }
 
-        if ($round->state === 'skipped') {
-            RerequestTeammatesJob::dispatchSync($round->id, false);
-        } elseif ($round->state === 'requested') {
+        if ($round->state === 'requested') {
             $run->heartbeat('Starting the next review round');
             $pullRequest = $github->getPullRequest($installationId, $repoFullName, $round->pr_number);
+            $isOpen = ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
 
-            if (($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha'])) {
-                $prior = PrReview::query()->where('pr_url', $round->pr_url)->whereNull('dismissed_at')->latest('id')->value('commit_sha_reviewed');
-                app(EnqueuePrReview::class)->dispatch($repository, $pullRequest, $prior === null ? 'full' : 'incremental', $prior);
+            // No review starts (a draft, reviews off, one already queued at this head): nothing would end the round, so ask the teammates now.
+            if ($isOpen && app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null) {
+                $round->update(['state' => 'skipped']);
             }
+        }
+
+        if ($round->state === 'skipped') {
+            RerequestTeammatesJob::dispatchSync($round->id, false);
         }
 
         ThreadPageRevision::bump($round->thread_id);
@@ -85,7 +87,7 @@ class FinishAddressRoundJob extends ThreadActionJob
 
         $body = $item->reply_body ?? ($isWontFix
             ? 'Not fixing this: ' . ($item->why ?? 'decided in the thread.')
-            : 'Fixed in ' . Str::substr((string) $sha, 0, 7) . ($item->why === null ? '.' : ": {$item->why}"));
+            : 'Fixed' . ($sha === null ? '' : ' in ' . Str::substr($sha, 0, 7)) . ($item->why === null ? '.' : ": {$item->why}"));
         $comment = $finding->comment;
         $status = $isWontFix ? PrReviewFinding::STATUS_WONT_FIX : 'fixed';
 
