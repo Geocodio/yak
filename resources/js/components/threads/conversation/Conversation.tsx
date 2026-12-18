@@ -60,6 +60,7 @@ import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
+import { CompactionDivider } from './CompactionDivider';
 import { switchPosition } from './switchPosition';
 import { ThreadNotice } from './ThreadNotice';
 import { ToolSteps } from './ToolSteps';
@@ -101,6 +102,15 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'action') {
         return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
+    }
+
+    if (item.kind === 'compaction') {
+        return item.compaction ? <CompactionDivider compaction={item.compaction} /> : null;
+    }
+
+    // A compaction that runs shows in the waiting row.
+    if (item.kind === 'compacting') {
+        return null;
     }
 
     if (item.decision !== undefined && decisions !== null && (item.kind === 'decision' || item.kind === 'decisionVariants' || item.kind === 'decisionOutcome')) {
@@ -174,12 +184,13 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 /** Items Claude writes: the first of them ends a thread's setup. */
 const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tools', 'edits', 'agent', 'steps']);
 
-type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking'; since: string | null };
+type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking' | 'compacting'; since: string | null };
 
 const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: string }> = {
     queued: { label: 'Queued. Yak picks this up next.', testId: 'thread-queued' },
     waking: { label: 'Waking the sandbox', testId: 'thread-waking' },
     thinking: { label: 'Thinking…', testId: 'thread-thinking' },
+    compacting: { label: 'Compacting conversation…', testId: 'thread-compacting' },
 };
 
 /**
@@ -421,7 +432,8 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     }
     wasStreaming.current = isStreamingNow;
     const isDelayable = wantedWaiting !== null && wantedWaiting.kind === 'thinking' && entries.at(-1)?.type === 'event';
-    const waiting = wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null;
+    const compactingRow: WaitingRowView | null = working && last?.type === 'event' && last.item.kind === 'compacting' ? { kind: 'compacting', since: last.item.at ?? null } : null;
+    const waiting = compactingRow ?? (wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
     const isHeldBack = wantedWaiting !== null && waiting === null;
     useEffect(() => {
         if (!isHeldBack || streamEndedAt.current === null) {

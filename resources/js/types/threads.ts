@@ -586,6 +586,8 @@ export type ThreadComposer = {
     draft: string;
     /** What the current session holds as of its latest assistant message; null until measured. */
     context: { tokens: number; input: number; cacheRead: number; cacheCreation: number } | null;
+    /** When Claude Code compacts the session on its own, as the runner last read it; null until read. */
+    autoCompact: { threshold: number | null; enabled: boolean; model: string | null } | null;
     /** Window size by model id and family alias, plus `default`. */
     contextWindows: Record<string, number> & { default: number };
     /** The turn running now: steps so far, its step limit (null when a person started it) and whether "Add steps" applies. Null otherwise. */

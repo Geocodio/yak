@@ -344,6 +344,14 @@ class ThreadDriver
             app(SlashCommands::class)->capture($thread, $line);
         }
 
+        if (($line['type'] ?? null) === 'runner' && ($line['event'] ?? null) === 'context_usage') {
+            $this->recordAutoCompact($thread, $line);
+        }
+
+        if (($line['type'] ?? null) === 'system' && ($line['subtype'] ?? null) === 'compact_boundary' && ($line['parent_tool_use_id'] ?? null) === null && ($line['agent_id'] ?? null) === null) {
+            $this->recordCompaction($thread, $line);
+        }
+
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
         $this->applyQuestionLine($thread, $run, $line);
 
@@ -701,6 +709,50 @@ class ThreadDriver
         if (array_sum($context) > 0) {
             ThreadSession::query()->where('thread_id', $thread->id)->where('session_id', $sessionId)->update(['context_usage' => json_encode($context)]);
         }
+    }
+
+    /**
+     * A compaction leaves the session holding its summary, so the meter shows that at once instead of waiting
+     * for the next assistant message. The page loads its props again to pick it up.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function recordCompaction(Thread $thread, array $line): void
+    {
+        $postTokens = $line['compact_metadata']['post_tokens'] ?? null;
+        $session = is_string($line['session_id'] ?? null)
+            ? ThreadSession::query()->where('thread_id', $thread->id)->where('session_id', $line['session_id'])->first()
+            : $thread->activeSession();
+
+        if (! is_int($postTokens) || $session === null) {
+            return;
+        }
+
+        $session->update(['context_usage' => ['input' => $postTokens, 'cacheRead' => 0, 'cacheCreation' => 0]]);
+        ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * When Claude Code compacts the session on its own, as the runner reads it after each turn. The page loads
+     * its props again only when that changed, which is rare: the first read and a change of model.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function recordAutoCompact(Thread $thread, array $line): void
+    {
+        $session = $thread->activeSession();
+        $autoCompact = [
+            'threshold' => is_int($line['autoCompactThreshold'] ?? null) ? $line['autoCompactThreshold'] : null,
+            'enabled' => ($line['isAutoCompactEnabled'] ?? false) === true,
+            'model' => is_string($line['model'] ?? null) ? $line['model'] : null,
+        ];
+
+        if ($session === null || $session->auto_compact === $autoCompact) {
+            return;
+        }
+
+        $session->update(['auto_compact' => $autoCompact]);
+        ThreadPageRevision::bump($thread->id);
     }
 
     private function trackerFor(TaskRun $run): TurnTracker

@@ -18,14 +18,17 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadEvent;
+use App\Models\ThreadSession;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\ThreadWalkthrough;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadParticipants;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -462,6 +465,27 @@ it('saves a thread whose request is a forwarded email', function (): void {
     $this->task->update(['source' => 'email', 'description' => "Please look at this.\n\n---\n\n---------- Forwarded message ---------\nFrom: Jane Cooper <jane@example.test>\nDate: Sun, Nov 9, 2026 at 8:31 PM\nSubject: Budget\n\n• one\n• two\n\nSecond paragraph"]);
 
     SavedPage::thread('thread/conversation/email', $this->thread);
+});
+
+it('saves a thread whose session someone compacted with /compact', function (): void {
+    Cache::forever(ClaudeModelCatalog::CACHE_KEY, [['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5', 'createdAt' => '2026-05-01T00:00:00Z']]);
+    $this->thread->update(['model' => 'claude-opus-5-5']);
+    $run = conversationRun(text: 'Add the importer');
+    conversationTurn($run, 'running');
+    conversationReply('m1', [['type' => 'text', 'text' => 'The importer is in and the tests pass.', 'html' => '<p>The importer is in and the tests pass.</p>']]);
+    conversationTurn($run, 'completed');
+    $compact = conversationRun(text: '/compact');
+    conversationTurn($compact, 'running');
+    app(ThreadEventPublisher::class)->append($this->thread->id, 'entry', ['role' => 'system', 'subtype' => 'compacting']);
+    app(ThreadEventPublisher::class)->append($this->thread->id, 'entry', ['role' => 'system', 'subtype' => 'compact_boundary', 'trigger' => 'manual', 'preTokens' => 158400, 'postTokens' => 21543, 'durationMs' => 21900]);
+    conversationTurn($compact, 'completed');
+    ThreadSession::factory()->create([
+        'thread_id' => $this->thread->id,
+        'context_usage' => ['input' => 21543, 'cacheRead' => 0, 'cacheCreation' => 0],
+        'auto_compact' => ['threshold' => 967000, 'enabled' => true, 'model' => 'claude-opus-5-5'],
+    ]);
+
+    SavedPage::thread('thread/conversation/compacted', $this->thread);
 });
 
 it('saves a thread with a reply that is streaming', function (): void {

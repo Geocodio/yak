@@ -384,3 +384,19 @@ it('marks a single shell command so the log can show a prompt', function () {
 
     expect($entries[0]['isShellCommand'])->toBeTrue()->and($entries[1]['isShellCommand'])->toBeFalse();
 });
+
+it('names a compaction in the run log instead of calling it a session start', function () {
+    $thread = Thread::factory()->create();
+    $run = logRun($thread, 1);
+    logEntry($thread, 2, ['role' => 'system', 'subtype' => 'compacting']);
+    logEntry($thread, 3, ['role' => 'system', 'subtype' => 'compact_boundary', 'trigger' => 'manual', 'preTokens' => 158400, 'postTokens' => 21543, 'durationMs' => 21900]);
+    logEntry($thread, 4, ['role' => 'system', 'subtype' => 'compact_boundary', 'trigger' => 'auto', 'preTokens' => null, 'postTokens' => null, 'durationMs' => null]);
+
+    $response = $this->actingAs(User::factory()->create())->getJson("/threads/{$thread->public_id}/runs/{$run->id}/log")->assertOk();
+
+    expect(array_column($response->json('entries'), 'text'))->toBe([
+        'Compacting conversation',
+        'Compacted with /compact · 158,400 → 21,543 tokens',
+        'Compacted automatically',
+    ]);
+});
