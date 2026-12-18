@@ -134,7 +134,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -630,14 +630,6 @@
                 "changedFiles": null
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -646,7 +638,10 @@
                         "repo": "acme/widgets",
                         "url": "https://github.com/acme/app/pull/12",
                         "headSha": null,
-                        "title": null
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -676,6 +671,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/widgets/12",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -710,10 +709,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

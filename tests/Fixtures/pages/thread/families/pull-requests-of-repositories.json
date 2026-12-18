@@ -484,14 +484,6 @@
                 "changedFiles": null
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -500,7 +492,10 @@
                         "repo": "acme/api",
                         "url": "https://github.com/acme/widgets/pull/412",
                         "headSha": null,
-                        "title": "Paginate invoices with a cursor"
+                        "title": "Paginate invoices with a cursor",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -530,6 +525,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/api/412",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 },
                 {
@@ -538,7 +537,10 @@
                         "repo": "acme/web",
                         "url": "https://github.com/acme/widgets/pull/188",
                         "headSha": null,
-                        "title": "Load invoices with a cursor"
+                        "title": "Load invoices with a cursor",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -568,6 +570,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/web/188",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -622,10 +628,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -860,6 +874,7 @@
                     "number": 412,
                     "url": "https://github.com/acme/widgets/pull/412",
                     "title": "Paginate invoices with a cursor",
+                    "titleHtml": "Paginate invoices with a cursor",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -872,12 +887,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412 (this pull request)\n2. acme/web#188\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#412 (this pull request)</li>\n<li>acme/web#188<br>\nMerge after acme/api#412</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Paginate invoices with a cursor",
                     "canAskToFix": false,
                     "authorLogin": null,
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": null,
                     "isDraft": false,
                     "headSha": null,
@@ -902,7 +915,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 2,
@@ -912,6 +926,7 @@
                     "number": 188,
                     "url": "https://github.com/acme/widgets/pull/188",
                     "title": "Load invoices with a cursor",
+                    "titleHtml": "Load invoices with a cursor",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -941,12 +956,10 @@
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#412\n2. acme/web#188 (this pull request)\n   Merge after acme/api#412\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#412</li>\n<li>acme/web#188 (this pull request)<br>\nMerge after acme/api#412</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Load invoices with a cursor",
                     "canAskToFix": true,
                     "authorLogin": null,
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": null,
                     "isDraft": false,
                     "headSha": null,
@@ -971,7 +984,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 }
             ],
             "withoutPullRequest": [

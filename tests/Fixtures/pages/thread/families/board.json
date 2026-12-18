@@ -1044,14 +1044,6 @@
                 "changedFiles": 3
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -1060,7 +1052,10 @@
                         "repo": "acme/app",
                         "url": "https://github.com/acme/app/pull/12",
                         "headSha": null,
-                        "title": null
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "off",
@@ -1090,6 +1085,10 @@
                     "settingsUrl": "/repos/acme/app/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/app/12",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -1124,10 +1123,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1165,7 +1172,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "ybn63net",
+                        "childThreadId": "32kv3dcs",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1188,7 +1195,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "94swdhft",
+                        "childThreadId": "56tnntz0",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1211,7 +1218,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "269d0gey",
+                        "childThreadId": "zmhmzhpk",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

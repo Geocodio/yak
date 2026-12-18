@@ -836,14 +836,6 @@
                 "changedFiles": null
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -852,7 +844,10 @@
                         "repo": "acme/app",
                         "url": "https://github.com/acme/widgets/pull/7",
                         "headSha": null,
-                        "title": null
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -882,6 +877,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/7",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 },
                 {
@@ -890,7 +889,10 @@
                         "repo": "acme/website",
                         "url": "https://github.com/acme/widgets/pull/12",
                         "headSha": null,
-                        "title": null
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -920,6 +922,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/website/12",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -974,10 +980,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

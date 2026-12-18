@@ -7,7 +7,7 @@
             "user": {
                 "id": 2,
                 "name": "Priya Shah",
-                "email": "price.homenick@example.com",
+                "email": "noelia.hickle@example.org",
                 "initials": "PS",
                 "isAdmin": false
             }
@@ -143,7 +143,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "itaque-non-enim-enim",
+            "name": "doloribus-ab-similique",
             "title": "Add team invites",
             "repo": "acme/app",
             "kind": "general",
@@ -264,7 +264,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Quae ut sit illo facilis accusamus.",
+                "text": "Molestias sapiente eligendi consequuntur et ea.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -293,7 +293,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Quae ut sit illo facilis accusamus.</p>\n",
+                "bodyHtml": "<p>Molestias sapiente eligendi consequuntur et ea.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -450,7 +450,7 @@
             "moveTargets": [
                 "acme/customer-notifications",
                 "acme/docs",
-                "repudiandae-velit"
+                "saepe-ullam"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -666,14 +666,6 @@
                 "changedFiles": null
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -682,7 +674,10 @@
                         "repo": "acme/docs",
                         "url": "https://github.com/acme/docs/pull/19",
                         "headSha": null,
-                        "title": "Build the docs part"
+                        "title": "Build the docs part",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "off",
@@ -712,6 +707,10 @@
                     "settingsUrl": "/repos/acme/docs/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/docs/19",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -746,10 +745,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -813,7 +820,7 @@
                 "name": "Team account",
                 "kind": "setup_token",
                 "isYours": false,
-                "ownerName": "Prof. Julianne Roberts",
+                "ownerName": "Travon Dickens",
                 "isShared": true
             },
             "model": "sonnet",
@@ -960,7 +967,7 @@
                 {
                     "id": 1,
                     "fromName": "docs",
-                    "toName": "itaque-non-enim-enim",
+                    "toName": "doloribus-ab-similique",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:30:00+00:00"

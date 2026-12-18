@@ -325,7 +325,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "87574342-73f8-4adb-affb-7a5560cdda53",
+                "uuid": "b6f200f2-2f70-4e32-a26b-5f678421779e",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -364,7 +364,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a8ad32b1-445c-445e-84ca-cc27827283ea",
+                "uuid": "d9207839-b2dd-425c-94b9-544d0d4d5b08",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -385,7 +385,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "26c27dac-51a0-4966-aa62-e6152a8bb7ad",
+                "sendKey": "6bf61d99-edc7-49df-abb7-2552268fd561",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -605,7 +605,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "e9kp3fjw": "message-87574342-73f8-4adb-affb-7a5560cdda53"
+            "38czp9gv": "message-b6f200f2-2f70-4e32-a26b-5f678421779e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -674,6 +674,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -681,14 +685,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",

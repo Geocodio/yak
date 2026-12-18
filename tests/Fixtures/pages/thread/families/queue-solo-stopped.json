@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "417d8b72-d588-4c19-9ca1-71261b5e554b"
+            "id": "bc9761ea-1df5-45ec-92e4-2a84429632e7"
         },
         "embed": null,
         "threadList": {
@@ -325,7 +325,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "39fbb44c-e615-4a99-a565-61af0e9855a0",
+                "uuid": "b6f200f2-2f70-4e32-a26b-5f678421779e",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -364,7 +364,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "306838e8-96ce-4e0e-b10d-14881f8f8466",
+                "uuid": "d9207839-b2dd-425c-94b9-544d0d4d5b08",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -385,7 +385,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "39931c4b-a6e7-47a4-b869-b88d2def5e85",
+                "sendKey": "6bf61d99-edc7-49df-abb7-2552268fd561",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -598,7 +598,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "q11y1vm7": "message-39fbb44c-e615-4a99-a565-61af0e9855a0"
+            "38czp9gv": "message-b6f200f2-2f70-4e32-a26b-5f678421779e"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -664,6 +664,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -671,14 +675,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -739,7 +739,7 @@
                     "sequence": 4,
                     "type": "message.state",
                     "data": {
-                        "uuid": "39fbb44c-e615-4a99-a565-61af0e9855a0",
+                        "uuid": "b6f200f2-2f70-4e32-a26b-5f678421779e",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

@@ -1436,6 +1436,7 @@ it('posts a plain re-review as its stored status line and parts, with the rollup
         priorFindings: [new ParsedPriorFinding(777, ParsedPriorFinding::STATUS_FIXED, 'Fixed.')]));
     app()->instance(ReviewOutputParser::class, $parser);
     app(GitHubAppService::class)->shouldReceive('listReviewThreads')->andReturn([]);
+    app(GitHubAppService::class)->shouldReceive('resolveReviewThreadsOf')->once()->with(Mockery::any(), 'acme/widgets', 42, [777]);
 
     deepJobRun($setup);
 

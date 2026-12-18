@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "shaylee52@example.org",
+                "email": "jimmie.cormier@example.com",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'beatae-dolor' not found or not configured in Yak.",
                     "isFailed": true,
                     "failureCount": 1,
                     "pullRequests": [],
@@ -366,8 +366,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
+                "text": "Est dolorum nesciunt veritatis quod rerum sunt et.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -396,7 +396,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Est dolorum nesciunt veritatis quod rerum sunt et.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -407,7 +407,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -619,7 +619,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:33:02+00:00",
-            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
+            "errorLog": "Repository 'beatae-dolor' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -628,7 +628,7 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
+            "detail": "Repository 'beatae-dolor' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false
@@ -648,7 +648,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "q36b6bqb": "message-e290b8c9-8bfb-4ea6-855d-71811fffcd34"
+            "4mfw9sws": "message-5ac201f8-4626-456b-a6c3-93eee8b4f251"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -852,6 +852,10 @@
         "listTab": "mine",
         "lastReadSequence": 8,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -859,14 +863,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -913,7 +913,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
+                        "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -935,6 +935,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -948,7 +966,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -958,24 +976,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -1020,7 +1020,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                        "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -1053,7 +1053,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                        "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

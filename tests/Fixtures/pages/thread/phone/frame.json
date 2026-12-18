@@ -119,7 +119,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Atque id",
+                            "name": "Occaecati nihil quam quaerat",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -234,7 +234,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -320,7 +320,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "atque-id",
+            "name": "occaecati-nihil-quam-quaerat",
             "title": "Mention team invites on the pricing page",
             "repo": "acme/widgets",
             "kind": "research",
@@ -537,7 +537,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "recusandae-necessitatibus-numquam",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Add team invites"
         },
         "question": null,
@@ -645,14 +645,6 @@
                 "changedFiles": null
             }
         ],
-        "familyLinearIssues": {
-            "canEdit": true,
-            "canCreate": false,
-            "issues": []
-        },
-        "linearIssueCheck": null,
-        "isWithoutRepository": false,
-        "openLog": null,
         "reviews": {
             "pullRequests": [
                 {
@@ -661,7 +653,10 @@
                         "repo": "acme/widgets",
                         "url": "https://github.com/acme/widgets/pull/77",
                         "headSha": null,
-                        "title": null
+                        "title": null,
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
                     },
                     "isPrimary": true,
                     "state": "none",
@@ -691,6 +686,10 @@
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/widgets/77",
                     "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
                     "glyph": null
                 }
             ],
@@ -725,10 +724,18 @@
                     }
                 }
             ]
-        }
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
     },
     "url": "/threads/thread02?panel=1",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -811,13 +818,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "recusandae-necessitatibus-numquam",
+                "name": "quibusdam-itaque-ut-quia",
                 "title": "Add team invites"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "atque-id",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "model": "sonnet",
@@ -837,7 +844,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "harum-omnis-saepe",
+                    "name": "ad-eius-tempore-error",
                     "title": "Second part",
                     "kind": "implement",
                     "model": "sonnet",
