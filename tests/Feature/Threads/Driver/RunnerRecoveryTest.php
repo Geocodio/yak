@@ -241,3 +241,21 @@ it('fails the turn in plain words when the fresh placeholder is refused too', fu
         ->and($run->runner_failure['category'])->toBe('proxy_rejected')
         ->and($run->runner_failure['summary'])->toBe('Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.');
 });
+
+it('leaves the restart to the backoff when the auth proxy refuses during it', function () {
+    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1]);
+    $thread->forceFill(['runner_state' => RunnerState::Busy, 'runner_restart_at' => now()->addSeconds(2)])->save();
+    $commands->shouldNotReceive('startRunner');
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::None);
+
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
+    $this->travel(3)->seconds();
+    app(RunnerRecovery::class)->recoverDue();
+
+    expect($run->refresh()->restart_count)->toBe(2)
+        ->and($run->turn_state)->toBe(TurnState::Running);
+});
