@@ -273,6 +273,7 @@ function desktopCoverageAllowed(): array
             'skills.upgrade',
         ],
         'Settings of the person or the install; none signs anyone in' => [
+            'settings.agents-md.update',
             'unnamed settings',
             'profile.direct-messages.update',
             'settings.limits.reset',
