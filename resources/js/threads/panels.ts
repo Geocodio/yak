@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
-import type { ReviewFocus } from '@/threads/panels/review/reviewFocus';
+import type { ReviewFocus, ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
@@ -74,8 +74,10 @@ export type PanelProps = {
     focusRequest?: FocusRequest | null;
     /** The thread whose changed files the Files view was asked to show; null for the page's own thread. A new `id` asks again. */
     changesOf?: { threadId: string | null; id: number } | null;
-    /** A review link's request to show a pull request's findings in the code, or the commits pushed since Yak's review; a new `id` asks again. */
+    /** A review link's request to show the commits pushed since Yak's review in Files; a new `id` asks again. */
     reviewFocus?: ReviewFocus | null;
+    /** A request to open the Review tab on a pull request and one thing in it; a new `id` asks again. */
+    reviewTarget?: ReviewTarget | null;
     /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
     notes?: ThreadNotesHandle;
     /** Opens the place a note was left and its pin there, by the note's number. */

@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-type ReviewFindingDetail array{
  *     id: int,
+ *     isOpen: bool,
  *     severity: string,
  *     isQuestion: bool,
  *     source: string,
@@ -72,6 +73,7 @@ final class ThreadReviewFindingsData
 
         return [
             'id' => $finding->id,
+            'isOpen' => $finding->isOpen(),
             'severity' => $finding->severity,
             'isQuestion' => $finding->is_question,
             'source' => $finding->source,

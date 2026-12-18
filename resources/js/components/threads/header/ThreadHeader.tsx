@@ -16,7 +16,6 @@ import { PullRequestsButton } from '@/components/threads/header/PullRequestsButt
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { combineGlyphs } from '@/components/threads/reviews/reviewWords';
-import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
@@ -250,7 +249,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
 
     return (
-        <PullRequestFlowProvider thread={thread}>
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
             {/* On a phone the title starts on the text column of the messages. */}
             <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
@@ -426,6 +424,5 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             />
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
-        </PullRequestFlowProvider>
     );
 }

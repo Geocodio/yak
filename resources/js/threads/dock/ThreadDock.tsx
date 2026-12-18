@@ -1,5 +1,5 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
-import { AppWindow, Bot, ChevronRight, Files, Terminal, type LucideIcon } from 'lucide-react';
+import { AppWindow, Bot, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -10,7 +10,7 @@ import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmO
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { ThreadData } from '@/types/threads';
 
-const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot };
+const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot, review: ScanSearch };
 
 type TogglesProps = {
     thread: ThreadData;

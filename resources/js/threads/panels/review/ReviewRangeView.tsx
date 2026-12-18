@@ -9,7 +9,7 @@ import type { ReviewFindingDetail, ReviewRange } from '@/types/reviews';
 import type { InlineMarker } from '../changes/DiffViewer';
 import { FileCard } from '../changes/FileCard';
 import { OPEN_BY_DEFAULT } from '../changes/useThreadDiff';
-import { FindingMarker } from './FindingBox';
+import { FindingMarker } from './FindingParts';
 import { rangeFileOf, summarizeTouches, TOUCH_LABEL } from './rangeTouches';
 import { useReviewCodeActions, type ReviewPullRequestRef } from './reviewFocus';
 import { useReviewFindings, useReviewRange } from './useReviewCode';
@@ -104,7 +104,8 @@ type Props = {
  */
 export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props) {
     const { range: fetched, error, retry } = useReviewRange(thread.id, pullRequest);
-    const { findings } = useReviewFindings(thread.id, pullRequest);
+    const { findings: allFindings } = useReviewFindings(thread.id, pullRequest);
+    const findings = useMemo(() => allFindings?.filter((finding) => finding.isOpen) ?? null, [allFindings]);
     const actions = useReviewCodeActions();
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const [viewed, setViewed] = useState<Set<string>>(new Set());

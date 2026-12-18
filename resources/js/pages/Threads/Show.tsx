@@ -64,7 +64,10 @@ import type { ThreadAgent } from '@/types/thread-agents';
 import '@/threads/panels/index';
 import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
-import { ReviewCodeProvider, type ReviewCodeActions, type ReviewFocus } from '@/threads/panels/review/reviewFocus';
+import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
+import { ReviewBar } from '@/threads/panels/review/ReviewBar';
+import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
+import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useStack } from '@/threads/panels/stack/useStack';
 import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
@@ -363,16 +366,24 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     };
     const reviewCounter = useRef(0);
     const [reviewFocus, setReviewFocus] = useState<ReviewFocus | null>(null);
-    /** Opens Files on a pull request's review: one finding in the code, or the commits pushed since Yak's review. */
-    const openReviewCode = (pullRequest: ReviewFocus['pullRequest'], view: ReviewFocus['view'], findingId: number | null) => {
+    /** Opens Files on the commits pushed since Yak's review of a pull request. */
+    const openReviewRange = (pullRequest: ReviewFocus['pullRequest']) => {
         reviewCounter.current += 1;
-        setReviewFocus({ id: reviewCounter.current, pullRequest, view, findingId });
+        setReviewFocus({ id: reviewCounter.current, pullRequest, view: 'range' });
         setFilesMode('changed');
         requestFile(undefined);
         selectDock('files', 'changed');
         setPhoneTab('files');
     };
-    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openFinding: (pullRequest, findingId) => openReviewCode(pullRequest, 'finding', findingId), openRange: (pullRequest) => openReviewCode(pullRequest, 'range', null) };
+    const [reviewTarget, setReviewTarget] = useState<ReviewTarget | null>(null);
+    /** Opens the Review tab, on a pull request and one thing in it when given. */
+    const openReview = (pullRequest: ReviewTarget['pullRequest'], select: string | null = null) => {
+        reviewCounter.current += 1;
+        setReviewTarget({ id: reviewCounter.current, pullRequest, select });
+        selectDock('review');
+        setPhoneTab('review');
+    };
+    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
     // A request is for the view that is open now; closing the view forgets it so a later opening shows this thread again.
@@ -574,6 +585,9 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
     };
 
+    const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
+        <ReviewBar threadId={thread.id} reviews={reviews} diff={diff} isTabOpen={isDesktop ? activeDock?.id === 'review' : phoneTab === 'review'} onOpenReview={(pullRequest) => openReview(pullRequest)} onOpenRange={openReviewRange} onOpenFile={openFile} mergeMenuId={!isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request'} />
+    );
     const showConversation = () => {
         selectDock(null);
         setPhoneTab('chat');
@@ -612,6 +626,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         focusRequest,
         changesOf,
         reviewFocus,
+        reviewTarget,
         onOpenChanges: openChanges,
         onOpenFile: openFile,
         previewRequest,
@@ -679,6 +694,8 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
         <OpenApiRequestContext.Provider value={openApiRequest}>
         <OpenPreviewPageContext.Provider value={isEmbed ? null : openPreviewPage}>
         <ReviewCodeProvider value={reviewCodeActions}>
+        <ThreadReviewsProvider value={reviews}>
+        <PullRequestFlowProvider thread={thread}>
         <AgentsProvider threadId={thread.id} canDrive={canDrive} loaded={agents} live={liveAgents} liveChildren={liveChildren} selectedId={selectedAgentId} onSelect={setSelectedAgentId} openPanel={openAgentsPanel} openFullLog={openAgentLog}>
             <Head title={thread.title} />
             {isEmbed && <EmbedAgentsReporter />}
@@ -724,8 +741,8 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                     {publicReview !== null && stackParent !== null && <PublicReviewCard review={publicReview} parentId={stackParent.id} onDecided={setReviewAnnouncement} />}
                     {!isBriefWaiting && brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
                     <TeleportConversationNotices thread={thread} teleport={teleport} />
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} connectionRequests={connectionRequests} page={{ thread, composer, question, reviewQuestions: reviews?.address?.questions ?? null, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />{openQuestionCards}</> : null} />}
-                    {!isPhone && <ThreadCards connectionRequests={connectionRequests} page={{ thread, composer, question, reviewQuestions: reviews?.address?.questions ?? null, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children) => { setLiveAgents(agents); setLiveChildren(children); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}<ThreadCards isInline={isPhone} reviewBar={reviewBar} connectionRequests={connectionRequests} page={{ thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />{openQuestionCards}</> : null} />}
+                    {!isPhone && <ThreadCards reviewBar={reviewBar} connectionRequests={connectionRequests} page={{ thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck }} onOpenChanges={() => openChanges()} onMove={() => setIsMoving(true)} onShowLog={latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title })} />}
                     {!isPhone && recapCard !== null && (
                         <div className="px-4 pb-2 sm:px-8">
                             <div className="mx-auto max-w-[760px]">{recapCard}</div>
@@ -778,6 +795,8 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
                 <TeleportToComputerDialog thread={thread} teleport={teleport} open={isTeleportOpen} onClose={() => setIsTeleportOpen(false)} />
             )}
         </AgentsProvider>
+        </PullRequestFlowProvider>
+        </ThreadReviewsProvider>
         </ReviewCodeProvider>
         </OpenPreviewPageContext.Provider>
         </OpenApiRequestContext.Provider>

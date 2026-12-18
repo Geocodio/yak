@@ -1,5 +1,5 @@
 import { clockTime } from '../../../components/threads/reviews/reviewWords.ts';
-import type { PullRequestReview, ReviewItemState, ReviewTab, ReviewTabCommit, ReviewTabItem, ReviewTabRound } from '@/types/reviews';
+import type { PullRequestReview, ReviewItemState, ReviewTab, ReviewTabCommit, ReviewTabItem, ReviewTabRound, ThreadReviews } from '@/types/reviews';
 
 /**
  * The rules of the Review tab, the review bar and the Overview's status line, apart from the components so they are
@@ -13,6 +13,16 @@ export type ReviewView = {
     /** How many items Address would take on; 0 when the person cannot address this pull request. */
     addressable: number;
 };
+
+/** One view per pull request that has a tab, in the order of the review rows. */
+export function viewsOf(reviews: ThreadReviews | undefined): ReviewView[] {
+    return (reviews?.pullRequests ?? []).flatMap((review) => {
+        const tab = reviews?.tabs?.find((candidate) => candidate.url === review.pullRequest.url);
+        const entry = reviews?.address?.pullRequests.find((candidate) => candidate.url === review.pullRequest.url);
+
+        return tab === undefined ? [] : [{ review, tab, isAddressing: reviews?.address?.isAddressing ?? false, addressable: entry?.canAddress === true ? entry.openItems : 0 }];
+    });
+}
 
 export type Phase = 'none' | 'off' | 'queued' | 'reviewing' | 'stopped' | 'held' | 'deep_running' | 'stale' | 'decide' | 'working' | 'before' | 'waiting' | 'ready';
 

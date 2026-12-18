@@ -7,3 +7,4 @@ import './preview';
 import '@/threads/panels/terminal';
 import './agents';
 import './files';
+import './review';

@@ -251,9 +251,11 @@ export type ReviewAddress = {
 /** Whether a thread holds a pull request, on the pull request's review page. Mirrors `PullRequestThreadHoldData`. */
 export type PullRequestThreadHold = { isHeld: boolean; threadUrl: string | null; startUrl: string | null };
 
-/** One open finding as the Files panel shows it under its line. Mirrors `ReviewFindingDetail` in `ThreadReviewFindingsData`. */
+/** One finding as the Review tab shows it in detail. Mirrors `ReviewFindingDetail` in `ThreadReviewFindingsData`. */
 export type ReviewFindingDetail = {
     id: number;
+    /** False once the finding is fixed, withdrawn or answered with "don't fix". */
+    isOpen: boolean;
     severity: ReviewFindingLine['severity'];
     isQuestion: boolean;
     source: 'fast' | 'deep';

@@ -12,11 +12,12 @@ import { StopCard } from '@/components/threads/cards/StopCard';
 import { edit as editRepository } from '@/routes/repos';
 import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
-import type { AddressQuestions } from '@/types/reviews';
-import { ReviewQuestionsCard } from '@/components/threads/reviews/ReviewQuestionsCard';
+import type { ReactNode } from 'react';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; reviewQuestions?: AddressQuestions | null; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    /** The review bar of the thread's pull requests; it does not pause the turn, so it stands beside whatever other card there is. */
+    reviewBar?: ReactNode;
     /** Sign-in and sensitive-connection cards; they sit above the one card. */
     connectionRequests?: ConnectionRequest[];
     onOpenChanges: () => void;
@@ -28,12 +29,11 @@ type Props = {
 };
 
 /** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
-export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
-    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, reviewQuestions = null, composer, linearIssueCheck = null } = page;
+export function ThreadCards({ page, reviewBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
+    const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
-    // The review question card does not pause the turn, so it stands beside whatever other card there is.
-    const reviewCard = reviewQuestions !== null && composer?.state !== 'readonly' ? <ReviewQuestionsCard key={reviewQuestions.id} threadId={thread.id} questions={reviewQuestions} /> : null;
+    const reviewCard = reviewBar;
     let content = null;
     let anchor = '';
 
