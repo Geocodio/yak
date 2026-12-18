@@ -3,6 +3,7 @@
 use App\Enums\RunnerState;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadAgentStatus;
 use App\Enums\ThreadSource;
@@ -12,12 +13,14 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Models\Artifact;
 use App\Models\PrReview;
+use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadEvent;
+use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
 use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
@@ -26,9 +29,15 @@ use App\Models\ThreadWalkthrough;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PullRequests\AskToFix;
+use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadParticipants;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -528,4 +537,52 @@ it('saves an embed thread with folded steps, a folded reply and an open question
     $addresses = array_map(fn (string $part): string => "/threads/{$this->thread->public_id}/{$part}", ['events', 'stack']);
 
     SavedPage::matches('thread/embed/folded-with-question', $this->get(route('app.embed.threads.show', $this->thread)), $addresses);
+});
+
+/** The thread's pull request #214, and a turn that fixes its merge conflicts after Jane asked for it. */
+function conversationConflictFix(): TaskRun
+{
+    YakTask::query()->whereKey(test()->task->id)->update(['status' => TaskStatus::Success]);
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'default_branch' => 'main']);
+    $row = ThreadRepository::factory()->for(test()->thread)->withPullRequest(214)->create(['repo' => 'acme/app', 'sandbox_path' => '/workspace', 'branch' => 'yak/saved-filters', 'last_pushed_sha' => '07be51d0', 'pull_request_head_sha' => '07be51d0', 'ci_status' => 'running', 'pull_request_mergeable_state' => 'dirty']);
+    app(AskToFix::class)->request(test()->thread, $row->id, test()->jane);
+    $prompt = RepositoryTurnPrompts::mergeConflicts($row, 'main');
+    $run = TaskRun::factory()->create(['yak_task_id' => test()->task->id, 'thread_id' => test()->thread->id, 'kind' => TaskRunKind::RepositoryEvent, 'turn_state' => 'completed', 'prompt' => $prompt, 'commits' => null, 'started_at' => now()->subMinute(), 'finished_at' => now()->subSeconds(4)]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'state' => TurnMessageState::Completed, 'text' => null, 'author_user_id' => null, 'author_name' => null]);
+    app(ConflictFixes::class)->started($row->refresh(), test()->thread, $run);
+    conversationTurn($run, 'running');
+    conversationReply("merge{$run->id}", [['type' => 'tool_use', 'id' => "git{$run->id}", 'name' => 'Bash', 'input' => ['command' => 'git merge origin/main']]]);
+    conversationToolResult("git{$run->id}");
+    conversationReply("reply{$run->id}", [['type' => 'text', 'text' => 'I merged main into the branch.', 'html' => '<p>I merged main into the branch and resolved the conflict in <code>routes/web.php</code>.</p>']]);
+    conversationTurn($run, 'completed');
+
+    return $run;
+}
+
+it('saves a thread whose merge conflict fix is being pushed', function (): void {
+    Queue::fake();
+    conversationFoldedTurn('Rename the filter menu', 'Links with a query now open the right filter.');
+    conversationConflictFix();
+
+    SavedPage::thread('thread/conversation/conflicts-pushing', $this->thread);
+});
+
+it('saves a thread whose merge conflicts are resolved and whose checks run', function (): void {
+    Queue::fake();
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturn(new FakeProcessResult);
+    conversationFoldedTurn('Rename the filter menu', 'Links with a query now open the right filter.');
+    $run = conversationConflictFix();
+    ThreadRepository::query()->firstOrFail()->recordPush($this->thread, 'a41c9e20');
+    app(ConflictFixes::class)->afterTurn($run);
+
+    SavedPage::thread('thread/conversation/conflicts-resolved', $this->thread);
+});
+
+it('saves a thread with merge conflicts that nobody works on', function (): void {
+    conversationFoldedTurn('Rename the filter menu', 'Links with a query now open the right filter.');
+    YakTask::query()->whereKey(test()->task->id)->update(['status' => TaskStatus::Success]);
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'default_branch' => 'main']);
+    ThreadRepository::factory()->for($this->thread)->withPullRequest(214)->create(['repo' => 'acme/app', 'sandbox_path' => '/workspace', 'branch' => 'yak/saved-filters', 'last_pushed_sha' => '07be51d0', 'ci_status' => 'running', 'pull_request_mergeable_state' => 'dirty']);
+
+    SavedPage::thread('thread/conversation/conflicts', $this->thread);
 });

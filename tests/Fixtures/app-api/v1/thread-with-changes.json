@@ -21,6 +21,7 @@
     "composer": {
         "accountName": null,
         "autoCompact": null,
+        "conflicts": null,
         "context": null,
         "contextWindows": {
             "claude-fable-5-2": 1000000,
