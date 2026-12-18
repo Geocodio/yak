@@ -72,6 +72,19 @@ it('lets anyone who can drive the thread answer, and records who did', function 
     expect($card->refresh()->steps[0]['answer'])->toMatchArray(['choices' => ['Leave it'], 'other' => 'Only for now.', 'byName' => 'Priya Shah', 'byUserId' => $priya->id]);
 });
 
+it('keeps a long option label short enough to be picked', function (): void {
+    $long = str_repeat('Stream the rows ', 8);
+    $this->cards->ask($this->thread, null, [[...reviewStep('Export'), 'options' => [['label' => $long, 'description' => ''], ['label' => 'Leave it', 'description' => '']]]]);
+    $card = $this->cards->open($this->thread);
+    $label = $card->steps[0]['options'][0]['label'];
+
+    $this->actingAs($this->jane)
+        ->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => [$label]]]])
+        ->assertSessionHasNoErrors();
+
+    expect(mb_strlen($label))->toBeLessThanOrEqual(80);
+});
+
 it('refuses people who cannot drive the thread', function (): void {
     $this->thread->update(['visibility' => ThreadVisibility::Private]);
     $this->cards->ask($this->thread, null, [reviewStep('Export')]);

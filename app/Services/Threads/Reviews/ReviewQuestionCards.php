@@ -285,7 +285,7 @@ class ReviewQuestionCards
         }
 
         $options = array_map(fn (array $option): array => [
-            'label' => Str::limit(trim((string) ($option['label'] ?? '')), 80),
+            'label' => Str::limit(trim((string) ($option['label'] ?? '')), 80, ''),
             'example' => Str::limit(trim((string) ($option['example'] ?? '')), 120),
             'description' => Str::limit(trim((string) ($option['description'] ?? '')), 300),
             'recommended' => ($option['recommended'] ?? false) === true,
