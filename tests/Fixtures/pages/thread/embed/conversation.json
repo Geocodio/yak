@@ -28,6 +28,7 @@
         "operationsPanel": null,
         "setup": null,
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -508,7 +509,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "daxckah0": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "06vg88h2": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -607,6 +608,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -642,6 +644,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

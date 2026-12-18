@@ -35,6 +35,7 @@
                     "needsYouLabel": "Widget page asks you",
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -91,6 +92,7 @@
                             "needsYouLabel": null,
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {
@@ -148,6 +150,7 @@
                             "needsYouLabel": "Asked you a question",
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {
@@ -334,6 +337,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -781,6 +785,7 @@
             ],
             "jointTest": null
         },
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -855,6 +860,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -1068,6 +1074,7 @@
                     "needsYouLabel": "Widget page asks you",
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -1124,6 +1131,7 @@
                             "needsYouLabel": null,
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {
@@ -1181,6 +1189,7 @@
                             "needsYouLabel": "Asked you a question",
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {

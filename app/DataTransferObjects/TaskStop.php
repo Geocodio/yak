@@ -198,6 +198,25 @@ final readonly class TaskStop
         );
     }
 
+    private const string RESTARTED_FOR_UPDATE = 'A Yak update at ';
+
+    /**
+     * The run ended because a Yak update restarted the worker, not because anything on the work went wrong.
+     */
+    public static function restartedForUpdate(?string $branch, CarbonImmutable $updatedAt): self
+    {
+        return new self(
+            StopKind::YakStopped,
+            $branch === null || $branch === '' ? 'Yak was updated while this ran.' : "Your changes are saved on {$branch}.",
+            self::RESTARTED_FOR_UPDATE . $updatedAt->utc()->format('H:i') . ' UTC stopped this run.',
+        );
+    }
+
+    public static function isRestartedForUpdateStop(?string $detail): bool
+    {
+        return str_starts_with((string) $detail, self::RESTARTED_FOR_UPDATE);
+    }
+
     public static function sizeLimit(string $detail): self
     {
         return new self(

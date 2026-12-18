@@ -64,6 +64,8 @@ export type ThreadListRow = {
     pullRequests: PullRequestLink[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
     isFailed: boolean;
+    /** The thread works, but a Yak update holds its jobs back. */
+    isPausedForUpdate: boolean;
     /** How many threads of the same title this row stands for. */
     failureCount: number;
     /** Sub-thread rows only, and absent from an older server: the short name of its part of the work. */

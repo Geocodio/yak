@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'suscipit-ut' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -553,7 +555,8 @@
             "detail": "Repository 'suscipit-ut' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false
         },
         "actions": {
             "canStop": false,
@@ -570,7 +573,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "83wapgwv": "message-e03c2369-d655-434a-abc4-52cf9fb501d4"
+            "x9pg87ea": "message-a0179ae7-44c7-4f1f-9474-99be22cc6c91"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -615,6 +618,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -650,6 +654,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
