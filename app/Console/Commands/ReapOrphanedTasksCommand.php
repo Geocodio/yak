@@ -55,7 +55,7 @@ class ReapOrphanedTasksCommand extends Command
     {
         // A drain holds every job, so silence during an update and for a while after it is held work, not a lost worker.
         if (DeployDrain::isHoldingWork()) {
-            $this->components->info('Update in progress or just finished — skipping.');
+            $this->components->info('Update in progress or just finished, skipping.');
 
             return self::SUCCESS;
         }
