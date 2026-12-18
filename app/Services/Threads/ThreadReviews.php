@@ -132,7 +132,8 @@ class ThreadReviews
     }
 
     /**
-     * The findings that count for a pull request: the latest standing round's and the earlier ones it carried forward.
+     * The findings that count for a pull request: the latest standing round's and the earlier ones a round carried
+     * forward (they hold a status), also when a full round dismissed the review they came from.
      *
      * @param  Collection<int, PrReview>  $reviews  oldest first
      * @param  Collection<int, PrReviewFinding>  $findings
@@ -143,7 +144,7 @@ class ThreadReviews
         $current = $reviews->whereNull('dismissed_at')->last();
 
         return $findings->filter(fn (PrReviewFinding $finding): bool => $current !== null
-            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $reviews->contains(fn (PrReview $review): bool => $review->id === $finding->pr_review_id && $review->dismissed_at === null))));
+            && ($finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $finding->pr_review_id < $current->id)));
     }
 
     /**
@@ -267,6 +268,15 @@ class ThreadReviews
 
         if ($current !== null) {
             $deepStatus = $current->deep_review['status'] ?? null;
+
+            // A deep review still marked running whose task died never finishes.
+            if ($deepStatus === 'running' && $hasOwnRow && in_array($task->status, [TaskStatus::Failed, TaskStatus::Expired], true)) {
+                return ['deep_failed', [
+                    'kind' => $task->failure_kind->value ?? 'other',
+                    'resetsAt' => $task->resets_at?->toIso8601String(),
+                    'message' => $task->stop_summary ?? $task->error_log,
+                ]];
+            }
 
             if (in_array($deepStatus, ['pending', 'running'], true)) {
                 return [isset($current->deep_review['held']) ? 'deep_held' : 'deep_running', null];

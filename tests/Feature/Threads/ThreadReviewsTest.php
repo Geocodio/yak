@@ -163,6 +163,12 @@ it('says deep running, with the deep state, while the deep review runs', functio
     expect(threadReviewRow())->toMatchArray(['state' => 'deep_running', 'deep' => ['state' => 'running', 'heldUntil' => null, 'percent' => null]]);
 });
 
+it('says deep failed, not running, when the review task died during the deep review', function (TaskStatus $status) {
+    threadPostedReview(['deep_review' => ['status' => 'running']], threadReviewTask(['status' => $status, 'error_log' => 'The worker stopped.']));
+
+    expect(threadReviewRow())->toMatchArray(['state' => 'deep_failed', 'failure' => ['kind' => 'other', 'resetsAt' => null, 'message' => 'The worker stopped.']]);
+})->with([TaskStatus::Failed, TaskStatus::Expired]);
+
 it('says deep held with when it starts and how full the account is', function () {
     $until = now()->addMinutes(30)->toIso8601String();
     threadPostedReview(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 91, 'until' => $until]]]);
@@ -276,6 +282,15 @@ it('keeps an earlier finding open only when the latest round carried it forward'
 
     expect($row['counts'])->toMatchArray(['mustFix' => 1, 'shouldFix' => 0])
         ->and($row['findings'])->toBe(['open' => 1, 'addressed' => 1, 'total' => 2, 'notPosted' => 0]);
+});
+
+it('keeps a carried-forward finding open after a full round dismissed its review', function () {
+    $first = threadPostedReview(['commit_sha_reviewed' => 'head-1', 'dismissed_at' => now()]);
+    threadReviewFinding($first, ['severity' => 'must_fix', 'placement' => 'inline', 'resolution_status' => 'still_outstanding']);
+    threadReviewFinding($first, ['severity' => 'should_fix', 'placement' => 'inline']);
+    threadPostedReview();
+
+    expect(threadReviewRow()['counts'])->toMatchArray(['mustFix' => 1, 'shouldFix' => 0]);
 });
 
 it('keeps findings of another pull request out', function () {
