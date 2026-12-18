@@ -24,6 +24,8 @@ use App\Services\Threads\Files\InvalidFilePath;
 use App\Support\ClientApi;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Broadcasting\BroadcastException;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
@@ -91,6 +93,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['secret', 'code']);
         Integration::handles($exceptions);
+
+        // While Reverb restarts, every live event fails to broadcast; browsers catch up over HTTP, so one report a minute is enough.
+        $exceptions->throttle(fn (BroadcastException $e) => Limit::perMinute(1)->by('broadcast-failed'));
 
         // Internal endpoints (forward_auth targets) must return 401, not a login redirect.
         $exceptions->render(function (AuthenticationException $e, Request $request): Response|JsonResponse|SymfonyResponse|null {
