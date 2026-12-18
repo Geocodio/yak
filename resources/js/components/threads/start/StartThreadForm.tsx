@@ -19,6 +19,7 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
+import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, draftOfForm, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -49,6 +50,7 @@ export function StartThreadForm({
     repos,
     picker,
     defaultRepo,
+    defaultVisibility,
     initialRepository,
     onStarted,
     autoFocus,
@@ -94,6 +96,8 @@ export function StartThreadForm({
         attachments: [],
         attachment_refs: [],
     });
+    const [pickedVisibility, setPickedVisibility] = useState(defaultVisibility);
+    const visibility = follows?.isPrivate === true ? 'private' : pickedVisibility;
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -339,6 +343,7 @@ export function StartThreadForm({
             claude_account_id: data.claude_account_id === '' ? null : data.claude_account_id,
             attachments: draft.files,
             attachment_refs: draft.refs,
+            visibility,
             ...(follows === null ? {} : { follows: follows.id }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
@@ -395,7 +400,6 @@ export function StartThreadForm({
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
                     <span className="shrink-0">Follows</span>
                     <span className="truncate text-body" title={follows.title}>{follows.title}</span>
-                    {follows.isPrivate && <span className="shrink-0">· starts private</span>}
                 </p>
             )}
             <div
@@ -449,6 +453,7 @@ export function StartThreadForm({
                             );
                         })}
                     </div>
+                    <VisibilitySwitch value={visibility} onChange={setPickedVisibility} isLocked={follows?.isPrivate === true} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && (
@@ -515,6 +520,11 @@ export function StartThreadForm({
                 )}
                 {startedThreadId === null && !noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
                 {startedThreadId === null && !noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
+                {startedThreadId === null && visibility === 'private' && (
+                    <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
+                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
+                    </p>
+                )}
                 {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
                 {startedThreadId === null && work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
                 {startedThreadId === null && work !== null && existingThread !== null && (

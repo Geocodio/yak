@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Channels\ChannelRegistry;
+use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureNotDesktopSession;
+use App\Http\Requests\Settings\UpdateDefaultThreadVisibilityRequest;
 use App\Http\Requests\Settings\UpdateDirectMessagesRequest;
 use App\Http\Requests\Settings\UpdateProfileRequest;
 use App\Models\User;
@@ -29,6 +31,7 @@ class ProfileController extends Controller
                 'email' => $user->email,
                 'hasUnverifiedEmail' => $this->hasUnverifiedEmail($user),
                 'directMessagesEnabled' => $user->direct_messages_enabled,
+                'defaultThreadVisibility' => $user->default_thread_visibility->value,
                 'github' => $user->hasLinkedGitHub() ? [
                     'login' => $user->github_login,
                     'linkedAt' => Carbon::parse($user->github_linked_at)->toIso8601String(),
@@ -66,6 +69,15 @@ class ProfileController extends Controller
         $this->authenticatedUser()->update(['direct_messages_enabled' => $isEnabled]);
 
         return redirect()->route('profile.edit')->with('success', 'Slack direct messages turned ' . ($isEnabled ? 'on' : 'off') . '.');
+    }
+
+    public function updateDefaultThreadVisibility(UpdateDefaultThreadVisibilityRequest $request): RedirectResponse
+    {
+        $visibility = ThreadVisibility::from($request->string('defaultThreadVisibility')->toString());
+
+        $this->authenticatedUser()->update(['default_thread_visibility' => $visibility]);
+
+        return redirect()->route('profile.edit')->with('success', $visibility === ThreadVisibility::Private ? 'New threads start private.' : 'New threads start open to the team.');
     }
 
     public function resendVerification(Request $request): RedirectResponse

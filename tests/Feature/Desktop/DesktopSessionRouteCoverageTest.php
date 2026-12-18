@@ -287,6 +287,7 @@ function desktopCoverageAllowed(): array
             'settings.agents-md.update',
             'unnamed settings',
             'profile.direct-messages.update',
+            'profile.default-thread-visibility.update',
             'settings.limits.reset',
             'settings.limits.update',
             'settings.pr-review.reset',

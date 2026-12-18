@@ -5,6 +5,7 @@ namespace App\Http\Requests\Threads;
 use App\Enums\EffortLevel;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadStatus;
+use App\Enums\ThreadVisibility;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -40,6 +41,7 @@ class StoreThreadRequest extends FormRequest
             'claude_account_id' => ['nullable', 'integer'],
             'model' => ['nullable', 'string', ClaudeModelCatalog::rule()],
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
+            'visibility' => ['nullable', Rule::enum(ThreadVisibility::class)],
             'follows' => ['nullable', 'string', 'size:8', function (string $attribute, mixed $value, Closure $fail): void {
                 $isClosedAndVisible = Thread::query()->visibleTo($this->user())->where('public_id', $value)->where('status', ThreadStatus::Closed)->exists();
 
