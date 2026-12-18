@@ -1551,7 +1551,11 @@ GRAPHQL;
     /** Asks GitHub to send one webhook delivery again. Throws when GitHub refuses. */
     public function resendWebhookDelivery(int $deliveryId): void
     {
-        $this->appClient()->post("https://api.github.com/app/hook/deliveries/{$deliveryId}/attempts")->throw();
+        $this->appClient()
+            // GitHub rejects the empty list that a POST without data sends.
+            ->withBody('{}', 'application/json')
+            ->post("https://api.github.com/app/hook/deliveries/{$deliveryId}/attempts")
+            ->throw();
     }
 
     /** A client that signs in as the App itself, for the endpoints that take no installation token. */
