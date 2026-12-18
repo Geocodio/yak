@@ -204,11 +204,14 @@ test('the default worker runs three processes with a short timeout', function ()
         ->and($worker['scale'])->toBe(3);
 });
 
-test('every process that runs artisan runs as www-data', function () {
-    // cbox-init runs as root, so a process with no `user` runs as root. Any
-    // process that drives the Laravel app must drop to www-data: /data,
-    // /app/storage and the shared CLAUDE_CONFIG_DIR are all www-data owned,
-    // and root-owned files landing there lock www-data out.
+test('every process that runs artisan runs as www-data with its supplementary groups', function () {
+    // cbox-init runs as root, so a process that does not drop privileges runs
+    // as root. Any process that drives the Laravel app must run as www-data:
+    // /data, /app/storage and the shared CLAUDE_CONFIG_DIR are all www-data
+    // owned, and root-owned files landing there lock www-data out. run-logged
+    // drops to www-data with setpriv --init-groups; cbox-init's own `user:`
+    // would also drop the incus-admin and credential broker groups the
+    // entrypoint gives www-data.
     $artisanProcesses = array_filter(
         containerProcesses(),
         fn (array $process): bool => str_contains(implode(' ', $process['command']), 'artisan'),
@@ -217,8 +220,12 @@ test('every process that runs artisan runs as www-data', function () {
     expect($artisanProcesses)->toHaveKeys(['scheduler', 'yak-thread-drivers', 'yak-credential-socket', 'reverb', 'yak-claude-worker']);
 
     foreach ($artisanProcesses as $name => $process) {
-        expect($process['user'] ?? null)->toBe('www-data', "{$name} must run as www-data");
+        expect($process['command'][0])->toBe('run-logged', "{$name} must start through run-logged")
+            ->and($process)->not->toHaveKey('user', "{$name} must leave the switch to www-data to run-logged");
     }
+
+    expect((string) file_get_contents(base_path('docker/run-logged.sh')))
+        ->toContain('exec setpriv --reuid=www-data --regid=www-data --init-groups -- "$0" "$@"');
 });
 
 test('every queue jobs dispatch to has a worker consuming it', function () {

@@ -713,6 +713,6 @@ function containerProcesses(string $role = 'all'): array
 
     return array_filter(
         Yaml::parse($graph)['processes'],
-        fn (array $process): bool => ($process['enabled'] ?? false) === true,
+        fn (array $process): bool => ($process['enabled'] ?? true) === true,
     );
 }

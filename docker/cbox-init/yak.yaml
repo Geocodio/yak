@@ -10,10 +10,12 @@
 # cbox-init expands ${VAR:-default} anywhere in this file when it loads it, so no command may
 # contain a literal "${".
 #
-# Every artisan process runs as www-data: /data, /app/storage and the shared CLAUDE_CONFIG_DIR are
-# www-data's, and a root-owned file there locks the workers out. Their output goes to the same
-# per-program files under /app/storage/logs as before, through /usr/local/bin/run-logged
-# (docker/run-logged.sh); nginx and php-fpm write to the container's own output.
+# Every artisan process starts through /usr/local/bin/run-logged (docker/run-logged.sh), which runs
+# it as www-data with www-data's supplementary groups: /data, /app/storage and the shared
+# CLAUDE_CONFIG_DIR are www-data's, and a root-owned file there locks the workers out. No process
+# sets cbox-init's `user:`, which would drop those groups. run-logged also writes each program's
+# output to the same per-program files under /app/storage/logs as before; nginx and php-fpm write
+# to the container's own output.
 version: "1.0"
 
 global:
@@ -80,7 +82,6 @@ processes:
     enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "scheduler.log", "-", "bash", "-c", "while true; do php /app/artisan schedule:run --no-interaction; sleep 60; done"]
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       timeout: 60
@@ -89,7 +90,6 @@ processes:
     enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "yak-thread-drivers.log", "yak-thread-drivers-error.log", "php", "/app/artisan", "yak:thread-drivers"]
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       timeout: 30
@@ -99,7 +99,6 @@ processes:
     enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "yak-credential-socket.log", "yak-credential-socket-error.log", "php", "/app/artisan", "yak:credential-socket"]
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       timeout: 30
@@ -108,7 +107,6 @@ processes:
     enabled: ${YAK_WEB_PROCESSES:-true}
     command: ["run-logged", "reverb.log", "reverb-error.log", "php", "/app/artisan", "reverb:start", "--host=127.0.0.1", "--port=8080"]
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       timeout: 30
@@ -128,7 +126,6 @@ processes:
     command: ["run-logged", "--worker", "yak-claude-worker.log", "yak-claude-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude,yak-one-shots", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
     scale: 4
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -142,7 +139,6 @@ processes:
     command: ["run-logged", "--worker", "yak-thread-worker.log", "yak-thread-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
     scale: 2
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -155,7 +151,6 @@ processes:
     command: ["run-logged", "--worker", "default-worker.log", "-", "php", "/app/artisan", "queue:work", "redis", "--queue=default", "--timeout=30", "--memory=256", "--tries=3", "--sleep=3"]
     scale: 3
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -168,7 +163,6 @@ processes:
     command: ["run-logged", "--worker", "yak-render-worker.log", "yak-render-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-render", "--timeout=900", "--memory=2048", "--tries=2", "--sleep=3"]
     scale: 1
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -181,7 +175,6 @@ processes:
     command: ["run-logged", "--worker", "yak-deployments-worker.log", "yak-deployments-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-deployments", "--timeout=900", "--memory=512", "--tries=3", "--sleep=3"]
     scale: 2
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -194,7 +187,6 @@ processes:
     command: ["run-logged", "--worker", "yak-interactive-worker.log", "yak-interactive-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-interactive", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
     scale: 4
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -207,7 +199,6 @@ processes:
     command: ["run-logged", "--worker", "yak-poll-worker.log", "yak-poll-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-poll", "--timeout=600", "--memory=512", "--tries=1", "--sleep=3"]
     scale: 1
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
@@ -220,7 +211,6 @@ processes:
     command: ["run-logged", "--worker", "yak-api-requests-worker.log", "yak-api-requests-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-api-requests", "--timeout=360", "--memory=256", "--tries=1", "--sleep=1"]
     scale: 4
     working_dir: /app
-    user: www-data
     restart: always
     shutdown:
       signal: SIGTERM
