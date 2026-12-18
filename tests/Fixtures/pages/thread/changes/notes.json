@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -329,7 +331,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e6b2a9f1-b067-49fc-ab82-25b5f620ab2b",
+                "uuid": "94fbfbec-1f42-462c-801f-e933a52d707a",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -553,7 +555,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -570,7 +574,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "fpj5qfeq": "message-e6b2a9f1-b067-49fc-ab82-25b5f620ab2b"
+            "q8v3pbvr": "message-94fbfbec-1f42-462c-801f-e933a52d707a"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -615,6 +619,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -654,6 +659,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -688,7 +694,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e6b2a9f1-b067-49fc-ab82-25b5f620ab2b",
+                        "uuid": "94fbfbec-1f42-462c-801f-e933a52d707a",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -721,7 +727,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e6b2a9f1-b067-49fc-ab82-25b5f620ab2b",
+                        "uuid": "94fbfbec-1f42-462c-801f-e933a52d707a",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

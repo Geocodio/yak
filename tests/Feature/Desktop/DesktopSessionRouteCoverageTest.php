@@ -121,6 +121,7 @@ function desktopCoverageAllowed(): array
             'threads.api-requests.store',
             'threads.api-requests.update',
             'threads.cancel',
+            'threads.cancel-retry',
             'threads.checklist.update',
             'threads.ci.rerun',
             'threads.ci.refresh',
@@ -283,6 +284,7 @@ function desktopCoverageAllowed(): array
             'skills.upgrade',
         ],
         'Settings of the person or the install; none signs anyone in' => [
+            'settings.agents-md.update',
             'unnamed settings',
             'profile.direct-messages.update',
             'settings.limits.reset',

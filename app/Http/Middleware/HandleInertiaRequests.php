@@ -13,6 +13,7 @@ use App\Http\Resources\VersionData;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\DeployDrain;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadList;
 use App\Support\Changelog\Changelog;
@@ -132,6 +133,8 @@ class HandleInertiaRequests extends Middleware
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
                 : []),
+            // Set while a deploy drains the queues, so every page can say that new work waits.
+            'yakUpdate' => fn (): ?array => ! $isEmbed && $user instanceof User ? DeployDrain::forPage() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true

@@ -2,7 +2,7 @@ package fakeyak
 
 import (
 	"context"
-	"encoding/base64"
+	"net/url"
 	"testing"
 	"time"
 
@@ -42,10 +42,8 @@ func (f *teleFixture) putSession(t *testing.T, tp api.BeginUpResponse, content s
 	ctx := context.Background()
 	rel := sid + ".jsonl"
 	var out map[string]any
-	if err := f.c.Do(ctx, "POST", "/threads/"+itoa(tp.Thread.ID)+"/session/append", map[string]any{
-		"session_id": sid, "rel_path": rel, "offset": 0, "chunk": base64.StdEncoding.EncodeToString([]byte(content)),
-		"chunk_sha256": hexSum([]byte(content)), "tail_sha256": hexSum(nil),
-	}, &out); err != nil {
+	q := url.Values{"session_id": {sid}, "rel_path": {rel}, "offset": {"0"}, "chunk_sha256": {hexSum([]byte(content))}, "tail_sha256": {hexSum(nil)}}
+	if err := f.c.Upload(ctx, "POST", "/threads/"+itoa(tp.Thread.ID)+"/session/append", q, []byte(content), &out); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.c.Do(ctx, "POST", "/threads/"+itoa(tp.Thread.ID)+"/session/checkpoint", map[string]any{

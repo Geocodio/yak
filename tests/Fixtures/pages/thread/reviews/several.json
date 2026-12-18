@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -103,7 +104,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "y9z87m9r",
+                            "id": "3jgmbrhd",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "step": null,
@@ -113,6 +114,7 @@
                             "needsYouLabel": null,
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {
@@ -161,7 +163,7 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "75fa0nkd",
+                            "id": "ns3h6t6p",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "step": null,
@@ -171,6 +173,7 @@
                             "needsYouLabel": null,
                             "needsYouDetail": null,
                             "isFailed": false,
+                            "isPausedForUpdate": false,
                             "failureCount": 1,
                             "pullRequests": [
                                 {
@@ -366,6 +369,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -746,7 +750,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "y9z87m9r",
+                    "id": "3jgmbrhd",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -756,7 +760,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "75fa0nkd",
+                    "id": "ns3h6t6p",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -790,7 +794,7 @@
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "y9z87m9r",
+                    "threadId": "3jgmbrhd",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -844,7 +848,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "75fa0nkd",
+                    "threadId": "ns3h6t6p",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -899,6 +903,7 @@
             ],
             "jointTest": null
         },
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -1240,6 +1245,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -1395,7 +1401,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "y9z87m9r",
+                    "id": "3jgmbrhd",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1415,7 +1421,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "75fa0nkd",
+                    "id": "ns3h6t6p",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",

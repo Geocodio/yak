@@ -6,7 +6,6 @@ use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\FollowUpCommentParser;
 use App\Enums\HeldEventKind;
 use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -35,17 +34,6 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
     use Queueable;
 
     public int $timeout = 60;
-
-    /**
-     * Task statuses that mean a run is still working on the PR's branch. A
-     * task in AwaitingCi has already pushed, so new feedback starts a
-     * follow-up on top of it.
-     */
-    public const array BUSY_STATUSES = [
-        TaskStatus::Pending,
-        TaskStatus::Running,
-        TaskStatus::Retrying,
-    ];
 
     public function __construct(
         public readonly int $taskId,
@@ -134,7 +122,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         // An answer-only run works in its own sandbox and never pushes, so it
         // starts at once, and a code run does not make it wait.
         $active = $isAnswer ? null : $task->conversation()
-            ->first(fn (YakTask $member): bool => ! $member->answer_only && in_array($member->status, self::BUSY_STATUSES, true));
+            ->first(fn (YakTask $member): bool => $member->isWorking());
 
         if ($active !== null) {
             PendingSteeringMessage::queueFor($active, $instructions, 'github_review', reviewerLogin: $this->reviewerLogin, authorName: $this->reviewerLogin, authorUserId: User::query()->where('github_login', $this->reviewerLogin)->value('id'), reviewFeedback: $reviewFeedback);

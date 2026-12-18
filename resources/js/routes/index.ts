@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:188
+* @see routes/web.php:191
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:188
+* @see routes/web.php:191
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:188
+* @see routes/web.php:191
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:188
+* @see routes/web.php:191
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -466,6 +466,50 @@ observations.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 observations.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: observations.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\YakUpdateController::__invoke
+* @see app/Http/Controllers/YakUpdateController.php:13
+* @route '/yak-update'
+*/
+export const yakUpdate = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: yakUpdate.url(options),
+    method: 'get',
+})
+
+yakUpdate.definition = {
+    methods: ["get","head"],
+    url: '/yak-update',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\YakUpdateController::__invoke
+* @see app/Http/Controllers/YakUpdateController.php:13
+* @route '/yak-update'
+*/
+yakUpdate.url = (options?: RouteQueryOptions) => {
+    return yakUpdate.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\YakUpdateController::__invoke
+* @see app/Http/Controllers/YakUpdateController.php:13
+* @route '/yak-update'
+*/
+yakUpdate.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: yakUpdate.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\YakUpdateController::__invoke
+* @see app/Http/Controllers/YakUpdateController.php:13
+* @route '/yak-update'
+*/
+yakUpdate.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: yakUpdate.url(options),
     method: 'head',
 })
 

@@ -8,16 +8,35 @@ use App\Models\DeploymentLog;
 use App\Services\DeploymentContainerManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 
 class UpdateDeploymentJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 2;
+    public int $maxExceptions = 2;
 
     public function __construct(public int $deploymentId, public string $commitSha)
     {
         $this->onQueue('yak-deployments');
+    }
+
+    /**
+     * A push to a pull request branch arrives as both a `push` and a `synchronize` webhook, so two
+     * refreshes of one container are queued together. Run concurrently, their `git fetch` calls fail
+     * to lock the same refs; the second waits for the first instead.
+     *
+     * @return list<WithoutOverlapping>
+     */
+    public function middleware(): array
+    {
+        return [(new WithoutOverlapping("deployment-refresh:{$this->deploymentId}"))->releaseAfter(15)->expireAfter(960)];
+    }
+
+    /** A job released while it waits for another refresh is not a failure; only thrown exceptions count against maxExceptions. */
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addMinutes(30);
     }
 
     public function handle(DeploymentContainerManager $manager): void

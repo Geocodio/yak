@@ -89,7 +89,7 @@ Actions that need GitHub, Claude or a sandbox (**Address**, **Apply**, **Post re
 | `plugin/` | The Claude Code plugin. See [CLI](cli.md) |
 | `sandbox-tools/` | Tools baked into the sandbox image, such as `yak-browser` |
 | `schemas/` | JSON schemas for `.yak/config.yml`, `preview.yml` and `risk-profile.yml` |
-| `ansible/`, `docker/`, `Dockerfile` | Production provisioning. `docker/supervisord.conf` is off limits without approval |
+| `ansible/`, `docker/`, `Dockerfile` | Production provisioning. `docker/cbox-init/*.yaml` and `docker/run-logged.sh` are off limits without approval |
 | `docs/`, `docs-site/` | The documentation and the site that renders it |
 
 See [Architecture](architecture.md) for how a turn moves through these parts.
@@ -259,7 +259,7 @@ The documentation is flat Markdown in `docs/`, one file per page, with lowercase
 ### Do Not Touch Without Approval
 
 - `phpstan-baseline.neon`: pre-existing errors, do not clear.
-- `docker/supervisord.conf`: production config.
+- `docker/cbox-init/*.yaml` and `docker/run-logged.sh`: production process config.
 - `.chief/`: local working files, never commit.
 - Ansible vault and inventory files: the repo is public, never commit them.
 

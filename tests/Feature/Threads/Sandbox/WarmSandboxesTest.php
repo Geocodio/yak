@@ -301,6 +301,7 @@ describe('the sweep', function () {
     });
 
     test('every ask queues the end of its lease one second after it, so nobody needs the scheduler', function () {
+        $this->freezeTime();
         $warmup = app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1');
 
         Queue::assertPushed(ExpireWarmSandboxJob::class, fn (ExpireWarmSandboxJob $job) => $job->warmupId === $warmup->id

@@ -7,11 +7,13 @@ use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\DeployDrain;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -23,7 +25,7 @@ class ReapOrphanedTasksCommand extends Command
 {
     /**
      * A worker can die without triggering Laravel's failed() hook —
-     * an OOM kill, a container restart, a supervisord-initiated stop
+     * an OOM kill, a container restart, a process-manager stop
      * during deploy, etc. When that happens the task row stays
      * `running` (or `retrying`), the Incus sandbox stays alive, and
      * the existing yak:cleanup-sandboxes sweep (which only touches
@@ -51,6 +53,13 @@ class ReapOrphanedTasksCommand extends Command
      */
     public function handle(IncusSandboxManager $sandbox): int
     {
+        // A drain holds every job, so silence during an update and for a while after it is held work, not a lost worker.
+        if (DeployDrain::isHoldingWork()) {
+            $this->components->info('Update in progress or just finished, skipping.');
+
+            return self::SUCCESS;
+        }
+
         $minutes = (int) $this->option('minutes');
         $threshold = now()->subMinutes($minutes);
 
@@ -82,7 +91,7 @@ class ReapOrphanedTasksCommand extends Command
                 continue;
             }
 
-            $this->reap($task, $sandbox, $minutes);
+            $this->reap($task, $sandbox, $minutes, $latestLog->created_at ?? $task->updated_at ?? now());
             $reaped++;
         }
 
@@ -91,8 +100,10 @@ class ReapOrphanedTasksCommand extends Command
         return self::SUCCESS;
     }
 
-    private function reap(YakTask $task, IncusSandboxManager $sandbox, int $minutes): void
+    private function reap(YakTask $task, IncusSandboxManager $sandbox, int $minutes, CarbonInterface $lastActivityAt): void
     {
+        $resumedAt = DeployDrain::resumedAt();
+        $wasEndedByRestart = $resumedAt !== null && $lastActivityAt->lt($resumedAt);
         $errorMessage = "Worker crashed mid-run. No activity for {$minutes}+ minutes, so the task was marked failed.";
 
         TaskLogger::warning($task, 'Task reaped as orphaned', [
@@ -114,7 +125,7 @@ class ReapOrphanedTasksCommand extends Command
             $this->destroyTaskSandbox($task, $sandbox);
         }
 
-        StopNotifier::notify($task, TaskStop::yakSideProblem($errorMessage));
+        StopNotifier::notify($task, $wasEndedByRestart ? TaskStop::restartedForUpdate($task->branch_name, $resumedAt) : TaskStop::yakSideProblem($errorMessage));
     }
 
     /**

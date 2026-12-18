@@ -130,6 +130,7 @@ class VisibilityRoutes
         'threads.agents.stop-all' => ['POST', '/threads/{thread}/agents/stop'],
         'threads.agents.messages.store' => ['POST', '/threads/{thread}/agents/{agent}/messages', ['message' => 'Look at the config too.']],
         'threads.retry' => ['POST', '/threads/{thread}/retry'],
+        'threads.cancel-retry' => ['DELETE', '/threads/{thread}/retry'],
         'threads.continue-work.retry' => ['POST', '/threads/{thread}/continue-work/retry', [], 409],
         'threads.continue-work.skip' => ['POST', '/threads/{thread}/continue-work/skip', [], 409],
         'threads.run-next' => ['POST', '/threads/{thread}/run-next'],
@@ -271,6 +272,8 @@ class VisibilityRoutes
             'usage.cover.store', 'usage.cover.destroy',
             // The product changelog is the same for everyone; the visit time is stored on the viewer only.
             'changelog', 'changelog.latest', 'changelog.dismiss',
+            // Whether Yak is updating is the same for everyone and holds no thread data.
+            'yak-update',
             'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',
             'profile.email-addresses.destroy', 'profile.email-addresses.resend', 'verification.resend', 'account.destroy',
             'email-addresses.confirm.show', 'email-addresses.confirm',
@@ -300,6 +303,8 @@ class VisibilityRoutes
             'settings.ssh-keys', 'settings.ssh-keys.store', 'settings.ssh-keys.refresh', 'settings.ssh-keys.destroy',
             'settings.notifications', 'settings.notifications.preferences', 'settings.notifications.devices.store',
             'settings.notifications.devices.update', 'settings.notifications.devices.destroy', 'settings.notifications.devices.test',
+            // The team file, which everyone may read, and the viewer's own file; no thread data.
+            'settings.agents-md', 'settings.agents-md.update',
             // The viewer's own sidebar grouping preference; no thread data.
             'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.

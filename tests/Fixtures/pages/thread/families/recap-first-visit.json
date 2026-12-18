@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -265,7 +266,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8fc458e7-cc00-4b2f-9be5-19905ace7ba1",
+                "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -494,7 +495,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -511,7 +514,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "x88ra277": "message-8fc458e7-cc00-4b2f-9be5-19905ace7ba1"
+            "nwpgcspv": "message-62dc5913-fac7-4efe-8182-314bfec1dc96"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -597,6 +600,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -636,6 +640,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -670,7 +675,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8fc458e7-cc00-4b2f-9be5-19905ace7ba1",
+                        "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -703,7 +708,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "8fc458e7-cc00-4b2f-9be5-19905ace7ba1",
+                        "uuid": "62dc5913-fac7-4efe-8182-314bfec1dc96",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 import reply from './reply'
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::takeOff
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:80
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:86
 * @route '/threads/{thread}/review-items/{item}/take-off'
 */
 export const takeOff = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -17,7 +17,7 @@ takeOff.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::takeOff
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:80
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:86
 * @route '/threads/{thread}/review-items/{item}/take-off'
 */
 takeOff.url = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -47,7 +47,7 @@ takeOff.url = (args: { thread: string | { public_id: string }, item: number | { 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::takeOff
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:80
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:86
 * @route '/threads/{thread}/review-items/{item}/take-off'
 */
 takeOff.post = (args: { thread: string | { public_id: string }, item: number | { id: number } } | [thread: string | { public_id: string }, item: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

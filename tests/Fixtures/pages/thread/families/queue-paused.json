@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "acf54607-f6e8-4556-83e6-6d890b2ac575"
+            "id": "feac75f6-343d-4ee1-9cad-2106f9dad980"
         },
         "embed": null,
         "threadList": {
@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -265,7 +266,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "78accf2d-51ee-46b3-b62e-b038fbb34555",
+                "uuid": "0a35438e-e490-4dba-b064-45374daaa6e5",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -291,7 +292,7 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "9ec7b98d-29e3-47bc-919d-0481604587d5",
+                "sendKey": "3ac3381e-a1bc-4547-99b8-7528b43a72ec",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 12,
@@ -304,7 +305,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "f77365b3-33cd-4da3-93ae-2f4b8ad5dc6c",
+                "uuid": "677006bb-5417-4c8e-91b6-cdb865500853",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -325,7 +326,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "35d9ad50-4c42-4adf-b4e4-5024b16f479c",
+                "sendKey": "975528cc-3d87-41be-b500-ca5b1c0dda20",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -338,7 +339,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "a8533032-633c-4672-a199-95093fc80b33",
+                "uuid": "17ba2c36-59b4-4780-bddb-f920d48650ab",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -359,7 +360,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "74c91850-de8a-432c-9bf5-8f638a712b58",
+                "sendKey": "05bc1bb2-7864-4221-9265-2d430bab152b",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -584,7 +585,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "3j2pb86x": "message-78accf2d-51ee-46b3-b62e-b038fbb34555"
+            "m57dw8cb": "message-0a35438e-e490-4dba-b064-45374daaa6e5"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -682,6 +683,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -721,6 +723,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -867,7 +870,7 @@
                     "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "78accf2d-51ee-46b3-b62e-b038fbb34555",
+                        "uuid": "0a35438e-e490-4dba-b064-45374daaa6e5",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

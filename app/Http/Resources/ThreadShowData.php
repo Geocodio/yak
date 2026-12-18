@@ -87,7 +87,7 @@ use App\Support\TaskPageUrl;
  *     repositoryQuestion: array{prompt: string, options: list<string>, selected: ?string, canAnswer: bool}|null,
  *     earlyWarning: Notice|null,
  *     coOwner: array<string, mixed>|null,
- *     stopped: array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool}|null,
+ *     stopped: array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}|null,
  *     actions: array{canStop: bool, canRetry: bool, canCancel: bool, canMove: bool, moveTargets: list<string>, canRequestReview: bool, canRetryRender: bool},
  *     card: 'question'|'repository_question'|'early_warning'|'co_owner'|'stopped'|null,
  * }

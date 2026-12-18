@@ -6,6 +6,7 @@ use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
+use App\Exceptions\PreviewCommandFailed;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
@@ -456,7 +457,11 @@ class DeploymentContainerManager
         ]);
 
         if ($result->exitCode() !== 0) {
-            throw new RuntimeException("Command failed in container {$container} (phase={$phase}): {$result->errorOutput()}");
+            $message = "Command failed in container {$container} (phase={$phase}): {$result->errorOutput()}";
+
+            throw in_array($phase, ['cold_start', 'refresh'], true)
+                ? new PreviewCommandFailed($message)
+                : new RuntimeException($message);
         }
     }
 

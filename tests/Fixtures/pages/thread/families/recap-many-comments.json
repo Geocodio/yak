@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "jimmie.cormier@example.com",
+                "email": "shaylee52@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -33,8 +33,9 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Failed",
-                    "needsYouDetail": "Repository 'beatae-dolor' not found or not configured in Yak.",
+                    "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -77,6 +78,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -234,6 +236,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -366,8 +369,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
-                "text": "Est dolorum nesciunt veritatis quod rerum sunt et.",
+                "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -396,7 +399,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 3,
-                "bodyHtml": "<p>Est dolorum nesciunt veritatis quod rerum sunt et.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -407,7 +410,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
+                "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -619,7 +622,7 @@
             "sessionId": null,
             "startedAt": "2026-03-02T09:30:00+00:00",
             "completedAt": "2026-03-02T09:33:02+00:00",
-            "errorLog": "Repository 'beatae-dolor' not found or not configured in Yak.",
+            "errorLog": "Repository 'enim-enim' not found or not configured in Yak.",
             "errorLogTruncated": false
         },
         "repositoryQuestion": null,
@@ -628,10 +631,12 @@
         "stopped": {
             "kind": "yak_stopped",
             "summary": "Yak ran into a problem on its side and stopped before finishing.",
-            "detail": "Repository 'beatae-dolor' not found or not configured in Yak.",
+            "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -648,7 +653,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "4mfw9sws": "message-5ac201f8-4626-456b-a6c3-93eee8b4f251"
+            "j46e9fms": "message-7b653e69-df00-4bc0-86f5-2b8219d26e58"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -840,6 +845,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -879,6 +885,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -913,7 +920,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
+                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -946,7 +953,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "5ac201f8-4626-456b-a6c3-93eee8b4f251",
+                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -1020,7 +1027,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
+                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -1053,7 +1060,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "090f8983-ea9c-42e0-b646-4d8e19847058",
+                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

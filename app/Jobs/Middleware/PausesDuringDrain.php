@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Cache;
  * job waits while the workers finish the jobs they already hold.
  *
  * Applied only to jobs on the `yak-claude` queue — short default-queue
- * jobs finish inside supervisord's stopwaitsecs window without help.
+ * jobs finish inside their worker's stop window without help.
  */
 class PausesDuringDrain
 {

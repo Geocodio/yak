@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -77,6 +78,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -234,6 +236,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -366,7 +369,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "05cfd58a-e1eb-4592-a268-77d010294535",
+                "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -407,7 +410,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "fffdbfdf-7e39-417b-adf8-f63927096095",
+                "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -631,7 +634,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -648,7 +653,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "p3zsxmk3": "message-05cfd58a-e1eb-4592-a268-77d010294535"
+            "j19yykeg": "message-66aba380-a83c-44bc-b9fa-da2868fa8076"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -756,6 +761,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -795,6 +801,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -829,7 +836,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "05cfd58a-e1eb-4592-a268-77d010294535",
+                        "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -862,7 +869,7 @@
                     "sequence": 6,
                     "type": "message.state",
                     "data": {
-                        "uuid": "05cfd58a-e1eb-4592-a268-77d010294535",
+                        "uuid": "66aba380-a83c-44bc-b9fa-da2868fa8076",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -936,7 +943,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "fffdbfdf-7e39-417b-adf8-f63927096095",
+                        "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -969,7 +976,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "fffdbfdf-7e39-417b-adf8-f63927096095",
+                        "uuid": "d74481a4-0f49-45d5-b001-8b84d5b84411",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"
@@ -1136,6 +1143,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -1178,6 +1186,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
