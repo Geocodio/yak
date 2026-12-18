@@ -32,6 +32,7 @@ use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
+use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -66,6 +67,9 @@ class WebhookController extends Controller
     use RecordsWebhookTelemetry;
     use VerifiesWebhookSignature;
 
+    /** Events whose payload describes a state that a newer event can have replaced. */
+    private const array EVENTS_THAT_AGE = ['pull_request', 'pull_request_review', 'push', 'delete'];
+
     public function __invoke(Request $request, AppService $github): JsonResponse
     {
         $this->verifyWebhookSignature(
@@ -76,13 +80,142 @@ class WebhookController extends Controller
 
         $event = (string) $request->header('X-GitHub-Event', '');
         $action = (string) $request->input('action', '');
+        $guid = (string) $request->header('X-GitHub-Delivery', '');
+        $resent = app(ResentDeliveries::class);
+        $isResent = $resent->wasRequested($guid);
 
-        return $this->recordWebhook(
+        $response = $this->recordWebhook(
             'github',
             $action !== '' ? "{$event}.{$action}" : $event,
-            fn (): JsonResponse => $this->route($request, $github, $event),
+            fn (): JsonResponse => $isResent && in_array($event, self::EVENTS_THAT_AGE, true)
+                ? $this->queue($request, 'runLateEvent', [$event], $event === 'pull_request_review' ? $this->pullRequestLockKey($request) : null, isIdempotent: true)
+                : $this->route($request, $github, $event),
             ['repo' => (string) $request->input('repository.full_name', '')],
         );
+
+        if ($isResent) {
+            $resent->settle($guid);
+        }
+
+        return $response;
+    }
+
+    /**
+     * Handles an event that GitHub sent again after Yak missed it. Newer events may have arrived first, so the facts in
+     * the payload are replaced with what GitHub says now, and an event that no longer holds is dropped. GitHub is asked
+     * before anything is recorded, so a retry after a failed lookup repeats no work.
+     */
+    public function runLateEvent(Request $request, string $event): JsonResponse
+    {
+        $github = app(AppService::class);
+        $request->headers->set('X-GitHub-Event', $event);
+
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        if ($repository === null) {
+            return $this->route($request, $github, $event);
+        }
+
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $fullName = $repository->github_full_name;
+
+        if ($event === 'pull_request_review') {
+            return $this->runLateReview($request, $github, $installationId, $fullName);
+        }
+
+        if ($event === 'pull_request') {
+            $pullRequest = $github->getPullRequestOrFail($installationId, $fullName, (int) $request->input('pull_request.number'));
+
+            if ($pullRequest === null || (($pullRequest['state'] ?? null) === 'closed') !== ($request->input('action') === 'closed')) {
+                return response()->json(['ok' => true, 'skipped' => 'late event, the pull request has moved on']);
+            }
+
+            $request->merge(['pull_request' => $pullRequest]);
+            $response = $this->isReviewedAtHead($pullRequest) && in_array($request->input('action'), ['opened', 'reopened', 'ready_for_review', 'synchronize'], true)
+                ? $this->recordLatePullRequest($request, $pullRequest, $fullName)
+                : $this->route($request, $github, $event);
+            $this->recordPullRequestFacts(fn (PullRequestFacts $facts) => $facts->recordRequestedReviewers($pullRequest, $fullName));
+
+            return $response;
+        }
+
+        $branch = match (true) {
+            $event === 'push' && str_starts_with((string) $request->input('ref'), 'refs/heads/') => substr((string) $request->input('ref'), strlen('refs/heads/')),
+            $event === 'delete' && $request->input('ref_type') === 'branch' => (string) $request->input('ref'),
+            default => null,
+        };
+
+        if ($branch !== null) {
+            $headSha = $github->findBranchHeadSha($installationId, $fullName, $branch);
+
+            if (($headSha === null) !== ($event === 'delete')) {
+                return response()->json(['ok' => true, 'skipped' => 'late event, the branch has moved on']);
+            }
+
+            if ($headSha !== null) {
+                $request->merge(['after' => $headSha]);
+            }
+        }
+
+        return $this->route($request, $github, $event);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pullRequest
+     */
+    private function isReviewedAtHead(array $pullRequest): bool
+    {
+        return PrReview::query()
+            ->where('pr_url', (string) ($pullRequest['html_url'] ?? ''))
+            ->where('commit_sha_reviewed', (string) data_get($pullRequest, 'head.sha', ''))
+            ->whereNull('dismissed_at')
+            ->exists();
+    }
+
+    /**
+     * A late event on a pull request whose newest commit Yak already reviewed updates the facts and the preview only:
+     * the normal handling would review the commit again, or withdraw an approval that is about this very commit.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     */
+    private function recordLatePullRequest(Request $request, array $pullRequest, string $fullName): JsonResponse
+    {
+        $action = (string) $request->input('action');
+
+        $this->recordPullRequestActivity($request, 'pull_request');
+        $this->recordPullRequestFacts(fn (PullRequestFacts $facts) => $facts->recordPullRequest($pullRequest, $fullName));
+
+        if ($action === 'reopened') {
+            app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
+        }
+
+        $this->maybeDispatchConfigCheck($request, $action);
+        $this->maybeDispatchDeployment($request, $action);
+
+        return response()->json(['ok' => true, 'skipped' => 'late event, this commit is already reviewed']);
+    }
+
+    /** Runs a late review, then records the reviewer's verdicts in GitHub's order, so the newest one stands. */
+    private function runLateReview(Request $request, AppService $github, int $installationId, string $fullName): JsonResponse
+    {
+        $number = (int) $request->input('pull_request.number');
+        $login = (string) $request->input('review.user.login', '');
+        $reviews = array_filter(
+            $github->listPullRequestReviews($installationId, $fullName, $number),
+            fn (array $review): bool => strcasecmp((string) data_get($review, 'user.login', ''), $login) === 0,
+        );
+
+        $this->recordPullRequestActivity($request, 'pull_request_review');
+        $this->queueReviewThreadSync($request, 'pull_request_review');
+        $response = $this->runFeedback($request, 'pull_request_review');
+
+        $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($reviews, $fullName, $number): void {
+            foreach ($reviews as $review) {
+                $facts->recordReview($review, 'submitted', $fullName, $number);
+            }
+        });
+
+        return $response;
     }
 
     private function route(Request $request, AppService $github, string $event): JsonResponse
@@ -330,9 +463,9 @@ class WebhookController extends Controller
      *
      * @param  list<mixed>  $arguments
      */
-    private function queue(Request $request, string $method, array $arguments = [], ?string $lockKey = null): JsonResponse
+    private function queue(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $isIdempotent = false): JsonResponse
     {
-        $this->dispatchJob($request, $method, $arguments, $lockKey, withTelemetry: true);
+        $this->dispatchJob($request, $method, $arguments, $lockKey, withTelemetry: true, isIdempotent: $isIdempotent);
 
         return response()->json(['ok' => true, 'queued' => true]);
     }
@@ -340,7 +473,7 @@ class WebhookController extends Controller
     /**
      * @param  list<mixed>  $arguments
      */
-    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false): void
+    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false, bool $isIdempotent = false): void
     {
         $event = (string) $request->header('X-GitHub-Event', '');
         $action = (string) $request->input('action', '');
@@ -356,6 +489,7 @@ class WebhookController extends Controller
                 'event' => $action !== '' ? "{$event}.{$action}" : $event,
                 'properties' => ['repo' => (string) $request->input('repository.full_name', '')],
             ] : null,
+            $isIdempotent,
         );
     }
 
