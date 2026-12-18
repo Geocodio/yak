@@ -2,10 +2,12 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Exceptions\DeploymentStartTimeoutException;
+use App\Exceptions\PreviewCommandFailed;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
+use Illuminate\Contracts\Debug\ShouldntReport;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -517,4 +519,42 @@ it('keeps the recipe a refresh ran on the deployment', function () {
     app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'sha123');
 
     expect($deployment->fresh()->preview_manifest)->toBe(['port' => 9100, 'checkout_refresh' => 'true']);
+});
+
+it('raises an unreported failure when the repository refresh command fails', function () {
+    Process::fake([
+        "incus exec 'deploy-refresh-fail' -- test -f *" => Process::result(exitCode: 1),
+        "incus exec 'deploy-refresh-fail' -- bash -c *" => Process::result(exitCode: 0),
+        "incus exec 'deploy-refresh-fail' -- sudo -u yak -H bash -c *composer install*" => Process::result(exitCode: 1, errorOutput: ' Container workspace-maindb-1 Running '),
+        "incus exec 'deploy-refresh-fail' -- sudo -u yak -H bash -c *" => Process::result(exitCode: 0),
+    ]);
+
+    $repo = Repository::factory()->create([
+        'preview_manifest' => ['checkout_refresh' => 'composer install'],
+    ]);
+    $deployment = BranchDeployment::factory()->for($repo)->running()->create([
+        'container_name' => 'deploy-refresh-fail',
+    ]);
+
+    try {
+        app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha');
+        $this->fail('The refresh did not throw.');
+    } catch (PreviewCommandFailed $e) {
+        expect($e)->toBeInstanceOf(ShouldntReport::class)
+            ->and($e->getMessage())->toContain('(phase=refresh)');
+    }
+});
+
+it('keeps reporting a failure of a step Yak runs itself', function () {
+    Process::fake([
+        "incus exec 'deploy-fetch-fail' -- bash -c *" => Process::result(exitCode: 0),
+        "incus exec 'deploy-fetch-fail' -- sudo -u yak -H bash -c *" => Process::result(exitCode: 1, errorOutput: 'boom on fetch'),
+    ]);
+
+    $deployment = BranchDeployment::factory()->for(Repository::factory())->running()->create([
+        'container_name' => 'deploy-fetch-fail',
+    ]);
+
+    expect(fn () => app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha'))
+        ->toThrow(fn (RuntimeException $e) => expect($e)->not->toBeInstanceOf(ShouldntReport::class));
 });
