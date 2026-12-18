@@ -21,6 +21,7 @@ use App\Models\Scopes\VisibleTaskScope;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
 use App\Services\Threads\ThreadShowChanged;
+use App\Services\Threads\ThreadTurns;
 use ArtisanBuild\FatEnums\StateMachine\ModelHasStateMachine;
 use Carbon\CarbonImmutable;
 use Database\Factories\YakTaskFactory;
@@ -680,6 +681,27 @@ class YakTask extends Model
         $gather($root);
 
         return $chain->sortBy('created_at')->values();
+    }
+
+    /**
+     * Whether a code run is working this task, so new feedback waits for it: the task is starting or running,
+     * or a later turn of a finished thread task is under way on it (such a turn keeps the task's status).
+     * A task in AwaitingCi has already pushed, so new feedback starts a follow-up on top of it.
+     */
+    public function isWorking(): bool
+    {
+        if ($this->answer_only) {
+            return false;
+        }
+
+        if (in_array($this->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true)) {
+            return true;
+        }
+
+        return $this->thread_id !== null && TaskRun::query()
+            ->where('yak_task_id', $this->id)
+            ->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)
+            ->exists();
     }
 
     /**
