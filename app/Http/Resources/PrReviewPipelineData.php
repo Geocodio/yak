@@ -20,7 +20,7 @@ use Illuminate\Support\Collection;
  *   first: array{state: string, model: ?string, steps: ?int, costUsd: ?float, startedAt: ?string, finishedAt: ?string},
  *   decision: array{state: string, result: null|'yes'|'not_needed'|'off'|'failed', reasons: list<string>},
  *   postFirst: array{state: string, at: ?string, event: ?string},
- *   lead: array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: int, until: string}|null},
+ *   lead: array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: ?int, until: string}|null},
  *   specialists: list<array{name: string, model: string, state: string, reason: ?string,
  *     runs: list<array{id: string, run: int, state: string, steps: ?int, stepLimit: int, startedAt: ?string, finishedAt: ?string, candidates: ?int}>}>,
  *   merge: array{state: string, candidates: ?int},
@@ -182,7 +182,7 @@ final class PrReviewPipelineData
     /**
      * @param  array<string, mixed>|null  $deep
      * @param  array<string, mixed>|null  $plan
-     * @return array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: int, until: string}|null}
+     * @return array{state: string, model: ?string, steps: ?int, stepLimit: int, costUsd: ?float, startedAt: ?string, finishedAt: ?string, failure: ?string, held: array{account: string, percent: ?int, until: string}|null}
      */
     private static function lead(string $state, ?array $deep, ?array $plan, bool $hasDeep): array
     {
@@ -202,7 +202,7 @@ final class PrReviewPipelineData
             'failure' => $failure,
             'held' => $state === 'waiting' && is_array($plan['held'] ?? null) ? [
                 'account' => (string) ($plan['held']['account'] ?? ''),
-                'percent' => (int) ($plan['held']['percent'] ?? 0),
+                'percent' => self::integer($plan['held']['percent'] ?? null),
                 'until' => (string) ($plan['held']['until'] ?? ''),
             ] : null,
         ];

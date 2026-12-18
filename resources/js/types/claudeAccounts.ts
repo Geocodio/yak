@@ -26,7 +26,7 @@ export type ClaudeAccount = Appearance & {
     expiresSoon: boolean;
     lastUsedAt: string | null;
     lastError: string | null;
-    unattendedRepos: string[];
+    routes: { repo: string; work: TeamWork }[];
 };
 
 /** The subset an account picker needs; matches App\Http\Resources\AccountPickerData accounts. */
@@ -51,4 +51,39 @@ export type ModelFamily = {
     family: string;
     latest: { value: string; label: string; description: string; efforts: EffortLevel[] };
     older: { value: string; label: string; efforts: EffortLevel[] }[];
+};
+
+/** The work an admin routes for the whole team. `threads` are the ones each person starts. */
+export type TeamWork = 'reviews' | 'observations' | 'setup';
+export type RoutedWork = TeamWork | 'threads';
+
+/** `accountId` runs the work; `routeId` is the choice made in this very row, null when it follows the other rows. */
+export type RouteCell = { accountId: number | null; routeId: number | null };
+export type RouteCells = Record<RoutedWork, RouteCell>;
+
+export type RouteMeter = { percent: number; resetsAt: string };
+
+export type RoutedAccount = Appearance & {
+    id: number;
+    name: string;
+    isShared: boolean;
+    isMine: boolean;
+    canManage: boolean;
+    usable: boolean;
+    fiveHour: RouteMeter | null;
+    weekly: RouteMeter | null;
+    stop: { reason: 'limit' | 'secret'; window: 'five_hour' | 'seven_day' | null; resetsAt: string | null } | null;
+    standIn: { accountId: number; until: string } | null;
+    stoppedReviews: { repo: string; number: number }[];
+};
+
+export type RoutedRepository = { slug: string; cells: RouteCells; costs: Record<TeamWork, number> };
+
+/** Mirrors the array shape documented on App\Http\Resources\ClaudeAccountRoutesData. */
+export type Routing = {
+    accounts: RoutedAccount[];
+    defaults: RouteCells;
+    repositories: RoutedRepository[];
+    sharedAccountId: number | null;
+    canRouteTeamWork: boolean;
 };

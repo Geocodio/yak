@@ -1,6 +1,6 @@
 # PR Review
 
-Yak can review pull requests on every enabled repository. When a PR is opened or marked ready for review, Yak starts a review task. It runs as a one-shot Claude run, not in a thread: Yak clones a sandbox from the repository's template, checks out the PR head, runs Claude with a review rubric, posts the result to GitHub and destroys the sandbox. The run uses the repository's unattended Claude account (see [Claude accounts](claude-accounts.md)). The output is a line-level GitHub review with `suggestion` blocks where they fit.
+Yak can review pull requests on every enabled repository. When a PR is opened or marked ready for review, Yak starts a review task. It runs as a one-shot Claude run, not in a thread: Yak clones a sandbox from the repository's template, checks out the PR head, runs Claude with a review rubric, posts the result to GitHub and destroys the sandbox. The run uses the account of the repository's **Reviews** route (see [Claude accounts](claude-accounts.md#routing)). The output is a line-level GitHub review with `suggestion` blocks where they fit.
 
 ## Enabling It
 
@@ -75,7 +75,7 @@ After the fast review, a planner decides. Any one of these starts a deep review:
 - the change has 1,000 or more changed lines of code (`YAK_PR_REVIEW_DEEP_LARGE_CHANGE_LINES`). Tests, docs, lockfiles, fixtures and generated files are not counted
 - the change touches a concern from `.yak/risk-profile.yml`, or Yak cannot tell how risky it is
 
-A change that touches an `always_human` concern counts as **critical**. A deep review is the largest single use of the shared Claude account, so when the account is at 80% or more of its 5-hour window (`YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE`), it waits for the reset. Each account also runs a limited number of deep reviews at once (2 unless you change it, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
+A change that touches an `always_human` concern counts as **critical**. A deep review is the largest single use of a Claude account, so when the account is at 80% or more of its 5-hour window (`YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE`), it waits for the reset. Each account also runs a limited number of deep reviews at once (2 unless you change it, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
 
 ### The specialists
 

@@ -3,7 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Models\ClaudeAccount;
-use App\Models\Repository;
+use App\Models\ClaudeAccountRoute;
 
 /**
  * The account shape the Settings > Claude accounts page renders. It never
@@ -30,7 +30,7 @@ final class ClaudeAccountData
      *     expiresSoon: bool,
      *     lastUsedAt: ?string,
      *     lastError: ?string,
-     *     unattendedRepos: list<string>,
+     *     routes: list<array{repo: string, work: string}>,
      * }
      */
     public static function from(ClaudeAccount $account): array
@@ -53,9 +53,8 @@ final class ClaudeAccountData
             'expiresSoon' => $account->expiresSoon(),
             'lastUsedAt' => $account->last_used_at?->toIso8601String(),
             'lastError' => $account->last_error,
-            'unattendedRepos' => $account->isSystem()
-                ? array_values(Repository::query()->where('unattended_claude_account_id', $account->id)->orderBy('slug')->get()->map(fn (Repository $repository): string => $repository->slug)->all())
-                : [],
+            'routes' => array_values(ClaudeAccountRoute::query()->where('claude_account_id', $account->id)->orderBy('repo')->orderBy('work')->get()
+                ->map(fn (ClaudeAccountRoute $route): array => ['repo' => $route->repo, 'work' => $route->work->value])->all()),
         ];
     }
 }

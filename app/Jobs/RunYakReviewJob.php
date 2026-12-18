@@ -14,6 +14,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ClaudeAccountWork;
 use App\Enums\ReviewFailureKind;
 use App\Enums\ReviewSkipCode;
 use App\Enums\TaskRunKind;
@@ -429,7 +430,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return false;
         }
 
-        $account = app(ClaudeAccountResolver::class)->systemAccountFor($this->task->repo)?->standIn();
+        $account = app(ClaudeAccountResolver::class)->routedAccountFor($this->task->repo, ClaudeAccountWork::Reviews)?->standIn();
 
         return $account !== null && ! app(AccountConcurrency::class)->hasRoomForDeepReview($account);
     }
@@ -1495,7 +1496,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         ]);
 
         TaskLogger::log($this->task, 'Review failed', TaskStop::failureLogLevel($stop), ['error' => $message]);
-        app(ReviewCheck::class)->failed($this->task);
+        app(ReviewCheck::class)->failed($this->task, $stop);
 
         $this->notifySourceOfFailure($message, $stop);
     }

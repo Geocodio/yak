@@ -157,7 +157,7 @@ final class RepositorySettingsData
             ],
             'accounts' => [
                 'repository' => fn () => self::repositoryData($repository, ['slug']),
-                'claudeAccounts' => fn () => RepositoryClaudeAccountData::forRepository($repository, $user),
+                'claudeAccounts' => fn () => RepositoryClaudeAccountData::forRepository($repository, $user ?? abort(401)),
             ],
             'danger' => [
                 'repository' => fn () => self::repositoryData($repository, ['slug', 'name', 'isActive']),

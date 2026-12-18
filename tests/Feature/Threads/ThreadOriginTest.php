@@ -1,8 +1,11 @@
 <?php
 
+use App\Enums\ClaudeAccountWork;
 use App\Enums\TaskMode;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
+use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
@@ -111,3 +114,14 @@ it('maps legacy task sources', function (string $taskSource, ThreadSource $expec
     'manual' => ['manual', ThreadSource::Cli],
     'system' => ['system', ThreadSource::Cli],
 ]);
+
+it('opens only the threads Yak starts by itself on the account of the observations route', function () {
+    $shared = ClaudeAccount::factory()->system()->default()->create();
+    $routed = ClaudeAccount::factory()->create();
+    Repository::factory()->create(['slug' => 'acme/web']);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/web', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $routed->id]);
+    $accountOf = fn (string $source): ?int => app(ThreadFactory::class)->forTask(YakTask::factory()->create(['source' => $source, 'repo' => 'acme/web', 'started_by_user_id' => null]))->claude_account_id;
+
+    expect($accountOf('sentry'))->toBe($routed->id)
+        ->and($accountOf('slack'))->toBe($shared->id);
+});

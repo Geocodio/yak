@@ -1,8 +1,9 @@
 <?php
 
+use App\Enums\ClaudeAccountWork;
 use App\Jobs\Concerns\ReportsMissingAccount;
 use App\Models\ClaudeAccount;
-use App\Models\Repository;
+use App\Models\ClaudeAccountRoute;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -29,10 +30,11 @@ function accountlessThreadWithTask(): array
     return [$thread, $task];
 }
 
-it('runs on the repository unattended account when the driver has none', function () {
+it('runs on the shared account of the repository when the driver has none', function () {
     [$thread, $task] = accountlessThreadWithTask();
+    ClaudeAccount::factory()->system()->default()->create();
     $unattended = ClaudeAccount::factory()->system()->create();
-    Repository::factory()->create(['slug' => 'acme/web', 'unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/web', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $unattended->id]);
 
     $run = app(ThreadTurns::class)->start($task, 'go', User::factory()->create(), null);
 

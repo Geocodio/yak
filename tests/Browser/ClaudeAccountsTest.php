@@ -29,7 +29,8 @@ test('a person adds an account and replaces a secret', function () {
 
     $account = ClaudeAccount::query()->firstOrFail();
 
-    $page->click('Replace secret')
+    $page->click('[aria-label="More actions for Work"]')
+        ->click('Replace secret')
         ->type('[data-testid="account-secret"]', 'sk-ant-api03-' . str_repeat('b', 30))
         ->click('[data-testid="account-save"]')
         ->assertPresent('[data-testid="account-' . $account->id . '"]')
