@@ -12,9 +12,9 @@ use Illuminate\Database\Eloquent\Model;
  * same card. Steps can be added (they show as new) and removed (they keep a one-line reason); an answer stays when the
  * steps change. Each change raises the version.
  *
- * @phpstan-type ReviewQuestionOption array{label: string, description: string, recommended: bool}
+ * @phpstan-type ReviewQuestionOption array{label: string, example?: string, description: string, recommended: bool}
  * @phpstan-type ReviewQuestionAnswer array{choices: list<string>, other: ?string, byUserId: int, byName: string, at: string}
- * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, why: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer}
+ * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, found?: ?string, why: ?string, recommendation?: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer}
  *
  * @property int $id
  * @property int $thread_id

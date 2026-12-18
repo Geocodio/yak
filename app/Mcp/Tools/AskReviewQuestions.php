@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('ask_review_questions')]
-#[Description('Put review questions on the thread\'s review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says why you ask, and marks the option you recommend. The turn does not pause: keep fixing the clear items; the answers arrive as a message.')]
+#[Description('Put review questions on the thread\'s review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. The turn does not pause: keep fixing the clear items; the answers arrive as a message.')]
 class AskReviewQuestions extends ReviewTool
 {
     public function loadedAtStart(): bool
@@ -40,11 +40,14 @@ class AskReviewQuestions extends ReviewTool
             'pr' => $schema->integer(),
             'header' => $schema->string()->required(),
             'question' => $schema->string()->required(),
-            'why' => $schema->string(),
+            'found' => $schema->string()->description('What you found, in one or two plain sentences a person can read without the review.'),
+            'why' => $schema->string()->description('Why it matters: what goes wrong for people if it stays as it is.'),
+            'recommendation' => $schema->string()->description('Why you recommend the option you marked, in one sentence.'),
             'multi_select' => $schema->boolean(),
             'options' => $schema->array()->items($schema->object([
                 'label' => $schema->string()->required(),
-                'description' => $schema->string(),
+                'example' => $schema->string()->description('A short concrete example of the result, such as a file name.'),
+                'description' => $schema->string()->description('What would happen if the person picks this option.'),
                 'recommended' => $schema->boolean(),
             ]))->required(),
         ]);

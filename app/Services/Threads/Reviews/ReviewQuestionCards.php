@@ -215,7 +215,10 @@ class ReviewQuestionCards
 
         foreach ($steps as $step) {
             $answer = $step['answer'];
-            $chosen = $answer === null ? 'no answer: decide yourself, or leave the item open and say so' : implode('; ', array_filter([implode(', ', $answer['choices']), $answer['other']]));
+            $chosen = $answer === null ? 'no answer: decide yourself, or leave the item open and say so' : implode('; ', array_filter([
+                $answer['choices'] === [] ? null : implode(', ', $answer['choices']),
+                $answer['other'] === null ? null : ($answer['choices'] === [] ? "no option picked, they wrote: \"{$answer['other']}\"" : "and they added: \"{$answer['other']}\""),
+            ]));
             $who = $answer === null ? '' : " (answered by {$answer['byName']})";
             $about = $step['itemKey'] ?? ($step['findingId'] !== null ? "finding:{$step['findingId']}" : null);
             $lines[] = "- [{$step['id']}" . ($about === null ? '' : " {$about}") . "] {$this->label($step)}: {$step['question']} → {$chosen}{$who}";
@@ -283,6 +286,7 @@ class ReviewQuestionCards
 
         $options = array_map(fn (array $option): array => [
             'label' => Str::limit(trim((string) ($option['label'] ?? '')), 80),
+            'example' => Str::limit(trim((string) ($option['example'] ?? '')), 120),
             'description' => Str::limit(trim((string) ($option['description'] ?? '')), 300),
             'recommended' => ($option['recommended'] ?? false) === true,
         ], $options);
@@ -294,6 +298,8 @@ class ReviewQuestionCards
         $pr = $input['pr'] ?? null;
         $findingId = $input['finding_id'] ?? null;
         $why = trim((string) ($input['why'] ?? ''));
+        $found = trim((string) ($input['found'] ?? ''));
+        $recommendation = trim((string) ($input['recommendation'] ?? ''));
         $item = trim((string) ($input['item'] ?? ''));
 
         return [
@@ -301,7 +307,9 @@ class ReviewQuestionCards
             'pr' => is_numeric($pr) ? (int) $pr : null,
             'header' => Str::limit($header, 40),
             'question' => Str::limit($question, 600),
+            'found' => $found === '' ? null : Str::limit($found, 400),
             'why' => $why === '' ? null : Str::limit($why, 400),
+            'recommendation' => $recommendation === '' ? null : Str::limit($recommendation, 300),
             'findingId' => is_numeric($findingId) ? (int) $findingId : (str_starts_with($item, 'finding:') ? (int) substr($item, 8) : null),
             'itemKey' => $item === '' ? null : $item,
             'multiSelect' => ($input['multi_select'] ?? false) === true,

@@ -30,7 +30,7 @@ use App\Support\Markdown;
  * @phpstan-import-type ReviewQuestionStep from ReviewQuestionCard
  *
  * @phpstan-type AddressFinding array{id: int, severity: string, source: string, isQuestion: bool, file: string, line: int, proof: ?string, bodyHtml: string, pullRequest: array{number: int, repo: string}}
- * @phpstan-type AddressStep array{id: string, label: string, question: string, why: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, description: string, recommended: bool}>, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, finding: ?AddressFinding}
+ * @phpstan-type AddressStep array{id: string, label: string, question: string, found: ?string, why: ?string, recommendation: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, example: string, description: string, recommended: bool}>, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, finding: ?AddressFinding}
  * @phpstan-type AddressQuestions array{id: int, version: int, steps: list<AddressStep>, canAnswer: bool}
  * @phpstan-type AddressItem array{id: int, key: string, pullRequest: array{number: int, repo: string}, group: string, source: string, authorLogin: ?string, severity: ?string, isQuestion: bool, file: ?string, line: ?int, findingId: ?int, summary: string, status: string, why: ?string, sha: ?string, canTakeOff: bool, reply: ?array{body: string, status: string, error: ?string, canPost: bool}}
  * @phpstan-type AddressPlan array{runId: int, at: string, isRunning: bool, tier: ?string, closedNote: ?string, pullRequests: list<array{number: int, repo: string}>, items: list<AddressItem>}
@@ -180,11 +180,13 @@ final class ThreadReviewAddressData
                     'id' => $step['id'],
                     'label' => $cards->label($step),
                     'question' => $step['question'],
+                    'found' => $step['found'] ?? null,
                     'why' => $step['why'],
+                    'recommendation' => $step['recommendation'] ?? null,
                     'isNew' => $step['addedInVersion'] > 1,
                     'removedReason' => $step['removedReason'],
                     'multiSelect' => $step['multiSelect'],
-                    'options' => $step['options'],
+                    'options' => array_map(fn (array $option): array => ['label' => $option['label'], 'example' => $option['example'] ?? '', 'description' => $option['description'], 'recommended' => $option['recommended']], $step['options']),
                     'answer' => $step['answer'] === null ? null : ['choices' => $step['answer']['choices'], 'other' => $step['answer']['other'], 'byName' => $step['answer']['byName'], 'at' => $step['answer']['at']],
                     'finding' => $finding === null ? null : [
                         'id' => $finding->id,

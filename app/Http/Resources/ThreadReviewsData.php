@@ -32,6 +32,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewAddress from ThreadReviewAddressData
+ * @phpstan-import-type ReviewTab from ThreadReviewTabData
  *
  * @phpstan-type ReviewGlyph array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}
  *
@@ -83,7 +84,7 @@ final class ThreadReviewsData
     private const SEVERITY_ORDER = ['must_fix' => 0, 'should_fix' => 1, 'consider' => 2];
 
     /**
-     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>, address?: ReviewAddress}
+     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>, address?: ReviewAddress, tabs?: list<ReviewTab>}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -121,7 +122,9 @@ final class ThreadReviewsData
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
-        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => ThreadReviewAddressData::for($thread, $viewer, $rows, $events)];
+        $address = ThreadReviewAddressData::for($thread, $viewer, $rows, $events);
+
+        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing'])];
     }
 
     /**
@@ -364,7 +367,7 @@ final class ThreadReviewsData
      * The first sentence of a finding, without its code blocks or its bold lead, in at most 240 characters. Inline
      * code keeps its backticks.
      */
-    private static function sentence(string $body): string
+    public static function sentence(string $body): string
     {
         $text = (string) preg_replace('/```.*?```/s', ' ', $body);
         $text = (string) preg_replace('/^\s*\*\*[^*\n]{1,40}\*\*[\s:.\-—]*/u', '', $text);
