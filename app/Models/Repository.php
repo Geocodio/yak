@@ -155,6 +155,8 @@ class Repository extends Model
         });
 
         static::deleted(function (self $repository): void {
+            ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+
             $dataset = $repository->dataset;
 
             if ($dataset !== null) {

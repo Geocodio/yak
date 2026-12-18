@@ -108,7 +108,9 @@ final class ClaudeAccountRoutesData
             ->where(fn ($query) => $query
                 ->whereNull('owner_user_id')
                 ->orWhere('owner_user_id', $user->id)
-                ->orWhereIn('id', ClaudeAccountRoute::query()->select('claude_account_id')))
+                ->orWhereIn('id', ClaudeAccountRoute::query()->select('claude_account_id'))
+                // A teammate's account can stand in for a shared one.
+                ->orWhereIn('id', ClaudeAccount::query()->whereNull('owner_user_id')->where('covered_until', '>', now())->select('covered_by_account_id')))
             ->whereNotNull('validated_at')
             ->orderByRaw('owner_user_id is null')
             ->orderBy('name')

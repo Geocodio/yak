@@ -33,6 +33,13 @@ export function canRoute(routing: Pick<Routing, 'sharedAccountId' | 'canRouteTea
     return slug !== ALL_REPOSITORIES || account.isMine || account.id === routing.sharedAccountId;
 }
 
+/** The account that runs this work while the routed one waits for its limit. A person who covers a shared account lends theirs to reviews and setup only. */
+export function standInOf(routing: Pick<Routing, 'accounts'>, work: RoutedWork, routed: RoutedAccount | undefined): RoutedAccount | undefined {
+    const standIn = routing.accounts.find((account) => account.id === routed?.standIn?.accountId);
+
+    return work === 'threads' || (work === 'observations' && standIn?.isShared === false) ? undefined : standIn;
+}
+
 /** The grid as it looks once the server has stored the changes. */
 export function withChanges(routing: Routing, changes: RouteChange[]): Routing {
     const choiceOf = (slug: string, work: RoutedWork) => changes.find((change) => change.repo === slug && change.work === work);
@@ -56,11 +63,18 @@ export function withChanges(routing: Routing, changes: RouteChange[]): Routing {
     return { ...routing, defaults: apply(ALL_REPOSITORIES, routing.defaults), repositories: routing.repositories.map((repository) => ({ ...repository, cells: apply(repository.slug, repository.cells) })) };
 }
 
-/** The changes that take these ones back. */
-export function undoOf(routing: Routing, changes: RouteChange[]): RouteChange[] {
+/** The changes that take these ones back; null when this person may not set the old route, such as one to another admin's account. */
+export function undoOf(routing: Routing, changes: RouteChange[]): RouteChange[] | null {
     const rows = rowsOf(routing);
 
-    return changes.map(({ repo, work }) => ({ repo, work, claude_account_id: rows.find((row) => row.slug === repo)?.cells[work].routeId ?? null }));
+    const undo = changes.map(({ repo, work }) => ({ repo, work, claude_account_id: rows.find((row) => row.slug === repo)?.cells[work].routeId ?? null }));
+    const isAllowed = undo.every(({ repo, work, claude_account_id: accountId }) => {
+        const account = routing.accounts.find((candidate) => candidate.id === accountId);
+
+        return accountId === null || (account !== undefined && canRoute(routing, repo, work, account));
+    });
+
+    return isAllowed ? undo : null;
 }
 
 /** The rows to show: "All repositories", then the ones that match the search, or the busiest and the ones with a route of their own. */

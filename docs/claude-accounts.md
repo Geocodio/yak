@@ -57,7 +57,7 @@ When a thread starts, Yak uses the first of these that applies:
 1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
-4. A shared account: the one that runs Observations in the repository, else the default Yak account.
+4. A shared account: the one this repository has its own Observations route to, else the default Yak account.
 
 Yak skips any account that is not usable (invalid, expired) and never uses another person's account. Threads that nobody started, such as Sentry alerts and flaky tests, run on the account of the **Observations** route. A thread started from Slack, Linear or email uses the account of the person who started it.
 

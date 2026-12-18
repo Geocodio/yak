@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { canRoute, routeCount, stopBanners, teamRoutesOn, undoOf, visibleRows, withChanges } from './routes.ts';
+import { canRoute, routeCount, standInOf, stopBanners, teamRoutesOn, undoOf, visibleRows, withChanges } from './routes.ts';
 
 const cell = (accountId, routeId = null) => ({ accountId, routeId });
 const account = (id, change = {}) => ({ id, name: `Account ${id}`, isShared: false, isMine: true, canManage: true, usable: true, stop: null, standIn: null, stoppedReviews: [], ...change });
@@ -72,4 +72,20 @@ test('the list starts with the busiest repositories and keeps every one with its
     assert.deepEqual(visibleRows(withRoute, '', false).at(-1).slug, 'acme/repo-11');
     assert.equal(visibleRows(many, '', true).length, 13);
     assert.deepEqual(visibleRows(many, 'REPO-11', false).map((row) => row.slug), ['*', 'acme/repo-11']);
+});
+
+test('a route to the account of another admin has no undo, because it cannot be set back', () => {
+    const theirs = account(3, { isMine: false, canManage: false });
+    const before = routing({ accounts: [account(MINE), theirs] });
+    before.repositories[1].cells.reviews = cell(3, 3);
+
+    assert.equal(undoOf(before, [route('acme/web', 'reviews', MINE)]), null);
+});
+
+test('a person who covers the shared account runs its reviews and setup, and a shared stand-in all team work', () => {
+    const covered = account(SHARED, { isShared: true, isMine: false, standIn: { accountId: 3, until: '2026-01-02T00:00:00Z' } });
+    const coverBy = (isShared) => ({ accounts: [covered, account(3, { isMine: false, isShared })] });
+
+    assert.deepEqual(['reviews', 'observations', 'setup', 'threads'].map((work) => standInOf(coverBy(false), work, covered)?.id), [3, undefined, 3, undefined]);
+    assert.deepEqual(['reviews', 'observations', 'setup', 'threads'].map((work) => standInOf(coverBy(true), work, covered)?.id), [3, 3, 3, undefined]);
 });

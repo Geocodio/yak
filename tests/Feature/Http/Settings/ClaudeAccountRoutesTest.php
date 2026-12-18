@@ -150,8 +150,10 @@ it('runs the stopped reviews again only when asked, and skips the ones that ran 
     Queue::assertPushed(RerunPullRequestReviewJob::class, fn (RerunPullRequestReviewJob $job): bool => $job->number === 4);
 });
 
-it('copies the accounts of unattended work into routes', function () {
+it('copies the accounts of unattended work into routes, except the ones that do not work', function () {
     Repository::query()->where('slug', 'acme/web')->update(['unattended_claude_account_id' => $this->shared->id]);
+    Repository::query()->where('slug', 'acme/app')->update(['unattended_claude_account_id' => ClaudeAccount::factory()->system()->invalid()->create()->id]);
+    Repository::factory()->create(['unattended_claude_account_id' => ClaudeAccount::factory()->system()->create(['expires_at' => now()->subDay()])->id]);
     $migration = require database_path('migrations/2027_01_01_000009_create_claude_account_routes_table.php');
     $migration->down();
     $migration->up();
@@ -167,4 +169,31 @@ it('gives the repository settings the routes of that repository alone', function
         ->assertInertia(fn (Assert $page) => $page
             ->has('claudeAccounts.routing.repositories', 1)
             ->where('claudeAccounts.routing.repositories.0.cells.setup.routeId', $this->personal->id));
+});
+
+it('removes the routes of a repository that is deleted', function () {
+    ($this->route)('acme/web', 'reviews', $this->personal->id);
+    ($this->route)('*', 'setup', $this->personal->id);
+
+    Repository::query()->where('slug', 'acme/web')->sole()->delete();
+
+    expect(ClaudeAccountRoute::query()->pluck('repo')->all())->toBe(['*']);
+});
+
+it('names the teammate whose account covers the shared one, and nothing more', function () {
+    $cover = ClaudeAccount::factory()->for($this->admin, 'owner')->create(['validated_at' => now(), 'name' => 'Cover']);
+    $this->shared->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
+
+    $accounts = collect(ClaudeAccountRoutesData::for($this->member)['accounts'])->keyBy('id');
+
+    expect($accounts[$this->shared->id]['standIn']['accountId'])->toBe($cover->id)
+        ->and($accounts[$cover->id])->toMatchArray(['name' => "Jane's account", 'weekly' => null, 'fiveHour' => null]);
+});
+
+it('runs threads on the shared default a person chose, whatever all repositories run observations on', function () {
+    $other = ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
+    ($this->route)('*', 'observations', $other->id);
+    ($this->route)('*', 'threads', $this->shared->id);
+
+    expect(ClaudeAccountRoutesData::for($this->admin)['defaults']['threads'])->toBe(['accountId' => $this->shared->id, 'routeId' => null]);
 });

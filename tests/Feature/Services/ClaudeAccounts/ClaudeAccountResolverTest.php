@@ -140,6 +140,13 @@ it('routes each kind of work: the repository, then all repositories, then the sh
     expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($broken->id);
 });
 
+it('runs team work on a shared account that works when none is the default', function () {
+    ClaudeAccount::factory()->system()->invalid()->create();
+    $working = ClaudeAccount::factory()->system()->create();
+
+    expect(app(ClaudeAccountResolver::class)->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($working->id);
+});
+
 it('opens the threads of Yak on the routed account, and moves them only to a shared account that stands in', function () {
     $shared = ClaudeAccount::factory()->system()->default()->create();
     $personal = ClaudeAccount::factory()->create();

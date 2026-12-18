@@ -24,9 +24,9 @@ export function useRouting<Saved extends Routing | undefined>(saved: Saved, only
     };
 
     const route = (changes: RouteChange[], message: string) => {
-        const undo = routing ? undoOf(routing, changes) : [];
+        const undo = routing ? undoOf(routing, changes) : null;
 
-        send(changes, () => toast.success(message, { action: { label: 'Undo', onClick: () => send(undo) } }));
+        send(changes, () => toast.success(message, undo ? { action: { label: 'Undo', onClick: () => send(undo) } } : undefined));
     };
 
     return { routing, route };

@@ -11,6 +11,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\IncusSandboxManager;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
@@ -160,8 +161,9 @@ it('starts the runner without Yak tools, because nothing answers them in a run w
     expect(($this->sentTo)($this->channel)[0]['start']['yakTools'])->toBeFalse();
 });
 
-it('returns a failure for a usage limit', function () {
+it('returns a failure for a usage limit and tells the owner of the account', function () {
     ($this->feed)('usage-limit');
+    $this->mock(UsageLimitNotice::class)->shouldReceive('send')->once()->withArgs(fn (ClaudeAccount $account): bool => $account->is($this->account));
 
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 

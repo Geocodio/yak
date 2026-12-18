@@ -96,22 +96,23 @@ class ClaudeAccountResolver
 
     /**
      * The account an admin routed this work to: the route of the repository, the one of all repositories, else the
-     * shared default. It can be out of order: work stops then, and never moves to another account by itself.
+     * shared default, or any shared account that works when none is the default. It can be out of order: work stops then, and never moves to another account by itself.
      */
     public function routedAccountFor(string $repo, ClaudeAccountWork $work): ?ClaudeAccount
     {
         return $this->routeOf($repo, $work)
             ?? $this->routeOf(ClaudeAccountRoute::ALL_REPOSITORIES, $work)
-            ?? $this->defaultOf(null);
+            ?? $this->defaultOf(null)
+            ?? $this->anySharedAccount();
     }
 
     /**
-     * A shared account that works, for people without their own: the one Yak's own threads use in the repository, the
-     * shared default, or any other.
+     * A shared account that works, for people without their own: the one this very repository routes its observations to,
+     * the shared default, or any other. The route of all repositories does not count, because "Your threads" has its own.
      */
     public function sharedAccountFor(string $repo): ?ClaudeAccount
     {
-        $candidates = [$this->routedAccountFor($repo, ClaudeAccountWork::Observations), $this->defaultOf(null)];
+        $candidates = [$repo === ClaudeAccountRoute::ALL_REPOSITORIES ? null : $this->routeOf($repo, ClaudeAccountWork::Observations), $this->defaultOf(null)];
 
         foreach ($candidates as $candidate) {
             if ($candidate?->isSystem() && $candidate->isUsable()) {
@@ -119,6 +120,11 @@ class ClaudeAccountResolver
             }
         }
 
+        return $this->anySharedAccount();
+    }
+
+    private function anySharedAccount(): ?ClaudeAccount
+    {
         $accounts = $this->rows === null ? ClaudeAccount::query()->whereNull('owner_user_id')->orderBy('id')->get() : $this->rows['accounts'];
 
         return $accounts->first(fn (ClaudeAccount $account): bool => $account->isSystem() && $account->isUsable());

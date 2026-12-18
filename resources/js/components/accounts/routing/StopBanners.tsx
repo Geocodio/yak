@@ -24,7 +24,7 @@ function textOf({ account, kind, repos }: StopBanner, standIn: RoutedAccount | u
         case 'secret':
             return { title: `${account.name} needs a new secret`, details: [where, ...reviews] };
         case 'standIn':
-            return { title: `${standIn?.name ?? 'The shared account'} runs the team work of ${account.name} until ${formatMoment(account.standIn?.until ?? '')}`, details: [where, ...reviews] };
+            return { title: `${standIn?.name ?? 'The shared account'} runs the ${standIn?.isShared === false ? 'reviews and setup' : 'team work'} of ${account.name} until ${formatMoment(account.standIn?.until ?? '')}`, details: [where, ...reviews] };
         case 'reviews':
             return { title: `${plural(account.stoppedReviews.length, 'review')} stopped on ${account.name}`, details: [[...new Set(account.stoppedReviews.map((review) => review.repo))].join(', ')] };
     }

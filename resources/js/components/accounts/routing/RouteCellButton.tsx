@@ -3,7 +3,7 @@ import { CornerUpLeft } from 'lucide-react';
 import { ACCOUNT_COLORS } from '@/components/accounts/accountAppearance';
 import { AccountMark } from '@/components/accounts/AccountMark';
 import type { RouteCell, RoutedAccount, RoutedWork, Routing } from '@/types/claudeAccounts';
-import { ALL_REPOSITORIES, canRoute, formatCost, formatMoment, repoLabel, WORK_LABEL } from './routes';
+import { ALL_REPOSITORIES, canRoute, formatCost, formatMoment, repoLabel, standInOf, WORK_LABEL } from './routes';
 
 type Props = {
     routing: Routing;
@@ -21,7 +21,7 @@ type Props = {
 /** One kind of work in one repository: the account that runs it, and the menu that changes it. */
 export function RouteCellButton({ routing, slug, work, cell, cost = 0, armed = null, isLabelled, onPick }: Props) {
     const routed = routing.accounts.find((account) => account.id === cell.accountId);
-    const standIn = work === 'threads' || !routed?.standIn ? undefined : routing.accounts.find((account) => account.id === routed.standIn?.accountId);
+    const standIn = standInOf(routing, work, routed);
     const shown = standIn ?? routed;
     const isOwn = cell.routeId !== null && slug !== ALL_REPOSITORIES;
     const isStopped = !standIn && routed !== undefined && routed.stop !== null;

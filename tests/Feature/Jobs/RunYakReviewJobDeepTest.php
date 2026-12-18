@@ -526,6 +526,21 @@ it('logs a deep run stopped by the Claude usage limit as info, not as an error',
         ->and($levels)->toBe(['info']);
 });
 
+it('says on the pull request check that an account stopped the review', function (bool $isDeep) {
+    $stop = AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, '', now()->addHours(2)->toImmutable()), 'usage_limit');
+    $setup = deepJobSetup(['deepAgent' => $stop]);
+
+    if (! $isDeep) {
+        $setup['agent'] = (new FakeAgentRunner)->queueResult($stop);
+    }
+
+    deepJobRun($setup);
+
+    $last = end($setup['state']->checkUpdates);
+    expect($last[3]['conclusion'])->toBe('neutral')
+        ->and($last[3]['output']['title'])->toStartWith('Stopped at a usage limit, resets ');
+})->with(['deep review' => true, 'first review' => false]);
+
 it('marks the plan failed when the deep reply holds no result', function () {
     $setup = deepJobSetup(['reply' => 'I could not finish.']);
 

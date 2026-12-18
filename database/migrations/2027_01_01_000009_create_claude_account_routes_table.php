@@ -18,7 +18,14 @@ return new class extends Migration
             $table->unique(['repo', 'work']);
         });
 
-        foreach (DB::table('repositories')->whereNotNull('unattended_claude_account_id')->get(['slug', 'unattended_claude_account_id']) as $repository) {
+        // Work on an account that does not work has been running on the shared default, and without a route it goes on there.
+        $repositories = DB::table('repositories')
+            ->join('claude_accounts', 'claude_accounts.id', '=', 'repositories.unattended_claude_account_id')
+            ->where('claude_accounts.status', 'active')
+            ->where(fn ($query) => $query->whereNull('claude_accounts.expires_at')->orWhere('claude_accounts.expires_at', '>', now()))
+            ->get(['repositories.slug', 'repositories.unattended_claude_account_id']);
+
+        foreach ($repositories as $repository) {
             foreach (['reviews', 'observations', 'setup'] as $work) {
                 DB::table('claude_account_routes')->insert([
                     'repo' => $repository->slug,
