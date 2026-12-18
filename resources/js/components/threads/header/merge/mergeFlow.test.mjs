@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, mergeAllPlan, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, mergeAllPlan, newlyMerged, parseIntent, stayReason, stoppedDialog } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
 const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), ...overrides });
@@ -103,4 +103,13 @@ test('an other blocker on a row stored as mergeable clears when the head or the 
     assert.equal(blockerProgress([{ kind: 'other' }], atOpen, atOpen).isAllCleared, false);
     assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, mergeableState: 'clean' }, atOpen).isAllCleared, true);
     assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, headSha: 'b' }, atOpen).isAllCleared, true);
+});
+
+test('newlyMerged names the pull requests that turned merged while the page was open', () => {
+    const open = { url: 'https://github.com/o/r/pull/1', state: 'open' };
+    const other = { url: 'https://github.com/o/r/pull/2', state: 'open' };
+
+    assert.deepEqual(newlyMerged([open, other], [{ ...open, state: 'merged' }, other]), [open.url]);
+    assert.deepEqual(newlyMerged([{ ...open, state: 'merged' }], [{ ...open, state: 'merged' }]), []);
+    assert.deepEqual(newlyMerged([], [{ ...open, state: 'merged' }]), []);
 });
