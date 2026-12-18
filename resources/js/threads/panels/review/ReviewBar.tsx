@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
-import { ChevronDown, CircleCheck, CircleHelp, Clock, ExternalLink, GitCommitHorizontal, Pause, ScanSearch, Wrench } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, CircleHelp, Clock, ExternalLink, GitCommitHorizontal, Pause, ScanSearch, Wrench } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { useNow } from '@/components/threads/board/useNow';
@@ -27,6 +27,8 @@ type Props = {
     onOpenFile?: (path: string) => void;
     /** The header menu that merges, when the page shows one; otherwise Merge opens the pull request on GitHub. */
     mergeMenuId: string | null;
+    /** False for a viewer who can read the thread but not act in it: the bar says what waits, with no buttons. */
+    canDrive?: boolean;
 };
 
 /**
@@ -34,7 +36,7 @@ type Props = {
  * (Address, Answer the decisions, Apply, Retry, Merge), or nothing while Yak works. With decisions it opens into the
  * same decision card as the Review tab.
  */
-export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, onOpenRange, onOpenFile, mergeMenuId }: Props) {
+export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, onOpenRange, onOpenFile, mergeMenuId, canDrive = true }: Props) {
     const views = useMemo(() => viewsOf(reviews), [reviews]);
     const view = focusOf(views);
     const [isOpen, setIsOpen] = useState(false);
@@ -54,8 +56,10 @@ export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, on
     const isDeciding = isOpen && phase === 'decide' && questions !== null && pendingSteps(questions).length > 0;
     const quickItems = bar.action?.kind === 'apply' ? view.tab.items.filter((item) => item.state === 'open' && item.findingId !== null) : [];
     const ticked = quickItems.filter((item) => !unticked.includes(item.key));
-    const others = views.length > 1 ? ` on #${pullRequest.number}` : '';
-    const Icon = phase === 'decide' ? CircleHelp : phase === 'working' ? Wrench : phase === 'ready' ? CircleCheck : phase === 'stopped' || phase === 'held' ? Pause : phase === 'stale' ? GitCommitHorizontal : phase === 'waiting' ? Clock : ScanSearch;
+    const others = views.length > 1 && !bar.lead.includes('#') ? ` on #${pullRequest.number}` : '';
+    const isFailed = phase === 'stopped' && view.review.failure?.kind !== 'usage_limit';
+    const Icon = phase === 'decide' ? CircleHelp : phase === 'working' ? Wrench : phase === 'ready' ? CircleCheck : isFailed ? CircleAlert : phase === 'stopped' || phase === 'held' ? Pause : phase === 'stale' ? GitCommitHorizontal : phase === 'waiting' || phase === 'queued' ? Clock : ScanSearch;
+    const lead = canDrive ? bar.lead : bar.lead.replace(/ need(s)? you\.$/, (_, isOne: string | undefined) => (isOne === undefined ? ' are waiting.' : ' is waiting.'));
     const post = (url: string, data: Parameters<typeof router.post>[1] = {}) => {
         setIsBusy(true);
         router.post(url, data, { preserveScroll: true, onFinish: () => setIsBusy(false) });
@@ -64,7 +68,7 @@ export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, on
     const primary = (() => {
         const action = bar.action;
 
-        if (action === null || isDeciding) {
+        if (action === null || isDeciding || !canDrive) {
             return null;
         }
 
@@ -115,7 +119,7 @@ export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, on
                     <Icon size={16} />
                 </span>
                 <div className="min-w-[13rem] flex-1 text-[13.5px] leading-5 text-body" data-testid="review-bar-status">
-                    <strong className="font-semibold">{bar.lead.replace(/\.$/, `${others}.`)}</strong> {bar.rest}
+                    <strong className="font-semibold">{lead.replace(/\.$/, `${others}.`)}</strong> {bar.rest}
                     {(bar.sub !== '' || views.length > 1) && <div className="text-[12.5px] leading-[18px] text-muted">{views.length > 1 ? `${views.length} pull requests in this thread` : bar.sub}</div>}
                 </div>
                 <div className="ml-auto flex flex-none items-center gap-1.5">
@@ -129,7 +133,7 @@ export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, on
                             Open review
                         </Button>
                     )}
-                    {phase === 'stale' && (
+                    {phase === 'stale' && canDrive && (
                         <Button variant="secondary" onClick={() => onOpenRange(pullRequest)} data-testid="review-bar-view-changes">
                             View changes
                         </Button>

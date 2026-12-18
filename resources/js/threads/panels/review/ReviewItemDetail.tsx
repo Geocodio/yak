@@ -11,7 +11,7 @@ import { post as postReply, update as updateReply } from '@/routes/threads/revie
 import type { PanelProps } from '@/threads/panels';
 import type { AddressItem, ReviewFindingDetail, ReviewTabItem } from '@/types/reviews';
 import { ChangeDiff, DiscussionPanel, ProofPanel } from './FindingParts';
-import { CodeExcerpt, Disclosure, Sentence, StatusLine, StatusMark, TONE_TEXT } from './ReviewParts';
+import { CodeExcerpt, Disclosure, ErrorLine, failureOptions, Sentence, StatusLine, StatusMark, TONE_TEXT } from './ReviewParts';
 import { itemMessage, statusOf, type ReviewView } from './reviewTab';
 
 const SEVERITY_WORD = { must_fix: 'Must fix', should_fix: 'Should fix', consider: 'Nit' } as const;
@@ -50,15 +50,15 @@ function ReplyReady({ threadId, item }: { threadId: string; item: AddressItem })
     const post = (asComment: boolean) => router.post(postReply.url([threadId, item.id]), asComment ? { as_comment: true } : {}, { preserveScroll: true });
 
     return (
-        <div className={cn('mt-4 rounded-card border p-3', reply.status === 'failed' ? 'border-fail/40' : 'border-hair')} data-testid={`review-reply-${item.id}`} data-status={reply.status}>
+        <div className="mt-4 rounded-card border border-hair p-3" data-testid={`review-reply-${item.id}`} data-status={reply.status}>
             <label htmlFor={`review-reply-text-${item.id}`} className="text-[12.5px] font-semibold text-body">
                 Reply to {login}, ready to post
             </label>
             <Textarea id={`review-reply-text-${item.id}`} rows={3} maxLength={4000} className="mt-1.5" value={text} disabled={!reply.canPost || reply.status === 'posting'} onChange={(event) => setText(event.target.value)} onBlur={() => text.trim() !== '' && text !== reply.body && router.put(updateReply.url([threadId, item.id]), { body: text }, { preserveScroll: true })} data-testid={`review-reply-text-${item.id}`} />
             {reply.status === 'failed' && (
-                <p role="alert" className="m-0 mt-1.5 text-[12px] text-fail" data-testid={`review-reply-failed-${item.id}`}>
-                    GitHub didn't take the reply
-                </p>
+                <ErrorLine tip={reply.error === null ? null : { title: "GitHub didn't take it", text: reply.error }} testId={`review-reply-failed-${item.id}`}>
+                    The reply didn't post on GitHub.
+                </ErrorLine>
             )}
             {reply.canPost && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -123,11 +123,22 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, on
     const [reason, setReason] = useState<string | null>(null);
     const [note, setNote] = useState('');
     const [isSending, setIsSending] = useState(false);
+    const [failed, setFailed] = useState<{ retry: () => void; title: string; text: string } | null>(null);
     const status = statusOf(item, view.review.tier?.level === 'quick');
     const planItem = reviews?.address?.plan?.items.find((candidate) => candidate.key === item.key) ?? null;
     const send = (message: string) => {
         setIsSending(true);
-        router.post(storeMessage.url(thread.id), { message }, { preserveScroll: true, onFinish: () => setIsSending(false), onSuccess: () => setIsDontFixOpen(false) });
+        setFailed(null);
+        router.post(storeMessage.url(thread.id), { message }, { preserveScroll: true, onFinish: () => setIsSending(false), onSuccess: () => setIsDontFixOpen(false), ...failureOptions((reason) => setFailed({ ...reason, retry: () => send(message) })) });
+    };
+    const dontFix = () => {
+        if (planItem?.canTakeOff !== true) {
+            send(itemMessage('dont_fix', item, [reason === null ? null : `Reason: ${reason}.`, note].filter(Boolean).join(' ')));
+
+            return;
+        }
+        setFailed(null);
+        router.post(takeOff.url([thread.id, planItem.id]), {}, { preserveScroll: true, ...failureOptions((cause) => setFailed({ ...cause, retry: dontFix })) });
     };
     const isSettled = ['confirmed', 'decided', 'withdrawn', 'wont_fix'].includes(item.state);
     const isOpen = item.state === 'open';
@@ -184,7 +195,7 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, on
                     </p>
                 )}
                 {planItem !== null && <ReplyReady threadId={thread.id} item={planItem} />}
-                {!isSettled && item.file !== null && item.line !== null && <CodeExcerpt threadId={thread.id} diff={diff} repo={view.review.pullRequest.repo} file={item.file} line={item.line} testId="review-detail-code" onOpenFile={onOpenFile === undefined ? undefined : () => onOpenFile(item.file ?? '')} />}
+                {!isSettled && item.file !== null && item.line !== null && <CodeExcerpt threadId={thread.id} diff={diff} repo={view.review.pullRequest.repo} file={item.file} line={item.line} testId="review-detail-code" onOpenFile={onOpenFile === undefined ? undefined : () => onOpenFile(item.file ?? '')} isWaking={thread.sandboxState === 'starting'} />}
                 {isDontFixOpen && (
                     <div className="mt-4 rounded-card border border-hair p-3" data-testid="review-dont-fix-form">
                         <p className="m-0 text-[13px] font-semibold text-body">Why not fix it?</p>
@@ -204,7 +215,7 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, on
                                 variant="secondary"
                                 disabled={reason === null && note.trim() === ''}
                                 pending={isSending}
-                                onClick={() => (planItem?.canTakeOff === true ? router.post(takeOff.url([thread.id, planItem.id]), {}, { preserveScroll: true }) : send(itemMessage('dont_fix', item, [reason === null ? null : `Reason: ${reason}.`, note].filter(Boolean).join(' '))))}
+                                onClick={dontFix}
                                 data-testid="review-dont-fix-confirm"
                             >
                                 Don't fix
@@ -290,6 +301,19 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, on
                         <Button variant="tertiary" icon={<Sparkles size={12} />} onClick={() => onAskYak(`About ${place ?? item.key}: `)} data-testid="review-ask-yak">
                             Ask Yak
                         </Button>
+                    )}
+                    {failed !== null && (
+                        <ErrorLine
+                            tip={failed}
+                            actions={
+                                <button type="button" onClick={failed.retry} className="cursor-pointer text-accent-text hover:underline" data-testid="review-action-retry">
+                                    Retry
+                                </button>
+                            }
+                            testId="review-action-failed"
+                        >
+                            Couldn't save.
+                        </ErrorLine>
                     )}
                     <span className="ml-auto">
                         <Thumbs item={item} />

@@ -586,7 +586,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     };
 
     const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} diff={diff} isTabOpen={isDesktop ? activeDock?.id === 'review' : phoneTab === 'review'} onOpenReview={(pullRequest) => openReview(pullRequest)} onOpenRange={openReviewRange} onOpenFile={openFile} mergeMenuId={!isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request'} />
+        <ReviewBar threadId={thread.id} reviews={reviews} diff={diff} isTabOpen={isDesktop ? activeDock?.id === 'review' : phoneTab === 'review'} onOpenReview={(pullRequest) => openReview(pullRequest)} onOpenRange={openReviewRange} onOpenFile={openFile} canDrive={canDrive} mergeMenuId={!isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request'} />
     );
     const showConversation = () => {
         selectDock(null);

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barOf, countsOf, excerptFromPatch, focusOf, headlineOf, itemMessage, meterOf, phaseOf, queueOf, readyChecks, statusLineOf, statusOf, tabBadgeOf, timelineOf, yakGroupText } from './reviewTab.ts';
+import { barOf, countsOf, emptyOf, excerptFromPatch, focusOf, hasBar, headlineOf, itemMessage, meterOf, phaseOf, queueOf, readyChecks, statusLineOf, statusOf, tabBadgeOf, timelineOf, yakGroupText } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, findingId: 1, stepId: null, severity: 'should_fix', category: null, isQuestion: false, source: 'yak', authorLogin: null, file: 'a.php', line: 3, sentence: 'x', foundIn: { kind: 'round', round: 1 }, state, reason: null, sha: null, commitUrl: null, confirmedInRound: null, answer: null, reply: null, proof: null, rating: null, ...extra });
 const round = (key, number, at, extra = {}) => ({ key, kind: 'round', number, at, sha: 'abc1234', scope: 'full', state: 'done', verdict: 'Changes needed', summary: '', counts: { found: 6, mustFix: 1, shouldFix: 3, nits: 1, questions: 1, confirmed: 0, proved: 0, withdrawn: 0 }, githubUrl: null, ...extra });
-const review = (extra = {}) => ({ pullRequest: { number: 134, repo: 'acme/app', url: 'u', headSha: null, title: null }, isPrimary: true, state: 'reviewed', skip: null, round: 1, scope: 'full', reviewedSha: 'abc', isBehindHead: false, verdict: 'Changes needed', counts: { mustFix: 0, shouldFix: 0, questions: 0, nits: 0 }, findings: { open: 0, addressed: 0, total: 0, notPosted: 0 }, deep: null, failure: null, tier: { level: 'careful', reasons: [] }, teammates: [], startedAt: null, settingsUrl: null, runLogUrl: '', canRequestReview: true, glyph: null, ...extra });
+const review = (extra = {}) => ({ pullRequest: { number: 134, repo: 'acme/app', url: 'u', headSha: null, title: null, state: 'open', isDraft: false, closedAt: null }, isPrimary: true, state: 'reviewed', skip: null, round: 1, scope: 'full', reviewedSha: 'abc', isBehindHead: false, verdict: 'Changes needed', counts: { mustFix: 0, shouldFix: 0, questions: 0, nits: 0 }, findings: { open: 0, addressed: 0, total: 0, notPosted: 0 }, deep: null, failure: null, tier: { level: 'careful', reasons: [] }, teammates: [], startedAt: null, settingsUrl: null, runLogUrl: '', canRequestReview: true, glyph: null, ...extra });
 const view = (items, extra = {}) => ({ review: review(extra.review), tab: { url: 'u', number: 134, repo: 'acme/app', items, rounds: extra.rounds ?? [round('r1', 1, '2026-12-18T09:13:00Z')], commits: extra.commits ?? [], checks: extra.checks ?? { state: 'passed', passed: 14, total: 14 } }, isAddressing: extra.isAddressing ?? false, addressable: extra.addressable ?? 0 });
 
 const common = [item('F3', 'decide'), item('F4', 'decide'), item('F1', 'fixing'), item('F2', 'fixed'), item('F7', 'queued'), item('F10', 'fixing'), item('F8', 'fixing'), item('F5', 'left'), item('F6', 'withdrawn')];
@@ -114,4 +114,56 @@ test('words the message that asks Yak to act on one item', () => {
 
     assert.equal(itemMessage('fix_anyway', left), 'Fix finding:5 (app/Exports/UsageCsv.php:33) anyway: `$rows` holds a query.');
     assert.equal(itemMessage('dont_fix', left, 'Out of scope.'), "Don't fix finding:5 (app/Exports/UsageCsv.php:33); mark it won't fix and reply on GitHub. Out of scope.");
+});
+
+test('before the first review: queued, reviews off, a draft and skipped pull requests', () => {
+    const before = (reviewExtra) => view([], { rounds: [], review: { round: 0, verdict: null, ...reviewExtra } });
+    const queued = before({ state: 'queued' });
+    assert.equal(emptyOf(queued).title, 'Review starts in a moment');
+    assert.equal(`${barOf(queued).lead}`, 'Review of #134 queued.');
+    assert.deepEqual(statusLineOf(queued), { words: 'Review queued', tone: 'muted' });
+    assert.deepEqual(timelineOf(queued).map((part) => [part.label, part.dot]), [['Round 1', 'fut']]);
+
+    const running = before({ state: 'reviewing', startedAt: '2026-12-18T09:11:00Z' });
+    assert.equal(emptyOf(running), null);
+    assert.equal(barOf(running).lead, 'Yak is reviewing #134.');
+    assert.equal(statusLineOf(running).words, 'Reviewing');
+
+    const off = before({ state: 'off', settingsUrl: '/repos/1/settings' });
+    assert.deepEqual([emptyOf(off).title, emptyOf(off).turnOn], ['Reviews are off for app', { label: 'Turn on reviews', url: '/repos/1/settings' }]);
+    assert.equal(hasBar(off), false);
+    assert.equal(statusLineOf(off).words, 'Reviews off');
+
+    const draft = before({ state: 'skipped', skip: { code: 'draft', reason: 'Draft' }, pullRequest: { ...review().pullRequest, isDraft: true } });
+    assert.equal(emptyOf(draft).title, 'Review starts when #134 is ready');
+    assert.equal(statusLineOf(draft).words, 'Waits for ready for review');
+
+    const fork = before({ state: 'skipped', skip: { code: 'fork', reason: 'From a fork' } });
+    assert.equal(emptyOf(fork).title, 'Not reviewed: opened from a fork');
+    assert.equal(statusLineOf(fork).words, 'Skipped · fork');
+
+    const self = before({ state: 'skipped', skip: { code: 'yak_authored_self_review_off', reason: '' }, settingsUrl: null });
+    assert.deepEqual([emptyOf(self).art, emptyOf(self).title, emptyOf(self).turnOn], ['mascot', 'Not reviewed: Yak opened #134', null]);
+    assert.equal(statusLineOf(self).words, 'Skipped · self-review off');
+});
+
+test('a clean review looks good, a failed one says so, and a merged pull request has no bar', () => {
+    const clean = view([], { review: { round: 1, verdict: 'Looks good' } });
+    assert.deepEqual(headlineOf(clean), { title: 'Looks good', sub: 'Nothing to fix · round 1', tone: 'ok' });
+    assert.equal(`${barOf(clean).lead} ${barOf(clean).rest}`, 'Looks good. Nothing to fix, checks passed.');
+    assert.equal(statusLineOf(clean).words, 'Looks good');
+
+    const failed = view([], { review: { state: 'failed', failure: { kind: 'other', resetsAt: null, message: 'git fetch failed' } } });
+    assert.equal(barOf(failed).lead, 'Review of #134 failed.');
+    assert.deepEqual(statusLineOf(failed), { words: 'Review failed', tone: 'fail' });
+
+    const held = view([item('a', 'open')], { review: { state: 'deep_held', deep: { state: 'held', heldUntil: null, percent: 91, done: null, total: null } } });
+    assert.equal(headlineOf(held).title, 'Deep review held at 91%');
+    assert.equal(statusLineOf(held).words, 'Held at 91%');
+
+    const merged = view([item('a', 'decide'), item('b', 'confirmed')], { review: { pullRequest: { ...review().pullRequest, state: 'merged' } } });
+    assert.equal(phaseOf(merged), 'closed');
+    assert.equal(hasBar(merged), false);
+    assert.deepEqual(headlineOf(merged), { title: 'Merged', sub: '1 item settled · 1 round', tone: 'muted' });
+    assert.deepEqual(statusLineOf(merged), { words: 'Merged', tone: 'muted' });
 });

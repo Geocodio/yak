@@ -1,6 +1,8 @@
 import { Button, Skeleton, cn } from '@geocodio/console-ui';
 import { ArrowLeft, GitCommitHorizontal, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { RichTooltip, TipTitle } from '@/components/RichTooltip';
+import { clockTime } from '@/components/threads/reviews/reviewWords';
 import { formatAgo, formatCount } from '@/lib/format';
 import { SEVERITY_DOT, severityLabel } from '@/components/threads/reviews/reviewWords';
 import type { ThreadData } from '@/types/threads';
@@ -168,6 +170,19 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                     )}
                     {fetched !== null && fetched.state !== 'loading' && fetched.state !== 'unreachable' && range === null && (
                         <p className="text-[13px] text-muted" data-testid="range-none">No commits were pushed since Yak's review.</p>
+                    )}
+                    {range !== null && fetched?.state === 'unreachable' && (
+                        <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted" data-testid="range-stale">
+                            <RichTooltip content={<><TipTitle>GitHub didn't answer</TipTitle>{fetched.updatedAt === null ? 'These are the last commits Yak read.' : `These commits are from ${clockTime(fetched.updatedAt)}. Everything else is current.`}</>}>
+                                <span tabIndex={0} className="cursor-help underline decoration-dotted underline-offset-[3px]">
+                                    {fetched.updatedAt === null ? 'Not updated' : `Updated ${formatAgo(fetched.updatedAt)}`}
+                                </span>
+                            </RichTooltip>
+                            <span aria-hidden>·</span>
+                            <button type="button" onClick={retry} className="cursor-pointer text-accent-text hover:underline" data-testid="range-retry">
+                                Retry
+                            </button>
+                        </p>
                     )}
                     {range !== null && (
                         <>

@@ -24,7 +24,7 @@ export function viewsOf(reviews: ThreadReviews | undefined): ReviewView[] {
     });
 }
 
-export type Phase = 'none' | 'off' | 'queued' | 'reviewing' | 'stopped' | 'held' | 'deep_running' | 'stale' | 'decide' | 'working' | 'before' | 'waiting' | 'ready';
+export type Phase = 'closed' | 'none' | 'off' | 'queued' | 'reviewing' | 'stopped' | 'held' | 'deep_running' | 'stale' | 'decide' | 'working' | 'before' | 'waiting' | 'ready';
 
 export type Tone = 'accent' | 'info' | 'ok' | 'warn' | 'fail' | 'muted';
 
@@ -117,6 +117,10 @@ export function phaseOf(view: ReviewView): Phase {
     const { review, tab, isAddressing } = view;
     const counts = countsOf(tab.items);
 
+    if (review.pullRequest.state !== 'open') {
+        return 'closed';
+    }
+
     switch (review.state) {
         case 'off':
         case 'skipped':
@@ -175,24 +179,26 @@ export function headlineOf(view: ReviewView): { title: string; sub: string; tone
     const verdict = review.verdict ?? 'Reviewed';
 
     switch (phaseOf(view)) {
+        case 'closed':
+            return { title: review.pullRequest.state === 'merged' ? 'Merged' : 'Closed', sub: [counts.total > 0 ? `${plural(counts.settled, 'item')} settled` : null, review.round > 0 ? plural(view.tab.rounds.filter((entry) => entry.kind === 'round').length, 'round') : 'Not reviewed'].filter(Boolean).join(' · '), tone: 'muted' };
         case 'off':
             return { title: 'Not reviewed', sub: review.state === 'off' ? 'Reviews are off for this repository' : skipText(review.skip?.code ?? '', review.skip?.reason ?? 'not reviewed'), tone: 'muted' };
         case 'none':
             return { title: 'Not reviewed yet', sub: 'Yak reviews the pull request once it is open', tone: 'muted' };
         case 'queued':
-            return { title: 'Review queued', sub: 'Nothing needs you', tone: 'info' };
+            return { title: 'Review queued', sub: 'Nothing needs you', tone: 'muted' };
         case 'reviewing':
-            return { title: review.round === 0 ? 'Yak is reviewing' : `Round ${nextRound(view)} is checking Yak's fixes`, sub: 'Nothing needs you', tone: 'info' };
+            return { title: review.round === 0 ? `Yak is reviewing #${review.pullRequest.number}` : `Round ${nextRound(view)} is checking Yak's fixes`, sub: review.startedAt === null ? 'Nothing needs you' : `Started ${clockTime(review.startedAt)}`, tone: 'info' };
         case 'stopped':
             return review.failure?.kind === 'usage_limit'
-                ? { title: `Round ${nextRound(view)} stopped at the usage limit`, sub: review.failure.resetsAt === null ? "Yak won't retry on its own" : `Resets at ${clockTime(review.failure.resetsAt)}`, tone: 'warn' }
-                : { title: `Round ${nextRound(view)} stopped`, sub: 'Nothing was lost; Yak can run it again', tone: 'fail' };
+                ? { title: 'Stopped at the usage limit', sub: review.failure.resetsAt === null ? "Yak won't retry on its own" : `Resets at ${clockTime(review.failure.resetsAt)}`, tone: 'warn' }
+                : { title: 'Review failed', sub: 'Nothing was lost', tone: 'fail' };
         case 'held':
-            return { title: review.deep?.percent !== null && review.deep?.percent !== undefined ? `Deep review is held at ${review.deep.percent}%` : 'Deep review is held', sub: review.deep?.heldUntil ? `Starts at ${clockTime(review.deep.heldUntil)}` : 'It waits for the usage limit', tone: 'warn' };
+            return { title: review.deep?.percent !== null && review.deep?.percent !== undefined ? `Deep review held at ${review.deep.percent}%` : 'Deep review held', sub: review.deep?.heldUntil ? `What it proved is kept · starts at ${clockTime(review.deep.heldUntil)}` : 'What it proved is kept', tone: 'warn' };
         case 'deep_running':
             return { title: 'Deep review is running', sub: `${plural(counts.total, 'item')} so far · Nothing needs you`, tone: 'info' };
         case 'stale':
-            return { title: 'Out of date', sub: 'New commits since the review', tone: 'muted' };
+            return { title: 'Out of date', sub: review.round > 0 ? `New commits since round ${review.round}` : 'New commits since the review', tone: 'muted' };
         case 'decide':
             return { title: `${plural(counts.decide, 'decision')} need${counts.decide === 1 ? 's' : ''} you`, sub: [counts.yak > 0 ? `Yak is handling the other ${counts.yak}` : null, verdict].filter(Boolean).join(' · '), tone: 'accent' };
         case 'working':
@@ -200,8 +206,12 @@ export function headlineOf(view: ReviewView): { title: string; sub: string; tone
         case 'before':
             return { title: `Review found ${plural(counts.total, 'item')}`, sub: [verdict, review.tier === null ? null : `${review.tier.level === 'quick' ? 'Quick' : 'Careful'} review`].filter(Boolean).join(' · '), tone: 'accent' };
         case 'waiting':
-            return { title: counts.total === 0 ? verdict : 'Every item settled', sub: firstWaiting(view) ?? '', tone: 'muted' };
+            return counts.total === 0 ? { title: 'Looks good', sub: ['Nothing to fix', firstWaiting(view)].filter(Boolean).join(' · '), tone: 'ok' } : { title: 'Every item settled', sub: firstWaiting(view) ?? '', tone: 'muted' };
         case 'ready':
+            if (counts.total === 0) {
+                return { title: 'Looks good', sub: `Nothing to fix · round ${review.round}`, tone: 'ok' };
+            }
+
             return { title: 'Ready to merge', sub: [verdict, ...review.teammates.filter((teammate) => teammate.state === 'approved').map((teammate) => `${teammate.login} approved`), view.tab.checks.state === 'passed' ? 'checks passed' : null].filter(Boolean).join(' · '), tone: 'ok' };
     }
 }
@@ -225,9 +235,10 @@ export function barOf(view: ReviewView, now: number = Date.now()): { lead: strin
         }
         case 'working':
             return { lead: 'Nothing needs you.', rest: `Yak is fixing ${plural(counts.fixing, 'item')}; round ${nextRound(view)} checks them next.`, sub: counts.settled > 0 ? `${counts.settled} already settled` : '', tone: 'info', action: null, isTinted: false };
-        case 'reviewing':
         case 'queued':
-            return { lead: review.round === 0 ? 'Yak is reviewing.' : `Round ${nextRound(view)} is checking Yak's fixes.`, rest: '', sub: review.startedAt === null ? 'Nothing needs you' : `Started ${clockTime(review.startedAt)}`, tone: 'info', action: null, isTinted: false };
+            return { lead: review.round === 0 ? `Review of #${review.pullRequest.number} queued.` : `Round ${nextRound(view)} queued.`, rest: '', sub: '', tone: 'muted', action: null, isTinted: false };
+        case 'reviewing':
+            return { lead: review.round === 0 ? `Yak is reviewing #${review.pullRequest.number}.` : `Round ${nextRound(view)} is checking Yak's fixes.`, rest: '', sub: review.startedAt === null ? 'Nothing needs you' : `Started ${clockTime(review.startedAt)}`, tone: 'info', action: null, isTinted: false };
         case 'deep_running':
             return { lead: 'Deep review is running.', rest: 'It proves findings before anyone acts on them.', sub: 'Nothing needs you', tone: 'info', action: null, isTinted: false };
         case 'stopped': {
@@ -235,16 +246,20 @@ export function barOf(view: ReviewView, now: number = Date.now()): { lead: strin
                 const resetsAt = review.failure.resetsAt;
                 const isLocked = resetsAt !== null && Date.parse(resetsAt) > now;
 
-                return { lead: `Round ${nextRound(view)} stopped at the usage limit.`, rest: "Yak won't retry on its own.", sub: resetsAt === null ? '' : `The limit resets at ${clockTime(resetsAt)}.`, tone: 'warn', action: review.canRequestReview ? { kind: 'retry', label: isLocked ? `Retry at ${clockTime(resetsAt)}` : 'Retry review', disabledUntil: isLocked ? resetsAt : null } : null, isTinted: true };
+                return { lead: 'Review stopped at the usage limit.', rest: '', sub: resetsAt === null ? "Yak won't retry on its own." : '', tone: 'warn', action: review.canRequestReview ? { kind: 'retry', label: isLocked ? `Retry at ${clockTime(resetsAt)}` : 'Retry review', disabledUntil: isLocked ? resetsAt : null } : null, isTinted: true };
             }
 
-            return { lead: `Round ${nextRound(view)} stopped.`, rest: 'Nothing was lost.', sub: review.failure?.message ?? '', tone: 'fail', action: review.canRequestReview ? { kind: 'retry', label: 'Retry review', disabledUntil: null } : null, isTinted: true };
+            return { lead: `Review of #${review.pullRequest.number} failed.`, rest: '', sub: '', tone: 'fail', action: review.canRequestReview ? { kind: 'retry', label: 'Retry review', disabledUntil: null } : null, isTinted: true };
         }
         case 'held':
-            return { lead: headlineOf(view).title + '.', rest: '', sub: 'What it proved so far is in the Review tab.', tone: 'warn', action: null, isTinted: true };
+            return { lead: headlineOf(view).title + '.', rest: '', sub: review.deep?.heldUntil ? `Starts by itself at ${clockTime(review.deep.heldUntil)}` : 'It starts by itself once the account has room', tone: 'warn', action: null, isTinted: true };
         case 'stale':
-            return { lead: "New commits since Yak's review.", rest: 'Some findings may be out of date.', sub: '', tone: 'muted', action: review.canRequestReview ? { kind: 'review_again', label: 'Review again' } : null, isTinted: false };
+            return { lead: 'New commits since the review.', rest: '', sub: '', tone: 'muted', action: review.canRequestReview ? { kind: 'review_again', label: 'Review again' } : null, isTinted: false };
         case 'ready':
+            if (counts.total === 0) {
+                return { lead: 'Looks good.', rest: view.tab.checks.state === 'passed' ? 'Nothing to fix, checks passed.' : 'Nothing to fix.', sub: '', tone: 'ok', action: { kind: 'merge', label: 'Merge' }, isTinted: true };
+            }
+
             return { lead: 'Ready to merge.', rest: [counts.total > 0 ? `All ${plural(counts.total, 'item')} settled` : null, counts.total > 0 ? 'fixes confirmed' : 'nothing to fix', ...review.teammates.filter((teammate) => teammate.state === 'approved').map((teammate) => `${teammate.login} approved`), view.tab.checks.state === 'passed' ? 'checks passed' : null].filter(Boolean).join(', ') + '.', sub: plural(view.tab.rounds.filter((round) => round.kind === 'round').length, 'review round'), tone: 'ok', action: { kind: 'merge', label: 'Merge' }, isTinted: true };
         case 'waiting':
             return { lead: "Yak's review is clean.", rest: firstWaiting(view) === null ? '' : `${firstWaiting(view)}.`, sub: '', tone: 'muted', action: null, isTinted: false };
@@ -255,10 +270,10 @@ export function barOf(view: ReviewView, now: number = Date.now()): { lead: strin
 
 /** Whether the thread's review bar shows for this pull request at all. */
 export function hasBar(view: ReviewView): boolean {
-    return !['none', 'off'].includes(phaseOf(view)) && view.review.isPrimary;
+    return !['none', 'off', 'closed'].includes(phaseOf(view)) && view.review.isPrimary;
 }
 
-const PHASE_ORDER: Phase[] = ['decide', 'stopped', 'before', 'stale', 'held', 'working', 'reviewing', 'queued', 'deep_running', 'waiting', 'ready', 'none', 'off'];
+const PHASE_ORDER: Phase[] = ['decide', 'stopped', 'before', 'stale', 'held', 'working', 'reviewing', 'queued', 'deep_running', 'waiting', 'ready', 'none', 'off', 'closed'];
 
 /** The pull request the bar speaks about on a thread with several: the one that needs the person most. */
 export function focusOf(views: ReviewView[]): ReviewView | null {
@@ -280,26 +295,69 @@ export function statusLineOf(view: ReviewView): { words: string; tone: Tone } {
         case 'working':
             return { words: `Yak is fixing ${counts.fixing}`, tone: 'info' };
         case 'reviewing':
-            return { words: review.round === 0 ? 'Yak is reviewing' : `Round ${nextRound(view)} is checking`, tone: 'info' };
+            return { words: review.round === 0 ? 'Reviewing' : `Round ${nextRound(view)} is checking`, tone: 'info' };
         case 'queued':
-            return { words: 'Review queued', tone: 'info' };
+            return { words: 'Review queued', tone: 'muted' };
         case 'deep_running':
             return { words: 'Deep review running', tone: 'info' };
         case 'stopped':
-            return review.failure?.kind === 'usage_limit' && review.failure.resetsAt !== null ? { words: `Stopped until ${clockTime(review.failure.resetsAt)}`, tone: 'warn' } : { words: 'Review stopped', tone: 'fail' };
+            return review.failure?.kind === 'usage_limit' && review.failure.resetsAt !== null ? { words: `Stopped until ${clockTime(review.failure.resetsAt)}`, tone: 'warn' } : { words: 'Review failed', tone: 'fail' };
         case 'held':
-            return { words: review.deep?.percent ? `Deep review held at ${review.deep.percent}%` : 'Deep review held', tone: 'warn' };
+            return { words: review.deep?.percent ? `Held at ${review.deep.percent}%` : 'Deep review held', tone: 'warn' };
         case 'stale':
             return { words: 'Out of date', tone: 'muted' };
         case 'ready':
-            return { words: 'Ready to merge', tone: 'ok' };
+            return { words: counts.total === 0 ? 'Looks good' : 'Ready to merge', tone: 'ok' };
         case 'waiting':
             return { words: firstWaiting(view) ?? 'Looks good', tone: 'ok' };
         case 'off':
-            return { words: review.state === 'off' ? 'Reviews off' : 'Not reviewed', tone: 'muted' };
+            return { words: review.state === 'off' ? 'Reviews off' : review.pullRequest.isDraft || review.skip?.code === 'draft' ? 'Waits for ready for review' : `Skipped · ${SKIP_WORDS[review.skip?.code ?? ''] ?? 'not reviewed'}`, tone: 'muted' };
         case 'none':
-            return { words: 'Not reviewed yet', tone: 'muted' };
+            return { words: review.pullRequest.isDraft ? 'Waits for ready for review' : 'Not reviewed yet', tone: 'muted' };
+        case 'closed':
+            return { words: review.pullRequest.state === 'merged' ? 'Merged' : 'Closed', tone: 'muted' };
     }
+}
+
+const SKIP_WORDS: Record<string, string> = { fork: 'fork', author_not_allowed: 'outside author', bot_in_public_repository: 'bot', yak_authored_self_review_off: 'self-review off', repository_inactive: 'repository inactive' };
+
+export type TabEmpty = { art: 'mascot' | 'off' | 'draft'; title: string; sub: string; tip: { title: string; text: string }; turnOn: { label: string; url: string } | null };
+
+const SKIP_TITLES: Record<string, string> = {
+    fork: 'opened from a fork',
+    author_not_allowed: 'opened by someone outside the team',
+    bot_in_public_repository: 'opened by a bot in a public repository',
+    repository_inactive: 'the repository is not active in Yak',
+};
+
+/** What the Review tab says while there is no review to show: queued, reviews off, a draft, or a skipped pull request. */
+export function emptyOf(view: ReviewView): TabEmpty | null {
+    const { review } = view;
+    const number = `#${review.pullRequest.number}`;
+    const phase = phaseOf(view);
+    const isDraft = review.pullRequest.isDraft || review.skip?.code === 'draft';
+
+    if (phase === 'queued' && view.tab.rounds.length === 0) {
+        return { art: 'mascot', title: 'Review starts in a moment', sub: `Yak reviews ${number} as soon as it's free.`, tip: { title: 'Queued', text: 'Waiting for a free slot on the account. Nothing needs you.' }, turnOn: null };
+    }
+
+    if (review.state === 'off' && phase === 'off') {
+        return { art: 'off', title: `Reviews are off for ${review.pullRequest.repo.split('/').pop()}`, sub: '', tip: { title: 'Reviews are off', text: 'Set per repository in Settings. “Review this PR once” doesn’t change the setting.' }, turnOn: review.settingsUrl === null ? null : { label: 'Turn on reviews', url: review.settingsUrl } };
+    }
+
+    if ((phase === 'off' || phase === 'none') && isDraft) {
+        return { art: 'draft', title: `Review starts when ${number} is ready`, sub: '', tip: { title: 'Drafts aren’t reviewed', text: 'The review starts by itself when the pull request is marked ready.' }, turnOn: null };
+    }
+
+    if (phase !== 'off') {
+        return null;
+    }
+
+    if (review.skip?.code === 'yak_authored_self_review_off') {
+        return { art: 'mascot', title: `Not reviewed: Yak opened ${number}`, sub: '', tip: { title: 'Self-review is off', text: 'Yak opened this pull request, and Yak is set not to review its own pull requests.' }, turnOn: review.settingsUrl === null ? null : { label: 'Turn on self-review', url: review.settingsUrl } };
+    }
+
+    return { art: 'off', title: `Not reviewed: ${SKIP_TITLES[review.skip?.code ?? ''] ?? review.skip?.reason ?? 'skipped'}`, sub: '', tip: { title: 'Why skipped', text: 'Pull requests from forks, or by authors outside the team, are not reviewed on their own. Anyone with write access can start one.' }, turnOn: null };
 }
 
 /** The dock tab's badge: how many decisions need the person, or a check when every pull request is ready. */
@@ -358,6 +416,10 @@ export function timelineOf(view: ReviewView): (TimelineNode | TimelineLink)[] {
     const parts: (TimelineNode | TimelineLink)[] = [];
     const last = rounds.length - 1;
     const hasNext = ['decide', 'working', 'before', 'stale', 'reviewing', 'stopped'].includes(phase) && rounds.length > 0;
+
+    if (rounds.length === 0 && phase === 'queued') {
+        return [{ type: 'node', key: 'next', label: 'Round 1', dot: 'fut', isCurrent: false, round: null }];
+    }
 
     rounds.forEach((round, index) => {
         if (index > 0) {

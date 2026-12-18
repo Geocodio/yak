@@ -1,15 +1,19 @@
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { Button, Textarea, cn } from '@geocodio/console-ui';
-import { ArrowRight, Check, FileText, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { ArrowRight, Check, FileText, RefreshCw, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Prose } from '@/components/Prose';
 import { recommendedAnswers } from '@/components/threads/reviews/reviewAddress';
-import { answer as answerRoute, send as sendRoute } from '@/routes/threads/review-questions';
+import { csrfToken } from '@/lib/csrfToken';
+import { answer as answerRoute, draft as draftRoute, send as sendRoute } from '@/routes/threads/review-questions';
 import type { AddressQuestions, AddressStep } from '@/types/reviews';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
-import { CodeExcerpt } from './ReviewParts';
+import { CodeExcerpt, ErrorLine, failureOptions, HelpTip } from './ReviewParts';
 
 type Answers = Record<string, { choices: string[]; other: string | null }>;
+
+/** How long typing pauses before the note is kept as the person's draft. */
+const DRAFT_DELAY_MS = 600;
 
 /** The steps still asked, in the card's order. */
 export function pendingSteps(questions: AddressQuestions | null | undefined): AddressStep[] {
@@ -28,41 +32,70 @@ function shortFile(path: string): string {
  *
  * In the bar it steps through every open decision; in the tab it shows the one the queue selected.
  */
-export function DecisionCard({ threadId, questions, where, onlyStepId = null, onSelectStep, diff = null, onOpenFile }: { threadId: string; questions: AddressQuestions; where: 'bar' | 'tab'; onlyStepId?: string | null; /** In the tab, Next moves the queue's selection. */ onSelectStep?: (stepId: string) => void; diff?: ThreadDiffSummary | null; onOpenFile?: (path: string) => void }) {
-    const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
+export function DecisionCard({ threadId, questions, where, onlyStepId = null, onSelectStep, diff = null, onOpenFile, isWaking = false }: { threadId: string; questions: AddressQuestions; where: 'bar' | 'tab'; onlyStepId?: string | null; /** In the tab, Next moves the queue's selection. */ onSelectStep?: (stepId: string) => void; diff?: ThreadDiffSummary | null; onOpenFile?: (path: string) => void; isWaking?: boolean }) {
     const pending = pendingSteps(questions);
     const [chosenId, setChosenId] = useState<string | null>(null);
     const step = pending.find((candidate) => candidate.id === (onlyStepId ?? chosenId)) ?? pending.find((candidate) => candidate.answer === null) ?? pending[0];
+    const [picks, setPicks] = useState<Record<string, string[]>>({});
     const [notes, setNotes] = useState<Record<string, string>>({});
     const [isCodeOpen, setIsCodeOpen] = useState(where === 'tab');
     const [isSending, setIsSending] = useState(false);
+    const [failure, setFailure] = useState<{ kind: 'save' | 'send'; title: string; text: string } | null>(null);
+    // What the person saw first, so options Yak adds while they answer are marked new.
+    const [seen] = useState(() => ({ version: questions.version, options: Object.fromEntries(questions.steps.map((entry) => [entry.id, entry.options.map((option) => option.label)])) }));
+    const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const canAnswer = questions.canAnswer;
 
     useEffect(() => setIsCodeOpen(where === 'tab'), [step?.id, where]);
+    useEffect(() => () => (draftTimer.current === null ? undefined : clearTimeout(draftTimer.current)), []);
 
     if (step === undefined) {
         return null;
     }
 
-    const noteOf = (target: AddressStep) => notes[target.id] ?? target.answer?.other ?? '';
-    const save = (answers: Answers, onSuccess?: () => void) => router.post(answerRoute.url([threadId, questions.id]), { answers }, { preserveScroll: true, preserveState: true, onSuccess: () => onSuccess?.() });
+    const choicesOf = (target: AddressStep) => picks[target.id] ?? target.draft?.choices ?? target.answer?.choices ?? [];
+    const noteOf = (target: AddressStep) => notes[target.id] ?? target.draft?.other ?? target.answer?.other ?? '';
+    const keepDraft = (target: AddressStep, choices: string[], other: string) => {
+        void fetch(draftRoute.url([threadId, questions.id]), { method: 'PUT', credentials: 'same-origin', headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() }, body: JSON.stringify({ step: target.id, choices, other: other.trim() === '' ? null : other }) }).catch(() => undefined);
+    };
+    const save = (answers: Answers, onSuccess?: () => void) => {
+        setFailure(null);
+        router.post(answerRoute.url([threadId, questions.id]), { answers }, { preserveScroll: true, preserveState: true, onSuccess: () => onSuccess?.(), ...failureOptions((reason) => {
+            setFailure({ kind: 'save', ...reason });
+            setIsSending(false);
+        }) });
+    };
     const pick = (label: string) => {
-        const choices = step.answer?.choices ?? [];
+        const choices = choicesOf(step);
         const has = choices.includes(label);
         const next = step.multiSelect ? (has ? choices.filter((choice) => choice !== label) : [...choices, label]) : has ? [] : [label];
+        setPicks({ ...picks, [step.id]: next });
+        keepDraft(step, next, noteOf(step));
         save({ [step.id]: { choices: next, other: noteOf(step).trim() === '' ? null : noteOf(step) } });
     };
+    const write = (note: string) => {
+        setNotes({ ...notes, [step.id]: note });
+        if (draftTimer.current !== null) {
+            clearTimeout(draftTimer.current);
+        }
+        draftTimer.current = setTimeout(() => keepDraft(step, choicesOf(step), note), DRAFT_DELAY_MS);
+    };
     const saveNote = (then?: () => void) => {
-        const note = notes[step.id];
+        const note = noteOf(step);
+        const choices = choicesOf(step);
 
-        if (note === undefined || note === (step.answer?.other ?? '')) {
+        if (note === (step.answer?.other ?? '') && choices.join('\n') === (step.answer?.choices ?? []).join('\n')) {
             then?.();
 
             return;
         }
-        save({ [step.id]: { choices: step.answer?.choices ?? [], other: note.trim() === '' ? null : note } }, then);
+        save({ [step.id]: { choices, other: note.trim() === '' ? null : note } }, then);
     };
-    const isAnswered = (target: AddressStep) => target.answer !== null || noteOf(target).trim() !== '';
+    const isAnswered = (target: AddressStep) => choicesOf(target).length > 0 || noteOf(target).trim() !== '';
+    const seenLabels: string[] | undefined = seen.options[step.id];
+    const isNewOption = (label: string) => questions.version !== seen.version && seenLabels !== undefined && !seenLabels.includes(label);
+    const newSteps = pending.filter((candidate) => seen.options[candidate.id] === undefined).length;
+    const change = questions.version === seen.version || !pending.some(isAnswered) ? null : step.options.some((option) => isNewOption(option.label)) ? 'Yak added an option.' : newSteps > 0 ? `Yak added ${newSteps === 1 ? 'a decision' : `${newSteps} decisions`}.` : null;
     const index = pending.indexOf(step);
     const next = pending.slice(index + 1).find((candidate) => !isAnswered(candidate)) ?? pending.slice(0, index).find((candidate) => !isAnswered(candidate));
     const answeredCount = pending.filter(isAnswered).length;
@@ -70,7 +103,8 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
     const recommended = step.options.find((option) => option.recommended);
     const send = () => {
         setIsSending(true);
-        saveNote(() => router.post(sendRoute.url([threadId, questions.id]), { version: questions.version }, { preserveScroll: true, onFinish: () => setIsSending(false) }));
+        setFailure(null);
+        saveNote(() => router.post(sendRoute.url([threadId, questions.id]), { version: questions.version }, { preserveScroll: true, onFinish: () => setIsSending(false), ...failureOptions((reason) => setFailure({ kind: 'send', ...reason })) }));
     };
 
     return (
@@ -126,13 +160,20 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
                                 {isCodeOpen ? 'Hide code' : 'Show code'}
                             </button>
                         </div>
-                        {isCodeOpen && <CodeExcerpt threadId={threadId} diff={diff} repo={step.finding.pullRequest.repo} file={step.finding.file} line={step.finding.line} testId={`${where}-decision-code`} onOpenFile={onOpenFile === undefined ? undefined : () => onOpenFile(step.finding?.file ?? '')} />}
+                        {isCodeOpen && <CodeExcerpt threadId={threadId} diff={diff} repo={step.finding.pullRequest.repo} file={step.finding.file} line={step.finding.line} testId={`${where}-decision-code`} onOpenFile={onOpenFile === undefined ? undefined : () => onOpenFile(step.finding?.file ?? '')} isWaking={isWaking} />}
                     </>
+                )}
+                {change !== null && (
+                    <p role="status" className="mt-3 mb-0 flex items-center gap-2 text-[12.5px] text-body" data-testid={`${where}-decision-changed`}>
+                        <RefreshCw size={12} aria-hidden className="text-info" />
+                        {change}
+                        <HelpTip title={`Version ${questions.version} of these decisions`} text="What you picked and wrote is kept." />
+                    </p>
                 )}
                 <p className="mt-3.5 mb-1.5 text-[12px] font-semibold text-body">Your options</p>
                 <div role={step.multiSelect ? 'group' : 'radiogroup'} aria-label={step.question} className="grid gap-2 @min-[560px]:grid-cols-2">
                     {step.options.map((option, position) => {
-                        const isPicked = step.answer?.choices.includes(option.label) === true;
+                        const isPicked = choicesOf(step).includes(option.label);
 
                         return (
                             <button
@@ -150,6 +191,7 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
                                 </span>
                                 <span className="min-w-0">
                                     <span className="text-[13px] font-semibold text-body">{option.label}</span>
+                                    {isNewOption(option.label) && <span className="ml-1.5 inline-flex h-[18px] items-center rounded-[5px] bg-info-soft px-1.5 align-[1px] text-[10.5px] font-semibold text-info" data-testid={`${where}-option-new-${step.id}-${position}`}>New</span>}
                                     {option.recommended && <span className="ml-1.5 inline-flex h-[18px] items-center rounded-[5px] bg-ok-soft px-1.5 align-[1px] text-[10.5px] font-semibold text-ok">Recommended</span>}
                                     {option.example !== '' && <span className="mt-0.5 block font-mono text-[11.5px] text-body">{option.example}</span>}
                                     {option.description !== '' && <span className="mt-0.5 block text-[12px] leading-[1.45] text-muted">{option.description}</span>}
@@ -175,17 +217,31 @@ export function DecisionCard({ threadId, questions, where, onlyStepId = null, on
                     placeholder="Add information, ask a question or suggest another way"
                     disabled={!canAnswer}
                     value={noteOf(step)}
-                    onChange={(event) => setNotes({ ...notes, [step.id]: event.target.value })}
+                    onChange={(event) => write(event.target.value)}
                     onBlur={() => saveNote()}
                     data-testid={`${where}-decision-note`}
                 />
                 {step.answer !== null && <p className="mt-1.5 mb-0 text-[12px] text-muted" data-testid={`${where}-decision-answered`}>Answered by {step.answer.byName}</p>}
             </fieldset>
-            {errors.answers && <p role="alert" className="m-0 px-3.5 text-[12px] text-fail" data-testid={`${where}-decision-error`}>{errors.answers}</p>}
+            {failure !== null && (
+                <div className="px-3.5">
+                    <ErrorLine
+                        tip={failure}
+                        actions={
+                            <Button variant="primary" className="ml-auto h-7" icon={<RefreshCw size={12} />} pending={isSending} onClick={failure.kind === 'send' ? send : () => saveNote()} data-testid={`${where}-decision-retry`}>
+                                Retry
+                            </Button>
+                        }
+                        testId={`${where}-decision-error`}
+                    >
+                        {failure.kind === 'send' ? "Couldn't send." : "Couldn't save."} <span className="text-muted">Your answer is kept.</span>
+                    </ErrorLine>
+                </div>
+            )}
             {canAnswer && (
                 <div className="flex flex-wrap items-center justify-end gap-2 px-3.5 pt-2.5 pb-3">
                     {recommendations.count > 1 && (
-                        <Button variant="secondary" onClick={() => save(recommendations.answers)} data-testid={`${where}-take-all`}>
+                        <Button variant="secondary" onClick={() => { setPicks({}); save(recommendations.answers); }} data-testid={`${where}-take-all`}>
                             Take all recommendations
                         </Button>
                     )}

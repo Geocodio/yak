@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, CircleMinus, FileText, TriangleAlert } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, CircleHelp, CircleMinus, FileText, Loader2, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { codeParts } from '@/components/threads/reviews/reviewWords';
 import { show as diffFile } from '@/routes/threads/diff/files';
 import type { ThreadDiffFilePatch, ThreadDiffSummary } from '@/types/thread-changes';
@@ -9,6 +10,53 @@ import { excerptFromPatch, type Mark, type Tone } from './reviewTab';
 
 export const TONE_TEXT: Record<Tone, string> = { accent: 'text-accent-text', info: 'text-info', ok: 'text-ok', warn: 'text-warn', fail: 'text-fail', muted: 'text-muted' };
 export const TONE_DOT: Record<Tone, string> = { accent: 'bg-accent', info: 'bg-info', ok: 'bg-ok', warn: 'bg-warn', fail: 'bg-fail', muted: 'bg-hair-strong' };
+
+/** A small help icon whose tooltip holds the technical detail: an error code, a cause, a time. */
+export function HelpTip({ title, text, testId }: { title: string; text: ReactNode; testId?: string }) {
+    return (
+        <RichTooltip
+            content={
+                <>
+                    <TipTitle>{title}</TipTitle>
+                    {text}
+                </>
+            }
+        >
+            <button type="button" aria-label={`More about this: ${title}`} className="inline-grid size-5 shrink-0 cursor-help place-items-center rounded-[4px] align-middle text-faint hover:bg-panel-2 hover:text-body focus-visible:outline-2 focus-visible:outline-accent" data-testid={testId}>
+                <CircleHelp size={12} aria-hidden />
+            </button>
+        </RichTooltip>
+    );
+}
+
+/** One line that says an action failed, keeps what the person did, and offers the way out. */
+export function ErrorLine({ children, tip, actions, testId }: { children: ReactNode; tip?: { title: string; text: string } | null; actions?: ReactNode; testId: string }) {
+    return (
+        <div role="alert" className="flex min-h-8 flex-wrap items-center gap-2 py-1 text-[12.5px] leading-[18px] text-body" data-testid={testId}>
+            <CircleAlert size={12} aria-hidden className="shrink-0 text-fail" />
+            <span className="min-w-0">{children}</span>
+            {tip !== undefined && tip !== null && <HelpTip title={tip.title} text={tip.text} />}
+            {actions}
+        </div>
+    );
+}
+
+/** Visit callbacks that turn any failure into one short reason for an `ErrorLine`, instead of the page's error dialog. */
+export function failureOptions(onFail: (reason: { title: string; text: string }) => void) {
+    return {
+        onError: (errors: Record<string, string>) => onFail({ title: 'Not accepted', text: Object.values(errors)[0] ?? 'The server refused it.' }),
+        onNetworkError: () => {
+            onFail({ title: 'Network error', text: 'The server could not be reached. Nothing changed.' });
+
+            return false;
+        },
+        onHttpException: (response: { status: number }) => {
+            onFail({ title: `Server error ${response.status}`, text: 'Nothing changed on the pull request.' });
+
+            return false;
+        },
+    };
+}
 
 /** The one status mark of an item, in a fixed 16px column: a dot, a ring, a check, a dash or a warning. */
 export function StatusMark({ mark, label }: { mark: Mark; label?: string }) {
@@ -88,7 +136,7 @@ export function StatusLine({ mark, title, detail, testId }: { mark: Mark | 'chec
  * A few lines of the code an item points at, from the thread's stored diff. Nothing shows when the file is not in the
  * thread's changes or the line is outside the diff.
  */
-export function CodeExcerpt({ threadId, diff, repo, file, line, testId, onOpenFile }: { threadId: string; diff: ThreadDiffSummary | null; repo: string; file: string; line: number; testId: string; onOpenFile?: () => void }) {
+export function CodeExcerpt({ threadId, diff, repo, file, line, testId, onOpenFile, isWaking = false }: { threadId: string; diff: ThreadDiffSummary | null; repo: string; file: string; line: number; testId: string; onOpenFile?: () => void; /** The sandbox is starting: only "Open in Files" waits for it. */ isWaking?: boolean }) {
     const diffFile_ = diff?.files.find((candidate) => candidate.path === file && (candidate.repo === repo || diff.repositories.length < 2)) ?? null;
     const { data } = useJson<ThreadDiffFilePatch>(diffFile.url({ thread: threadId, file: diffFile_?.id ?? 0 }), diffFile_ !== null);
     const lines = excerptFromPatch(data?.patch ?? null, line);
@@ -102,7 +150,13 @@ export function CodeExcerpt({ threadId, diff, repo, file, line, testId, onOpenFi
             <div className="flex h-8 items-center gap-2 border-b border-hair bg-panel px-3 font-sans text-[11.5px] text-muted">
                 <FileText size={12} aria-hidden />
                 <span className="min-w-0 truncate font-mono">{file}</span>
-                {onOpenFile !== undefined && (
+                {onOpenFile !== undefined && isWaking && (
+                    <span role="status" className="ml-auto inline-flex items-center gap-1.5 whitespace-nowrap" data-testid={`${testId}-waking`}>
+                        <Loader2 size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
+                        Waking…
+                    </span>
+                )}
+                {onOpenFile !== undefined && !isWaking && (
                     <button type="button" onClick={onOpenFile} className="ml-auto cursor-pointer whitespace-nowrap text-accent-text hover:underline" data-testid={`${testId}-open-files`}>
                         Open in Files
                     </button>

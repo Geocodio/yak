@@ -1,16 +1,24 @@
-import { cn } from '@geocodio/console-ui';
-import { ChevronDown, ChevronLeft, ChevronRight, CircleCheck, Clock, FlaskConical, GitCommitHorizontal, GitPullRequest, Pause, ScanSearch, Wrench, Zap } from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { Button, Skeleton, cn } from '@geocodio/console-ui';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Clock, EyeOff, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestDraft, Lock, Moon, Pause, RefreshCw, ScanSearch, Wrench, Zap } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { JobFailure } from '@/components/async/JobFailure';
+import { PendingAction } from '@/components/async/PendingAction';
 import { RichTooltip, TipHint, TipTitle } from '@/components/RichTooltip';
 import { YakAvatar } from '@/components/brand/YakAvatar';
+import { useNow } from '@/components/threads/board/useNow';
 import { clockTime } from '@/components/threads/reviews/reviewWords';
+import { formatAgo } from '@/lib/format';
 import { useElementWidth } from '@/lib/useElementWidth';
+import { requestReview } from '@/routes/threads';
+import { once as reviewOnceRoute } from '@/routes/threads/reviews';
 import type { PanelProps } from '@/threads/panels';
-import type { ReviewTabItem } from '@/types/reviews';
+import type { PullRequestReview, ReviewTabItem } from '@/types/reviews';
 import { DecisionCard } from './DecisionCard';
 import { ReviewItemDetail } from './ReviewItemDetail';
-import { Sentence, StatusMark, TONE_DOT, TONE_TEXT } from './ReviewParts';
-import { countsOf, focusOf, headlineOf, meterOf, phaseOf, queueOf, roundOutcome, roundSentence, statusLineOf, statusOf, timelineOf, viewsOf, yakGroupText, type ReviewView, type TimelineLink, type TimelineNode, type Tone } from './reviewTab';
+import { HelpTip, Sentence, StatusMark, TONE_DOT, TONE_TEXT } from './ReviewParts';
+import { barOf, countsOf, emptyOf, focusOf, headlineOf, meterOf, phaseOf, queueOf, roundOutcome, roundSentence, statusLineOf, statusOf, timelineOf, viewsOf, yakGroupText, type ReviewView, type TabEmpty, type TimelineLink, type TimelineNode, type Tone } from './reviewTab';
+import { useReviewCodeActions } from './reviewFocus';
 import { CompareView, ReadyView, RoundView } from './ReviewViews';
 import { useReviewFindings } from './useReviewCode';
 
@@ -26,9 +34,260 @@ function HeadlineIcon({ tone, phase }: { tone: Tone; phase: string }) {
         return <span aria-hidden className="block size-2 rounded-pill bg-accent" />;
     }
 
-    const Icon = phase === 'ready' ? CircleCheck : phase === 'working' ? Wrench : phase === 'stopped' || phase === 'held' ? Pause : phase === 'stale' ? GitCommitHorizontal : phase === 'waiting' ? Clock : ScanSearch;
+    const Icon = phase === 'closed' ? GitMerge : phase === 'ready' || (phase === 'waiting' && tone === 'ok') ? CircleCheck : phase === 'working' ? Wrench : phase === 'stopped' ? (tone === 'fail' ? CircleAlert : Pause) : phase === 'held' ? Pause : phase === 'stale' ? GitCommitHorizontal : phase === 'waiting' || phase === 'queued' ? Clock : ScanSearch;
 
-    return <Icon size={16} aria-hidden className={TONE_TEXT[tone]} />;
+    return <Icon size={16} aria-hidden className={phase === 'closed' ? 'text-merged' : TONE_TEXT[tone]} />;
+}
+
+/** The technical detail behind a headline, for its help icon: a failure's cause, a reset time, the reviewed commit. */
+function headlineTip(view: ReviewView): { title: string; text: string } | null {
+    const { review } = view;
+
+    switch (phaseOf(view)) {
+        case 'reviewing':
+            return review.round === 0 ? { title: 'Round 1 · fast review', text: 'Findings appear here when Yak posts the review, usually within a few minutes.' } : null;
+        case 'stopped':
+            return review.failure?.kind === 'usage_limit'
+                ? { title: 'Usage limit', text: `${review.failure.resetsAt === null ? 'The account reached its limit.' : `The account's limit resets at ${clockTime(review.failure.resetsAt)}.`} Yak never retries on its own.` }
+                : { title: review.failure === null ? 'Stopped' : `Stopped · ${review.failure.kind.replace('_', ' ')}`, text: review.failure?.message ?? 'The reviewer stopped before it posted. The log has the details.' };
+        case 'held':
+            return { title: review.deep?.percent ? `Held at ${review.deep.percent}%` : 'Held', text: `The account was near its limit when the deep review was due.${review.deep?.heldUntil ? ` It starts by itself at ${clockTime(review.deep.heldUntil)}.` : ''} The fast review stands.` };
+        case 'stale':
+            return { title: review.reviewedSha === null ? 'Out of date' : `Reviewed at ${review.reviewedSha.slice(0, 7)}`, text: 'Commits came after it. Findings on changed lines may no longer apply.' };
+        case 'closed':
+            return { title: 'Read-only record', text: `${review.pullRequest.state === 'merged' ? 'Merged' : 'Closed'}${review.pullRequest.closedAt === null ? '' : ` at ${clockTime(review.pullRequest.closedAt)}`}. The review stays as it was.` };
+        default:
+            return null;
+    }
+}
+
+/** Small marks beside the pull request: refreshing, the sandbox asleep, and view only. Each explains itself in a tooltip. */
+function Indicators({ isRefreshing, updatedAt, isAsleep, isViewOnly }: { isRefreshing: boolean; updatedAt: string | null; isAsleep: boolean; isViewOnly: boolean }) {
+    const mark = 'inline-flex h-6 flex-none cursor-help items-center gap-1 rounded-[4px] px-1 text-[11.5px] whitespace-nowrap text-faint hover:bg-panel-2 hover:text-body focus-visible:outline-2 focus-visible:outline-accent';
+
+    return (
+        <>
+            {isRefreshing && (
+                <RichTooltip content={<><TipTitle>Refreshing</TipTitle>{updatedAt === null ? '' : `Updated ${formatAgo(updatedAt)}. `}What you see stays until the new data arrives.</>}>
+                    <span tabIndex={0} role="status" aria-label="Refreshing" className={mark} data-testid="review-refreshing">
+                        <RefreshCw size={12} aria-hidden className="animate-spin motion-reduce:animate-none" />
+                    </span>
+                </RichTooltip>
+            )}
+            {isAsleep && (
+                <RichTooltip content={<><TipTitle>Nothing changes</TipTitle>The review is stored with the thread, so it reads the same while the sandbox sleeps. Only “Open in Files” waits for the wake.</>}>
+                    <span tabIndex={0} aria-label="Sandbox asleep" className={mark} data-testid="review-asleep">
+                        <Moon size={12} aria-hidden />
+                    </span>
+                </RichTooltip>
+            )}
+            {isViewOnly && (
+                <RichTooltip content={<><TipTitle>View only</TipTitle>You can read this review. People who can drive the thread answer and act.</>}>
+                    <span tabIndex={0} className={mark} data-testid="review-view-only">
+                        <Lock size={12} aria-hidden />
+                        View only
+                    </span>
+                </RichTooltip>
+            )}
+        </>
+    );
+}
+
+/** "Review this PR once": a queued job checks write access and asks GitHub; the button waits for it, a failure offers Retry. */
+function ReviewOnce({ threadId, review }: { threadId: string; review: PullRequestReview }) {
+    const [isPosting, setIsPosting] = useState(false);
+    const run = review.reviewOnce;
+    const start = () => {
+        setIsPosting(true);
+        router.post(reviewOnceRoute.url([threadId, review.pullRequest.number]), { repo: review.pullRequest.repo }, { preserveScroll: true, onFinish: () => setIsPosting(false) });
+    };
+
+    if (run?.status === 'failed') {
+        return (
+            <div className="w-full max-w-[420px] text-left">
+                <JobFailure title="Couldn't start the review" message={run.message} onRetry={start} isRetrying={isPosting} />
+            </div>
+        );
+    }
+
+    return (
+        <>
+            <Button variant="primary" pending={isPosting || run?.status === 'pending'} onClick={start} data-testid="review-once">
+                Review this PR once
+            </Button>
+            {run?.status === 'pending' && <PendingAction run={run} status="Starting the review" />}
+        </>
+    );
+}
+
+const EMPTY_ART: Record<TabEmpty['art'], ReactNode> = {
+    mascot: <img src="/mascot-avatar.png" alt="" width={40} height={40} className="mb-1 size-10 rounded-pill" draggable={false} />,
+    off: (
+        <span className="mb-1 grid size-10 place-items-center rounded-pill bg-panel-2 text-muted">
+            <EyeOff size={16} aria-hidden />
+        </span>
+    ),
+    draft: (
+        <span className="mb-1 grid size-10 place-items-center rounded-pill bg-panel-2 text-muted">
+            <GitPullRequestDraft size={16} aria-hidden />
+        </span>
+    ),
+};
+
+/** Before any review: queued, reviews off, a draft or a skipped pull request. One line says why, with the one action there is. */
+function TabEmptyState({ threadId, view, empty, canAct }: { threadId: string; view: ReviewView; empty: TabEmpty; canAct: boolean }) {
+    const { review } = view;
+    const canReviewOnce = canAct && review.canReviewOnce;
+
+    return (
+        <div className="flex flex-col items-center gap-1 px-4 pt-8 pb-4 text-center" data-testid="review-empty" data-art={empty.art}>
+            {EMPTY_ART[empty.art]}
+            <p className="m-0 inline-flex items-center gap-1 text-[13.5px] leading-5 font-semibold text-body" data-testid="review-empty-title">
+                {empty.title}
+                {empty.sub === '' && <HelpTip title={empty.tip.title} text={empty.tip.text} />}
+            </p>
+            {empty.sub !== '' && (
+                <p className="m-0 inline-flex items-center gap-1 text-[12.5px] leading-[18px] text-muted">
+                    {empty.sub}
+                    <HelpTip title={empty.tip.title} text={empty.tip.text} />
+                </p>
+            )}
+            {(canReviewOnce || (canAct && empty.turnOn !== null)) && (
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-3" data-testid="review-empty-actions">
+                    {canReviewOnce && <ReviewOnce threadId={threadId} review={review} />}
+                    {empty.turnOn !== null && (
+                        <a href={empty.turnOn.url} className="text-[13px] text-accent-text hover:underline" data-testid="review-turn-on">
+                            {empty.turnOn.label}
+                        </a>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** The first review while it runs: what is done, what Yak does now, and two placeholder rows. No findings are made up. */
+function FirstReviewSteps() {
+    return (
+        <div className="px-4 pt-3" data-testid="review-first-run">
+            <ol className="m-0 mb-2 grid list-none gap-1 p-0 text-[12.5px]" aria-label="Review steps">
+                <li className="grid h-6 grid-cols-[16px_1fr] items-center gap-x-2 text-muted">
+                    <Check size={12} aria-hidden className="justify-self-center text-ok" />
+                    Picked up the pull request
+                </li>
+                <li className="grid h-6 grid-cols-[16px_1fr] items-center gap-x-2 font-medium text-body" aria-current="step">
+                    <span aria-hidden className="size-2 justify-self-center rounded-pill border-[1.5px] border-info motion-safe:animate-pulse" />
+                    Checking the code
+                </li>
+                <li className="grid h-6 grid-cols-[16px_1fr] items-center gap-x-2 text-faint">
+                    <span aria-hidden className="size-2 justify-self-center rounded-pill bg-hair-strong" />
+                    Write findings
+                </li>
+            </ol>
+            <SkeletonRows count={2} />
+        </div>
+    );
+}
+
+function SkeletonRows({ count }: { count: number }) {
+    return (
+        <div aria-hidden>
+            {Array.from({ length: count }, (_, index) => (
+                <div key={index} className="grid grid-cols-[16px_1fr] items-start gap-x-2 py-2">
+                    <Skeleton className="mt-1 size-2 justify-self-center rounded-pill" />
+                    <span className="grid gap-1.5">
+                        <Skeleton className="h-2.5 w-[86%]" />
+                        <Skeleton className="h-2 w-[48%]" />
+                    </span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** The first open of the tab before the page has the reviews: the real layout in placeholders. */
+function LoadingTab() {
+    return (
+        <section className="flex min-h-0 flex-1 flex-col bg-app" aria-label="Review" aria-busy="true" data-testid="review-tab-loading">
+            <header className="shrink-0 border-b border-hair bg-panel px-4 pt-4 pb-2">
+                <Skeleton className="h-7 w-[170px] rounded-[6px]" />
+                <div className="mt-4 grid gap-2">
+                    <Skeleton className="h-3.5 w-[55%]" />
+                    <Skeleton className="h-2.5 w-[38%]" />
+                </div>
+                <Skeleton className="mt-4 h-1 w-full rounded-pill" />
+                <div className="mt-2 flex h-10 items-center gap-4">
+                    <Skeleton className="h-2.5 w-16" />
+                    <Skeleton className="h-2.5 w-20" />
+                    <Skeleton className="h-2.5 w-16" />
+                </div>
+            </header>
+            <div className="px-4 pt-2">
+                <SkeletonRows count={3} />
+            </div>
+        </section>
+    );
+}
+
+/** The tab's own read failed: the bar and the Overview line come from the page and stay as they are. */
+function LoadError({ error, onRetry }: { error: string; onRetry: () => void }) {
+    return (
+        <div className="m-auto flex flex-col items-center gap-1 p-8 text-center" role="alert" data-testid="review-load-error">
+            <span className="mb-1 grid size-10 place-items-center rounded-pill bg-panel-2 text-muted">
+                <CircleAlert size={16} aria-hidden />
+            </span>
+            <p className="m-0 text-[13.5px] font-semibold text-body">Couldn't load the review</p>
+            <div className="mt-2 flex items-center gap-1">
+                <Button variant="secondary" icon={<RefreshCw size={12} />} onClick={onRetry} data-testid="review-load-retry">
+                    Retry
+                </Button>
+                <HelpTip title="Couldn't load" text={`${error} Your answers are not affected.`} />
+            </div>
+        </div>
+    );
+}
+
+/** The one thing to do about a stopped, out-of-date review, under its headline. */
+function HeaderActions({ threadId, view, canAct, onViewChanges }: { threadId: string; view: ReviewView; canAct: boolean; onViewChanges: (() => void) | null }) {
+    const phase = phaseOf(view);
+    const now = useNow(view.review.failure?.kind === 'usage_limit');
+    const [isPosting, setIsPosting] = useState(false);
+    const action = barOf(view, now).action;
+    const isFailed = phase === 'stopped' && view.review.failure?.kind !== 'usage_limit';
+
+    if (!canAct || (phase !== 'stopped' && phase !== 'stale')) {
+        return null;
+    }
+
+    return (
+        <div className="mt-3 flex flex-wrap items-center gap-3" data-testid="review-header-actions">
+            {action !== null && (action.kind === 'retry' || action.kind === 'review_again') && (
+                <Button
+                    variant="primary"
+                    className="h-7"
+                    pending={isPosting}
+                    disabled={action.kind === 'retry' && action.disabledUntil !== null}
+                    onClick={() => {
+                        setIsPosting(true);
+                        router.post(requestReview.url(threadId), {}, { preserveScroll: true, onFinish: () => setIsPosting(false) });
+                    }}
+                    data-testid="review-header-primary"
+                >
+                    {action.label === 'Retry review' ? 'Retry' : action.label}
+                </Button>
+            )}
+            {isFailed && (
+                <a href={view.review.runLogUrl} className="text-[13px] text-accent-text hover:underline" data-testid="review-view-log">
+                    View log
+                </a>
+            )}
+            {phase === 'stale' && onViewChanges !== null && (
+                <button type="button" onClick={onViewChanges} className="cursor-pointer text-[13px] text-accent-text hover:underline" data-testid="review-view-changes">
+                    View changes
+                </button>
+            )}
+        </div>
+    );
 }
 
 function Meter({ view }: { view: ReviewView }) {
@@ -220,6 +479,12 @@ function QueueRow({ item, isQuiet, isSelected, isQuick, onSelect }: { item: Revi
     );
 }
 
+const PILL: Record<'draft' | 'merged' | 'closed', { label: string; className: string }> = {
+    draft: { label: 'Draft', className: 'bg-panel-2 text-muted' },
+    merged: { label: 'Merged', className: 'bg-merged-soft text-merged' },
+    closed: { label: 'Closed', className: 'bg-fail-soft text-fail' },
+};
+
 function PullRequestSwitcher({ views, current, onSelect }: { views: ReviewView[]; current: ReviewView; onSelect: (url: string) => void }) {
     if (views.length > 1) {
         return (
@@ -249,6 +514,15 @@ function PullRequestSwitcher({ views, current, onSelect }: { views: ReviewView[]
                 <span className="font-mono text-[11.5px] font-semibold">#{review.pullRequest.number}</span>
                 <span className="truncate">{review.pullRequest.title ?? review.pullRequest.repo}</span>
             </span>
+            {(() => {
+                const pill = review.pullRequest.state !== 'open' ? PILL[review.pullRequest.state] : review.pullRequest.isDraft ? PILL.draft : null;
+
+                return pill === null ? null : (
+                    <span className={cn('inline-flex h-5 flex-none items-center rounded-pill px-2 text-[11.5px] font-medium', pill.className)} data-testid="review-pr-state">
+                        {pill.label}
+                    </span>
+                );
+            })()}
             {review.tier !== null && (
                 <RichTooltip
                     side="bottom"
@@ -293,7 +567,7 @@ function defaultSelection(view: ReviewView): string | null {
  * shows the selected item, a round, the commits between two rounds, or the ready-to-merge list.
  */
 export function ReviewPanel(props: PanelProps) {
-    const { thread, reviews, reviewTarget = null, activeDockId, diff = null, onOpenFile } = props;
+    const { thread, reviews, reviewTarget = null, activeDockId, diff = null, onOpenFile, canDrive } = props;
     const views = useMemo(() => viewsOf(reviews), [reviews]);
     const [url, setUrl] = useState<string | null>(null);
     const [selection, setSelection] = useState<{ url: string | null; select: string | null }>({ url: null, select: null });
@@ -303,7 +577,8 @@ export function ReviewPanel(props: PanelProps) {
     const isStacked = width !== null && width < STACK_BELOW;
     const view = views.find((candidate) => candidate.review.pullRequest.url === url) ?? focusOf(views) ?? views[0] ?? null;
     const pullRequest = view === null ? null : { number: view.review.pullRequest.number, repo: view.review.pullRequest.repo };
-    const { findings } = useReviewFindings(thread.id, pullRequest);
+    const { findings, error: findingsError, isRefreshing, updatedAt, reload } = useReviewFindings(thread.id, pullRequest);
+    const codeActions = useReviewCodeActions();
 
     // A link elsewhere on the page asks for a pull request and one thing in it.
     useEffect(() => {
@@ -363,6 +638,10 @@ export function ReviewPanel(props: PanelProps) {
         return () => window.removeEventListener('keydown', onKey);
     }, [activeDockId, listed, selected, view]);
 
+    if (reviews === undefined) {
+        return <LoadingTab />;
+    }
+
     if (view === null) {
         return (
             <section className="flex min-h-0 flex-1 items-center justify-center p-8 text-center text-[13px] text-muted" data-testid="review-tab-empty">
@@ -372,7 +651,11 @@ export function ReviewPanel(props: PanelProps) {
     }
 
     const phase = phaseOf(view);
+    const canAct = canDrive && phase !== 'closed';
+    const empty = emptyOf(view);
+    const isFirstRun = phase === 'reviewing' && view.tab.rounds.length === 0 && view.tab.items.length === 0;
     const headline = headlineOf(view);
+    const tip = headlineTip(view);
     const counts = countsOf(view.tab.items);
     const isQuick = view.review.tier?.level === 'quick';
     const group = yakGroupText(phase, counts);
@@ -397,11 +680,13 @@ export function ReviewPanel(props: PanelProps) {
         detail = (
             <div className="flex-1 overflow-y-auto" data-testid={`review-detail-${item.key}`}>
                 <div className={cn('px-5 pt-4', !isStacked && 'hidden')}>{back}</div>
-                <DecisionCard threadId={thread.id} questions={questions} where="tab" onlyStepId={item.stepId} onSelectStep={(stepId) => { const next = view.tab.items.find((candidate) => candidate.stepId === stepId); if (next !== undefined) { select(next.key); } }} diff={diff} onOpenFile={onOpenFile} />
+                <DecisionCard threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} isWaking={thread.sandboxState === 'starting'} where="tab" onlyStepId={item.stepId} onSelectStep={(stepId) => { const next = view.tab.items.find((candidate) => candidate.stepId === stepId); if (next !== undefined) { select(next.key); } }} diff={diff} onOpenFile={onOpenFile} />
             </div>
         );
+    } else if (findings === null && findingsError !== null) {
+        detail = <LoadError error={findingsError} onRetry={reload} />;
     } else if (item !== null) {
-        detail = <ReviewItemDetail {...props} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} back={back} />;
+        detail = <ReviewItemDetail {...props} canDrive={canAct} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} back={back} />;
     } else {
         detail = <p className="m-auto p-8 text-center text-[13px] text-muted" data-testid="review-detail-empty">{view.tab.items.length === 0 ? 'No review items yet.' : 'Pick an item to see it here.'}</p>;
     }
@@ -411,22 +696,34 @@ export function ReviewPanel(props: PanelProps) {
             <header className="shrink-0 border-b border-hair bg-panel px-4 pt-4" data-testid="review-tab-header">
                 <div className="flex h-7 min-w-0 items-center gap-2">
                     <PullRequestSwitcher views={views} current={view} onSelect={setUrl} />
+                    <Indicators isRefreshing={isRefreshing} updatedAt={updatedAt} isAsleep={thread.sandboxState === 'paused' || thread.sandboxState === 'stopped'} isViewOnly={!canDrive} />
                     <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" title="Open on GitHub" aria-label="Open on GitHub" className="grid size-7 flex-none place-items-center rounded-[6px] text-muted hover:bg-panel-2 hover:text-body" data-testid="review-open-github">
                         <GitPullRequest size={14} aria-hidden />
                     </a>
                 </div>
+                {empty === null && (
                 <div className="mt-4 flex items-start gap-2" data-testid="review-headline">
                     <span className="grid size-5 flex-none place-items-center">
                         <HeadlineIcon tone={headline.tone} phase={phase} />
                     </span>
                     <div className="min-w-0">
                         <h2 className="m-0 text-[15px] leading-5 font-semibold tracking-[-0.005em] text-body" data-testid="review-headline-title">{headline.title}</h2>
-                        {headline.sub !== '' && <p className="m-0 mt-0.5 text-[12.5px] leading-[18px] text-muted" data-testid="review-headline-sub">{headline.sub}</p>}
+                        {headline.sub !== '' && (
+                            <p className="m-0 mt-0.5 flex items-center gap-1 text-[12.5px] leading-[18px] text-muted" data-testid="review-headline-sub">
+                                {headline.sub}
+                                {tip !== null && <HelpTip title={tip.title} text={tip.text} testId="review-headline-tip" />}
+                            </p>
+                        )}
+                        <HeaderActions threadId={thread.id} view={view} canAct={canAct} onViewChanges={codeActions === null || pullRequest === null ? null : () => codeActions.openRange(pullRequest)} />
                     </div>
                 </div>
+                )}
+                {empty !== null && <TabEmptyState threadId={thread.id} view={view} empty={empty} canAct={canAct} />}
                 <Meter view={view} />
                 <Timeline view={view} selected={selected} onSelect={select} />
             </header>
+            {isFirstRun && <FirstReviewSteps />}
+            {empty === null && !isFirstRun && (
             <div className={cn('grid min-h-0 flex-1', isStacked ? 'grid-cols-1' : 'grid-cols-[minmax(260px,38%)_1fr]')}>
                 <div className={cn('min-h-0 overflow-y-auto pt-2 pb-4', !isStacked && 'border-r border-hair', isStacked && isDetailShown && 'hidden')} aria-label="Review items" data-testid="review-queue">
                     {phase !== 'ready' && phase !== 'waiting' && !isQuick && (
@@ -482,6 +779,7 @@ export function ReviewPanel(props: PanelProps) {
                     {detail}
                 </div>
             </div>
+            )}
         </section>
     );
 }
