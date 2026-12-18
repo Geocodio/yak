@@ -61,9 +61,7 @@ import { runOfReply } from './runOfReply';
 import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
-import { AddressPlanCard, AddressRoundLine } from './AddressPlanCard';
-import { DeepReviewCard } from './DeepReviewCard';
-import { ReviewEventLine } from './ReviewEventLine';
+import { AddressPlanLine, AddressRoundLine, ReviewEventLine } from './ReviewEventLine';
 import { ReviewResultCard } from './ReviewResultCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
 import { switchPosition } from './switchPosition';
@@ -481,19 +479,29 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
             reviewsAfter.set(index, [...(reviewsAfter.get(index) ?? []), event]);
         }
     });
+    // Each posted review is a round of its pull request, and a deep review belongs to the round before it.
+    const roundKeys = new Map<string, string>();
+    const roundsSoFar = new Map<string, number>();
+    reviewEvents.forEach((event) => {
+        if (event.kind === 'review_posted') {
+            roundsSoFar.set(event.pullRequest.url, (roundsSoFar.get(event.pullRequest.url) ?? 0) + 1);
+            roundKeys.set(event.key, `r${roundsSoFar.get(event.pullRequest.url)}`);
+        } else if (event.kind === 'deep_finished') {
+            roundKeys.set(event.key, `deep${roundsSoFar.get(event.pullRequest.url) ?? 1}`);
+        }
+    });
     const renderReviewEvents = (events: ConversationReviewEntry[]) =>
         events.map((event) => {
             switch (event.kind) {
                 case 'address_plan':
-                    return <AddressPlanCard key={event.key} threadId={threadId} plan={event.plan} />;
+                    return <AddressPlanLine key={event.key} plan={event.plan} />;
                 case 'address_round':
                     return <AddressRoundLine key={event.key} round={event.round} />;
                 case 'review_posted':
-                    return <ReviewResultCard key={event.key} event={event} threadId={threadId} canApply={!readonly && reviewAddress?.quickApply.includes(event.key) === true} />;
-                case 'deep_finished':
-                    return <DeepReviewCard key={event.key} event={event} />;
+                    // A clean review keeps its LGTM card; every other review is one line of history.
+                    return event.findings.length === 0 && event.totalFindings === 0 ? <ReviewResultCard key={event.key} event={event} /> : <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
                 default:
-                    return <ReviewEventLine key={event.key} event={event} />;
+                    return <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
             }
         });
 

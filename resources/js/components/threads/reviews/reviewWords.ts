@@ -1,4 +1,4 @@
-import type { PullRequestReview, ReviewFailure, ReviewFindingLine, ReviewGlyph, ReviewTeammate } from '@/types/reviews';
+import type { ReviewFailure, ReviewFindingLine, ReviewGlyph, ReviewTeammate } from '@/types/reviews';
 
 /** The dot of a finding's severity; a question is an open circle. */
 export const SEVERITY_DOT: Record<ReviewFindingLine['severity'], string> = { must_fix: 'bg-fail', should_fix: 'bg-warn', consider: 'bg-faint' };
@@ -8,34 +8,8 @@ export function severityLabel(finding: Pick<ReviewFindingLine, 'severity' | 'isQ
     return finding.isQuestion ? 'Question' : finding.severity === 'must_fix' ? 'Must fix' : finding.severity === 'should_fix' ? 'Should fix' : 'Nit';
 }
 
-export const TIER_LABEL = { careful: 'Careful', quick: 'Quick' } as const;
-
-/** A pull request that has this many reviews or more shows one line each, so the section stays short. */
-export const COLLAPSE_FROM = 3;
-
-/** How many findings a result card shows before "N more findings". */
-export const SHOWN_FINDINGS = 3;
-
 export function clockTime(iso: string): string {
     return new Date(iso).toLocaleTimeString(undefined, { timeStyle: 'short' });
-}
-
-/** "45s", "2m", "1h 5m": how long a review has run. */
-export function elapsedText(startedAt: string, now: number): string {
-    const seconds = Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
-
-    if (seconds < 60) {
-        return `${seconds}s`;
-    }
-
-    const minutes = Math.floor(seconds / 60);
-
-    return minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-
-/** Whether the time the usage limit lifts has come. Without a time there is nothing to wait for. */
-export function hasLimitLifted(resetsAt: string | null, now: number): boolean {
-    return resetsAt === null || Date.parse(resetsAt) <= now;
 }
 
 /** The sentence for a review that stopped: the conversation line, and the reason the panel shows beside the retry. */
@@ -58,22 +32,6 @@ export function stoppedSentence(failure: ReviewFailure | null, number: number, i
     }
 }
 
-/** The line a failed card shows in the panel, without the pull request. */
-export function failureLine(failure: ReviewFailure): string {
-    switch (failure.kind) {
-        case 'timeout':
-            return 'The review run timed out';
-        case 'sandbox':
-            return 'The sandbox ran out of room';
-        case 'output':
-            return 'The review answer could not be read';
-        case 'usage_limit':
-            return 'Shared account at its limit';
-        default:
-            return failure.message ?? 'The review failed';
-    }
-}
-
 const TEAMMATE_TEXT: Record<ReviewTeammate['state'], string> = {
     approved: 'approved',
     changes_requested: 'changes requested',
@@ -87,55 +45,6 @@ export function teammateText(teammate: ReviewTeammate): string {
 
 export function initialsOfLogin(login: string): string {
     return login.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
-}
-
-/** The short word a collapsed line carries for a pull request. */
-export function stateWord(review: PullRequestReview): string {
-    switch (review.state) {
-        case 'off':
-            return 'Reviews off';
-        case 'skipped':
-            return 'Skipped';
-        case 'none':
-            return 'Not reviewed';
-        case 'queued':
-            return 'Queued';
-        case 'reviewing':
-            return 'Reviewing';
-        case 'deep_running':
-            return 'Deep review';
-        case 'deep_held':
-            return 'Deep review waits';
-        case 'reviewed':
-            return 'Reviewed';
-        case 'stale':
-            return 'Out of date';
-        case 'failed':
-            return 'Stopped';
-        case 'deep_failed':
-            return 'Deep review stopped';
-    }
-}
-
-export type StateTone = 'ok' | 'fail' | 'warn' | 'running' | 'muted';
-
-export function stateTone(review: PullRequestReview): StateTone {
-    switch (review.state) {
-        case 'reviewing':
-        case 'deep_running':
-        case 'queued':
-            return 'running';
-        case 'failed':
-            return 'fail';
-        case 'deep_failed':
-        case 'deep_held':
-        case 'stale':
-            return 'warn';
-        case 'reviewed':
-            return review.glyph?.tone === 'fail' ? 'fail' : review.glyph?.tone === 'warn' ? 'warn' : 'ok';
-        default:
-            return 'muted';
-    }
 }
 
 /** The reason a pull request was left unreviewed, in the words of the panel. */
@@ -168,20 +77,6 @@ export function codeParts(text: string): { text: string; isCode: boolean }[] {
         .split(/(`[^`]+`)/)
         .filter((part) => part !== '')
         .map((part) => (part.length > 2 && part.startsWith('`') && part.endsWith('`') ? { text: part.slice(1, -1), isCode: true } : { text: part, isCode: false }));
-}
-
-/** The severity order a result card uses: must-fix first, questions last. */
-export function bySeverity(findings: ReviewFindingLine[]): ReviewFindingLine[] {
-    const rank = (finding: ReviewFindingLine): number => (finding.isQuestion ? 3 : finding.severity === 'must_fix' ? 0 : finding.severity === 'should_fix' ? 1 : 2);
-
-    return [...findings].sort((a, b) => rank(a) - rank(b));
-}
-
-/** The findings a result card shows at first and how many wait behind "N more findings". */
-export function shownFindings(findings: ReviewFindingLine[]): { shown: ReviewFindingLine[]; more: ReviewFindingLine[] } {
-    const sorted = bySeverity(findings);
-
-    return { shown: sorted.slice(0, SHOWN_FINDINGS), more: sorted.slice(SHOWN_FINDINGS) };
 }
 
 /** Where a review event belongs among the entries of the conversation: after the last one at or before its time. -1 puts it first. */

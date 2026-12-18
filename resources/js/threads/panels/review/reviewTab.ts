@@ -1,4 +1,4 @@
-import { clockTime } from '../../../components/threads/reviews/reviewWords.ts';
+import { clockTime, skipText } from '../../../components/threads/reviews/reviewWords.ts';
 import type { PullRequestReview, ReviewItemState, ReviewTab, ReviewTabCommit, ReviewTabItem, ReviewTabRound, ThreadReviews } from '@/types/reviews';
 
 /**
@@ -176,7 +176,7 @@ export function headlineOf(view: ReviewView): { title: string; sub: string; tone
 
     switch (phaseOf(view)) {
         case 'off':
-            return { title: 'Not reviewed', sub: review.state === 'off' ? 'Reviews are off for this repository' : (review.skip?.reason ?? 'Yak skipped this pull request'), tone: 'muted' };
+            return { title: 'Not reviewed', sub: review.state === 'off' ? 'Reviews are off for this repository' : skipText(review.skip?.code ?? '', review.skip?.reason ?? 'not reviewed'), tone: 'muted' };
         case 'none':
             return { title: 'Not reviewed yet', sub: 'Yak reviews the pull request once it is open', tone: 'muted' };
         case 'queued':

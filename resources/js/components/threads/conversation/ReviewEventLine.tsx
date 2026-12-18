@@ -1,29 +1,68 @@
-import { CircleAlert, GitCommitHorizontal } from 'lucide-react';
+import { ChevronRight, CircleAlert, FlaskConical, GitCommitHorizontal, ScanSearch, Wrench, type LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { ViewChangesButton } from '@/components/threads/reviews/ViewChangesButton';
-import { clockTime, stoppedSentence } from '@/components/threads/reviews/reviewWords';
-import type { ReviewEvent } from '@/types/reviews';
+import { roundLine } from '@/components/threads/reviews/reviewAddress';
+import { clockTime, deepSummary, stoppedSentence } from '@/components/threads/reviews/reviewWords';
+import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panels/review/reviewFocus';
+import type { AddressPlan, AddressRound, ReviewEvent } from '@/types/reviews';
 
-/** One muted line for an event that needs no card: commits that came after the review, or a review that stopped. */
-export function ReviewEventLine({ event }: { event: ReviewEvent }) {
-    const number = event.pullRequest.number;
-
-    if (event.kind === 'commits_after_review') {
-        return (
-            <p className="m-0 ml-9 flex items-center gap-2 text-[12.5px] text-muted" data-testid="review-commits-line" data-pull-request={number}>
-                <GitCommitHorizontal size={14} aria-hidden className="shrink-0" />
-                <span>New commits were pushed to #{number} after Yak's review.</span>
-                <ViewChangesButton pullRequest={event.pullRequest} testId="review-commits-view" />
-            </p>
-        );
-    }
+/** One quiet line of review history, with "Open" taking the person to the Review tab on what it is about. */
+function HistoryRow({ icon: Icon, title, sub, testId, pullRequest, select, extra, iconClass = 'text-faint' }: { icon: LucideIcon; title: ReactNode; sub?: ReactNode; testId: string; pullRequest: ReviewPullRequestRef | null; select?: string | null; extra?: ReactNode; iconClass?: string }) {
+    const actions = useReviewCodeActions();
 
     return (
-        <p className="m-0 ml-9 flex items-start gap-2 text-[12.5px] text-muted" data-testid="review-stopped-line" data-pull-request={number} data-kind={event.failure?.kind ?? 'other'}>
-            <CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-fail" />
-            <span>
-                {stoppedSentence(event.failure, number, event.kind === 'deep_stopped')}
-                <span className="tnum"> · {clockTime(event.at)}</span>
+        <div className="ml-9 flex min-w-0 items-start gap-2 py-1 text-[12.5px] leading-5 text-muted" data-testid={testId}>
+            <span className="grid size-5 flex-none place-items-center">
+                <Icon size={13} aria-hidden className={iconClass} />
             </span>
-        </p>
+            <span className="min-w-0 flex-1">
+                <span className="font-medium text-body">{title}</span>
+                {sub !== undefined && sub !== null && sub !== '' && <span> · {sub}</span>}
+            </span>
+            {extra}
+            {actions !== null && (
+                <button type="button" onClick={() => actions.openReview(pullRequest, select ?? null)} title="Open in Review" className="inline-flex h-5 flex-none cursor-pointer items-center gap-1 rounded-[6px] px-1.5 whitespace-nowrap text-muted hover:bg-panel-2 hover:text-body focus-visible:outline-2 focus-visible:outline-accent" data-testid={`${testId}-open`}>
+                    Open
+                    <ChevronRight size={12} aria-hidden />
+                </button>
+            )}
+        </div>
     );
+}
+
+/**
+ * A review event as one line of the conversation's history: a review posted, a deep review that finished, new commits
+ * after a review, or a review that stopped. The detail lives in the Review tab. `round` is the round key the event
+ * belongs to (`r2`, `deep1`).
+ */
+export function ReviewEventLine({ event, round = null }: { event: ReviewEvent; round?: string | null }) {
+    const number = event.pullRequest.number;
+    const pullRequest = { number, repo: event.pullRequest.repo };
+
+    switch (event.kind) {
+        case 'review_posted':
+            return <HistoryRow icon={ScanSearch} title={`Yak reviewed #${number}`} sub={[event.verdict, event.isFollowUp ? 'follow-up' : null].filter(Boolean).join(' · ')} testId="review-history-review" pullRequest={pullRequest} select={round === null ? null : `round:${round}`} />;
+        case 'deep_finished':
+            return <HistoryRow icon={FlaskConical} title={`Deep review finished on #${number}`} sub={deepSummary(event.added, event.withdrawn)} testId="review-history-deep" pullRequest={pullRequest} select={round === null ? null : `round:${round}`} />;
+        case 'commits_after_review':
+            return <HistoryRow icon={GitCommitHorizontal} title={`New commits on #${number}`} sub="after Yak's review" testId="review-commits-line" pullRequest={pullRequest} extra={<ViewChangesButton pullRequest={event.pullRequest} testId="review-commits-view" />} />;
+        default:
+            return <HistoryRow icon={CircleAlert} iconClass="text-fail" title={stoppedSentence(event.failure, number, event.kind === 'deep_stopped')} sub={clockTime(event.at)} testId="review-stopped-line" pullRequest={pullRequest} />;
+    }
+}
+
+/** An address turn as one line: what Yak is doing about the review, or what it did. */
+export function AddressPlanLine({ plan }: { plan: AddressPlan }) {
+    const fixed = plan.items.filter((item) => item.status === 'fixed').length;
+    const asking = plan.items.filter((item) => item.status === 'asking').length;
+    const numbers = plan.pullRequests.map((pullRequest) => `#${pullRequest.number}`).join(', ');
+    const sub = [fixed > 0 ? `${fixed} fixed` : null, asking > 0 ? `${asking} ${asking === 1 ? 'decision' : 'decisions'} for you` : null].filter(Boolean).join(' · ');
+    const first = plan.pullRequests[0];
+
+    return <HistoryRow icon={Wrench} title={plan.isRunning ? `Yak is addressing the review of ${numbers}` : `Yak addressed the review of ${numbers}`} sub={sub} testId="review-history-address" pullRequest={plan.pullRequests.length === 1 && first !== undefined ? first : null} />;
+}
+
+/** What an address round did, as one line. */
+export function AddressRoundLine({ round }: { round: AddressRound }) {
+    return <HistoryRow icon={Wrench} title={roundLine(round)} testId={`address-round-${round.id}`} pullRequest={{ number: round.pullRequest.number, repo: round.pullRequest.repo }} />;
 }

@@ -324,8 +324,8 @@ export function ReviewPanel(props: PanelProps) {
     }, [reviewTarget?.id]);
 
     const selected = view === null ? null : selection.url === view.review.pullRequest.url && selection.select !== null ? selection.select : defaultSelection(view);
-    const queue = view === null ? { needsYou: [], yak: [] } : queueOf(view.tab.items);
-    const listed = [...queue.needsYou, ...(isYakOpen ? queue.yak : [])];
+    const queue = useMemo(() => (view === null ? { needsYou: [], yak: [] } : queueOf(view.tab.items)), [view]);
+    const listed = useMemo(() => [...queue.needsYou, ...(isYakOpen ? queue.yak : [])], [queue, isYakOpen]);
     const select = (key: string) => {
         setSelection({ url: view?.review.pullRequest.url ?? null, select: key });
         setIsDetailShown(true);

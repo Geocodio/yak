@@ -1,23 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bySeverity, codeParts, combineGlyphs, deepSummary, elapsedText, glyphLabel, hasLimitLifted, initialsOfLogin, placeByTime, shownFindings, skipText, stoppedSentence } from './reviewWords.ts';
+import { codeParts, combineGlyphs, deepSummary, glyphLabel, initialsOfLogin, placeByTime, skipText, stoppedSentence } from './reviewWords.ts';
 
-const finding = (id, severity, isQuestion = false) => ({ id, severity, isQuestion, file: 'a.php', line: id, body: 'x', proof: null });
-
-test('says how long a review has run', () => {
-    const start = '2026-12-17T10:00:00Z';
-
-    assert.equal(elapsedText(start, Date.parse(start) + 45_000), '45s');
-    assert.equal(elapsedText(start, Date.parse(start) + 2 * 60_000), '2m');
-    assert.equal(elapsedText(start, Date.parse(start) + 65 * 60_000), '1h 5m');
-    assert.equal(elapsedText(start, Date.parse(start) - 5_000), '0s');
-});
-
-test('a usage limit has lifted once its time has come, or when it has no time', () => {
-    assert.equal(hasLimitLifted(null, 0), true);
-    assert.equal(hasLimitLifted('2026-12-17T14:00:00Z', Date.parse('2026-12-17T13:59:59Z')), false);
-    assert.equal(hasLimitLifted('2026-12-17T14:00:00Z', Date.parse('2026-12-17T14:00:00Z')), true);
-});
 
 test('says why a review stopped, and that Yak will not retry on the usage limit', () => {
     assert.equal(stoppedSentence({ kind: 'usage_limit', resetsAt: null, message: null }, 214, false), "Yak's review of #214 stopped: the shared Claude account hit its 5-hour limit. Yak won't retry on its own.");
@@ -50,17 +34,6 @@ test('cuts inline code out of a sentence', () => {
     ]);
     assert.deepEqual(codeParts('No code'), [{ text: 'No code', isCode: false }]);
     assert.deepEqual(codeParts('Lone ` tick'), [{ text: 'Lone ` tick', isCode: false }]);
-});
-
-test('orders findings by severity with questions last, and shows three', () => {
-    const findings = [finding(1, 'consider'), finding(2, 'consider', true), finding(3, 'must_fix'), finding(4, 'should_fix'), finding(5, 'must_fix')];
-
-    assert.deepEqual(bySeverity(findings).map((item) => item.id), [3, 5, 4, 1, 2]);
-
-    const { shown, more } = shownFindings(findings);
-
-    assert.deepEqual(shown.map((item) => item.id), [3, 5, 4]);
-    assert.deepEqual(more.map((item) => item.id), [1, 2]);
 });
 
 test('takes initials from a login', () => {
