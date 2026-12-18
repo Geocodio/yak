@@ -15,7 +15,6 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\YakCommenterAccess;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -58,8 +57,10 @@ class ThreadReviews
      */
     public function forThread(Thread $thread): array
     {
+        // A plain id list, not `OR IN (subquery)`, so MariaDB reads the thread_id index.
+        $holderIds = [$thread->id, ...Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->pluck('id')->all()];
         $rows = ThreadRepository::query()
-            ->where(fn (Builder $holders) => $holders->where('thread_id', $thread->id)->orWhereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->select('id')))
+            ->whereIn('thread_id', $holderIds)
             ->whereNotNull('pull_request_url')
             ->where('role', '!=', RepositoryRole::Context->value)
             ->orderBy('id')
