@@ -228,10 +228,10 @@ it('restarts the runner with a fresh placeholder when the auth proxy refuses it'
         ->and($thread->claudeAccount?->refresh()->status->value)->not->toBe('invalid');
 });
 
-it('fails the turn in plain words when the auth proxy keeps refusing past the restart cap', function () {
+it('fails the turn in plain words when the fresh placeholder is refused too', function () {
     Event::fake([TurnFailed::class]);
-    config(['yak.threads.runner_restart_cap' => 2]);
-    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 2]);
+    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1, 'runner_errors' => [['at' => now()->toIso8601String(), 'error' => RunnerRecovery::REFUSED_CREDENTIALS]]]);
+    $commands->shouldReceive('kill')->once();
     $commands->shouldNotReceive('startRunner');
 
     pushRunnerLine($thread, 1, proxyRefusedResultLine());

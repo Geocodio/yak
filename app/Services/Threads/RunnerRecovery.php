@@ -116,8 +116,9 @@ class RunnerRecovery
     }
 
     /**
-     * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The restart issues a
-     * fresh placeholder and tells Claude to carry on; it counts toward the restart cap like any lost runner.
+     * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The first refusal of a
+     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. A second refusal fails
+     * the turn: a fresh placeholder did not help, so more restarts would not either.
      *
      * @param  list<object>  $events
      */
@@ -129,7 +130,16 @@ class RunnerRecovery
             return;
         }
 
+        $wasRefusedBefore = in_array(self::REFUSED_CREDENTIALS, array_column($run->runner_errors ?? [], 'error'), true);
         $this->failures->record($run, self::REFUSED_CREDENTIALS);
+
+        if ($wasRefusedBefore) {
+            $this->commands->kill($thread);
+            $this->fail($thread, $run, $this->failures->describe($run), $events);
+
+            return;
+        }
+
         $this->recover($thread, $events);
     }
 
