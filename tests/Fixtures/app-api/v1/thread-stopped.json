@@ -275,6 +275,7 @@
         "isWaitingForSetup": false,
         "kind": "yak_stopped",
         "nextStep": "Press Retry and Yak will try again.",
+        "stoppedAt": "2026-11-15T12:00:00+00:00",
         "summary": "Tests kept failing."
     },
     "teleport": {

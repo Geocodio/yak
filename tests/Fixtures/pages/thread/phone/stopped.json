@@ -602,7 +602,8 @@
             "nextStep": "Reply in the Slack thread, or press Retry, and Yak will try again.",
             "isWaitingForSetup": false,
             "isSandboxOutOfMemory": false,
-            "isRestartedForUpdate": false
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:00+00:00"
         },
         "actions": {
             "canStop": false,
@@ -619,7 +620,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "kq4v9h2a": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
+            "ha45a7cm": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],

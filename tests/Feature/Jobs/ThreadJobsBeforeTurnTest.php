@@ -14,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
 
@@ -158,6 +159,33 @@ it('a CI retry fetches, resets to the pushed head and cleans, in that order', fu
         ->and(array_column($context['sent'], 'command'))->toBe(['start_runner', 'turn'])
         ->and($context['sent'][0]['resume'])->toBe($session->session_id)
         ->and($context['sent'][1]['text'])->toContain('CI failed: test X');
+});
+
+it('a CI retry fetches its pushed branch again after a network blip', function () {
+    Queue::fake();
+    Sleep::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1', 'pr_opened_at' => now()]);
+    $context['shell']->failCommand("git fetch origin 'yak/ISSUE-1'", 'fatal: Could not resolve host: github.com', 128, times: 1);
+    $context['thread']->sessions()->create(['session_id' => 'sess_active', 'kind' => ThreadSessionKind::Main]);
+
+    (new RetryYakJob($context['task'], 'CI failed'))->handle();
+
+    expect($context['shell']->commandsMatching("git fetch origin 'yak/ISSUE-1'"))->toHaveCount(2);
+});
+
+it('a CI retry stops before the reset when its branch cannot be fetched', function () {
+    Queue::fake();
+    Sleep::fake();
+    $context = retryingRunYak(['branch_name' => 'yak/ISSUE-1', 'pr_opened_at' => now()]);
+    $context['shell']->failCommand("git fetch origin 'yak/ISSUE-1'", 'fatal: Could not resolve host: github.com', 128);
+    $context['thread']->sessions()->create(['session_id' => 'sess_active', 'kind' => ThreadSessionKind::Main]);
+
+    (new RetryYakJob($context['task'], 'CI failed'))->handle();
+
+    expect($context['shell']->commandsMatching('git reset --hard'))->toBe([])
+        ->and($context['sent'])->toBe([])
+        ->and($context['task']->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($context['task']->fresh()->error_log)->toContain('Could not fetch the branch yak/ISSUE-1');
 });
 
 it('a retry of a never-pushed branch only cleans and resumes the same session', function () {

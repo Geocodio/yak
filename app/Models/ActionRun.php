@@ -8,6 +8,7 @@ use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Jobs\Threads\ThreadActionJob;
 use App\Services\DeployDrain;
 use App\Services\Remote\RemoteAudience;
+use Closure;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -150,11 +151,21 @@ class ActionRun extends Model
     public const CANCELLED_MESSAGE = 'Cancelled before it started.';
 
     /**
-     * Ends a run that has not started working; its queued job finds it over and does nothing.
+     * Ends a run that has not started working; its queued job finds it over and does nothing. A run that already
+     * reported a step is left to finish: the check runs on the locked row, so it cannot race the job's first heartbeat.
      */
-    public function cancel(): void
+    public function cancel(): bool
     {
-        $this->finish(['status' => 'failed', 'message' => self::CANCELLED_MESSAGE, 'result' => ['reason' => 'cancelled']]);
+        $isCancelled = $this->updateWhilePending(
+            ['status' => 'failed', 'message' => self::CANCELLED_MESSAGE, 'result' => ['reason' => 'cancelled'], 'finished_at' => now()],
+            static fn (self $stored): bool => $stored->message === null,
+        );
+
+        if ($isCancelled) {
+            $this->notifyAudience();
+        }
+
+        return $isCancelled;
     }
 
     public function fail(string $message): void
@@ -176,13 +187,14 @@ class ActionRun extends Model
      * Writes the attributes only if the stored row is still pending, under a row lock.
      *
      * @param  array<string, mixed>  $attributes
+     * @param  ?Closure(self): bool  $allows  a further condition on the locked row
      */
-    private function updateWhilePending(array $attributes): bool
+    private function updateWhilePending(array $attributes, ?Closure $allows = null): bool
     {
-        return DB::transaction(function () use ($attributes): bool {
+        return DB::transaction(function () use ($attributes, $allows): bool {
             $stored = static::query()->lockForUpdate()->find($this->id);
 
-            if ($stored === null || $stored->status !== 'pending') {
+            if ($stored === null || $stored->status !== 'pending' || ($allows !== null && ! $allows($stored))) {
                 $this->forceFill($stored?->getAttributes() ?? [])->syncOriginal();
 
                 return false;

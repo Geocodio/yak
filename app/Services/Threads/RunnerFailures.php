@@ -46,6 +46,14 @@ class RunnerFailures
         $isSignal = preg_match('/^SIG[A-Z0-9]+$/', $label) === 1;
         $seconds = max(1, (int) CarbonImmutable::parse($errors[0]['at'])->diffInSeconds(CarbonImmutable::parse($errors[array_key_last($errors)]['at']), true));
 
+        if ($label === RunnerRecovery::REFUSED_CREDENTIALS) {
+            return [
+                'category' => 'proxy_rejected',
+                'summary' => 'Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.',
+                'detail' => implode("\n", array_map(fn (array $entry): string => $entry['at'] . ' ' . $entry['error'], $errors)),
+            ];
+        }
+
         $what = $isSignal ? "Claude Code was stopped by {$label}" : "Claude Code reported \"{$label}\"";
 
         return [

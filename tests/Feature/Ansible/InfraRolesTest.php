@@ -422,6 +422,13 @@ it('resolves DNS for Docker and the sandboxes through yak_dns_servers', function
         ->and($task['ansible.builtin.shell'])->toContain("printf 'server=%s\\n' {{ yak_dns_servers | join(' ') }}");
 });
 
+it('gives MariaDB two minutes to stop, also on a container that already runs', function () use ($ansibleYaml) {
+    $container = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Run MariaDB container')['community.docker.docker_container'];
+
+    expect($container['stop_timeout'])->toBe(120)
+        ->and($container['comparisons'])->toBe(['stop_timeout' => 'strict']);
+});
+
 it('lets only the sandbox bridge and the Yak container reach the auth proxy through ufw', function () use ($ansibleYaml) {
     $task = collect($ansibleYaml('ansible/roles/yak-broker/tasks/main.yml'))->firstWhere('name', 'Allow sandboxes and the Yak container to reach the auth proxy');
     $vars = $ansibleYaml('ansible/group_vars/yak.yml');
