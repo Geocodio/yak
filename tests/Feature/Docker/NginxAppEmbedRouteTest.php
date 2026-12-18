@@ -27,3 +27,7 @@ it('never serves dotfiles', function () {
 it('runs php-fpm without permission to run its pool as root', function () {
     expect(containerProcesses('web')['php-fpm']['command'])->toBe(['php-fpm', '-F']);
 });
+
+it('lets the browser revalidate files whose URL stays the same across builds', function () {
+    expect(file_get_contents(base_path('docker/nginx-locations.conf')))->toContain("location ^~ /vendor/ {\n    add_header Cache-Control \"no-cache\" always;");
+});
