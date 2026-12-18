@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 final class TaskStopSummary
 {
     /**
-     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool}|null
+     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}|null
      */
     public static function for(YakTask $task): ?array
     {
@@ -28,20 +28,24 @@ final class TaskStopSummary
 
         $kind = $isWaitingForSetup ? StopKind::YakRetrying : ($task->stop_kind ?? StopKind::YakStopped);
         $isSandboxOutOfMemory = TaskStop::isSandboxOutOfMemoryStop($task->stop_summary);
+        $isRestartedForUpdate = TaskStop::isRestartedForUpdateStop($task->error_log);
 
         return [
             'kind' => $kind->value,
             'summary' => $task->stop_summary ?: "Yak is waiting for this repository's setup to finish.",
             'detail' => $task->error_log !== null ? Str::limit($task->error_log, 2000) : null,
-            'nextStep' => self::nextStep($kind, $task->source, $isSandboxOutOfMemory),
+            'nextStep' => self::nextStep($kind, $task->source, $isSandboxOutOfMemory, $isRestartedForUpdate),
             'isWaitingForSetup' => $isWaitingForSetup,
             'isSandboxOutOfMemory' => $isSandboxOutOfMemory,
+            'isRestartedForUpdate' => $isRestartedForUpdate,
+            'stoppedAt' => $task->completed_at?->toIso8601String(),
         ];
     }
 
-    private static function nextStep(StopKind $kind, ?string $source, bool $isSandboxOutOfMemory): string
+    private static function nextStep(StopKind $kind, ?string $source, bool $isSandboxOutOfMemory, bool $isRestartedForUpdate): string
     {
         return match (true) {
+            $isRestartedForUpdate => 'Press Continue and Yak picks up from the saved changes.',
             $kind === StopKind::YakRetrying => 'Yak picks it back up on its own. Nothing needed from you.',
             $kind === StopKind::NeedsYou && ! in_array($source, ['linear', 'slack'], true) => 'Write your answer below and send it. Yak tries again with it.',
             $source === 'linear' => 'Reply in the Linear issue, or press Retry, and Yak will try again.',

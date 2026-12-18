@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -77,6 +78,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -234,6 +236,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -631,7 +634,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -648,7 +653,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "cvy7dhts": "message-1f6fd2ea-6236-4642-ab58-42cbfe396d44"
+            "rz3vwr9a": "message-6bd734a7-cd38-4c70-a6c7-12fed1c24131"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -756,6 +761,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -791,6 +797,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -1132,6 +1139,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -1174,6 +1182,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,

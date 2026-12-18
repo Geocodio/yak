@@ -9,6 +9,7 @@ use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\DeployDrain;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
@@ -131,6 +132,7 @@ class DrainForDeployCommand extends Command
 
     private function holdJobs(string $phase): void
     {
+        DeployDrain::markStarted();
         Cache::put(PausesDuringDrain::CACHE_KEY, $phase, now()->addSeconds(self::FLAG_SECONDS));
     }
 

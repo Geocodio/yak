@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -530,7 +531,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -547,7 +550,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "30mm9bfx": "message-bec95d0f-53bf-461b-828e-77feb77faa28"
+            "fb7r49j7": "message-c3b76a8f-79fe-41c8-9aad-2849e88afc1f"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -707,6 +710,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -742,6 +746,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

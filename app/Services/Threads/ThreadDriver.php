@@ -749,6 +749,12 @@ class ThreadDriver
 
         $run->save();
 
+        if ($change->failure?->kind === AccountFailureKind::ProxyRejected) {
+            $this->recovery->recoverFromRefusedCredentials($thread, $events);
+
+            return;
+        }
+
         $reason = $change->failure === null ? null : $this->blockReasonFor($change->failure);
 
         if ($reason !== null) {

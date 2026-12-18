@@ -28,6 +28,7 @@
         "operationsPanel": null,
         "setup": null,
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -375,7 +376,9 @@
             "detail": "Aut ipsum possimus consequuntur aliquam fugiat sit ratione. Aut aut necessitatibus adipisci nihil. Dolorem aliquid sint aut iure voluptates fuga libero cupiditate.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:00+00:00"
         },
         "actions": {
             "canStop": false,
@@ -421,6 +424,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -456,6 +460,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

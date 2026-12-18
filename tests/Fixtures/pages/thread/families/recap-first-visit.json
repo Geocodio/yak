@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -494,7 +495,9 @@
             "detail": "Repository 'vitae-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -511,7 +514,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "3vrze01r": "message-fef227fe-6505-4578-ba37-981fb5b0f7a7"
+            "kfadytyz": "message-6476b969-254a-4ac5-bee2-699856779205"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -597,6 +600,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -632,6 +636,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

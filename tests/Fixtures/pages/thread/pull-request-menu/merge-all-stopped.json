@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -219,6 +220,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -677,6 +679,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -733,6 +736,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -1060,6 +1064,7 @@
                     "number": 418,
                     "url": "https://github.com/acme/widgets/pull/418",
                     "title": "Change number 418",
+                    "titleHtml": "Change number 418",
                     "state": "merged",
                     "closedAt": "2026-03-02T09:30:00+00:00",
                     "ci": {
@@ -1085,12 +1090,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (this pull request) (merged)\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (this pull request) (merged)</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 418",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-418",
                     "isDraft": false,
                     "headSha": "418418418418418418418418abcdef01",
@@ -1115,7 +1118,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 2,
@@ -1125,6 +1129,7 @@
                     "number": 419,
                     "url": "https://github.com/acme/widgets/pull/419",
                     "title": "Change number 419",
+                    "titleHtml": "Change number 419",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -1150,12 +1155,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (merged)\n2. acme/web#419 Change number 419 (this pull request)\n   Merge after acme/api#418\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (merged)</li>\n<li>acme/web#419 Change number 419 (this pull request)<br>\nMerge after acme/api#418</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 419",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-419",
                     "isDraft": false,
                     "headSha": "419419419419419419419419abcdef01",
@@ -1216,7 +1219,8 @@
                                 "isYou": true
                             }
                         }
-                    }
+                    },
+                    "armedMerge": null
                 }
             ],
             "withoutPullRequest": [],
