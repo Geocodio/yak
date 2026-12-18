@@ -88,6 +88,68 @@ export type ThreadReviews = {
     events: ReviewEvent[];
     /** Addressing review feedback from the thread; absent while the thread holds no pull request. */
     address?: ReviewAddress;
+    /** What the Review tab shows of each pull request, in the order of `pullRequests`; absent with them. */
+    tabs?: ReviewTab[];
+};
+
+/** The one state a person reads of a review item. Mirrors `ThreadReviewTabData`. */
+export type ReviewItemState = 'decide' | 'open' | 'queued' | 'fixing' | 'fixed' | 'confirmed' | 'decided' | 'left' | 'wont_fix' | 'held' | 'withdrawn';
+
+/** One review item of the Review tab: a finding of Yak's or a teammate's request. Mirrors `ReviewTabItem`. */
+export type ReviewTabItem = {
+    key: string;
+    findingId: number | null;
+    /** The step of the open question card that asks about it. */
+    stepId: string | null;
+    severity: ReviewFindingLine['severity'] | null;
+    category: string | null;
+    isQuestion: boolean;
+    source: 'yak' | 'deep' | 'teammate';
+    authorLogin: string | null;
+    file: string | null;
+    line: number | null;
+    /** One sentence; inline code keeps its backticks. */
+    sentence: string;
+    foundIn: { kind: 'round' | 'deep' | 'github'; round: number | null };
+    state: ReviewItemState;
+    /** Yak's one line of why, from its plan. */
+    reason: string | null;
+    sha: string | null;
+    commitUrl: string | null;
+    confirmedInRound: number | null;
+    answer: { choices: string[]; note: string | null; byName: string } | null;
+    reply: { body: string; status: string } | null;
+    proof: 'reproduced' | 'traced' | null;
+    rating: FindingRating | null;
+};
+
+/** A review round or a deep review. Mirrors `ReviewTabRound`. */
+export type ReviewTabRound = {
+    key: string;
+    kind: 'round' | 'deep';
+    number: number;
+    at: string;
+    sha: string | null;
+    scope: string | null;
+    state: 'done' | 'running' | 'held' | 'failed';
+    verdict: string | null;
+    summary: string;
+    counts: { found: number; mustFix: number; shouldFix: number; nits: number; questions: number; confirmed: number; proved: number; withdrawn: number };
+    githubUrl: string | null;
+};
+
+/** A commit Yak pushed for review items. Mirrors `ReviewTabCommit`. */
+export type ReviewTabCommit = { sha: string; url: string; at: string; itemKeys: string[] };
+
+/** Mirrors `ReviewTab` in `ThreadReviewTabData`. */
+export type ReviewTab = {
+    url: string;
+    number: number;
+    repo: string;
+    items: ReviewTabItem[];
+    rounds: ReviewTabRound[];
+    commits: ReviewTabCommit[];
+    checks: { state: 'passed' | 'failed' | 'running' | 'none'; passed: number; total: number };
 };
 
 /** A finding a review question is about. Mirrors `AddressFinding` in `ThreadReviewAddressData`. */
@@ -108,13 +170,20 @@ export type AddressStep = {
     /** "#214 · Export": the header, with the pull request on a thread with several. */
     label: string;
     question: string;
+    /** What Yak found, in plain words. */
+    found: string | null;
+    /** Why it matters. */
     why: string | null;
+    /** Why Yak recommends the option it marked. */
+    recommendation: string | null;
     /** Yak added the step after the card first showed. */
     isNew: boolean;
     /** Set when Yak withdrew the step; the card shows the reason and takes no answer. */
     removedReason: string | null;
     multiSelect: boolean;
-    options: { label: string; description: string; recommended: boolean }[];
+    /** `description` says what would happen; `example` is a short concrete result, or empty. */
+    options: { label: string; example: string; description: string; recommended: boolean }[];
+    /** `other` is the note the person wrote under the options. */
     answer: { choices: string[]; other: string | null; byName: string; at: string } | null;
     finding: AddressFinding | null;
 };
