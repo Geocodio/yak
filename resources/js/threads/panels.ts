@@ -100,14 +100,17 @@ export type PanelProps = {
     onPersonNavigate?: () => void;
 };
 
+/** What the page knows beyond the thread that a dock panel's visibility may read. */
+export type DockPage = { hasReviews: boolean };
+
 export type Panel = {
     id: string;
     label: string;
     /** Ascending; ties keep registration order. */
     order: number;
     component: ComponentType<PanelProps>;
-    /** Hides the panel for threads it does not apply to. */
-    visible: (thread: ThreadData) => boolean;
+    /** Hides the panel for threads it does not apply to. `page` says what the page knows beyond the thread. */
+    visible: (thread: ThreadData, page: DockPage) => boolean;
     /** A component that renders its own count (or nothing) beside the label. */
     badge?: ComponentType<{ thread: ThreadData; diff?: ThreadDiffSummary | null }>;
 };
@@ -134,14 +137,14 @@ export function registerDockPanel(panel: Panel): void {
     dockPanels.set(panel.id, panel);
 }
 
-function visibleEntries<T extends { order: number; visible: (thread: ThreadData) => boolean }>(registry: Map<string, T>, thread: ThreadData): T[] {
-    return [...registry.values()].filter((entry) => entry.visible(thread)).sort((a, b) => a.order - b.order);
+function visibleEntries<T extends { order: number; visible: (thread: ThreadData, page: DockPage) => boolean }>(registry: Map<string, T>, thread: ThreadData, page: DockPage = { hasReviews: false }): T[] {
+    return [...registry.values()].filter((entry) => entry.visible(thread, page)).sort((a, b) => a.order - b.order);
 }
 
 export function overviewSectionsFor(thread: ThreadData): OverviewSection[] {
     return visibleEntries(overviewSections, thread);
 }
 
-export function dockPanelsFor(thread: ThreadData): Panel[] {
-    return thread.hasRepository ? visibleEntries(dockPanels, thread) : [];
+export function dockPanelsFor(thread: ThreadData, page: DockPage = { hasReviews: false }): Panel[] {
+    return thread.hasRepository ? visibleEntries(dockPanels, thread, page) : [];
 }

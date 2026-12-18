@@ -21,4 +21,4 @@ function ReviewBadge() {
     return badge.kind === 'alert' ? <span className="text-warn">!</span> : <span className="text-accent-text">{badge.count}</span>;
 }
 
-registerDockPanel({ id: 'review', label: 'Review', order: 60, component: ReviewPanel, visible: (thread) => thread.pullRequestCount > 0, badge: ReviewBadge });
+registerDockPanel({ id: 'review', label: 'Review', order: 60, component: ReviewPanel, visible: (thread, page) => page.hasReviews || thread.pullRequestCount > 0, badge: ReviewBadge });

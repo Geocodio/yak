@@ -114,11 +114,11 @@ export function ReviewBar({ threadId, reviews, diff, isTabOpen, onOpenReview, on
                 <span className={cn('grid size-7 flex-none place-items-center rounded-[8px]', TILE[bar.tone])} aria-hidden>
                     <Icon size={16} />
                 </span>
-                <div className="min-w-0 flex-1 text-[13.5px] leading-5 text-body" data-testid="review-bar-status">
+                <div className="min-w-[13rem] flex-1 text-[13.5px] leading-5 text-body" data-testid="review-bar-status">
                     <strong className="font-semibold">{bar.lead.replace(/\.$/, `${others}.`)}</strong> {bar.rest}
                     {(bar.sub !== '' || views.length > 1) && <div className="text-[12.5px] leading-[18px] text-muted">{views.length > 1 ? `${views.length} pull requests in this thread` : bar.sub}</div>}
                 </div>
-                <div className="flex flex-none items-center gap-1.5">
+                <div className="ml-auto flex flex-none items-center gap-1.5">
                     {isDeciding && (
                         <button type="button" aria-label="Collapse" onClick={() => setIsOpen(false)} className="grid size-8 cursor-pointer place-items-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="review-bar-collapse">
                             <ChevronDown size={16} aria-hidden />

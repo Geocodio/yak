@@ -227,7 +227,7 @@ export default function Show({ thread, hasFailed, accessRequests, canDrive, diff
     const stack = useMemo(() => (loadedStack === null ? null : { ...loadedStack, children: overlayChildren(loadedStack.children, liveChildren) }), [loadedStack, liveChildren]);
     const ownState = stack?.boardStates?.[thread.id];
     const takenOver = ownState?.takenOver ?? null;
-    const dockPanels = dockPanelsFor(thread);
+    const dockPanels = dockPanelsFor(thread, { hasReviews: (reviews?.pullRequests.length ?? 0) > 0 });
     const dock = useDockState();
     const [following, setFollowing] = useState<number | null>(null);
     const isFollowOpening = useRef(false);
