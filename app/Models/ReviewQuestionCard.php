@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonImmutable;
+use Database\Factories\ReviewQuestionCardFactory;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * The review question card of a thread, kept on the server so every person who drives the thread sees and answers the
+ * same card. Steps can be added (they show as new) and removed (they keep a one-line reason); an answer stays when the
+ * steps change. Each change raises the version.
+ *
+ * @phpstan-type ReviewQuestionOption array{label: string, description: string, recommended: bool}
+ * @phpstan-type ReviewQuestionAnswer array{choices: list<string>, other: ?string, byUserId: int, byName: string, at: string}
+ * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, why: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer}
+ *
+ * @property int $id
+ * @property int $thread_id
+ * @property int|null $task_run_id
+ * @property int $version
+ * @property list<ReviewQuestionStep> $steps
+ * @property string $state open, sent or closed
+ * @property string|null $closed_reason
+ * @property CarbonImmutable|null $sent_at
+ * @property int|null $sent_by_user_id
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+class ReviewQuestionCard extends Model
+{
+    /** @use HasFactory<ReviewQuestionCardFactory> */
+    use HasFactory;
+
+    protected $guarded = [];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'steps' => 'array',
+            'sent_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * The steps that still stand.
+     *
+     * @return list<ReviewQuestionStep>
+     */
+    public function currentSteps(): array
+    {
+        return array_values(array_filter($this->steps, fn (array $step): bool => $step['removedReason'] === null));
+    }
+}

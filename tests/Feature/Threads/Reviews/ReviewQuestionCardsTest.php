@@ -1,0 +1,114 @@
+<?php
+
+use App\DataTransferObjects\ThreadMessageInput;
+use App\DataTransferObjects\ThreadMessageResult;
+use App\Enums\ThreadVisibility;
+use App\Exceptions\ThreadActionRefused;
+use App\Models\ReviewQuestionCard;
+use App\Models\User;
+use App\Services\Threads\Reviews\ReviewQuestionCards;
+use App\Services\Threads\ThreadMessageSender;
+
+require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
+
+beforeEach(function (): void {
+    ['thread' => $this->thread, 'jane' => $this->jane] = addressScenario();
+    $this->cards = app(ReviewQuestionCards::class);
+});
+
+/** @return array<string, mixed> */
+function reviewStep(string $header, string $item = 'finding:1'): array
+{
+    return ['header' => $header, 'question' => "What about {$header}?", 'item' => $item, 'pr' => 214, 'why' => 'Two reasonable answers.', 'options' => [
+        ['label' => 'Stream it', 'description' => 'Low memory.', 'recommended' => true],
+        ['label' => 'Leave it', 'description' => ''],
+    ]];
+}
+
+it('keeps the card on the server, versions it and marks steps added later as new', function (): void {
+    expect($this->cards->ask($this->thread, null, [reviewStep('Export')]))->toBe(['s1']);
+
+    $card = $this->cards->open($this->thread);
+    expect($card->version)->toBe(1)
+        ->and($card->steps[0]['options'][0]['recommended'])->toBeTrue()
+        ->and($card->steps[0]['why'])->toBe('Two reasonable answers.');
+
+    expect($this->cards->ask($this->thread, null, [reviewStep('Archived teams', 'finding:2')]))->toBe(['s2']);
+
+    $card->refresh();
+    expect($card->version)->toBe(2)
+        ->and($card->steps[1]['addedInVersion'])->toBe(2)
+        ->and($card->steps[0]['addedInVersion'])->toBe(1);
+});
+
+it('keeps answers when steps are added or removed, and refuses an answer to a removed step', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('Export'), reviewStep('Archived', 'finding:2')]);
+    $card = $this->cards->open($this->thread);
+    $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it']]]);
+
+    expect($this->cards->removeFor($this->thread, 'finding:2', 'Deep review withdrew this finding.'))->toBe(1);
+    $this->cards->ask($this->thread, null, [reviewStep('Header row', 'thread:9')]);
+
+    $card->refresh();
+    expect($card->steps[0]['answer'])->toMatchArray(['choices' => ['Stream it'], 'byName' => 'Jane Cooper'])
+        ->and($card->steps[1]['removedReason'])->toBe('Deep review withdrew this finding.')
+        ->and($card->currentSteps())->toHaveCount(2)
+        ->and($card->version)->toBe(3);
+
+    expect(fn () => $this->cards->answer($card, $this->jane, ['s2' => ['choices' => ['Leave it']]]))
+        ->toThrow(ThreadActionRefused::class, 'That question is no longer asked: Deep review withdrew this finding.');
+});
+
+it('lets anyone who can drive the thread answer, and records who did', function (): void {
+    $this->thread->update(['visibility' => ThreadVisibility::Team]);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $this->cards->ask($this->thread, null, [reviewStep('Export')]);
+    $card = $this->cards->open($this->thread);
+
+    $this->actingAs($priya)
+        ->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['Leave it'], 'other' => 'Only for now.']]])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($card->refresh()->steps[0]['answer'])->toMatchArray(['choices' => ['Leave it'], 'other' => 'Only for now.', 'byName' => 'Priya Shah', 'byUserId' => $priya->id]);
+});
+
+it('refuses people who cannot drive the thread', function (): void {
+    $this->thread->update(['visibility' => ThreadVisibility::Private]);
+    $this->cards->ask($this->thread, null, [reviewStep('Export')]);
+    $card = $this->cards->open($this->thread);
+    $stranger = User::factory()->create();
+
+    $response = $this->actingAs($stranger)->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['Leave it']]]]);
+
+    expect($response->status())->toBeIn([403, 404]);
+    expect($card->refresh()->steps[0]['answer'])->toBeNull();
+});
+
+it('sends the answers into the thread, and only once the sender saw the current version', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('Export')]);
+    $card = $this->cards->open($this->thread);
+    $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it']]]);
+    $this->cards->ask($this->thread, null, [reviewStep('Header', 'thread:3')]);
+
+    $this->mock(ThreadMessageSender::class, function ($mock): void {
+        $mock->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => str_contains($input->text, '[s1 finding:1] #214 · Export: What about Export? → Stream it (answered by Jane Cooper)')
+            && str_contains($input->text, '[s2 thread:3] #214 · Header')
+            && $input->answeredQuestions['questions'][0]['options'][0]['chosen'] === true
+            && $input->intent === null)->andReturn(new ThreadMessageResult('sent', 'u', null));
+    });
+
+    $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 1])
+        ->assertSessionHasErrors(['answers' => 'Yak changed the questions. Look at the new ones, then send.']);
+
+    $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 2])->assertSessionHasNoErrors();
+
+    expect($card->refresh()->state)->toBe('sent')->and($card->sent_by_user_id)->toBe($this->jane->id);
+});
+
+it('answers 404 while thread reviews are off', function (): void {
+    $card = ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id]);
+    config()->set('yak.pr_review.thread_reviews', false);
+
+    $this->actingAs($this->jane)->post(route('threads.review-questions.answer', [$this->thread, $card]), ['answers' => ['s1' => ['choices' => ['CSV']]]])->assertNotFound();
+});

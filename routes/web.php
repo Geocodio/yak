@@ -155,6 +155,7 @@ use App\Http\Controllers\Threads\ThreadRepositoryAccessController;
 use App\Http\Controllers\Threads\ThreadRepositoryAnswerController;
 use App\Http\Controllers\Threads\ThreadRepositoryController;
 use App\Http\Controllers\Threads\ThreadRepositoryProgressController;
+use App\Http\Controllers\Threads\ThreadReviewAddressController;
 use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
 use App\Http\Controllers\Threads\ThreadRunNextController;
@@ -578,6 +579,26 @@ Route::middleware(['auth'])->group(function () {
     Route::get('threads/{thread}/reviews/{number}/range', [ThreadReviewCodeController::class, 'range'])
         ->name('threads.reviews.range')
         ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/reviews/address', [ThreadReviewAddressController::class, 'address'])
+        ->name('threads.reviews.address');
+    Route::post('threads/{thread}/reviews/{number}/apply', [ThreadReviewAddressController::class, 'apply'])
+        ->name('threads.reviews.apply')
+        ->where(['number' => '[0-9]+']);
+    Route::post('threads/{thread}/review-questions/{card}/answers', [ThreadReviewAddressController::class, 'answer'])
+        ->name('threads.review-questions.answer')
+        ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/review-questions/{card}/send', [ThreadReviewAddressController::class, 'send'])
+        ->name('threads.review-questions.send')
+        ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
+        ->name('threads.review-items.take-off')
+        ->where(['item' => '[0-9]+']);
+    Route::put('threads/{thread}/review-items/{item}/reply', [ThreadReviewAddressController::class, 'updateReply'])
+        ->name('threads.review-items.reply.update')
+        ->where(['item' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items/{item}/reply', [ThreadReviewAddressController::class, 'postReply'])
+        ->name('threads.review-items.reply.post')
+        ->where(['item' => '[0-9]+']);
     Route::get('threads/{thread}/runs/{run}/log', [ThreadRunLogController::class, 'show'])
         ->name('threads.runs.log')
         ->where(['run' => '[0-9]+']);

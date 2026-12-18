@@ -12,6 +12,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Services\Threads\ThreadReviews;
 use App\Support\Markdown;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,7 @@ use Illuminate\Support\Str;
  * row: `tone` is null until a review exists, and `activity` says what Yak is doing now.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type ReviewAddress from ThreadReviewAddressData
  *
  * @phpstan-type ReviewGlyph array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}
  * @phpstan-type ReviewFindingLine array{id: int, severity: string, isQuestion: bool, file: string, line: int, body: string, proof: ?string}
@@ -78,7 +80,7 @@ final class ThreadReviewsData
     private const SEVERITY_ORDER = ['must_fix' => 0, 'should_fix' => 1, 'consider' => 2];
 
     /**
-     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>}
+     * @return array{pullRequests: list<PullRequestReviewStatus>, events: list<ReviewEvent>, address?: ReviewAddress}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -114,7 +116,10 @@ final class ThreadReviewsData
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
-        return ['pullRequests' => $pullRequests, 'events' => $events];
+        // Addressing feedback from the thread exists only while thread reviews are on; with them off the prop is unchanged.
+        return ThreadReviewFlow::enabled()
+            ? ['pullRequests' => $pullRequests, 'events' => $events, 'address' => ThreadReviewAddressData::for($thread, $viewer, $rows, $events)]
+            : ['pullRequests' => $pullRequests, 'events' => $events];
     }
 
     /**
