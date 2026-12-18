@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -234,6 +235,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -640,6 +642,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -706,6 +709,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -956,6 +960,7 @@
                     "number": 418,
                     "url": "https://github.com/acme/widgets/pull/418",
                     "title": "Change number 418",
+                    "titleHtml": "Change number 418",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -981,12 +986,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (this pull request)\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (this pull request)</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 418",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-418",
                     "isDraft": false,
                     "headSha": "418418418418418418418418abcdef01",
@@ -1030,7 +1033,8 @@
                         "defaultMethod": "squash",
                         "deletesBranchOnMerge": true
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 2,
@@ -1040,6 +1044,7 @@
                     "number": 419,
                     "url": "https://github.com/acme/widgets/pull/419",
                     "title": "Change number 419",
+                    "titleHtml": "Change number 419",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -1069,12 +1074,10 @@
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418\n2. acme/web#419 Change number 419 (this pull request)\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418</li>\n<li>acme/web#419 Change number 419 (this pull request)<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 419",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-419",
                     "isDraft": true,
                     "headSha": "419419419419419419419419abcdef01",
@@ -1118,7 +1121,8 @@
                         "defaultMethod": "squash",
                         "deletesBranchOnMerge": true
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 3,
@@ -1128,6 +1132,7 @@
                     "number": 420,
                     "url": "https://github.com/acme/widgets/pull/420",
                     "title": "Change number 420",
+                    "titleHtml": "Change number 420",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -1157,12 +1162,10 @@
                     },
                     "siblingBlock": "### Related pull requests\n\nThis change spans 3 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n3. acme/docs#420 Change number 420 (this pull request)\n   Merge after acme/web#419\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 3 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n<li>acme/docs#420 Change number 420 (this pull request)<br>\nMerge after acme/web#419</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 420",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-420",
                     "isDraft": false,
                     "headSha": "420420420420420420420420abcdef01",
@@ -1206,7 +1209,8 @@
                         "defaultMethod": "squash",
                         "deletesBranchOnMerge": true
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 }
             ],
             "withoutPullRequest": [],

@@ -270,6 +270,7 @@
     "stackParent": null,
     "stopped": {
         "detail": "The test suite failed three times.",
+        "isRestartedForUpdate": false,
         "isSandboxOutOfMemory": false,
         "isWaitingForSetup": false,
         "kind": "yak_stopped",

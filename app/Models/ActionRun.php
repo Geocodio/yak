@@ -6,6 +6,7 @@ use App\Jobs\Settings\RunSkillActionJob;
 use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Jobs\Threads\ThreadActionJob;
+use App\Services\DeployDrain;
 use App\Services\Remote\RemoteAudience;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
@@ -116,9 +117,13 @@ class ActionRun extends Model
         return self::STALE_AFTER_SECONDS;
     }
 
+    /**
+     * A run silent for longer than its job's timeout is lost, unless Yak is updating: its job waits in the queue.
+     */
     public function isStale(): bool
     {
         return $this->status === 'pending'
+            && ! DeployDrain::isHoldingWork()
             && ($this->heartbeat_at ?? $this->created_at)->lt(now()->subSeconds(self::staleAfterSeconds($this->kind)));
     }
 
@@ -140,6 +145,16 @@ class ActionRun extends Model
     public function succeed(array $result = []): void
     {
         $this->finish(['status' => 'done', 'result' => $result, 'message' => null]);
+    }
+
+    public const CANCELLED_MESSAGE = 'Cancelled before it started.';
+
+    /**
+     * Ends a run that has not started working; its queued job finds it over and does nothing.
+     */
+    public function cancel(): void
+    {
+        $this->finish(['status' => 'failed', 'message' => self::CANCELLED_MESSAGE, 'result' => ['reason' => 'cancelled']]);
     }
 
     public function fail(string $message): void

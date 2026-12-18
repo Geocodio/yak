@@ -170,6 +170,7 @@ use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
 use App\Http\Controllers\VideoThemeAssetController;
 use App\Http\Controllers\WalkthroughController;
+use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
 use App\Mcp\Servers\YakServer;
@@ -336,6 +337,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('observations', ObservationController::class)->name('observations');
 
+    Route::get('yak-update', YakUpdateController::class)->name('yak-update');
     Route::get('changelog', [ChangelogController::class, 'index'])->name('changelog');
     Route::get('changelog/latest', [ChangelogController::class, 'latest'])->name('changelog.latest');
     Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
@@ -490,6 +492,7 @@ Route::middleware(['auth'])->group(function () {
         Route::patch('threads/{thread}/checklist/{position}', [ThreadChecklistController::class, 'update'])->whereNumber('position')->name('threads.checklist.update');
         Route::post('threads/{thread}/repository-answer', ThreadRepositoryAnswerController::class)->name('threads.repository-answer.store');
         Route::post('threads/{thread}/retry', [ThreadTaskActionController::class, 'retry'])->name('threads.retry');
+        Route::delete('threads/{thread}/retry', [ThreadTaskActionController::class, 'cancelRetry'])->name('threads.cancel-retry');
         Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
         Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');

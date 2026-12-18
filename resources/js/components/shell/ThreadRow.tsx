@@ -124,6 +124,9 @@ function StatusLine({ row }: { row: ThreadListRow }) {
             </span>
         );
     }
+    if (row.isPausedForUpdate) {
+        return <span className="truncate text-warn" data-testid={`thread-paused-update-${row.id}`}>Paused for update</span>;
+    }
     if (row.status === 'waiting_for_repository') {
         return <span className="truncate" data-testid={`thread-waiting-repository-${row.id}`}>{STATUS_TEXT[row.status]}</span>;
     }

@@ -34,6 +34,7 @@ use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadView;
+use App\Services\DeployDrain;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\SlashCommands;
@@ -85,6 +86,7 @@ class ThreadController extends Controller
             'agents' => ThreadAgentsData::for($thread),
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
             'board' => ThreadBoardData::for($thread, $viewer),
+            'isPausedForUpdate' => DeployDrain::holdsEverything() && $page['composer']['state'] === 'working',
             'hasFailed' => $page['request']['status']['key'] === 'stopped' && ThreadRequestStatus::hasFailed($thread),
             'steps' => $thread->steps ?? [],
             'checklist' => ThreadChecklistData::for($thread, $viewer),

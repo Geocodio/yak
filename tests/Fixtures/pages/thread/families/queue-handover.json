@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -653,7 +655,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "pc370kgg": "message-eff77359-b948-4ea8-949c-134be6ff29df"
+            "pm4gah6y": "message-b527acc0-c8a6-4395-be29-8e575dcc9e70"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -724,6 +726,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -759,6 +762,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

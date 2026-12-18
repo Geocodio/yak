@@ -134,6 +134,7 @@
         },
         "version": null,
         "changelogUnread": true,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -222,6 +223,7 @@
         "setup",
         "version",
         "changelogUnread",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
