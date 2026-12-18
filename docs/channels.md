@@ -135,7 +135,7 @@ The GitHub App subscribes to:
 - `issue_comment.created`: `/yak` follow-up comments on an open PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
-- `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak
+- `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak. After that, run `php artisan yak:sync-teammate-reviews` once so pull requests that were already open show their teammates' reviews
 - `push`: refreshes branch preview deployments and re-reads `.yak/` when the default branch moves
 - `delete`: tears down branch preview deployments
 - `repository.renamed` / `repository.transferred`: keeps Yak's record of where the repo lives on GitHub current
