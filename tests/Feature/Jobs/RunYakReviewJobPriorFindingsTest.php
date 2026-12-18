@@ -301,3 +301,13 @@ it('resolves the threads of fixed and withdrawn findings after the reply, and le
     expect($events)->toBe(['reply 1001', 'reply 1002', 'reply 1003', 'resolve A', 'resolve B'])
         ->and($task->fresh()->status)->toBe(TaskStatus::Success);
 });
+
+it('leaves an answered fix it did not look at again for a later review to confirm', function () {
+    [$task] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldReceive('replyToReviewComment')->andReturn(['id' => 70_000])));
+    PrReviewComment::where('github_comment_id', 1003)->update(['resolution_status' => 'fixed', 'resolution_reply_github_id' => 99]);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect(PrReviewComment::where('github_comment_id', 1003)->first())->resolution_status->toBe('fixed')->resolved_in_review_id->toBeNull()
+        ->and(PrReviewComment::where('github_comment_id', 1001)->first()->resolved_in_review_id)->not->toBeNull();
+});

@@ -746,6 +746,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $priorFindings = $parsed->priorFindings;
         $rollupLine = '';
+        // Answered fixes this review did not look at again: they wait for a review that confirms them.
+        $unconfirmed = [];
 
         if ($priorFindings !== []) {
             // Threads of findings that no longer apply (fixed or withdrawn) are resolved once the reply is on them.
@@ -772,6 +774,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 }
 
                 if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_UNTOUCHED) {
+                    $unconfirmed[] = $pf->commentId;
+
                     continue;
                 }
 
@@ -1076,6 +1080,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         if ($priorFindings !== []) {
             PrReviewComment::query()
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
+                ->whereNotIn('github_comment_id', $unconfirmed)
                 ->whereNull('resolved_in_review_id')
                 ->update(['resolved_in_review_id' => $review->id]);
         }
