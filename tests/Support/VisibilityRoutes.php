@@ -274,7 +274,7 @@ class VisibilityRoutes
             'changelog', 'changelog.latest', 'changelog.dismiss',
             // Whether Yak is updating is the same for everyone and holds no thread data.
             'yak-update',
-            'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',
+            'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.default-thread-visibility.update', 'profile.email-addresses.store',
             'profile.email-addresses.destroy', 'profile.email-addresses.resend', 'verification.resend', 'account.destroy',
             'email-addresses.confirm.show', 'email-addresses.confirm',
             'video-theme.logo', 'video-theme.sample',

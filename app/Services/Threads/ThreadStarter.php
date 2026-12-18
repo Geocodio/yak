@@ -72,6 +72,7 @@ class ThreadStarter
         ?Thread $follows = null,
         ?ExistingWork $existingWork = null,
         ?PendingExistingWork $pendingExistingWork = null,
+        bool $isPublishConfirmed = false,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
@@ -103,7 +104,7 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -111,6 +112,7 @@ class ThreadStarter
                 'kind' => ThreadKind::General,
                 'source' => $source,
                 'visibility' => $visibility,
+                'publish_acknowledged_at' => $isPublishConfirmed ? now() : null,
                 'automation_run_id' => $automationRunId,
                 'created_by_user_id' => $starter->id,
                 'owner_user_id' => $starter->id,

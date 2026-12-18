@@ -266,9 +266,14 @@ class ConnectionSensitivity
             return false;
         }
 
-        ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connection->id], ['first_used_by_user_id' => $person?->id]);
+        $use = ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connection->id], ['first_used_by_user_id' => $person?->id]);
 
         if ($root->visibility === ThreadVisibility::Private) {
+            // A thread made private by choice publishes freely; sensitive data entering it needs the owner's confirmation again.
+            if ($use->wasRecentlyCreated) {
+                Thread::query()->withoutGlobalScopes()->whereKey($this->familyIds($root))->update(['publish_acknowledged_at' => null]);
+            }
+
             return true;
         }
 
