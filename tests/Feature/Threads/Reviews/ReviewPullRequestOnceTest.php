@@ -1,6 +1,8 @@
 <?php
 
+use App\Actions\EnqueuePrReview;
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Jobs\Threads\ReviewPullRequestOnceJob;
 use App\Models\ActionRun;
@@ -90,4 +92,22 @@ it('refuses a draft', function (): void {
     $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
 
     expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not review this pull request: draft PR.');
+});
+
+it('refuses a pull request that is skipped for two reasons, and the enqueue never lets one bypassed reason hide another', function (): void {
+    Bus::fake()->except(ReviewPullRequestOnceJob::class);
+    $this->repository->update(['pr_review_enabled' => true]);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->jane), 'write');
+    $twoReasons = ['user' => ['login' => 'outsider', 'id' => 9], 'head' => ['repo' => ['full_name' => 'outsider/app']]];
+    onceGitHubPullRequest($twoReasons);
+
+    $this->actingAs($this->jane)->post(route('threads.reviews.once', [$this->thread, 214]), ['repo' => 'acme/app']);
+
+    expect(ActionRun::query()->latest('id')->first()->message)->toBe('Yak will not review this pull request: the author is not a linked Yak user and has no write access.')
+        ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
+
+    $pullRequest = app(GitHubAppService::class)->getPullRequest(42, 'acme/app', 214);
+    expect(app(EnqueuePrReview::class)->skipCodes($this->repository, $pullRequest))->toBe([ReviewSkipCode::Fork, ReviewSkipCode::AuthorNotAllowed])
+        ->and(app(EnqueuePrReview::class)->dispatch($this->repository, $pullRequest, 'full', null, ReviewSkipCode::Fork))->toBeNull()
+        ->and(YakTask::query()->where('mode', TaskMode::Review)->count())->toBe(0);
 });

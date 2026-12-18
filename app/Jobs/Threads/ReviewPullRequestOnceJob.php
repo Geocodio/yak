@@ -53,17 +53,13 @@ class ReviewPullRequestOnceJob extends ThreadActionJob
         }
 
         $enqueue = app(EnqueuePrReview::class);
-        $skip = $enqueue->skipCode($repository, $pullRequest);
-        $refusal = (bool) ($pullRequest['draft'] ?? false) ? ReviewSkipCode::Draft : ($skip === ReviewSkipCode::RepositoryInactive ? $skip : null);
+        $reasons = $enqueue->skipCodes($repository, $pullRequest);
+        $skip = $reasons[0] ?? null;
+        // Only one reason is ignored; a draft, an inactive repository or any second reason refuses the review.
+        $refusal = (bool) ($pullRequest['draft'] ?? false) ? ReviewSkipCode::Draft : ($skip === ReviewSkipCode::RepositoryInactive ? $skip : $reasons[1] ?? null);
 
         if ($refusal !== null) {
             throw self::refused("Yak will not review this pull request: {$refusal->message()}.");
-        }
-
-        $originSkip = $enqueue->originSkipCode($repository, $pullRequest);
-
-        if ($originSkip !== null && $originSkip !== $skip) {
-            throw self::refused("Yak will not review this pull request: {$originSkip->message()}.");
         }
 
         if ($enqueue->dispatch($repository, $pullRequest, 'full', null, $skip) === null) {

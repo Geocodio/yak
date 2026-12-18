@@ -22,9 +22,8 @@ class EnqueuePrReview
      */
     public function __invoke(Repository $repository, array $prPayload, string $reviewScope, ?string $incrementalBaseSha = null, ?ReviewSkipCode $bypass = null): ?YakTask
     {
-        $originSkip = $this->originSkipCode($repository, $prPayload);
-
-        if ($originSkip !== null && $originSkip !== $bypass) {
+        // Fails closed: a bypassed reason never hides another one.
+        if (array_diff(array_map(fn (ReviewSkipCode $code): string => $code->value, $this->originSkipCodes($repository, $prPayload)), [$bypass?->value]) !== []) {
             return null;
         }
 
@@ -87,23 +86,25 @@ class EnqueuePrReview
      */
     public function skipCode(Repository $repository, array $pr): ?ReviewSkipCode
     {
-        if (! $repository->is_active) {
-            return ReviewSkipCode::RepositoryInactive;
-        }
+        return $this->skipCodes($repository, $pr)[0] ?? null;
+    }
 
-        if (! $repository->settings()->reviewEnabled()) {
-            return ReviewSkipCode::ReviewDisabled;
-        }
-
-        if ((bool) ($pr['draft'] ?? false)) {
-            return ReviewSkipCode::Draft;
-        }
-
-        if (! config('yak.pr_review.self_review_enabled') && YakPullRequests::isYaks($repository->github_full_name, (int) ($pr['number'] ?? 0), (string) ($pr['user']['login'] ?? ''))) {
-            return ReviewSkipCode::YakAuthoredSelfReviewOff;
-        }
-
-        return $this->originSkipCode($repository, $pr);
+    /**
+     * Every reason a pull request must not be reviewed, in the order `skipCode()` gives the first of them. A review a
+     * person asked for once may ignore one reason, never another one hidden behind it.
+     *
+     * @param  array<string, mixed>  $pr
+     * @return list<ReviewSkipCode>
+     */
+    public function skipCodes(Repository $repository, array $pr): array
+    {
+        return [
+            ...(! $repository->is_active ? [ReviewSkipCode::RepositoryInactive] : []),
+            ...(! $repository->settings()->reviewEnabled() ? [ReviewSkipCode::ReviewDisabled] : []),
+            ...((bool) ($pr['draft'] ?? false) ? [ReviewSkipCode::Draft] : []),
+            ...(! config('yak.pr_review.self_review_enabled') && YakPullRequests::isYaks($repository->github_full_name, (int) ($pr['number'] ?? 0), (string) ($pr['user']['login'] ?? '')) ? [ReviewSkipCode::YakAuthoredSelfReviewOff] : []),
+            ...$this->originSkipCodes($repository, $pr),
+        ];
     }
 
     /**
@@ -122,23 +123,27 @@ class EnqueuePrReview
      */
     public function originSkipCode(Repository $repository, array $pr): ?ReviewSkipCode
     {
-        if ($repository->opensFromFork($pr)) {
-            return ReviewSkipCode::Fork;
-        }
+        return $this->originSkipCodes($repository, $pr)[0] ?? null;
+    }
 
+    /**
+     * Every reason the origin of a pull request keeps it from a review: a fork, a bot in a public repository, an author
+     * who is not allowed. Empty when it may be reviewed.
+     *
+     * @param  array<string, mixed>  $pr
+     * @return list<ReviewSkipCode>
+     */
+    public function originSkipCodes(Repository $repository, array $pr): array
+    {
         $author = (array) ($pr['user'] ?? []);
         $login = (string) ($author['login'] ?? '');
         $isBot = ($author['type'] ?? null) === 'Bot' || str_ends_with($login, '[bot]');
 
-        if ($isBot && $repository->isPublicOnGitHub()) {
-            return ReviewSkipCode::BotInPublicRepository;
-        }
-
-        if (! $isBot && ! app(AllowedPeople::class)->permits($repository->github_full_name, $author)) {
-            return ReviewSkipCode::AuthorNotAllowed;
-        }
-
-        return null;
+        return [
+            ...($repository->opensFromFork($pr) ? [ReviewSkipCode::Fork] : []),
+            ...($isBot && $repository->isPublicOnGitHub() ? [ReviewSkipCode::BotInPublicRepository] : []),
+            ...(! $isBot && ! app(AllowedPeople::class)->permits($repository->github_full_name, $author) ? [ReviewSkipCode::AuthorNotAllowed] : []),
+        ];
     }
 
     /**
