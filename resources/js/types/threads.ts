@@ -184,7 +184,7 @@ export type ThreadWalkthrough = {
 export type SharedFile = {
     id: string;
     name: string;
-    kind: 'report' | 'image' | 'csv' | 'pdf' | 'text' | 'file';
+    kind: 'report' | 'image' | 'video' | 'csv' | 'pdf' | 'text' | 'file';
     sizeBytes: number;
     url: string;
     sharedWithTeam: boolean;

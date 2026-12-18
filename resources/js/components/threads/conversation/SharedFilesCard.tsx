@@ -45,7 +45,6 @@ export function SharedFilesCard({ files, threadId, canShare, isTeamThread, asked
         <div className="min-w-0 overflow-hidden rounded-card border border-hair bg-panel shadow-card @min-[34rem]:ml-9" data-testid="thread-shared-files">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-panel-2 px-3 py-2 text-[12px] text-muted">
                 <span>{files.length === 1 ? 'Shared file' : `${files.length} shared files`}</span>
-                {files.length > 1 && <span>Newest last</span>}
                 {people.length > 0 && (
                     <span className="flex flex-wrap items-center gap-1" data-testid="shared-file-asked-by">
                         {people.map((person) => <PersonChip key={person.id ?? person.name} person={person} label="asked by" />)}
