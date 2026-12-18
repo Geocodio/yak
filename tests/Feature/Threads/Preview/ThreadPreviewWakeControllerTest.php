@@ -206,3 +206,13 @@ it('answers a host named after the default app like an unknown host', function (
 
     wakeRequest($this, $appHost, previewCookie($appHost, $this->world->owner->id))->assertNotFound()->assertHeaderMissing('X-Upstream-Port');
 });
+
+it('answers an Inertia visit to the preview like any other request, not with an Inertia reload of the wake path', function () {
+    $this->mock(ThreadPreviewWaker::class)->shouldReceive('requestWake')->andReturn(PreviewWakeOutcome::ready('10.0.0.7', 3000));
+    $cookie = previewCookie($this->host, $this->world->owner->id);
+
+    wakeRequest($this, $this->host, $cookie, ['X-Inertia' => 'true', 'X-Inertia-Version' => 'an-app-under-preview'])
+        ->assertOk()
+        ->assertHeaderMissing('X-Inertia-Location')
+        ->assertHeader('X-Upstream-Port', '3000');
+});

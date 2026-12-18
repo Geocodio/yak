@@ -48,6 +48,12 @@ class HandleInertiaRequests extends Middleware
      */
     public function handle(Request $request, Closure $next)
     {
+        // The preview proxy's auth calls copy the visitor's headers; an Inertia visit to an app under preview must not
+        // turn Yak's internal answer into a "reload at /internal/…" that sends the visitor there.
+        if ($request->is('internal/*')) {
+            return $next($request);
+        }
+
         $response = parent::handle($request, $next);
 
         if (! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors' && $request->hasSession()) {
