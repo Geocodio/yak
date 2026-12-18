@@ -403,7 +403,7 @@ export function ReviewPanel(props: PanelProps) {
     } else if (item !== null) {
         detail = <ReviewItemDetail {...props} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} back={back} />;
     } else {
-        detail = <p className="m-auto p-8 text-center text-[13px] text-muted" data-testid="review-detail-empty">Pick an item to see it here.</p>;
+        detail = <p className="m-auto p-8 text-center text-[13px] text-muted" data-testid="review-detail-empty">{view.tab.items.length === 0 ? 'No review items yet.' : 'Pick an item to see it here.'}</p>;
     }
 
     return (
