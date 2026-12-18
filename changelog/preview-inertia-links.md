@@ -1,4 +1,4 @@
 ---
-title: "Links inside a preview of a Yak-like app no longer jump to an internal page"
+title: "Links in a preview of an Inertia app no longer land on an internal error page"
 kind: fix
 ---
