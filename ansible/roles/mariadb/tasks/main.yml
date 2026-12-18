@@ -18,6 +18,9 @@
     image: "mariadb:11"
     state: started
     restart_policy: unless-stopped
+    # Docker kills a container 10 s after asking it to stop. MariaDB needs longer to flush InnoDB and close tc.log;
+    # killed mid-write, tc.log is left unreadable and MariaDB refuses to start.
+    stop_timeout: 120
     ports:
       - "127.0.0.1:3306:3306"
     volumes:
