@@ -113,6 +113,7 @@ function desktopCoverageAllowed(): array
             'threads.access-requests.store',
             'threads.agents.messages.store',
             'threads.agents.stop',
+            'threads.cancel-retry',
             'threads.agents.stop-all',
             'threads.api-requests.destroy',
             'threads.api-requests.keys.reset',
