@@ -79,6 +79,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:expire-teleports` | every minute | Expire teleports with no activity. |
 | `yak:poll-drone-ci` | every minute | Poll Drone for CI results. |
 | `telemetry:flush` | every minute | Flush buffered telemetry to telemetryd. |
+| `yak:resend-failed-github-webhooks` | every minute | Ask GitHub to send failed webhook deliveries again, at most 3 times each. GitHub never retries by itself. |
 | `deployments:hibernate-idle` | every minute | Hibernate idle branch deployments. |
 | `yak:reap-orphaned-tasks` | every 5 minutes | Finish tasks stuck in Running or Retrying whose worker crashed. |
 | `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |

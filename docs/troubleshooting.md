@@ -293,7 +293,7 @@ Per-channel gotchas:
 - **Slack.** The `channels:history` scope is needed to match thread replies to tasks.
 - **Linear.** Subscribe the webhook to **Agent session events** and keep the OAuth connection active. If `linear_oauth_connections.installer_user_id` is null, re-authorize from Yak's settings. A non-admin install looks successful but delivers no agent session events.
 - **Sentry.** The issue must reach the webhook (Yak creates the alert when you link the project; check the status on the repository's General page and press **Try again** on a failure, which usually means the token lacks **Alerts: Read & Write**, or `sentry_app_slug` is missing) and clear the filters (not a CSP violation, not a transient infra error). Each rejection is logged to the `yak` channel with its reason. If `YAK_SENTRY_REQUIRED_TAG` is set, the event needs that tag.
-- **GitHub.** The App must be installed on the org and subscribed to `check_suite.completed`, `workflow_job.completed` and `pull_request.closed`.
+- **GitHub.** The App must be installed on the org and subscribed to `check_suite.completed`, `workflow_job.completed` and `pull_request.closed`. Yak asks GitHub again for deliveries that failed, for example during a restart, up to 3 times each. One that never arrives is logged as `GitHub webhook deliveries never reached Yak`. A delivery that timed out is not sent again, because Yak may have handled it; use **Redeliver** in the GitHub App settings.
 
 ## Claude errors
 
