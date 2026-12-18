@@ -115,10 +115,20 @@ class ThreadReviews
      */
     public function openFindings(string $prUrl): Collection
     {
+        return $this->findingsThatCount($prUrl)->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->values();
+    }
+
+    /**
+     * The findings that count for a pull request, settled ones too, oldest first: what the Review tab lists.
+     *
+     * @return Collection<int, PrReviewFinding>
+     */
+    public function findingsThatCount(string $prUrl): Collection
+    {
         $reviews = PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->orderBy('id')->get();
         $findings = PrReviewFinding::query()->where('pr_url', $prUrl)->orderBy('id')->get();
 
-        return self::liveFindings($reviews, $findings)->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->values();
+        return self::liveFindings($reviews, $findings)->values();
     }
 
     /**

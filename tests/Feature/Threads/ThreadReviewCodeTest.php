@@ -38,7 +38,7 @@ function codeFinding(array $attributes = []): PrReviewFinding
     return PrReviewFinding::factory()->create($attributes + ['pr_review_id' => test()->review->id, 'pr_url' => CODE_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'file_path' => 'app/Export.php', 'line_number' => 10, 'severity' => 'should_fix', 'is_question' => false, 'placement' => 'inline']);
 }
 
-it('lists the open findings of a pull request with their proof, change and place on GitHub', function () {
+it('lists the findings that count for a pull request, settled ones too, with their proof, change and place on GitHub', function () {
     $comment = PrReviewComment::factory()->create(['pr_review_id' => $this->review->id, 'github_comment_id' => 777, 'thumbs_up' => 2, 'thumbs_down' => 1]);
     $candidate = PrReviewCandidate::factory()->reproduced()->create(['pr_review_id' => $this->review->id, 'evidence' => 'Every row is loaded.', 'proof_script_path' => 'tests/proof/export.php', 'suggestion' => "```original\nrows()\n```\n\n```suggestion\nchunk()\n```"]);
     codeFinding(['source' => 'deep', 'severity' => 'must_fix', 'proof_status' => 'reproduced', 'pr_review_comment_id' => $comment->id, 'pr_review_candidate_id' => $candidate->id, 'body' => "**Memory.** The export loads every row.\n\n```suggestion\nchunk()\n```", 'start_line' => 9]);
@@ -48,7 +48,8 @@ it('lists the open findings of a pull request with their proof, change and place
 
     $body = $this->actingAs($this->user)->getJson(route('threads.reviews.findings', [$this->thread, 42, 'repo' => 'acme/widgets']))->assertOk()->json('findings');
 
-    expect($body)->toHaveCount(2)
+    expect($body)->toHaveCount(3)
+        ->and($body[2]['file'])->toBe('settled.php')
         ->and($body[0])->toMatchArray([
             'severity' => 'must_fix', 'source' => 'deep', 'proof' => 'reproduced', 'file' => 'app/Export.php', 'line' => 10, 'startLine' => 9,
             'evidence' => 'Every row is loaded.',

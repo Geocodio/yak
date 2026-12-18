@@ -12,7 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * What the Files panel needs to show a pull request's review beside its code: the open findings, and the commits pushed
+ * What the Review tab needs to show a pull request's review beside its code: the findings that count, and the commits pushed
  * since the review. The findings read the database; the range is a cached read that a queued job fills from GitHub.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
@@ -23,7 +23,7 @@ class ThreadReviewCodeController extends Controller
     {
         $row = $this->row($request, $thread, $number, $reviews);
 
-        return response()->json(ThreadReviewFindingsData::for($row['pullRequest']['url'], $reviews->openFindings($row['pullRequest']['url'])));
+        return response()->json(ThreadReviewFindingsData::for($row['pullRequest']['url'], $reviews->findingsThatCount($row['pullRequest']['url'])));
     }
 
     public function range(Request $request, Thread $thread, int $number, ThreadReviews $reviews): JsonResponse

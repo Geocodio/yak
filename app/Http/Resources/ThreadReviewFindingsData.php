@@ -11,8 +11,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * Body of `threads.reviews.findings`: every open finding of one pull request with what the Files panel shows under the
- * line it points at. Built from the database alone. The array shapes are the source of truth for `ReviewFindingDetail` in
+ * Body of `threads.reviews.findings`: every finding that counts for one pull request, settled ones too, with what the
+ * Review tab shows of it. Built from the database alone. The array shapes are the source of truth for `ReviewFindingDetail` in
  * `resources/js/types/reviews.ts`.
  *
  * A finding's `source` is `fast` or `deep`, its `placement` `inline`, `body`, `nitpick` or `capped` (cut by the review's
@@ -47,7 +47,7 @@ final class ThreadReviewFindingsData
     private const PROOF_LIMIT = 4000;
 
     /**
-     * @param  Collection<int, PrReviewFinding>  $findings  the open findings of one pull request
+     * @param  Collection<int, PrReviewFinding>  $findings  the findings that count for one pull request
      * @return array{findings: list<ReviewFindingDetail>}
      */
     public static function for(string $prUrl, Collection $findings): array
