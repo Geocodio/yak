@@ -47,7 +47,7 @@ class ReviewAddressRounds
             'pr_number' => $row['pullRequest']['number'],
             'pr_url' => $url,
             'tier' => $row['tier']['level'] ?? null,
-            'state' => $isOwnSuggestionsOnly && ! $isApprovalRepository ? 'skipped' : 'requested',
+            'state' => $isOwnSuggestionsOnly && ! $isApprovalRepository && ($row['tier']['level'] ?? null) === 'quick' ? 'skipped' : 'requested',
             'sha' => $sha,
             'tests_passed' => $testsPassed,
             'fixed_count' => $fixed->count(),

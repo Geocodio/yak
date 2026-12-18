@@ -45,11 +45,20 @@ function finishRound(object $test): ReviewAddressRound
     return app(ReviewAddressRounds::class)->finish($test->thread, $test->run, $test->jane, $row, 'b72d4f1000', true);
 }
 
-it('skips the next round when every fix was Yak\'s own suggestion applied as written, and asks the teammates again', function (): void {
+it('skips the next round of a quick review when every fix was Yak\'s own suggestion applied as written', function (): void {
+    Queue::fake();
+    PrTeammateReview::query()->delete();
+    $this->review->update(['risk_assessment' => ['risk' => 'low']]);
+    planItem(addressFinding($this->review, 'consider'), $this->run, ['status' => 'fixed', 'as_suggested' => true]);
+
+    expect(finishRound($this))->state->toBe('skipped')->tier->toBe('quick');
+});
+
+it('runs the next round of a careful review even when every fix was Yak\'s own suggestion', function (): void {
     Queue::fake();
     planItem(addressFinding($this->review, 'consider'), $this->run, ['status' => 'fixed', 'as_suggested' => true]);
 
-    expect(finishRound($this))->state->toBe('skipped')->teammates->toBe(['priya-shah']);
+    expect(finishRound($this))->state->toBe('requested')->tier->toBe('careful')->teammates->toBe(['priya-shah']);
 });
 
 it('runs the next round when one fix was written by Yak, or on an approval repository', function (): void {
