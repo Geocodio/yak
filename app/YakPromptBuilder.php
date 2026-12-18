@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
+use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\CoOwnerGate;
@@ -136,6 +137,10 @@ class YakPromptBuilder
         $pushable = $pushableRepositories ?? self::pushableRepositories($task, $thread);
         $thread->forceFill(['prompt_pushable_repositories' => $pushable]);
         $prompt = self::systemPrompt($task, thread: $thread, pushableRepositories: $pushable) . "\n\n" . ThreadRepositoryPrompt::section($thread);
+
+        // Before the sections about sensitive connections and public repositories, which have the last word.
+        $agentsMd = AgentsMdRules::text($thread);
+        $prompt .= $agentsMd === null ? '' : "\n\n" . $agentsMd;
 
         if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');

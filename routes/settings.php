@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Settings\AccountController;
+use App\Http\Controllers\Settings\AgentsMdController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
@@ -40,6 +41,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/linear', [LinearConnectionController::class, 'edit'])->name('settings.linear');
     Route::patch('settings/linear', [LinearConnectionController::class, 'update'])->name('settings.linear.update');
     Route::delete('settings/linear', [LinearConnectionController::class, 'disconnect'])->name('settings.linear.disconnect');
+
+    Route::get('settings/agents-md', [AgentsMdController::class, 'edit'])->name('settings.agents-md');
+    Route::put('settings/agents-md/{scope}', [AgentsMdController::class, 'update'])->whereIn('scope', ['team', 'personal'])->name('settings.agents-md.update');
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
