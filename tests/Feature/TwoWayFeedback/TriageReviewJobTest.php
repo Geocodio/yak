@@ -3,10 +3,13 @@
 use App\Ai\Agents\ReviewFeedbackTriage;
 use App\Ai\Agents\YakRequestIntent;
 use App\Channels\GitHub\AppService;
+use App\Enums\TurnState;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\TriageReviewJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
@@ -252,4 +255,19 @@ it('is unique per review id', function () {
 
     expect($job->uniqueId())->toBe('review:500');
     expect($job->uniqueFor())->toBe(120);
+});
+
+it('queues a review behind a later turn of a finished thread task, which keeps its status', function () {
+    Queue::fake();
+    ReviewFeedbackTriage::fake(['act']);
+    fakeReviewApi([]);
+    $thread = Thread::factory()->create();
+    $root = yakReviewTask(['thread_id' => $thread->id]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $root->id, 'turn_state' => TurnState::Running]);
+
+    runTriage($root, 'commented', 'Also handle the empty state.');
+
+    expect(YakTask::where('parent_task_id', $root->id)->count())->toBe(0)
+        ->and(PendingSteeringMessage::query()->sole()->source)->toBe('github_review');
+    Queue::assertNotPushed(RunFollowUpJob::class);
 });
