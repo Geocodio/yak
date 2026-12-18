@@ -19,7 +19,7 @@ function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: s
 }
 
 /**
- * What a thread in a public repo may use and what is off, with the reason. The repo settings and the thread's Overview
+ * What a thread in a public repo may use and what is off, with the reason. The repo settings and the Public repo badge of a thread header
  * show this same list. The connection names are the ones active now.
  */
 export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: PublicLimits; hasWhyLabel?: boolean }) {
