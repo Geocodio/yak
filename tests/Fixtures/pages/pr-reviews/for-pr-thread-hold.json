@@ -134,7 +134,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 1,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -237,7 +238,7 @@
         "actionRun": null,
         "runs": [
             {
-                "id": "g7dws01t",
+                "id": "npyxk2yx",
                 "status": "reviewed",
                 "scope": "full",
                 "startedAt": "2026-03-02T09:30:00+00:00",
@@ -268,7 +269,7 @@
                 "errorIsTruncated": false,
                 "errorDetails": null,
                 "canRerun": true,
-                "logUrl": "/pr-reviews/for/acme/app/214/runs/g7dws01t/log",
+                "logUrl": "/pr-reviews/for/acme/app/214/runs/npyxk2yx/log",
                 "isLive": false,
                 "latestActivity": null,
                 "pipeline": null

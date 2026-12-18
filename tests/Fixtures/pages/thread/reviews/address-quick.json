@@ -700,7 +700,14 @@
                             "file": "resources/js/pages/Usage/Index.tsx",
                             "line": 88,
                             "body": "Export stays enabled while the download runs.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         },
                         {
                             "id": 2,
@@ -709,7 +716,14 @@
                             "file": "app/Exports/UsageCsv.php",
                             "line": 19,
                             "body": "Name the file after the team and the date range.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         },
                         {
                             "id": 3,
@@ -718,7 +732,14 @@
                             "file": "app/Exports/UsageCsv.php",
                             "line": 30,
                             "body": "Use the shared header list.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         }
                     ],
                     "added": 0,

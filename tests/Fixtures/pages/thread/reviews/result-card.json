@@ -219,7 +219,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "omnis-sed-esse-id",
+            "name": "at-quia",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -706,83 +706,83 @@
                     "findings": [
                         {
                             "id": 1,
-                            "rating": {
-                                "value": null,
-                                "reason": null,
-                                "note": null,
-                                "github": null,
-                                "postsToGitHub": false
-                            },
                             "severity": "must_fix",
                             "isQuestion": false,
                             "file": "app/Http/Controllers/UsageExportController.php",
                             "line": 41,
                             "body": "Export loads every `usage_days` row into memory.",
-                            "proof": "reproduced"
-                        },
-                        {
-                            "id": 2,
+                            "proof": "reproduced",
                             "rating": {
                                 "value": null,
                                 "reason": null,
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            },
+                            }
+                        },
+                        {
+                            "id": 2,
                             "severity": "must_fix",
                             "isQuestion": false,
                             "file": "routes/web.php",
                             "line": 212,
                             "body": "The route has no `can:view,team` check.",
-                            "proof": "traced"
-                        },
-                        {
-                            "id": 3,
+                            "proof": "traced",
                             "rating": {
                                 "value": null,
                                 "reason": null,
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            },
+                            }
+                        },
+                        {
+                            "id": 3,
                             "severity": "should_fix",
                             "isQuestion": false,
                             "file": "resources/js/pages/Usage/Index.tsx",
                             "line": 88,
                             "body": "Export stays enabled while the download runs.",
-                            "proof": null
-                        },
-                        {
-                            "id": 4,
+                            "proof": null,
                             "rating": {
                                 "value": null,
                                 "reason": null,
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            },
+                            }
+                        },
+                        {
+                            "id": 4,
                             "severity": "consider",
                             "isQuestion": false,
                             "file": "app/Exports/UsageCsv.php",
                             "line": 19,
                             "body": "Name the file after the team and the date range.",
-                            "proof": null
-                        },
-                        {
-                            "id": 5,
+                            "proof": null,
                             "rating": {
                                 "value": null,
                                 "reason": null,
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            },
+                            }
+                        },
+                        {
+                            "id": 5,
                             "severity": "consider",
                             "isQuestion": false,
                             "file": "app/Exports/UsageCsv.php",
                             "line": 30,
                             "body": "Use the shared header list.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         }
                     ],
                     "added": 0,
@@ -801,7 +801,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "fbef1e58650fb907f2bb21854bf3e504",
+    "version": "1d496952ef8d85573211ae86d7b2aa5a",
     "sharedProps": [
         "errors",
         "userActionRuns",

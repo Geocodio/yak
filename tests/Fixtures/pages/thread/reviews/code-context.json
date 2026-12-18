@@ -727,7 +727,14 @@
                             "file": "app/Http/Controllers/UsageExportController.php",
                             "line": 41,
                             "body": "Export loads every `usage_days` row into memory.",
-                            "proof": "traced"
+                            "proof": "traced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         },
                         {
                             "id": 3,
@@ -736,7 +743,14 @@
                             "file": "resources/js/pages/Usage/Index.tsx",
                             "line": 88,
                             "body": "Export stays enabled while the download runs.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         },
                         {
                             "id": 4,
@@ -745,7 +759,14 @@
                             "file": "app/Exports/UsageCsv.php",
                             "line": 19,
                             "body": "Name the file after the team and the date range.",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         }
                     ],
                     "added": 0,
@@ -776,7 +797,14 @@
                             "file": "routes/web.php",
                             "line": 212,
                             "body": "The route has no `can:view,team` check.",
-                            "proof": "reproduced"
+                            "proof": "reproduced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         }
                     ],
                     "added": 1,
@@ -816,7 +844,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "fbef1e58650fb907f2bb21854bf3e504",
+    "version": "1d496952ef8d85573211ae86d7b2aa5a",
     "sharedProps": [
         "errors",
         "userActionRuns",

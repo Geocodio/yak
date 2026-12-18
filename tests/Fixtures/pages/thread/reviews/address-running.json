@@ -712,7 +712,14 @@
                             "file": "app/Http/Controllers/UsageExportController.php",
                             "line": 41,
                             "body": "Export loads every `usage_days` row into memory.",
-                            "proof": "reproduced"
+                            "proof": "reproduced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         },
                         {
                             "id": 2,
@@ -721,7 +728,14 @@
                             "file": "app/Exports/UsageCsv.php",
                             "line": 19,
                             "body": "Should the export name the file after the team or the date range?",
-                            "proof": null
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
                         }
                     ],
                     "added": 0,

@@ -693,19 +693,19 @@
                     "findings": [
                         {
                             "id": 1,
+                            "severity": "should_fix",
+                            "isQuestion": false,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 19,
+                            "body": "Name the file after the team.",
+                            "proof": null,
                             "rating": {
                                 "value": null,
                                 "reason": null,
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            },
-                            "severity": "should_fix",
-                            "isQuestion": false,
-                            "file": "app/Exports/UsageCsv.php",
-                            "line": 19,
-                            "body": "Name the file after the team.",
-                            "proof": null
+                            }
                         }
                     ],
                     "added": 0,
@@ -745,7 +745,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "fbef1e58650fb907f2bb21854bf3e504",
+    "version": "1d496952ef8d85573211ae86d7b2aa5a",
     "sharedProps": [
         "errors",
         "userActionRuns",
