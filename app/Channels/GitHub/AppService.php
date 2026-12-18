@@ -584,6 +584,30 @@ class AppService
     }
 
     /**
+     * Resolves the review threads that hold any of these comments, skipping threads already resolved, with one
+     * lookup of the pull request's threads. Never throws: a failure is logged and the threads stay as they are.
+     *
+     * @param  list<int>  $commentIds  GitHub database ids of comments in the threads
+     */
+    public function resolveReviewThreadsOf(int $installationId, string $repoSlug, int $prNumber, array $commentIds): void
+    {
+        if ($commentIds === []) {
+            return;
+        }
+
+        try {
+            foreach ($this->listReviewThreads($installationId, $repoSlug, $prNumber) as $thread) {
+                if (! $thread['is_resolved'] && array_intersect($commentIds, $thread['comment_database_ids']) !== []
+                    && ! $this->resolveReviewThread($installationId, $thread['thread_id'])) {
+                    Log::warning("Could not resolve review thread {$thread['thread_id']} on {$repoSlug}#{$prNumber}");
+                }
+            }
+        } catch (\Throwable $exception) {
+            Log::warning("Could not resolve review threads on {$repoSlug}#{$prNumber}: {$exception->getMessage()}");
+        }
+    }
+
+    /**
      * Ask the given users to review the PR again. GitHub answers 422 when a
      * login is the PR author or lacks access; the caller decides whether
      * that is worth more than a warning.

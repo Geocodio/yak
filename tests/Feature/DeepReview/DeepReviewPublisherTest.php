@@ -146,6 +146,7 @@ beforeEach(function () {
 
         return array_map(fn (array $comment, int $index): array => ['id' => 5000 + $index, 'path' => $comment['path']], $comments, array_keys($comments));
     })->byDefault();
+    $this->github->shouldReceive('resolveReviewThreadsOf')->byDefault();
     app()->instance(GitHubAppService::class, $this->github);
 
     $this->publish = function (PrReview $review, DeepReviewResult $result, array $metadata = [], ?DeepReviewPlan $plan = null): void {
@@ -465,12 +466,13 @@ it('replies on a fast finding with the proof', function () {
         ->and(PrReviewComment::where('github_comment_id', 900)->sole()->resolution_status)->toBeNull();
 });
 
-it('withdraws a refuted fast finding', function () {
+it('withdraws a refuted fast finding and resolves its thread', function () {
     $review = publisherReview($this->task);
     $review->update(['deep_review' => [...$review->deep_review, 'fast' => ['findings' => [publisherFastFinding($review, 1)], 'summary' => 'x', 'decision' => []]]]);
     $this->github->shouldReceive('replyToReviewComment')->once()
         ->withArgs(fn ($installationId, $repo, $prNumber, $commentId, $body) => $commentId === 900 && str_starts_with($body, '**Withdrawn.** Guarded earlier.'))
         ->andReturn(['id' => 778]);
+    $this->github->shouldReceive('resolveReviewThreadsOf')->once()->with(Mockery::any(), 'acme/widgets', 42, [900]);
 
     ($this->publish)($review->fresh(), publisherResult([publisherCandidate(['source' => 'fast', 'fast_finding' => 1, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.', 'proof_command' => null, 'proof_output' => null])]));
 

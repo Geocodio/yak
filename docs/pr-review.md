@@ -157,6 +157,7 @@ For a pull request a thread holds:
 
 - A teammate's submitted review no longer starts a follow-up turn or re-requests the reviewer. It is synced for the Reviews panel and joins the next address turn. A review or comment that starts with `/yak` still acts directly.
 - No quiet-period review runs after a push. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
+- Yak resolves its own review threads once they no longer apply: a fix a re-review confirms, a finding it withdraws (after a short retraction), one the deep review refutes, and one answered "won't fix" (after the reply). Threads of findings still outstanding or untouched stay open. A failed resolve is logged and never stops the review.
 - A re-review confirms fixes an address turn already answered without replying again; it replies only when its verdict differs.
 - Should-fix findings and nits answered "won't fix" count as closed for approval. A must-fix answered "won't fix" still holds the approval for a person. Findings answered "won't fix" stay out of the prompt until their lines change.
 - Yak never approves a pull request that holds its own commits, even one a person asked for.

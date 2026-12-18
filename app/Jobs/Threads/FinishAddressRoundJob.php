@@ -16,7 +16,7 @@ use Throwable;
 /**
  * The end of an address turn for one pull request, after Yak pushed: posts the replies on Yak's own review threads
  * ("Fixed in <sha>" or the won't-fix reason) and records them on the comment rows, stores each won't-fix with the hash
- * of its lines, then starts the next review round, or asks the teammates again when the round is skipped.
+ * of its lines and resolves its thread, then starts the next review round, or asks the teammates again when the round is skipped.
  */
 class FinishAddressRoundJob extends ThreadActionJob
 {
@@ -110,5 +110,10 @@ class FinishAddressRoundJob extends ThreadActionJob
         $replyId = isset($reply['id']) ? (int) $reply['id'] : null;
         $comment->update(['resolution_reply_github_id' => $replyId, 'resolution_status' => $status]);
         $item->update(['reply_status' => 'posted', 'reply_github_id' => $replyId, 'reply_body' => $body]);
+
+        // A won't-fix answer settles the thread; a fix waits for the next review to confirm it.
+        if ($isWontFix) {
+            $github->resolveReviewThreadsOf($installationId, $repoFullName, $round->pr_number, [(int) $comment->github_comment_id]);
+        }
     }
 }

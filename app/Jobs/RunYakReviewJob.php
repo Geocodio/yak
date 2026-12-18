@@ -748,6 +748,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $rollupLine = '';
 
         if ($priorFindings !== []) {
+            // Threads of findings that no longer apply (fixed or withdrawn) are resolved once the reply is on them.
+            $noLongerApplies = [];
             $existingComments = PrReviewComment::query()
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
                 ->get()
@@ -775,7 +777,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
                 if ($wasAnswered && $pf->status === ParsedPriorFinding::STATUS_FIXED) {
                     $row->update(['resolution_status' => ParsedPriorFinding::STATUS_FIXED]);
-                    $this->resolveThread($github, $installationId, $repository->github_full_name, $prNumber, $pf->commentId);
+                    $noLongerApplies[] = $pf->commentId;
 
                     continue;
                 }
@@ -803,6 +805,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     'resolution_status' => $pf->status,
                     'resolution_reply_github_id' => $replyId,
                 ]);
+
+                if ($replyId !== null && in_array($pf->status, [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN], true)) {
+                    $noLongerApplies[] = $pf->commentId;
+                }
+            }
+
+            if ($noLongerApplies !== []) {
+                $github->resolveReviewThreadsOf($installationId, $repository->github_full_name, $prNumber, $noLongerApplies);
             }
         }
 
@@ -1195,26 +1205,6 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } catch (\Throwable $e) {
             // The graphics job reads the ids again from the stored comments.
             TaskLogger::warning($this->task, 'Could not store the comment ids of the review items', ['error' => $e->getMessage()]);
-        }
-    }
-
-    /**
-     * Resolves the thread a finding sits in once a review confirms the fix. Best effort: a failure is logged.
-     */
-    private function resolveThread(GitHubAppService $github, int $installationId, string $repoFullName, int $prNumber, int $commentId): void
-    {
-        try {
-            foreach ($github->listReviewThreads($installationId, $repoFullName, $prNumber) as $thread) {
-                if (in_array($commentId, $thread['comment_database_ids'], true)) {
-                    if (! $thread['is_resolved']) {
-                        $github->resolveReviewThread($installationId, $thread['thread_id']);
-                    }
-
-                    return;
-                }
-            }
-        } catch (\Throwable $e) {
-            TaskLogger::warning($this->task, 'Could not resolve a confirmed review thread', ['comment_id' => $commentId, 'error' => $e->getMessage()]);
         }
     }
 

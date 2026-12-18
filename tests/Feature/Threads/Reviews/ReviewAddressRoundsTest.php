@@ -75,7 +75,7 @@ it('runs the next round when one fix was written by Yak, or on an approval repos
     expect(finishRound($this)->state)->toBe('requested');
 });
 
-it('posts the replies on Yak\'s own threads, records them on the comment rows and starts the next round', function (): void {
+it('posts the replies on Yak\'s own threads, records them on the comment rows, resolves the won\'t-fix thread and starts the next round', function (): void {
     $fixed = addressFinding($this->review, 'must_fix', [], githubCommentId: 7001);
     $declined = addressFinding($this->review, 'consider', ['start_line' => 2, 'line_number' => 3], githubCommentId: 7002);
     planItem($fixed, $this->run, ['status' => 'fixed', 'why' => 'Streams the rows now.', 'sha' => 'b72d4f1000']);
@@ -87,6 +87,12 @@ it('posts the replies on Yak\'s own threads, records them on the comment rows an
         'api.github.com/repos/acme/app/pulls/214/comments/7002/replies' => Http::response(['id' => 9002], 201),
         'api.github.com/repos/acme/app/contents/*' => Http::response($file),
         'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'closed']),
+        'api.github.com/graphql' => fn (Request $request) => str_contains($request['query'], 'resolveReviewThread(')
+            ? Http::response(['data' => ['resolveReviewThread' => ['thread' => ['id' => 'T2']]]])
+            : Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [
+                ['id' => 'T1', 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => 7001]]]],
+                ['id' => 'T2', 'isResolved' => false, 'comments' => ['nodes' => [['databaseId' => 7002]]]],
+            ]]]]]]),
     ]);
     Queue::fake([FinishAddressRoundJob::class]);
     $round = finishRound($this);
@@ -100,6 +106,8 @@ it('posts the replies on Yak\'s own threads, records them on the comment rows an
         ->lines_hash->toBe(ReferencedLines::hash($file, 2, 3));
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/comments/7001/replies') && $request['body'] === 'Fixed in b72d4f1: Streams the rows now.');
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/comments/7002/replies') && $request['body'] === 'Not fixing this: The name matches the other exports.');
+    $resolved = Http::recorded(fn (Request $request): bool => str_contains((string) ($request['query'] ?? ''), 'resolveReviewThread('))->map(fn (array $pair): string => $pair[0]['variables']['threadId'])->values()->all();
+    expect($resolved)->toBe(['T2']);
 });
 
 it('posts a teammate reply as the app, naming who decided, and keeps the text when GitHub refuses', function (): void {
