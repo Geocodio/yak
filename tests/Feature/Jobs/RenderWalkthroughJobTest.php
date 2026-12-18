@@ -388,7 +388,7 @@ it('generates voiceover before rendering when the task has none', function (): v
     $task = walkthroughTaskFixture();
     Storage::disk('artifacts')->put(
         "{$task->id}/script.json",
-        json_encode(['version' => 3, 'intro' => 'Welcome to the walkthrough.', 'shots' => []]),
+        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
     );
 
     Http::fake([
@@ -438,7 +438,7 @@ it('does not regenerate voiceover when the task already has voiceover artifacts'
     $task = walkthroughTaskFixture();
     Storage::disk('artifacts')->put(
         "{$task->id}/script.json",
-        json_encode(['version' => 3, 'intro' => 'Welcome to the walkthrough.', 'shots' => []]),
+        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
     );
 
     Storage::disk('artifacts')->put("{$task->id}/vo/intro.mp3", 'existing-mp3-bytes');
@@ -490,7 +490,7 @@ it('renders captions-only when voiceover generation fails', function (): void {
     $task = walkthroughTaskFixture();
     Storage::disk('artifacts')->put(
         "{$task->id}/script.json",
-        json_encode(['version' => 3, 'intro' => 'Welcome to the walkthrough.', 'shots' => []]),
+        json_encode(['version' => 3, 'shots' => [['id' => 'intro', 'say' => 'Welcome to the walkthrough.']]]),
     );
 
     Http::fake(fn () => Http::response('no', 500));

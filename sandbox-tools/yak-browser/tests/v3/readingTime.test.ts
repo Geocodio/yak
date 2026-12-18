@@ -4,33 +4,26 @@ import { readingTimeSeconds, estimatedCutSeconds } from '../../src/v3/readingTim
 import { lintScriptStatic } from '../../src/v3/lint.ts';
 import type { Script } from '../../src/v3/types.ts';
 
-test('reading time has a 2.4 s floor', () => {
-  assert.strictEqual(readingTimeSeconds('hi'), 2.4);
+test('reading time has a 1.2 s floor', () => {
+  assert.strictEqual(readingTimeSeconds('hi'), 1.2);
+  assert.strictEqual(readingTimeSeconds('   '), 1.2);
 });
 
-test('reading time is words / 165 wpm plus 0.9 s', () => {
+test('reading time is words / 165 wpm plus 0.5 s', () => {
   const words = new Array(33).fill('word').join(' ');
-  // 33 / 165 * 60 = 12 s, + 0.9
-  assert.ok(Math.abs(readingTimeSeconds(words) - 12.9) < 0.001);
+  // 33 / 165 * 60 = 12 s, + 0.5
+  assert.ok(Math.abs(readingTimeSeconds(words) - 12.5) < 0.001);
 });
-
-test('reading time treats empty text as the floor', () => {
-  assert.strictEqual(readingTimeSeconds('   '), 2.4);
-});
-
-const oneShot = (): Script => ({ ...script(1), summary: ['One'], title: 'Orders list', screenshots: [{ id: 'one', caption: 'The new section', after_shot: 's0' }] });
 
 const script = (shots: number): Script => ({
   version: 3,
   title: 'T',
-  intro: 'An intro sentence that says what changed in this pull request.',
   summary: ['One', 'Two'],
-  outro: 'Ready for review.',
   shots: Array.from({ length: shots }, (_, i) => ({
     id: `s${i}`,
     chapter: i < shots / 2 ? 'A' : 'B',
-    say: 'The page now shows the new section with the warning callout.',
-    do: [{ navigate: '/' }],
+    say: 'The page now shows the new warning callout.',
+    do: [{ navigate: '/' }, { click: 'button' }],
   })),
   screenshots: [{ id: 'one', caption: 'The new section', after_shot: 's0' }],
 });
@@ -41,13 +34,12 @@ test('estimated cut length grows with the number of shots', () => {
   assert.ok(eight > four, `${eight} should exceed ${four}`);
 });
 
-test('a four-shot two-chapter script lands inside the 10-150 s window', () => {
+test('a four-shot script lands inside the 15-45 s target', () => {
   const seconds = estimatedCutSeconds(script(4));
-  assert.ok(seconds >= 10 && seconds <= 150, `expected 10-150 s, got ${seconds}`);
+  assert.ok(seconds >= 15 && seconds <= 45, `expected 15-45 s, got ${seconds}`);
 });
 
-test('a one-shot script estimates at least 10 s and passes', () => {
-  const seconds = estimatedCutSeconds(script(1));
-  assert.ok(seconds >= 10 && seconds <= 150, `expected 10-150 s, got ${seconds}`);
-  assert.deepStrictEqual(lintScriptStatic(oneShot()), []);
+test('a one-shot script is stretched to 10 s and passes', () => {
+  assert.strictEqual(estimatedCutSeconds(script(1)), 10);
+  assert.deepStrictEqual(lintScriptStatic({ ...script(1), summary: ['One'] }), []);
 });

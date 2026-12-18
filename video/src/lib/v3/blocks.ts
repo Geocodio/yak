@@ -1,25 +1,37 @@
-import type { Manifest, ManifestShot, Script, ScriptShot, Voiceover } from './types';
+import type { ManifestShot, Rect, Script, ScriptShot, Voiceover } from './types';
 import { BROWSER_BAR_HEIGHT, DEFAULT_FPS, voiceoverSeconds } from './types';
 
 export const WPM = 165;
-export const READING_MINIMUM_SECONDS = 2.4;
-export const READING_PAD_SECONDS = 0.9;
+export const READING_MINIMUM_SECONDS = 1.2;
+export const READING_PAD_SECONDS = 0.5;
 
-/** Every duration in spec §7's timing table, in seconds. */
+/**
+ * Every duration of the cut, in seconds. The cut is shots only, crossfading
+ * into one another, then a short recap card. A shot lasts as long as its
+ * action (with idle stretches sped up) plus a hold on the result.
+ */
 export const TIMING = {
-  title: { floor: 4.0, ceiling: 8.0, voiceoverPad: 0.7 },
-  chapter: { fixed: 2.0 },
-  shot: { floor: 3.0, ceiling: 20.0, clipHold: 1.0, voiceoverPad: 0.5, voiceoverLead: 0.25 },
-  summary: { floorBase: 5.0, floorPerBullet: 0.4, ceiling: 10.0, voiceoverPad: 1.0, bulletStagger: 0.4 },
-  fadeInSeconds: 0.25,
+  shot: {
+    /** The hold on the result after the action, before the next shot. */
+    holdMin: 1.0,
+    holdMax: 2.5,
+    /** A focused shot holds long enough for the camera to settle on the result. */
+    focusHoldMin: 1.6,
+    voiceoverPad: 0.4,
+    voiceoverLead: 0.15,
+  },
+  summary: { base: 2.2, perBullet: 0.35, ceiling: 5.0, voiceoverPad: 0.6, bulletStagger: 0.15 },
+  /** Idle stretches (typing, loading, settling) play at least this much faster. */
+  gap: { speed: 3, maxSpeed: 8, maxSeconds: 0.8 },
+  /** A shorter cut is hard to follow; its holds share out the difference. */
+  minimumCutSeconds: 10,
+  crossfadeSeconds: 0.3,
   fadeOutSeconds: 0.3,
-  shotCrossfadeSeconds: 0.25,
-  chapterDipSeconds: 0.4,
-  spotlightFadeSeconds: 0.6,
-  captionFadeSeconds: 0.35,
+  zoomSeconds: 0.7,
+  captionFadeSeconds: 0.25,
 } as const;
 
-/** Reading time = words / 165 wpm * 60 s + 0.9 s, never below 2.4 s. */
+/** Reading time = words / 165 wpm * 60 s + 0.5 s, never below 1.2 s. */
 export function readingSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.max(READING_MINIMUM_SECONDS, (words / WPM) * 60 + READING_PAD_SECONDS);
@@ -27,6 +39,63 @@ export function readingSeconds(text: string): number {
 
 function clamp(value: number, floor: number, ceiling: number): number {
   return Math.min(ceiling, Math.max(floor, value));
+}
+
+/** One stretch of the clip played at `speed`, placed at `outStart` seconds into the shot. */
+export type ClipSegment = { outStart: number; srcStart: number; srcEnd: number; speed: number };
+
+/**
+ * Split `[start, end]` of the clip into normal and sped-up stretches. A gap
+ * plays at least `TIMING.gap.speed` times faster, and faster still (up to
+ * `maxSpeed`) so it never takes more than `maxSeconds` on screen.
+ */
+export function clipSegments(start: number, end: number, gaps: [number, number][] = []): ClipSegment[] {
+  const segments: ClipSegment[] = [];
+  let cursor = start;
+  let out = 0;
+  const push = (srcStart: number, srcEnd: number, speed: number): void => {
+    if (srcEnd - srcStart <= 0.001) return;
+    segments.push({ outStart: out, srcStart, srcEnd, speed });
+    out += (srcEnd - srcStart) / speed;
+  };
+  const sorted = [...gaps].sort((a, b) => a[0] - b[0]);
+  for (const [gapStart, gapEnd] of sorted) {
+    const from = Math.max(cursor, gapStart);
+    const to = Math.min(end, gapEnd);
+    if (to <= from) continue;
+    push(cursor, from, 1);
+    const length = to - from;
+    push(from, to, clamp(length / TIMING.gap.maxSeconds, TIMING.gap.speed, TIMING.gap.maxSpeed));
+    cursor = to;
+  }
+  push(cursor, end, 1);
+  return segments;
+}
+
+/** Seconds of output the segments fill. */
+export function playedSeconds(segments: ClipSegment[]): number {
+  const last = segments[segments.length - 1];
+  return last ? last.outStart + (last.srcEnd - last.srcStart) / last.speed : 0;
+}
+
+/** The clip time shown `outSeconds` into the shot; past the end it holds the last moment. */
+export function sourceSeconds(segments: ClipSegment[], outSeconds: number, fallback: number): number {
+  let current: ClipSegment | undefined;
+  for (const segment of segments) {
+    if (segment.outStart <= outSeconds) current = segment;
+  }
+  if (!current) return segments[0]?.srcStart ?? fallback;
+  return Math.min(current.srcEnd, current.srcStart + (outSeconds - current.outStart) * current.speed);
+}
+
+/** The play time of a clip-time moment (a click), or null when it falls outside the cut. */
+export function outputSeconds(segments: ClipSegment[], clipSeconds: number): number | null {
+  for (const segment of segments) {
+    if (clipSeconds >= segment.srcStart && clipSeconds <= segment.srcEnd) {
+      return segment.outStart + (clipSeconds - segment.srcStart) / segment.speed;
+    }
+  }
+  return null;
 }
 
 export type BlockVoiceover = {
@@ -41,20 +110,9 @@ type BlockCommon = {
   startSeconds: number;
   durationInFrames: number;
   durationSeconds: number;
-  /** Lead-in fade owned by this block; added on top of its readable time. */
+  /** Crossfade from the previous block; 0 for the opening shot. Part of this block's time. */
   transitionInSeconds: number;
   voiceover: BlockVoiceover | null;
-};
-
-export type TitleBlock = BlockCommon & { kind: 'title' };
-
-export type ChapterBlock = BlockCommon & {
-  kind: 'chapter';
-  title: string;
-  index: number;
-  total: number;
-  /** The `say` of this chapter's first shot, rendered as a lead-in. */
-  leadSay: string;
 };
 
 export type ShotBlock = BlockCommon & {
@@ -62,22 +120,19 @@ export type ShotBlock = BlockCommon & {
   shot: ScriptShot;
   manifestShot: ManifestShot;
   clip: string;
-  clipStartSeconds: number;
+  /** Raw clip time between the manifest's `start` and `end`. */
   clipSeconds: number;
-  /** How long the last clip frame is held after the clip runs out. */
-  freezeSeconds: number;
-  /**
-   * How much of the clip the block has no room for: the shot renders only its
-   * first `durationSeconds`, so the tail is never seen. 0 whenever the clip
-   * fits, which is the common case. Exactly one of `freezeSeconds` and
-   * `clipTruncatedSeconds` is non-zero.
-   */
-  clipTruncatedSeconds: number;
+  /** How the clip plays, with idle stretches sped up. */
+  segments: ClipSegment[];
+  /** Output seconds the action takes once the gaps are sped up. */
+  playSeconds: number;
+  /** Seconds the result holds (last frame, zoomed onto the focus) after the action. */
+  holdSeconds: number;
 };
 
 export type SummaryBlock = BlockCommon & { kind: 'summary' };
 
-export type Block = TitleBlock | ChapterBlock | ShotBlock | SummaryBlock;
+export type Block = ShotBlock | SummaryBlock;
 
 export type Timeline = {
   fps: number;
@@ -90,36 +145,37 @@ export type Timeline = {
 
 export type BuildBlocksInput = {
   script: Script;
-  manifest: Manifest;
+  manifest: { width: number; height: number; clip?: string | null; shots: ManifestShot[] };
   voiceover?: Voiceover;
   fps?: number;
 };
+
+/**
+ * How long a shot holds its result: whatever reading time the caption still
+ * needs once the action has played, between 1 and 2.5 s, and long enough for
+ * the camera to settle when the shot zooms onto a focus.
+ */
+export function holdSeconds(say: string, playSeconds: number, rect: Rect | null | undefined): number {
+  const floor = rect ? TIMING.shot.focusHoldMin : TIMING.shot.holdMin;
+  return clamp(readingSeconds(say) - playSeconds, floor, TIMING.shot.holdMax);
+}
+
+/** The recap's readable time: a base plus a beat per bullet, capped unless narration needs longer. */
+export function summarySeconds(bullets: number, voiceover: number | null): number {
+  const floor = TIMING.summary.base + TIMING.summary.perBullet * bullets;
+  const driven = voiceover === null ? null : voiceover + TIMING.summary.voiceoverPad;
+  return driven === null ? Math.min(floor, TIMING.summary.ceiling) : Math.max(floor, driven);
+}
 
 /**
  * The single source of truth for the cut. The composition renders from this
  * and `scripts/timeline.ts` prints it, so the host can derive chapters,
  * expected duration and caption fit before a render starts.
  */
-/**
- * A ceiling stops a card lingering when its length comes from a reading-time
- * *estimate*. Voiceover is not an estimate: clamping below it cuts narration
- * mid-sentence, so a voiceover-driven length always wins over the ceiling.
- */
-function ceilingFor(ceiling: number, voiceoverDriven: number | null): number {
-  return voiceoverDriven === null ? ceiling : Math.max(ceiling, voiceoverDriven);
-}
-
 export function buildBlocks(input: BuildBlocksInput): Timeline {
   const fps = input.fps ?? DEFAULT_FPS;
   const { script, manifest } = input;
   const voiceover = input.voiceover ?? null;
-
-  const chapterTitles: string[] = [];
-  for (const shot of script.shots) {
-    if (!chapterTitles.includes(shot.chapter)) {
-      chapterTitles.push(shot.chapter);
-    }
-  }
 
   const blocks: Block[] = [];
   let frame = 0;
@@ -141,61 +197,34 @@ export function buildBlocks(input: BuildBlocksInput): Timeline {
     return block;
   };
 
-  const introSeconds = voiceoverSeconds(voiceover, 'intro');
-  const introDriven = introSeconds !== null ? introSeconds + TIMING.title.voiceoverPad : null;
-  add<TitleBlock>(
-    {
-      kind: 'title',
-      id: 'title',
-      transitionInSeconds: TIMING.fadeInSeconds,
-      voiceover: voiceover?.intro
-        ? { file: voiceover.intro.file, startSeconds: TIMING.fadeInSeconds }
-        : null,
-    },
-    clamp(
-      introDriven ?? readingSeconds(script.intro),
-      TIMING.title.floor,
-      ceilingFor(TIMING.title.ceiling, introDriven),
-    ),
-  );
-
-  let currentChapter: string | null = null;
-  let previousWasShot = false;
-
+  type Planned = { shot: ScriptShot; manifestShot: ManifestShot; segments: ClipSegment[]; playSeconds: number; readable: number };
+  const planned: Planned[] = [];
   for (const shot of script.shots) {
     const manifestShot = manifest.shots.find((candidate) => candidate.id === shot.id);
     if (!manifestShot) {
       continue;
     }
+    const segments = clipSegments(manifestShot.start, Math.max(manifestShot.start, manifestShot.end), manifestShot.gaps ?? []);
+    const playSeconds = playedSeconds(segments);
+    const lineSeconds = voiceoverSeconds(voiceover, shot.id);
+    const readable = Math.max(
+      playSeconds + holdSeconds(shot.say, playSeconds, manifestShot.rect),
+      lineSeconds === null ? 0 : TIMING.shot.voiceoverLead + lineSeconds + TIMING.shot.voiceoverPad,
+    );
+    planned.push({ shot, manifestShot, segments, playSeconds, readable });
+  }
 
-    if (shot.chapter !== currentChapter) {
-      const index = chapterTitles.indexOf(shot.chapter) + 1;
-      add<ChapterBlock>(
-        {
-          kind: 'chapter',
-          id: `chapter-${index}`,
-          title: shot.chapter,
-          index,
-          total: chapterTitles.length,
-          leadSay: shot.say,
-          transitionInSeconds: TIMING.chapterDipSeconds,
-          voiceover: null,
-        },
-        TIMING.chapter.fixed,
-      );
-      currentChapter = shot.chapter;
-      previousWasShot = false;
-    }
+  const outroSeconds = voiceoverSeconds(voiceover, 'outro');
+  const recapSeconds = summarySeconds(script.summary.length, outroSeconds);
+  const estimate =
+    planned.reduce((total, p) => total + p.readable, 0) +
+    Math.max(0, planned.length - 1) * TIMING.crossfadeSeconds +
+    TIMING.crossfadeSeconds + recapSeconds + TIMING.fadeOutSeconds;
+  const stretch = planned.length > 0 ? Math.max(0, TIMING.minimumCutSeconds - estimate) / planned.length : 0;
 
-    const clipSeconds = Math.max(0, manifestShot.end - manifestShot.start);
-    const sayVoiceover = voiceoverSeconds(voiceover, shot.id);
-    const drivers = [clipSeconds + TIMING.shot.clipHold, readingSeconds(shot.say)];
-    if (sayVoiceover !== null) {
-      drivers.push(sayVoiceover + TIMING.shot.voiceoverPad);
-    }
-    const transitionInSeconds = previousWasShot ? TIMING.shotCrossfadeSeconds : TIMING.chapterDipSeconds;
+  for (const { shot, manifestShot, segments, playSeconds, readable } of planned) {
+    const transitionInSeconds = blocks.length === 0 ? 0 : TIMING.crossfadeSeconds;
     const entry = voiceover?.[shot.id] ?? null;
-
     const block = add<ShotBlock>(
       {
         kind: 'shot',
@@ -203,43 +232,26 @@ export function buildBlocks(input: BuildBlocksInput): Timeline {
         shot,
         manifestShot,
         clip: manifestShot.clip ?? manifest.clip ?? `shots/${shot.id}.webm`,
-        clipStartSeconds: manifestShot.start,
-        clipSeconds,
-        freezeSeconds: 0,
-        clipTruncatedSeconds: 0,
+        clipSeconds: Math.max(0, manifestShot.end - manifestShot.start),
+        segments,
+        playSeconds,
+        holdSeconds: 0,
         transitionInSeconds,
-        voiceover: entry
-          ? { file: entry.file, startSeconds: transitionInSeconds + TIMING.shot.voiceoverLead }
-          : null,
+        voiceover: entry ? { file: entry.file, startSeconds: transitionInSeconds + TIMING.shot.voiceoverLead } : null,
       },
-      clamp(
-        Math.max(...drivers),
-        TIMING.shot.floor,
-        ceilingFor(TIMING.shot.ceiling, sayVoiceover !== null ? sayVoiceover + TIMING.shot.voiceoverPad : null),
-      ),
+      readable + stretch,
     );
-    block.freezeSeconds = Math.max(0, block.durationSeconds - clipSeconds);
-    block.clipTruncatedSeconds = Math.max(0, clipSeconds - block.durationSeconds);
-    previousWasShot = true;
+    block.holdSeconds = block.durationSeconds - transitionInSeconds - playSeconds;
   }
 
-  const outroSeconds = voiceoverSeconds(voiceover, 'outro');
-  const outroDriven = outroSeconds !== null ? outroSeconds + TIMING.summary.voiceoverPad : null;
-  const summaryFloor = TIMING.summary.floorBase + TIMING.summary.floorPerBullet * script.summary.length;
   add<SummaryBlock>(
     {
       kind: 'summary',
       id: 'summary',
-      transitionInSeconds: TIMING.chapterDipSeconds,
-      voiceover: voiceover?.outro
-        ? { file: voiceover.outro.file, startSeconds: TIMING.chapterDipSeconds }
-        : null,
+      transitionInSeconds: TIMING.crossfadeSeconds,
+      voiceover: voiceover?.outro ? { file: voiceover.outro.file, startSeconds: TIMING.crossfadeSeconds } : null,
     },
-    clamp(
-      outroDriven ?? summaryFloor,
-      summaryFloor,
-      ceilingFor(TIMING.summary.ceiling, outroDriven),
-    ),
+    recapSeconds,
   );
 
   const durationInFrames = frame + Math.round(TIMING.fadeOutSeconds * fps);

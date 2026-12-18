@@ -188,7 +188,7 @@ A merge that waits for checks is one `armed_merges` row: the thread, the pull re
 
 ## Walkthrough videos
 
-The agent can record a walkthrough of its change. It writes a `script.json` describing shots, captions and pauses, and two sandbox-side `yak-browser` commands turn it into footage:
+The agent can record a walkthrough of its change. It writes a `script.json` describing shots, captions and the element each shot focuses on, and two sandbox-side `yak-browser` commands turn it into footage:
 
 - `yak-browser script` lints the script with a headless dry run and an asset preflight, so a bad script fails before any capture.
 - `yak-browser shoot` drives a real browser through the script and writes `shots/*.webm`, `stills/*.png`, `screenshots/*.png` and a `manifest.json`.

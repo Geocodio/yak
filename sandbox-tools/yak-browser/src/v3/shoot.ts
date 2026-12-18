@@ -14,7 +14,10 @@ import { ensureCursor, moveCursorTo, hideCursor, showCursor } from './cursor.ts'
 import { runAssetPreflight, formatPreflightFailures } from './assets.ts';
 import { shotKind, type Manifest, type ManifestScreenshot, type ManifestShot, type Rect, type Script, type Shot, type ShotKind, type ScreenshotSpec } from './types.ts';
 
-const HOLD_MS = 1000;
+/** Footage past the edit's end, so the cut's hold always has a frame to rest on. */
+const TAIL_MS = 400;
+/** Filmed at twice the viewport so the cut's zoom stays sharp. */
+const FILM_SCALE = 2;
 const SETTLE_AFTER_LOAD_MS = 400;
 const STORAGE_STATE_FILE = '.storage-state.json';
 
@@ -131,12 +134,14 @@ async function shootOnce(
   const base = opts.base ?? '';
   ctx.shotId = shot.id;
   ctx.runIndex = 0;
+  ctx.gaps = [];
+  ctx.events = [];
   const videoDir = mkdtempSync(join(tmpdir(), `yak-clip-${shot.id}-`));
   const statePath = join(opts.artifactsDir, STORAGE_STATE_FILE);
   const context: BrowserContext = await browser.newContext({
     viewport: { width: opts.width, height: opts.height },
     deviceScaleFactor: 2,
-    recordVideo: { dir: videoDir, size: { width: opts.width, height: opts.height } },
+    recordVideo: { dir: videoDir, size: { width: opts.width * FILM_SCALE, height: opts.height * FILM_SCALE } },
     ...(existsSync(statePath) ? { storageState: statePath } : {}),
   });
   const contextStartedAt = Date.now();
@@ -184,7 +189,8 @@ async function shootOnce(
     await settle(page);
 
     // The recorder started with the context; `start` marks where the edit begins.
-    const start = (Date.now() - contextStartedAt) / 1000;
+    const clipSeconds = (ms: number): number => (ms - contextStartedAt) / 1000;
+    const start = clipSeconds(Date.now());
 
     for (const action of shot.do.slice(skipped)) {
       await runAction(page, action, base, ctx);
@@ -198,7 +204,14 @@ async function shootOnce(
       rect = { x: box.x, y: box.y, w: box.width, h: box.height };
     }
 
-    await sleep(HOLD_MS);
+    // The edit ends on the result; the cut holds it, so the clip only needs a short tail.
+    const end = clipSeconds(Date.now());
+    const inEdit = (at: number): boolean => at >= start && at <= end;
+    const gaps = ctx.gaps
+      .map(([from, to]): [number, number] => [Math.max(start, clipSeconds(from)), Math.min(end, clipSeconds(to))])
+      .filter(([from, to]) => to - from > 0.05);
+    const events = ctx.events.map((event) => ({ ...event, at: clipSeconds(event.at) })).filter((event) => inEdit(event.at));
+    await sleep(TAIL_MS);
     await opts.inspect?.(shot, page);
 
     mkdirSync(join(opts.artifactsDir, 'stills'), { recursive: true });
@@ -216,7 +229,6 @@ async function shootOnce(
       if (isPageShot) await showCursor(page);
     }
 
-    const end = (Date.now() - contextStartedAt) / 1000;
     const url = page.url();
     const scrollY = await page.evaluate(() => window.scrollY);
     const title = titleFor(shot, ctx, carry?.view?.title ?? null);
@@ -237,7 +249,7 @@ async function shootOnce(
     moveFile(recorded, join(opts.artifactsDir, clipRelative));
 
     return {
-      entry: { id: shot.id, clip: clipRelative, start, end, rect, url, still: `stills/${shot.id}.png`, kind: shotKind(shot), title },
+      entry: { id: shot.id, clip: clipRelative, start, end, rect, url, still: `stills/${shot.id}.png`, kind: shotKind(shot), title, gaps, events },
       carry: { url, scrollY, view },
       screenshots,
     };

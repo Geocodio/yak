@@ -341,7 +341,7 @@ return [
         // weakening the production floor.
         'duration_bounds' => [
             (int) env('YAK_VIDEO_MIN_SECONDS', 10),
-            (int) env('YAK_VIDEO_MAX_SECONDS', 180),
+            (int) env('YAK_VIDEO_MAX_SECONDS', 120),
         ],
         // Shoot viewport handed to `yak-browser shoot --width/--height`.
         'width' => (int) env('YAK_VIDEO_WIDTH', 1440),

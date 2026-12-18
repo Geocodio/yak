@@ -61,9 +61,11 @@ export type ScreenshotSpec = {
 export type Script = {
   version: number;
   title: string;
-  intro: string;
+  /** Older scripts carry an intro; the cut no longer shows or voices it. */
+  intro?: string;
   summary: string[];
-  outro: string;
+  /** Optional `Not shown: …` line on the recap card. */
+  outro?: string;
   shots: Shot[];
   screenshots: ScreenshotSpec[];
 };
@@ -80,7 +82,13 @@ export type ManifestShot = {
   still: string;
   kind: ShotKind;
   title: string | null;
+  /** Idle stretches of the clip, in clip seconds, that the cut plays sped up. */
+  gaps: [number, number][];
+  /** Clicks (page coordinates) and key presses, in clip seconds, that the cut draws. */
+  events: ShotEvent[];
 };
+
+export type ShotEvent = { at: number; kind: 'click'; x: number; y: number } | { at: number; kind: 'key'; label: string };
 
 export type ManifestScreenshot = {
   id: string;

@@ -17,9 +17,11 @@ export type Script = {
   version?: number;
   task?: ScriptTask | null;
   title: string;
-  intro: string;
+  /** No longer shown or voiced; older scripts still carry it. */
+  intro?: string;
   summary: string[];
-  outro: string;
+  /** Shown under the recap bullets, for a `Not shown: …` line. */
+  outro?: string | null;
   shots: ScriptShot[];
 };
 
@@ -40,7 +42,15 @@ export type ManifestShot = {
   title?: string | null;
   still?: string | null;
   phase?: 'before' | 'after' | null;
+  /** Idle stretches of the clip (typing, loading, settling), in clip seconds, that play sped up. */
+  gaps?: [number, number][] | null;
+  /** Clicks and key presses the shoot made, in clip seconds and page coordinates. */
+  events?: ShotEvent[] | null;
 };
+
+export type ShotEvent =
+  | { at: number; kind: 'click'; x: number; y: number }
+  | { at: number; kind: 'key'; label: string };
 
 export type Manifest = {
   version?: number;

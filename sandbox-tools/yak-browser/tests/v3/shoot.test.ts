@@ -17,9 +17,7 @@ function twoShotScript(): Script {
   return {
     version: 3,
     title: 'Fixture walkthrough',
-    intro: 'The fixture site now has a target paragraph and a second page worth showing.',
     summary: ['A target paragraph', 'A second page'],
-    outro: 'Ready for review.',
     shots: [
       {
         id: 'target',
@@ -72,8 +70,18 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
       assert.match(shotEntry.url, /^http:\/\/127\.0\.0\.1:\d+\//);
     }
 
-    // Each shot's action time is at least the sum of its settles + hold.
-    assert.ok(manifest.shots[0].end - manifest.shots[0].start >= 1.0);
+    // Each shot's action time is at least the sum of its settles.
+    assert.ok(manifest.shots[0].end - manifest.shots[0].start >= 0.5);
+
+    // The click is logged where the cursor landed, inside the edit, and its settle is a gap.
+    const second = manifest.shots[1];
+    const click = second.events.find((e) => e.kind === 'click');
+    assert.ok(click && click.at >= second.start && click.at <= second.end, 'the click is inside the edit');
+    assert.ok(second.gaps.length > 0 && second.gaps.every(([from, to]) => from >= second.start && to <= second.end && to > from));
+
+    // Filmed at twice the viewport so the cut can zoom without going soft.
+    const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', join(artifactsDir, second.clip)], { encoding: 'utf8' }).trim();
+    assert.strictEqual(size, '1800,1400');
 
     const written = JSON.parse(readFileSync(join(artifactsDir, 'manifest.json'), 'utf8'));
     assert.deepStrictEqual(written.shots.map((s: { id: string }) => s.id), ['target', 'second']);
@@ -330,7 +338,7 @@ const DIAGRAM = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><
 function nonPageScript(): Script {
   const say = 'This view shows the change in plain words for the reviewer.';
   return {
-    version: 3, title: 'Non-page shots', intro: 'The change is shown from four angles.', summary: ['One', 'Two'], outro: 'Ready for review.',
+    version: 3, title: 'Non-page shots', summary: ['One', 'Two'],
     shots: [
       { id: 'req', chapter: 'Request', say, do: [{ request: 'List orders, over the rate limit', compare: true }] },
       { id: 'term', chapter: 'Terminal', say, do: [{ run: 'echo hi', highlight: ['hi'] }] },
@@ -377,7 +385,8 @@ test('shoots a request, terminal, code and visual shot', { skip: skipWithoutChro
     // The view loads before the clock starts; for a terminal only the typing is filmed.
     for (const id of ['req', 'code', 'vis']) assert.ok(manifest.shots.find((s) => s.id === id)!.start >= 0.8, `${id} starts after its view loaded`);
     const term = manifest.shots.find((s) => s.id === 'term')!;
-    assert.ok(term.end - term.start >= 2.0, 'the typing is inside the clip');
+    assert.ok(term.end - term.start >= 1.0, 'the typing is inside the clip');
+    assert.ok(term.gaps.some(([from, to]) => from >= term.start && to <= term.end && to - from > 0.3), 'the typing is a gap the cut speeds up');
     // No synthetic cursor on non-page shots.
     for (const id of Object.keys(seen)) assert.strictEqual(seen[id].cursor, 0, `${id} has no cursor`);
     // A terminal shot after a terminal shot keeps the earlier entry and types only its own.

@@ -21,7 +21,7 @@ function pullRequestUrl(script: Script): string | null {
   return `github.com/${repo}/pull/${pr}`;
 }
 
-/** Closing card: "What changed", bullets checking off in turn, and the PR url. */
+/** Closing recap: "What changed", bullets checking off in quick turn, the `Not shown` line, and the PR url. */
 export const SummaryCard: React.FC<SummaryCardProps> = ({ script, theme, fonts, bulletStaggerFrames }) => {
   const frame = useCurrentFrame();
   const url = pullRequestUrl(script);
@@ -40,51 +40,55 @@ export const SummaryCard: React.FC<SummaryCardProps> = ({ script, theme, fonts, 
           <ThemeLogo theme={theme} height={40} />
         </div>
       ) : null}
-      <div style={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 54, letterSpacing: -1.2 }}>What changed</div>
-      <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
-        {script.summary.map((bullet, index) => {
-          const at = 8 + index * bulletStaggerFrames;
-          const appear = interpolate(frame, [at, at + 8], [0, 1], {
-            extrapolateLeft: 'clamp',
-            extrapolateRight: 'clamp',
-          });
-          const checked = frame >= at + 8;
-          return (
-            <div
-              key={bullet}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 18,
-                fontSize: 32,
-                opacity: appear,
-                transform: `translateY(${(1 - appear) * 14}px)`,
-              }}
-            >
+      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div style={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 54, letterSpacing: -1.2 }}>What changed</div>
+        <div style={{ marginTop: 28, display: 'flex', flexDirection: 'column', gap: 18 }}>
+          {script.summary.map((bullet, index) => {
+            const at = 3 + index * bulletStaggerFrames;
+            const appear = interpolate(frame, [at, at + 8], [0, 1], {
+              extrapolateLeft: 'clamp',
+              extrapolateRight: 'clamp',
+            });
+            const checked = frame >= at + 8;
+            return (
               <div
+                key={bullet}
                 style={{
-                  width: 36,
-                  height: 36,
-                  borderRadius: 18,
-                  border: `3px solid ${theme.colors.done}`,
-                  background: checked ? theme.colors.done : 'transparent',
                   display: 'flex',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  color: theme.colors.background,
-                  fontSize: 22,
-                  fontWeight: 700,
-                  flex: '0 0 auto',
+                  gap: 18,
+                  fontSize: 32,
+                  opacity: appear,
+                  transform: `translateY(${(1 - appear) * 14}px)`,
                 }}
               >
-                {checked ? '✓' : ''}
+                <div
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: 18,
+                    border: `3px solid ${theme.colors.done}`,
+                    background: checked ? theme.colors.done : 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: theme.colors.background,
+                    fontSize: 22,
+                    fontWeight: 700,
+                    flex: '0 0 auto',
+                  }}
+                >
+                  {checked ? '✓' : ''}
+                </div>
+                <span>{bullet}</span>
               </div>
-              <span>{bullet}</span>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
+        {script.outro ? (
+          <div style={{ marginTop: 30, fontSize: 24, lineHeight: 1.4, color: theme.colors.muted, maxWidth: 1080 }}>{script.outro}</div>
+        ) : null}
       </div>
-      <div style={{ flex: 1 }} />
       {url ? <div style={{ fontFamily: fonts.mono, fontSize: 22, color: theme.colors.muted }}>{url}</div> : null}
       <div style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 14, background: theme.colors.done }} />
     </AbsoluteFill>
