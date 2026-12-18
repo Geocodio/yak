@@ -1217,7 +1217,7 @@
     "alwaysLoad": false
   },
   "ask_review_questions": {
-    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says why you ask, and marks the option you recommend. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
+    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
     "inputSchema": {
       "properties": {
         "steps": {
@@ -1235,7 +1235,16 @@
               "question": {
                 "type": "string"
               },
+              "found": {
+                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "type": "string"
+              },
               "why": {
+                "description": "Why it matters: what goes wrong for people if it stays as it is.",
+                "type": "string"
+              },
+              "recommendation": {
+                "description": "Why you recommend the option you marked, in one sentence.",
                 "type": "string"
               },
               "multi_select": {
@@ -1247,7 +1256,12 @@
                     "label": {
                       "type": "string"
                     },
+                    "example": {
+                      "description": "A short concrete example of the result, such as a file name.",
+                      "type": "string"
+                    },
                     "description": {
+                      "description": "What would happen if the person picks this option.",
                       "type": "string"
                     },
                     "recommended": {
@@ -1298,7 +1312,16 @@
               "question": {
                 "type": "string"
               },
+              "found": {
+                "description": "What you found, in one or two plain sentences a person can read without the review.",
+                "type": "string"
+              },
               "why": {
+                "description": "Why it matters: what goes wrong for people if it stays as it is.",
+                "type": "string"
+              },
+              "recommendation": {
+                "description": "Why you recommend the option you marked, in one sentence.",
                 "type": "string"
               },
               "multi_select": {
@@ -1310,7 +1333,12 @@
                     "label": {
                       "type": "string"
                     },
+                    "example": {
+                      "description": "A short concrete example of the result, such as a file name.",
+                      "type": "string"
+                    },
                     "description": {
+                      "description": "What would happen if the person picks this option.",
                       "type": "string"
                     },
                     "recommended": {
