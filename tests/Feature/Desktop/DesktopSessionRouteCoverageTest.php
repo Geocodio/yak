@@ -120,6 +120,7 @@ function desktopCoverageAllowed(): array
             'threads.api-requests.store',
             'threads.api-requests.update',
             'threads.cancel',
+            'threads.cancel-retry',
             'threads.checklist.update',
             'threads.ci.rerun',
             'threads.ci.refresh',
