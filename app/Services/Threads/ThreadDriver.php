@@ -816,9 +816,12 @@ class ThreadDriver
                 $thread->claudeAccount?->markInvalid('The Claude API rejected the credential.');
             }
 
-            if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->forceFill([
-                    'usage_limit_resets_at' => $change->failure->resetsAt ?? now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
+            if ($change->failure->kind === AccountFailureKind::UsageLimit && $thread->claudeAccount !== null) {
+                // Claude sends the reset time when a limit's state changes, so a later turn can fail without one.
+                $thread->claudeAccount->forceFill([
+                    'usage_limit_resets_at' => $change->failure->resetsAt
+                        ?? app(UsageReadings::class)->limitResetsAt($thread->claudeAccount)
+                        ?? now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
                 ])->save();
             }
 
