@@ -68,6 +68,7 @@ class RenameRepositorySlug
                 DB::table($table)->where('repo', $oldSlug)->update(['repo' => $newSlug]);
             }
 
+            DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
             ThreadListView::renameRepo($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);
