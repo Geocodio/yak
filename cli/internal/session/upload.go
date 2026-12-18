@@ -24,7 +24,7 @@ const (
 	// current chunk doubles it up to maxChunk, the largest chunk (and so the longest line) Yak accepts.
 	startChunk     = 256 << 10
 	minChunk       = 32 << 10
-	maxChunk       = 1 << 20
+	maxChunk       = 16 << 20
 	tailSize       = 256
 	memorySession  = "_memory"
 	maxStalls      = 6
@@ -32,6 +32,9 @@ const (
 	subagentsDir   = "subagents"
 	toolResultsDir = "tool-results"
 )
+
+// ErrLineTooLong means a session line is longer than maxChunk, so no retry can upload it.
+var ErrLineTooLong = errors.New("a session line is longer than Yak can store")
 
 // ErrCheckpointMismatch means Yak's copy of a file does not hash to the local one after upload.
 var ErrCheckpointMismatch = errors.New("Yak's copy of a session file does not match the one on this computer")
@@ -216,7 +219,7 @@ func uploadAppendOnly(ctx context.Context, s *Store, threadID int, apiSession, r
 			if length <= offset && offset+n < size {
 				// The chunk holds no complete line yet; send more of it, up to what Yak accepts.
 				if chunkLimit >= maxChunk {
-					return 0, fmt.Errorf("%s has a line longer than %d bytes, which Yak cannot store", rel, maxChunk)
+					return 0, fmt.Errorf("%s has a line longer than %d MiB: %w", rel, maxChunk>>20, ErrLineTooLong)
 				}
 				chunkLimit = min(chunkLimit*2, maxChunk)
 				chunkFloor = chunkLimit
