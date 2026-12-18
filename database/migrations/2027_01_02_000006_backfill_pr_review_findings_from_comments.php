@@ -6,13 +6,26 @@ use Illuminate\Support\Facades\DB;
 /**
  * Reviews posted before `pr_review_findings` existed have only their inline comments. Each such comment becomes an
  * inline finding row, so the thread page counts the open ones; reviews that already have finding rows are left alone.
+ * It runs in batches of reviews, so no one statement holds the tables for long. There is no down(): rolling back the
+ * create migration drops the table with these rows.
  */
 return new class extends Migration
 {
     public function up(): void
     {
+        DB::table('pr_reviews')->select('id')->orderBy('id')->chunkById(500, function ($reviews): void {
+            $this->backfill($reviews->pluck('id')->all());
+        });
+    }
+
+    /**
+     * @param  list<int>  $reviewIds
+     */
+    private function backfill(array $reviewIds): void
+    {
         $findings = DB::table('pr_review_comments')
             ->join('pr_reviews', 'pr_reviews.id', '=', 'pr_review_comments.pr_review_id')
+            ->whereIn('pr_reviews.id', $reviewIds)
             ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('pr_review_findings')->whereColumn('pr_review_findings.pr_review_id', 'pr_reviews.id'))
             ->selectRaw(implode(', ', [
                 'pr_reviews.id',

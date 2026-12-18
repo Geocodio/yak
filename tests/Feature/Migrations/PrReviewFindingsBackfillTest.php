@@ -28,3 +28,16 @@ it('turns the inline comments of reviews without finding rows into inline findin
         ->and($backfilled->pluck('placement')->unique()->all())->toBe(['inline'])
         ->and(PrReviewFinding::query()->where('pr_review_id', $already->id)->count())->toBe(1);
 });
+
+it('rolls the resolution status back to the old enum with won\'t-fix rows present', function () {
+    $wontFix = PrReviewComment::factory()->create(['resolution_status' => 'wont_fix']);
+    $fixed = PrReviewComment::factory()->create(['resolution_status' => 'fixed']);
+    $migration = require database_path('migrations/2027_01_02_000001_widen_resolution_status_on_pr_review_comments.php');
+
+    $migration->down();
+
+    expect($wontFix->refresh()->resolution_status)->toBe('still_outstanding')
+        ->and($fixed->refresh()->resolution_status)->toBe('fixed');
+
+    $migration->up();
+});
