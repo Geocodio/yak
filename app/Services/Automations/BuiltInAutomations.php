@@ -47,6 +47,7 @@ class BuiltInAutomations
     public function repositories(BuiltInAutomation $automation): Collection
     {
         return Repository::query()->selectable()->where('is_active', true)
+            ->when($automation === BuiltInAutomation::TunePrReviews, fn ($query) => $query->with('configFiles'))
             ->when($automation === BuiltInAutomation::SentryIssues, fn ($query) => $query->whereJsonLength('sentry_projects', '>', 0))
             ->when($automation === BuiltInAutomation::PreviewRepairs, fn ($query) => $query->where('deployments_enabled', true))
             ->orderBy('slug')->get()
