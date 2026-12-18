@@ -42,20 +42,28 @@ export const ShotScene: React.FC<ShotSceneProps> = ({ block, manifest, theme, fo
   const clipAt = sourceSeconds(block.segments, Math.max(0, seconds), block.manifestShot.start);
 
   const rect = block.manifestShot.rect ?? null;
-  const zoom = interpolate(seconds, [block.playSeconds, block.playSeconds + TIMING.zoomSeconds], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-    easing: Easing.inOut(Easing.cubic),
-  });
+  const ease = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.cubic) } as const;
+  const zoomIn = interpolate(seconds, [block.playSeconds, block.playSeconds + TIMING.zoomSeconds], [0, 1], ease);
+  // When the next shot carries on this take, the camera eases back out so the cut runs straight on.
+  const lastSecond = block.durationSeconds - block.transitionInSeconds;
+  const zoomOut = block.runsOn
+    ? interpolate(seconds, [lastSecond - TIMING.zoomSeconds, lastSecond], [0, 1], ease)
+    : 0;
+  const zoom = Math.min(zoomIn, 1 - zoomOut);
   const target = rect ? focusCamera(rect, manifest.width, manifest.height) : IDENTITY;
   const camera = towards(target, zoom);
 
-  const captionOpacity = interpolate(
+  const captionIn = interpolate(
     frame / fps,
     [block.transitionInSeconds, block.transitionInSeconds + TIMING.captionFadeSeconds],
     [0, 1],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' },
   );
+  // With no crossfade to carry it away, a running-on shot fades its own caption out before the next one comes in.
+  const captionOut = block.runsOn
+    ? interpolate(seconds, [lastSecond - TIMING.captionFadeSeconds, lastSecond], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+    : 0;
+  const captionOpacity = Math.min(captionIn, 1 - captionOut);
   const captionOffset = (1 - captionOpacity) * 12;
   const placement = captionPlacement(block.shot.say, rect ? project(rect, target) : null, {
     width,

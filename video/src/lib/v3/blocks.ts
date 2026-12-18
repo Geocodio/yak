@@ -128,6 +128,8 @@ export type ShotBlock = BlockCommon & {
   playSeconds: number;
   /** Seconds the result holds (last frame, zoomed onto the focus) after the action. */
   holdSeconds: number;
+  /** The next shot continues this one's take: the camera eases back out and the cut runs straight on. */
+  runsOn: boolean;
 };
 
 export type SummaryBlock = BlockCommon & { kind: 'summary' };
@@ -155,9 +157,11 @@ export type BuildBlocksInput = {
  * needs once the action has played, between 1 and 2.5 s, and long enough for
  * the camera to settle when the shot zooms onto a focus.
  */
-export function holdSeconds(say: string, playSeconds: number, rect: Rect | null | undefined): number {
+export function holdSeconds(say: string, playSeconds: number, rect: Rect | null | undefined, runsOn = false): number {
   const floor = rect ? TIMING.shot.focusHoldMin : TIMING.shot.holdMin;
-  return clamp(readingSeconds(say) - playSeconds, floor, TIMING.shot.holdMax);
+  const hold = clamp(readingSeconds(say) - playSeconds, floor, TIMING.shot.holdMax);
+  // Zooming back out before the next shot carries on takes its own time on top of the hold.
+  return rect && runsOn ? hold + TIMING.zoomSeconds : hold;
 }
 
 /** The recap's readable time: a base plus a beat per bullet, capped unless narration needs longer. */
@@ -197,33 +201,34 @@ export function buildBlocks(input: BuildBlocksInput): Timeline {
     return block;
   };
 
-  type Planned = { shot: ScriptShot; manifestShot: ManifestShot; segments: ClipSegment[]; playSeconds: number; readable: number };
+  type Planned = { shot: ScriptShot; manifestShot: ManifestShot; segments: ClipSegment[]; playSeconds: number; readable: number; runsOn: boolean };
   const planned: Planned[] = [];
-  for (const shot of script.shots) {
-    const manifestShot = manifest.shots.find((candidate) => candidate.id === shot.id);
-    if (!manifestShot) {
-      continue;
-    }
+  const present = script.shots
+    .map((shot) => ({ shot, manifestShot: manifest.shots.find((candidate) => candidate.id === shot.id) }))
+    .filter((item): item is { shot: ScriptShot; manifestShot: ManifestShot } => item.manifestShot !== undefined);
+  for (const [index, { shot, manifestShot }] of present.entries()) {
+    const runsOn = present[index + 1]?.manifestShot.joined === true;
     const segments = clipSegments(manifestShot.start, Math.max(manifestShot.start, manifestShot.end), manifestShot.gaps ?? []);
     const playSeconds = playedSeconds(segments);
     const lineSeconds = voiceoverSeconds(voiceover, shot.id);
     const readable = Math.max(
-      playSeconds + holdSeconds(shot.say, playSeconds, manifestShot.rect),
+      playSeconds + holdSeconds(shot.say, playSeconds, manifestShot.rect, runsOn),
       lineSeconds === null ? 0 : TIMING.shot.voiceoverLead + lineSeconds + TIMING.shot.voiceoverPad,
     );
-    planned.push({ shot, manifestShot, segments, playSeconds, readable });
+    planned.push({ shot, manifestShot, segments, playSeconds, readable, runsOn });
   }
 
   const outroSeconds = voiceoverSeconds(voiceover, 'outro');
   const recapSeconds = summarySeconds(script.summary.length, outroSeconds);
   const estimate =
     planned.reduce((total, p) => total + p.readable, 0) +
-    Math.max(0, planned.length - 1) * TIMING.crossfadeSeconds +
+    planned.filter((p, i) => i > 0 && p.manifestShot.joined !== true).length * TIMING.crossfadeSeconds +
     TIMING.crossfadeSeconds + recapSeconds + TIMING.fadeOutSeconds;
   const stretch = planned.length > 0 ? Math.max(0, TIMING.minimumCutSeconds - estimate) / planned.length : 0;
 
-  for (const { shot, manifestShot, segments, playSeconds, readable } of planned) {
-    const transitionInSeconds = blocks.length === 0 ? 0 : TIMING.crossfadeSeconds;
+  for (const { shot, manifestShot, segments, playSeconds, readable, runsOn } of planned) {
+    // The opening shot and a shot that carries on the previous take start without a crossfade.
+    const transitionInSeconds = blocks.length === 0 || manifestShot.joined === true ? 0 : TIMING.crossfadeSeconds;
     const entry = voiceover?.[shot.id] ?? null;
     const block = add<ShotBlock>(
       {
@@ -236,6 +241,7 @@ export function buildBlocks(input: BuildBlocksInput): Timeline {
         segments,
         playSeconds,
         holdSeconds: 0,
+        runsOn,
         transitionInSeconds,
         voiceover: entry ? { file: entry.file, startSeconds: transitionInSeconds + TIMING.shot.voiceoverLead } : null,
       },

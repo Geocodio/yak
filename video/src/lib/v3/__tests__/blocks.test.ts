@@ -158,6 +158,25 @@ describe('shot timing', () => {
   });
 });
 
+describe('shots that carry on one take', () => {
+  it('runs straight on with no crossfade, and the shot before zooms back out first', () => {
+    const m = manifest();
+    m.shots = m.shots.map((shot) => ({ ...shot, end: 6 }));
+    m.shots[1] = { ...m.shots[1], joined: true };
+    const [a, b, c] = shotBlocks(build(script(), m).blocks);
+    expect(a.runsOn).toBe(true);
+    expect(b.transitionInSeconds).toBe(0);
+    expect(c.transitionInSeconds).toBe(TIMING.crossfadeSeconds);
+    expect(b.runsOn).toBe(false);
+    // a has a focus, so its hold also covers zooming back out.
+    expect(a.holdSeconds).toBeCloseTo(TIMING.shot.focusHoldMin + TIMING.zoomSeconds, 1);
+  });
+
+  it('adds no zoom-out time to a shot with nothing to zoom onto', () => {
+    expect(holdSeconds('Hi.', 5, null, true)).toBe(TIMING.shot.holdMin);
+  });
+});
+
 describe('minimum length', () => {
   it('stretches the holds of a short cut to 10 s', () => {
     const one = script({ shots: [{ id: 'b', chapter: 'First', say: 'Shot b.' }] });

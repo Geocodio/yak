@@ -46,6 +46,7 @@ it('the recording turn tells Claude to record in plain words and to prove what t
         ->toContain('Name every goal of the request that no shot proves in the `outro`, starting `Not shown:` (at most 120 characters), and in your result summary.')
         ->toContain('It opens straight on the first shot, so the first shot shows the change itself')
         ->toContain('at most 14 words and 90 characters')
+        ->toContain('Film the change as one continuous flow wherever you can.')
         ->toContain('Use as many shots as the change has behaviours to prove, no more.')
         ->toContain('If the change has nothing a reviewer needs to confirm (a refactor, a dependency bump, tests or docs only), record nothing, say so in one sentence and end with the `skipped` status line.')
         ->not->toContain('has no visible surface');

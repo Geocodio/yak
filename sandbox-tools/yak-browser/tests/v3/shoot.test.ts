@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
-import { moveFile, shoot, ShotFailedError } from '../../src/v3/shoot.ts';
-import type { Script } from '../../src/v3/types.ts';
+import { moveFile, opensScene, shoot, ShotFailedError } from '../../src/v3/shoot.ts';
+import type { Script, Shot } from '../../src/v3/types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = join(here, '..', 'fixtures', 'site');
@@ -73,8 +73,14 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
     // Each shot's action time is at least the sum of its settles.
     assert.ok(manifest.shots[0].end - manifest.shots[0].start >= 0.5);
 
+    // The second shot carries on the first one's take: same recording, later in it, so the cut runs straight on.
+    const [first, second] = manifest.shots;
+    assert.strictEqual(first.joined, false);
+    assert.strictEqual(second.joined, true);
+    assert.ok(second.start >= first.end, 'the second shot starts after the first ends in the shared take');
+    assert.strictEqual(statSync(join(artifactsDir, first.clip)).size, statSync(join(artifactsDir, second.clip)).size);
+
     // The click is logged where the cursor landed, inside the edit, and its settle is a gap.
-    const second = manifest.shots[1];
     const click = second.events.find((e) => e.kind === 'click');
     assert.ok(click && click.at >= second.start && click.at <= second.end, 'the click is inside the edit');
     assert.ok(second.gaps.length > 0 && second.gaps.every(([from, to]) => from >= second.start && to <= second.end && to > from));
@@ -92,6 +98,40 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
   } finally {
     await server.close();
   }
+});
+
+test('a shot that carries on the take keeps what the page held, and a navigate opens a new take', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(siteRoot);
+  const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-shoot-'));
+  const typed: Record<string, string> = {};
+  try {
+    const script = twoShotScript();
+    script.shots = [
+      { id: 'type', chapter: 'One flow', say: 'Typing a search.', do: [{ navigate: '/' }, { fill: '#q', value: 'orders' }], focus: '#q' },
+      { id: 'scroll', chapter: 'One flow', say: 'The search is still there.', do: [{ scroll_to: '#target' }] },
+      { id: 'again', chapter: 'One flow', say: 'A fresh page.', do: [{ navigate: '/' }, { scroll_to: '#q' }] },
+    ];
+    script.screenshots = [{ id: 'search', caption: 'The search', after_shot: 'type' }];
+    const manifest = await shoot({
+      script, base: server.url, artifactsDir, width: 800, height: 600, skipPreflight: true,
+      inspect: async (shot, page) => { typed[shot.id] = await page.locator('#q').inputValue(); },
+    });
+    assert.deepStrictEqual(typed, { type: 'orders', scroll: 'orders', again: '' });
+    assert.deepStrictEqual(manifest.shots.map((s) => s.joined), [false, true, false]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('opensScene: a navigate, a request, code or a drawing opens a scene; a run only after another kind', () => {
+  const shot = (action: Record<string, unknown>) => ({ id: 's', chapter: 'c', say: 's', do: [action] }) as Shot;
+  assert.strictEqual(opensScene(shot({ click: 'a' }), 'page'), false);
+  assert.strictEqual(opensScene(shot({ click: 'a' }), null), true);
+  assert.strictEqual(opensScene(shot({ navigate: '/' }), 'page'), true);
+  assert.strictEqual(opensScene(shot({ request: 'r' }), 'request'), true);
+  assert.strictEqual(opensScene(shot({ run: 'ls' }), 'terminal'), false);
+  assert.strictEqual(opensScene(shot({ run: 'ls' }), 'page'), true);
+  assert.strictEqual(opensScene(shot({ step: 2 }), 'visual'), false);
 });
 
 test('a shot whose selector never resolves fails after one retry', { skip: skipWithoutChromium }, async () => {

@@ -46,6 +46,8 @@ export type ManifestShot = {
   gaps?: [number, number][] | null;
   /** Clicks and key presses the shoot made, in clip seconds and page coordinates. */
   events?: ShotEvent[] | null;
+  /** Filmed in the same take as the shot before it: the cut runs on with no transition. */
+  joined?: boolean | null;
 };
 
 export type ShotEvent =

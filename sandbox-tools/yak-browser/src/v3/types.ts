@@ -86,6 +86,8 @@ export type ManifestShot = {
   gaps: [number, number][];
   /** Clicks (page coordinates) and key presses, in clip seconds, that the cut draws. */
   events: ShotEvent[];
+  /** Filmed in the same take as the shot before it, so the cut runs on with no transition. */
+  joined?: boolean;
 };
 
 export type ShotEvent = { at: number; kind: 'click'; x: number; y: number } | { at: number; kind: 'key'; label: string };
