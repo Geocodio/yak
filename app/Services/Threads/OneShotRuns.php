@@ -233,8 +233,7 @@ class OneShotRuns
         }
 
         // The accounts page shows the stop and offers the stand-in from this time, also when Claude sent no usage reading.
-        $known = $account->usage_limit_resets_at;
-        $account->forceFill(['usage_limit_resets_at' => $failure->resetsAt ?? ($known?->isFuture() ? $known : now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')))])->save();
+        $account->recordUsageLimit($failure->resetsAt);
 
         app(UsageLimitNotice::class)->send($account, $failure->resetsAt);
 

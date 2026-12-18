@@ -38,6 +38,9 @@ class UsageReadings
                 $rows[] = $fable;
             }
 
+            $latest = ClaudeAccount::latestReset()->toDateTimeString();
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $row['resets_at'] <= $latest));
+
             if ($rows !== []) {
                 ClaudeAccountUsageSample::query()->upsert(
                     $rows,

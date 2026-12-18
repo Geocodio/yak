@@ -765,9 +765,7 @@ class ThreadDriver
             }
 
             if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->forceFill([
-                    'usage_limit_resets_at' => $change->failure->resetsAt ?? now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
-                ])->save();
+                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt);
             }
 
             $this->commands->interrupt($thread);

@@ -198,6 +198,29 @@ class ClaudeAccount extends Model
         $this->forceFill(['status' => ClaudeAccountStatus::Expired])->save();
     }
 
+    /**
+     * The longest limit is the weekly one. A reset time comes out of a sandbox, so a later one is never believed.
+     */
+    public static function latestReset(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->addDays(8);
+    }
+
+    /**
+     * Remembers when the limit resets. Without a believable time it keeps the one already known, else it takes the fallback.
+     */
+    public function recordUsageLimit(?CarbonImmutable $resetsAt): void
+    {
+        $latest = self::latestReset();
+        $known = $this->usage_limit_resets_at;
+
+        $this->forceFill(['usage_limit_resets_at' => match (true) {
+            $resetsAt !== null && $resetsAt->lte($latest) => $resetsAt,
+            $known !== null && $known->isFuture() && $known->lte($latest) => $known,
+            default => now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
+        }])->save();
+    }
+
     public function markUsed(): void
     {
         $this->forceFill(['last_used_at' => now()])->save();

@@ -23,7 +23,7 @@ class UsageLimitNotice
     public function send(ClaudeAccount $account, ?CarbonImmutable $resetsAt, ?User $driver = null): void
     {
         // A weekly limit lasts for days, and it is one episode until it resets.
-        $expiresAt = CarbonImmutable::now()->addMinutes(self::EPISODE_MINUTES)->max($resetsAt ?? CarbonImmutable::now());
+        $expiresAt = CarbonImmutable::now()->addMinutes(self::EPISODE_MINUTES)->max($resetsAt ?? CarbonImmutable::now())->min(ClaudeAccount::latestReset());
 
         if (Cache::add("account-problem:{$account->id}:usage-limit", true, $expiresAt)) {
             $this->accountProblems->send($account, "{$account->name} hit its usage limit.");
