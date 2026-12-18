@@ -3,8 +3,11 @@ package session
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/geocodio/yak/cli/internal/api"
@@ -143,5 +146,31 @@ func TestCheckpointAndNoOpenTeleport(t *testing.T) {
 	f.srv.CloseTeleport(threadID)
 	if _, err := f.store.Length(f.ctx, threadID, testSID, rel); !api.IsCode(err, "no_open_teleport") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestUploadFallsBackToBase64ForAnOlderYak(t *testing.T) {
+	var jsonBodies []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Header.Get("Content-Type") == "application/octet-stream" {
+			w.WriteHeader(http.StatusUnprocessableEntity)
+			_, _ = w.Write([]byte(`{"error":"validation_failed","message":"The request is not valid.","details":{"errors":{"chunk":["The chunk field must be present."]}}}`))
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		jsonBodies = append(jsonBodies, body)
+		_, _ = w.Write([]byte(`{"length":2}`))
+	}))
+	defer srv.Close()
+	store := Store{Client: api.New(srv.URL, "token", nil, "yak-cli/test")}
+
+	length, err := store.Append(context.Background(), threadID, AppendRequest{SessionID: testSID, RelPath: testSID + ".jsonl", Offset: 0, Chunk: []byte("a\n")})
+	if err != nil || length != 2 {
+		t.Fatalf("length %d err %v", length, err)
+	}
+	if len(jsonBodies) != 1 || jsonBodies[0]["chunk"] != base64.StdEncoding.EncodeToString([]byte("a\n")) || jsonBodies[0]["offset"] != "0" {
+		t.Fatalf("json bodies %v", jsonBodies)
 	}
 }
