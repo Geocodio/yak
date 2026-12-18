@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Queue;
 /**
  * Hands every job a dead worker still holds back to its queue.
  *
- * The container entrypoint runs this before supervisord starts any worker.
+ * The container entrypoint runs this before cbox-init starts any worker.
  * At that moment no worker of this install is alive: there is one Yak
  * container, and a recreate stops the old one before the new one starts.
  * So every reservation left in Redis belongs to a worker that was killed,

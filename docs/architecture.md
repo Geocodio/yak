@@ -11,9 +11,9 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Component | Where it runs | What it does |
 |---|---|---|
 | Yak app | Docker container `yak` (nginx, php-fpm, queue workers, scheduler) | Dashboard, webhooks, jobs, thread state, PR creation |
-| `yak:thread-drivers` | Supervisor program in the `yak` container | Reads runner output from Redis, advances turns, publishes events |
-| `yak:credential-socket` | Supervisor program in the `yak` container | Hands the real credential for a placeholder to the broker |
-| Reverb | Supervisor program `reverb` in the `yak` container, port 8080 | Websocket updates for the thread page |
+| `yak:thread-drivers` | cbox-init process in the `yak` container | Reads runner output from Redis, advances turns, publishes events |
+| `yak:credential-socket` | cbox-init process in the `yak` container | Hands the real credential for a placeholder to the broker |
+| Reverb | cbox-init process `reverb` in the `yak` container, port 8080 | Websocket updates for the thread page |
 | `yak-broker` | systemd unit on the host (Go, `broker/`) | Runs runners in sandboxes with `incus exec`, runs the auth proxy |
 | Runner | Node process inside each thread sandbox (`runner/`) | Drives the Claude Agent SDK, exposes the Yak tools |
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |

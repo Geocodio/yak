@@ -10,7 +10,7 @@ Commands assume the Yak container is named `yak`, Redis `yak-redis` and MariaDB 
 # 1. Health checks
 docker exec yak php artisan yak:healthcheck
 
-# 2. Recent application and worker logs (every supervisor program writes to stdout)
+# 2. Recent process manager, nginx and php-fpm output; every other program writes to its own file in storage/logs
 docker logs yak --tail 100
 
 # 3. Failed jobs
@@ -53,7 +53,7 @@ A thread shows no progress after you send a message. Work through the chain in o
 5. **Is Redis healthy?** The health page has a Redis row. See [Redis memory is full](#redis-memory-is-full).
 6. **Is the runner crash-looping?** Past `YAK_THREADS_RUNNER_RESTART_CAP` restarts (default 3) a turn fails. The broker also refuses more than 5 starts of one channel in 5 minutes (see [The broker refuses to start a runner](#the-broker-refuses-to-start-a-runner)).
 
-Supervisor program names in the container are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`. The queue workers are in the group `yak-workers`: `yak-workers:yak-claude-worker`, `yak-workers:yak-thread-worker`, `yak-workers:default-worker`, `yak-workers:yak-render-worker`, `yak-workers:yak-deployments-worker`, `yak-workers:yak-interactive-worker`, `yak-workers:yak-poll-worker` and `yak-workers:yak-api-requests-worker`.
+Process names in the container (`docker exec yak cbox-init list`) are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`, and the queue workers `yak-claude-worker`, `yak-thread-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker` and `yak-api-requests-worker`.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -349,7 +349,7 @@ The `/health` page and the scheduled `yak:healthcheck` (every 15 minutes) run th
 
 | Check | What it tests | If failing |
 |---|---|---|
-| Queue Worker | `pgrep` finds an `artisan queue:work` process | Supervisor crash: `docker restart yak` |
+| Queue Worker | `pgrep` finds an `artisan queue:work` process | Process manager crash: `docker restart yak` |
 | Redis | Redis answers a ping | Check the `yak-redis` container and its password; see [Redis memory is full](#redis-memory-is-full) |
 | Last Task Completed | Time of the last task that ended | Informational: no traffic, or stuck work |
 | Video Render | Failed renders in the last 24 h | See [Walkthrough videos](#walkthrough-videos-are-raw-webm-instead-of-the-rendered-cut) |

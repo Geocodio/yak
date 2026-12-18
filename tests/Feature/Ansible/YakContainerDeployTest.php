@@ -1,0 +1,123 @@
+<?php
+
+use Symfony\Component\Yaml\Yaml;
+
+$tasks = fn (): array => Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml'));
+$workerTasks = fn (): array => Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/worker.yml'));
+
+$indexOf = function (array $tasks, string $name): int {
+    foreach ($tasks as $index => $task) {
+        if (($task['name'] ?? null) === $name) {
+            return $index;
+        }
+    }
+
+    throw new RuntimeException("No task named {$name}");
+};
+
+it('migrates from the new image before any container of the release starts', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $migrate = $all[$indexOf($all, 'Migrate the database from the new image')];
+    $container = $migrate['community.docker.docker_container'];
+
+    expect($container['command'])->toBe('migrate')
+        ->and($container['detach'])->toBeFalse()
+        ->and($container['cleanup'])->toBeTrue()
+        ->and($migrate['failed_when'])->toContain('status')
+        ->and($indexOf($all, 'Migrate the database from the new image'))->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
+        ->and($indexOf($all, 'Migrate the database from the new image'))->toBeLessThan($indexOf($all, 'Run Yak container'));
+});
+
+it('drains only when moving off the all-in-one container or when asked to', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $drain = $all[$indexOf($all, 'Drain running tasks before the Yak container is replaced')];
+    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
+
+    expect(json_encode($drain['when']))->toContain('yak_is_transition or yak_drain_before_deploy')
+        ->and($defaults['yak_drain_before_deploy'])->toBeFalse()
+        ->and(json_encode($all[$indexOf($all, 'Work out whether the existing Yak container runs every process')]))
+        ->toContain('Config.Cmd')->toContain('supervisord');
+});
+
+it('names the worker container after the release and publishes no ports', function () use ($workerTasks) {
+    $container = $workerTasks()[0]['community.docker.docker_container'];
+    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
+
+    expect($defaults['yak_worker_container_name'])->toContain('yak-workers-')->toContain('yak_release_short')
+        ->and($defaults['yak_release_short'])->toContain('[:12]')
+        ->and($container['name'])->toBe('{{ yak_worker_container_name }}')
+        ->and($container['command'])->toBe('worker')
+        ->and($container)->not->toHaveKey('ports')
+        ->and($container['restart_policy'])->toBe('unless-stopped')
+        ->and($container['stop_timeout'])->toBe(3600)
+        ->and(collect($container['networks'])->firstWhere('name', '{{ yak_app_network_name }}'))
+        ->toMatchArray(['ipv4_address' => '{{ yak_worker_address }}', 'gw_priority' => 10]);
+});
+
+it('runs the web container with the port and a short stop timeout', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $container = $all[$indexOf($all, 'Run Yak container')]['community.docker.docker_container'];
+
+    expect($container['name'])->toBe('{{ yak_container_name }}')
+        ->and($container['command'])->toBe('web')
+        ->and($container['ports'])->toBe(['127.0.0.1:8080:80'])
+        ->and($container['recreate'])->toBeTrue()
+        ->and($container['stop_timeout'])->toBe(60);
+});
+
+it('stops the restart policy of a retiring worker before it sends SIGTERM, without waiting', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $update = $indexOf($all, 'Stop restarting the retiring worker containers');
+    $kill = $indexOf($all, 'Ask the retiring worker containers to stop after their current job');
+
+    expect($all[$update]['ansible.builtin.command']['cmd'])->toContain('docker update --restart=no')
+        ->and($all[$kill]['ansible.builtin.command']['cmd'])->toContain('docker kill --signal=TERM')
+        ->and($update)->toBeLessThan($kill)
+        ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($update)
+        ->and($kill)->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
+        ->and(json_encode($all[$indexOf($all, 'Collect the worker containers to retire')]))->toContain('yak_worker_container_name');
+});
+
+it('picks the worker address no retiring worker holds and fails when both are taken', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $choose = $all[$indexOf($all, 'Choose the address of this release\'s worker container')];
+    $fail = $all[$indexOf($all, 'Fail when both worker addresses are held by retiring worker containers')];
+
+    expect(json_encode($choose))->toContain('difference')->toContain('yak_worker_addresses')
+        ->toContain('yak_current_worker_info')
+        ->and($fail['when'])->toContain('yak_worker_address | length == 0');
+});
+
+it('starts the worker container before the web container, except when moving off the all-in-one container', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $before = $indexOf($all, 'Start the worker container of this release');
+    $web = $indexOf($all, 'Run Yak container');
+    $after = $indexOf($all, 'Start the worker container of this release after the all-in-one container is gone');
+
+    expect($all[$before]['when'])->toBe('not yak_is_transition')
+        ->and($all[$after]['when'])->toBe('yak_is_transition')
+        ->and($before)->toBeLessThan($web)
+        ->and($after)->toBeGreaterThan($web)
+        ->and($after)->toBeGreaterThan($indexOf($all, 'Assert the Yak container reaches the auth proxy from its yak-app address'));
+});
+
+it('lets the worker requeue orphans only after a transition or with no retiring worker', function () use ($workerTasks) {
+    $env = $workerTasks()[0]['community.docker.docker_container']['env'];
+
+    expect($env['YAK_REQUEUE_ORPHANS'])->toContain('yak_is_transition')->toContain('yak_retiring_workers | length == 0');
+});
+
+it('asserts the worker container reaches the auth proxy from its own address', function () use ($workerTasks) {
+    $check = collect($workerTasks())->firstWhere('name', 'Assert the Yak worker container reaches the auth proxy from its yak-app address');
+
+    expect(json_encode($check))->toContain('ip -4 route get')->toContain('yak_worker_address');
+});
+
+it('removes exited worker containers before pruning images', function () use ($tasks, $indexOf) {
+    $all = $tasks();
+    $find = $all[$indexOf($all, 'Find exited worker containers')]['ansible.builtin.command']['cmd'];
+
+    expect($find)->toContain('status=exited')->toContain('status=created')
+        ->and($all[$indexOf($all, 'Remove exited worker containers')]['ansible.builtin.command']['cmd'])->toContain('docker rm')
+        ->and($indexOf($all, 'Remove exited worker containers'))->toBeLessThan($indexOf($all, 'Remove unused Docker images older than a day'));
+});

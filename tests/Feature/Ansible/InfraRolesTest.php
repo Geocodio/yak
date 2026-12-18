@@ -88,7 +88,7 @@ it('points the app at the credential socket and auth proxy', function () {
     expect($env)->toContain('YAK_THREADS_CREDENTIAL_SOCKET={{ yak_credentials_path }}/redeem.sock')
         ->toContain('YAK_THREADS_AUTH_PROXY_URL=http://{{ yak_auth_proxy_address }}')
         ->toContain('YAK_THREADS_CREDENTIAL_SOCKET_UID={{ yak_broker_uid }}')
-        ->toContain('YAK_THREADS_AUTH_PROXY_VALIDATION_ADDRESS={{ yak_container_address }}')
+        ->toContain('YAK_THREADS_AUTH_PROXY_VALIDATION_ADDRESS={{ ([yak_container_address] + yak_worker_addresses) | join(",") }}')
         ->not->toContain('VALIDATION_CIDRS');
 });
 
@@ -111,7 +111,13 @@ it('gives the Yak container a fixed address on a dedicated egress network', func
 
     expect($networks->pluck('name'))->toContain('yak')
         ->and($app['ipv4_address'])->toBe('{{ yak_container_address }}')
-        ->and($app['gw_priority'])->toBeGreaterThan(0);
+        ->and($app['gw_priority'])->toBeGreaterThan(0)
+        ->and($vars['yak_worker_addresses'])->toHaveCount(2)
+        ->and(array_unique([$vars['yak_container_address'], ...$vars['yak_worker_addresses']]))->toHaveCount(3);
+
+    foreach ($vars['yak_worker_addresses'] as $address) {
+        expect(ip2long($address) & $mask)->toBe(ip2long($network) & $mask);
+    }
 });
 
 it('fails the deploy when the container does not reach the auth proxy from its yak-app address', function () use ($roleTask) {
@@ -146,11 +152,12 @@ it('configures Reverb behind Caddy on the in-container port', function () {
 
 it('mounts the credential socket directory into the container', function () use ($roleTask) {
     $task = $roleTask('yak-container', 'Run Yak container');
+    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
 
     expect($task['community.docker.docker_container']['volumes'])->toBe('{{ yak_container_base_volumes + yak_container_apns_volumes }}')
-        ->and($task['vars']['yak_container_base_volumes'])->toContain('{{ yak_credentials_path }}:{{ yak_credentials_path }}')
-        ->and($task['vars']['yak_container_apns_volumes'])->toContain('/etc/yak/apns.p8:/etc/yak/apns.p8:ro')
-        ->and($task['vars']['yak_container_apns_volumes'])->toContain("apns_private_key | default('') | length > 0");
+        ->and($defaults['yak_container_base_volumes'])->toContain('{{ yak_credentials_path }}:{{ yak_credentials_path }}')
+        ->and($defaults['yak_container_apns_volumes'])->toContain('/etc/yak/apns.p8:/etc/yak/apns.p8:ro')
+        ->and($defaults['yak_container_apns_volumes'])->toContain("apns_private_key | default('') | length > 0");
 });
 
 it('runs the broker as an unprivileged user in incus-admin', function () use ($roleTask) {
@@ -219,6 +226,14 @@ it('lets sandboxes reach only the auth proxy port on the bridge', function () us
 
     expect($rule)->toMatchArray(['rule' => 'allow', 'direction' => 'in', 'interface' => 'yak-sandbox', 'proto' => 'tcp'])
         ->and($rule['to_port'])->toContain('yak_auth_proxy_address');
+});
+
+it('lets the Yak web and worker containers reach the auth proxy', function () use ($roleTask) {
+    $loop = collect($roleTask('yak-broker', 'Allow sandboxes and the Yak container to reach the auth proxy')['loop'])->pluck('from');
+
+    expect($loop)->toContain('{{ yak_container_address }}')
+        ->toContain('{{ yak_worker_addresses[0] }}')
+        ->toContain('{{ yak_worker_addresses[1] }}');
 });
 
 it('lets the Yak container reach the auth proxy', function () use ($roleTask) {
@@ -362,7 +377,7 @@ it('env template writes VAPID, system admin and dataset settings only when set',
 });
 
 it('nginx proxies the Reverb paths with websocket upgrade', function () {
-    $nginx = file_get_contents(base_path('docker/nginx.conf'));
+    $nginx = file_get_contents(base_path('docker/nginx-locations.conf'));
 
     foreach (['/app/', '/apps/'] as $path) {
         preg_match('/location ' . preg_quote($path, '/') . ' \{(.*?)\}/s', $nginx, $block);
@@ -372,8 +387,10 @@ it('nginx proxies the Reverb paths with websocket upgrade', function () {
             ->toContain('proxy_set_header Upgrade $http_upgrade')
             ->toContain('proxy_set_header Connection "upgrade"')
             ->toMatch('/proxy_read_timeout (3600|[4-9]\d{3}|\d{5,})s;/');
-        expect(strpos($nginx, "location $path {"))->toBeLessThan(strpos($nginx, 'location / {'));
     }
+
+    // The base image's server block owns `location /`; a second one would fail nginx's config check.
+    expect($nginx)->not->toContain('location / {');
 });
 
 it('restarts only running sandboxes, and succeeds when none are running', function () use ($ansibleYaml) {
@@ -420,7 +437,26 @@ it('resolves DNS for Docker and the sandboxes through yak_dns_servers', function
         ->and($task['ansible.builtin.shell'])->toContain("printf 'server=%s\\n' {{ yak_dns_servers | join(' ') }}");
 });
 
-it('lets only the sandbox bridge and the Yak container reach the auth proxy through ufw', function () use ($ansibleYaml) {
+it('leaves the MariaDB data folder to the uid MariaDB runs as', function () use ($ansibleYaml) {
+    $folder = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Ensure MariaDB data directory exists')['ansible.builtin.file'];
+
+    expect($folder['owner'])->toBe('{{ mariadb_container_uid }}')
+        ->and($folder['group'])->toBe('{{ mariadb_container_uid }}')
+        ->and($ansibleYaml('ansible/group_vars/yak.yml')['mariadb_container_uid'])->toBe(999);
+});
+
+it('keeps module arguments out of the host journal from either folder a deploy runs in', function (string $config) {
+    expect(file_get_contents(base_path($config)))->toMatch('/^no_target_syslog = true$/m');
+})->with(['ansible.cfg', 'ansible/ansible.cfg']);
+
+it('gives MariaDB two minutes to stop, also on a container that already runs', function () use ($ansibleYaml) {
+    $container = collect($ansibleYaml('ansible/roles/mariadb/tasks/main.yml'))->firstWhere('name', 'Run MariaDB container')['community.docker.docker_container'];
+
+    expect($container['stop_timeout'])->toBe(120)
+        ->and($container['comparisons'])->toBe(['stop_timeout' => 'strict']);
+});
+
+it('lets only the sandbox bridge and the Yak containers reach the auth proxy through ufw', function () use ($ansibleYaml) {
     $task = collect($ansibleYaml('ansible/roles/yak-broker/tasks/main.yml'))->firstWhere('name', 'Allow sandboxes and the Yak container to reach the auth proxy');
     $vars = $ansibleYaml('ansible/group_vars/yak.yml');
 
@@ -431,7 +467,7 @@ it('lets only the sandbox bridge and the Yak container reach the auth proxy thro
         'to_ip' => "{{ yak_auth_proxy_address.split(':')[0] }}",
         'to_port' => "{{ yak_auth_proxy_address.split(':')[1] }}",
     ])
-        ->and(collect($task['loop'])->pluck('from')->all())->toBe(['{{ yak_sandbox_subnet }}', '{{ yak_container_address }}'])
+        ->and(collect($task['loop'])->pluck('from')->all())->toBe(['{{ yak_sandbox_subnet }}', '{{ yak_container_address }}', '{{ yak_worker_addresses[0] }}', '{{ yak_worker_addresses[1] }}'])
         ->and($vars['yak_sandbox_subnet'])->toBe('10.100.0.0/24')
         ->and($vars['yak_auth_proxy_address'])->toStartWith('10.100.0.1:');
 });
@@ -543,4 +579,23 @@ it('renders one environment line for each dataset login and none when there are 
     expect($vars['yak_dataset_secrets'])->toBe([])
         ->and($env)->toContain("{% for name, value in (yak_dataset_secrets | default({})).items() %}\nYAK_DATASET_SECRET_{{ name }}={{ value }}\n{% endfor %}")
         ->and(file_get_contents(base_path('ansible/playbook.yml')))->toContain('yak_dataset_secrets');
+});
+
+it('keeps container env secrets out of the logs', function () {
+    $withNestedTasks = function (mixed $task) use (&$withNestedTasks): array {
+        if (! is_array($task)) {
+            return [];
+        }
+
+        return [$task, ...collect(['block', 'rescue', 'always'])->flatMap(fn (string $key): array => collect($task[$key] ?? [])->flatMap($withNestedTasks)->all())->all()];
+    };
+
+    $tasks = collect(glob(base_path('ansible/roles/*/tasks/*.yml')))
+        ->flatMap(fn (string $path): array => Yaml::parseFile($path) ?? [])
+        ->flatMap($withNestedTasks)
+        // The worker container's only inline variable is a plain flag; its secrets come from the env file.
+        ->filter(fn (mixed $task): bool => is_array($task) && array_diff(array_keys($task['community.docker.docker_container']['env'] ?? []), ['YAK_REQUEUE_ORPHANS']) !== []);
+
+    expect($tasks)->not->toBeEmpty()
+        ->and($tasks->reject(fn (array $task): bool => ($task['no_log'] ?? false) === true)->pluck('name')->all())->toBe([]);
 });

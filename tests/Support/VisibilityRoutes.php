@@ -257,7 +257,7 @@ class VisibilityRoutes
             'usage.cover.store', 'usage.cover.destroy',
             // The product changelog is the same for everyone; the visit time is stored on the viewer only.
             'changelog', 'changelog.latest', 'changelog.dismiss',
-            // Whether Yak itself is updating, the same for everyone.
+            // Whether Yak is updating is the same for everyone and holds no thread data.
             'yak-update',
             'profile.edit', 'profile.update', 'profile.direct-messages.update', 'profile.email-addresses.store',
             'profile.email-addresses.destroy', 'profile.email-addresses.resend', 'verification.resend', 'account.destroy',
