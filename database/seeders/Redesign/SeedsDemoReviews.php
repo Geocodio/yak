@@ -53,6 +53,12 @@ trait SeedsDemoReviews
 
     private function demoReviews(): void
     {
+        // Added later, so a database that already holds the story gets them too.
+        if (! Thread::query()->withoutGlobalScopes()->where('title', 'Translate the settings page')->exists()) {
+            $this->loadDemoPeople();
+            DB::transaction(fn () => $this->reviewsBeforeAndAfter());
+        }
+
         if (Thread::query()->withoutGlobalScopes()->where('title', self::REVIEWS_MARKER)->exists()) {
             return;
         }
@@ -66,7 +72,6 @@ trait SeedsDemoReviews
             $this->addressInProgress();
             $this->finishedSecondRound();
             $this->quickReview();
-            $this->reviewsBeforeAndAfter();
             $this->pullRequestNoThreadHolds();
             $this->tuningAndOverrides();
         });
