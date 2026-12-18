@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Badge, Button, Skeleton, Tooltip, cn } from '@geocodio/console-ui';
 import { Clock, Gauge, Loader2, ScanSearch } from 'lucide-react';
+import { useState } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { RUN_KIND, useThreadRun } from '@/components/threads/actions/threadActionRuns';
@@ -8,8 +9,9 @@ import { useNow } from '@/components/threads/board/useNow';
 import { COLLAPSE_FROM, TIER_LABEL, clockTime, elapsedText, failureLine, hasLimitLifted, initialsOfLogin, skipText, stateTone, stateWord, teammateText, type StateTone } from '@/components/threads/reviews/reviewWords';
 import { ViewChangesButton } from '@/components/threads/reviews/ViewChangesButton';
 import { requestReview } from '@/routes/threads';
+import { address as addressReview } from '@/routes/threads/reviews';
 import type { PanelProps } from '@/threads/panels';
-import type { PullRequestReview, ReviewTeammate } from '@/types/reviews';
+import type { PullRequestReview, ReviewAddress, ReviewTeammate } from '@/types/reviews';
 import { OverviewGroup } from './OverviewRow';
 
 const TONE_TEXT: Record<StateTone, string> = { ok: 'text-ok', fail: 'text-fail', warn: 'text-warn', running: 'text-info', muted: 'text-muted' };
@@ -219,7 +221,60 @@ function TeammateLine({ teammate }: { teammate: ReviewTeammate }) {
     );
 }
 
-function ReviewCard({ review, threadId, now }: { review: PullRequestReview; threadId: string; now: number }) {
+/** The one next action of a pull request with open review items: Address, or what Yak is doing about them now. */
+function AddressLine({ review, threadId, address }: { review: PullRequestReview; threadId: string; address: ReviewAddress }) {
+    const entry = address.pullRequests.find((candidate) => candidate.url === review.pullRequest.url);
+    const [isSending, setIsSending] = useState(false);
+
+    if (entry === undefined || !entry.canAddress || entry.openItems === 0) {
+        return null;
+    }
+
+    if (address.isAddressing) {
+        return (
+            <p className="m-0 flex items-center gap-1.5 border-t border-hair pt-1.5 text-[12px] text-info" data-testid={`review-addressing-${review.pullRequest.number}`}>
+                <Spin size={12} />
+                Yak is addressing the feedback
+            </p>
+        );
+    }
+
+    return (
+        <div className="flex border-t border-hair pt-2">
+            <Button
+                variant="primary"
+                className="h-7 px-2.5 text-[12px]"
+                pending={isSending}
+                onClick={() => {
+                    setIsSending(true);
+                    router.post(addressReview.url(threadId), { number: entry.number, repo: entry.repo }, { preserveScroll: true, onFinish: () => setIsSending(false) });
+                }}
+                data-testid={`review-address-${review.pullRequest.number}`}
+            >
+                Address {entry.openItems} {entry.openItems === 1 ? 'item' : 'items'}
+            </Button>
+        </div>
+    );
+}
+
+/** With many pull requests, one Address covers all of them in one turn. */
+function AddressAllButton({ threadId, address }: { threadId: string; address: ReviewAddress }) {
+    const total = address.pullRequests.filter((entry) => entry.canAddress).reduce((sum, entry) => sum + entry.openItems, 0);
+
+    if (total === 0) {
+        return null;
+    }
+
+    return address.isAddressing ? (
+        <p className="m-0 mt-2 text-[12px] text-info" data-testid="review-addressing-all">Yak is addressing the feedback</p>
+    ) : (
+        <Button variant="primary" className="mt-2 h-7 px-2.5 text-[12px]" onClick={() => router.post(addressReview.url(threadId), {}, { preserveScroll: true })} data-testid="review-address-all">
+            Address {total} {total === 1 ? 'item' : 'items'}
+        </Button>
+    );
+}
+
+function ReviewCard({ review, threadId, now, address }: { review: PullRequestReview; threadId: string; now: number; address?: ReviewAddress }) {
     const isFailed = review.state === 'failed';
 
     return (
@@ -239,6 +294,7 @@ function ReviewCard({ review, threadId, now }: { review: PullRequestReview; thre
                     ))}
                 </div>
             )}
+            {address !== undefined && <AddressLine review={review} threadId={threadId} address={address} />}
         </div>
     );
 }
@@ -283,15 +339,18 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
                     Reviews start when Yak opens a pull request.
                 </p>
             ) : rows.length >= COLLAPSE_FROM ? (
-                <ul className="m-0 flex list-none flex-col gap-0.5 p-0" data-testid="reviews-collapsed">
-                    {rows.map((review) => (
-                        <ReviewLine key={review.pullRequest.url} review={review} />
-                    ))}
-                </ul>
+                <>
+                    <ul className="m-0 flex list-none flex-col gap-0.5 p-0" data-testid="reviews-collapsed">
+                        {rows.map((review) => (
+                            <ReviewLine key={review.pullRequest.url} review={review} />
+                        ))}
+                    </ul>
+                    {reviews.address !== undefined && <AddressAllButton threadId={thread.id} address={reviews.address} />}
+                </>
             ) : (
                 <div className="flex flex-col gap-2">
                     {rows.map((review) => (
-                        <ReviewCard key={review.pullRequest.url} review={review} threadId={thread.id} now={now} />
+                        <ReviewCard key={review.pullRequest.url} review={review} threadId={thread.id} now={now} address={reviews?.address} />
                     ))}
                 </div>
             )}

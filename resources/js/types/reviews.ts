@@ -76,7 +76,101 @@ export type ReviewEvent = {
 export type ThreadReviews = {
     pullRequests: PullRequestReview[];
     events: ReviewEvent[];
+    /** Addressing review feedback from the thread; only while thread reviews are on. */
+    address?: ReviewAddress;
 };
+
+/** A finding a review question is about. Mirrors `AddressFinding` in `ThreadReviewAddressData`. */
+export type AddressFinding = {
+    id: number;
+    severity: ReviewFindingLine['severity'];
+    source: 'fast' | 'deep';
+    isQuestion: boolean;
+    file: string;
+    line: number;
+    proof: 'reproduced' | 'traced' | null;
+    bodyHtml: string;
+    pullRequest: { number: number; repo: string };
+};
+
+export type AddressStep = {
+    id: string;
+    /** "#214 · Export": the header, with the pull request on a thread with several. */
+    label: string;
+    question: string;
+    why: string | null;
+    /** Yak added the step after the card first showed. */
+    isNew: boolean;
+    /** Set when Yak withdrew the step; the card shows the reason and takes no answer. */
+    removedReason: string | null;
+    multiSelect: boolean;
+    options: { label: string; description: string; recommended: boolean }[];
+    answer: { choices: string[]; other: string | null; byName: string; at: string } | null;
+    finding: AddressFinding | null;
+};
+
+export type AddressQuestions = { id: number; version: number; steps: AddressStep[]; canAnswer: boolean };
+
+export type AddressItemStatus = 'queued' | 'fixing' | 'fixed' | 'held' | 'handled' | 'wont_fix' | 'skipped' | 'asking' | 'withdrawn';
+
+export type AddressItem = {
+    id: number;
+    key: string;
+    pullRequest: { number: number; repo: string };
+    group: 'fixing' | 'handled' | 'asking' | 'teammates';
+    source: 'yak' | 'deep' | 'teammate';
+    authorLogin: string | null;
+    severity: ReviewFindingLine['severity'] | null;
+    isQuestion: boolean;
+    file: string | null;
+    line: number | null;
+    findingId: number | null;
+    summary: string;
+    status: AddressItemStatus;
+    why: string | null;
+    sha: string | null;
+    canTakeOff: boolean;
+    reply: { body: string; status: 'ready' | 'posting' | 'posted' | 'failed' | ''; error: string | null; canPost: boolean } | null;
+};
+
+export type AddressPlan = {
+    runId: number;
+    at: string;
+    isRunning: boolean;
+    tier: 'quick' | 'careful' | null;
+    /** Set when a pull request merged or closed before Yak finished. */
+    closedNote: string | null;
+    pullRequests: { number: number; repo: string }[];
+    items: AddressItem[];
+};
+
+export type AddressRound = {
+    id: number;
+    at: string;
+    pullRequest: { number: number; repo: string; url: string };
+    tier: 'quick' | 'careful' | null;
+    state: 'requested' | 'skipped' | 'done';
+    sha: string | null;
+    testsPassed: boolean | null;
+    fixed: number;
+    skipped: number;
+    open: number;
+    isQuick: boolean;
+};
+
+/** Mirrors `ReviewAddress` in `ThreadReviewAddressData`. */
+export type ReviewAddress = {
+    pullRequests: { url: string; number: number; repo: string; openItems: number; canAddress: boolean }[];
+    isAddressing: boolean;
+    plan: AddressPlan | null;
+    questions: AddressQuestions | null;
+    rounds: AddressRound[];
+    /** The keys of the review events whose card offers Apply. */
+    quickApply: string[];
+};
+
+/** Whether a thread holds a pull request, on the pull request's review page. Mirrors `PullRequestThreadHoldData`. */
+export type PullRequestThreadHold = { isHeld: boolean; threadUrl: string | null; startUrl: string | null };
 
 /** One open finding as the Files panel shows it under its line. Mirrors `ReviewFindingDetail` in `ThreadReviewFindingsData`. */
 export type ReviewFindingDetail = {

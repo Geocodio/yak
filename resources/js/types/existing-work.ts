@@ -22,6 +22,8 @@ export type OpenPullRequest = {
     author: string | null;
     failedChecks: number;
     thread: ExistingWorkThread | null;
+    /** Yak's stored review of the pull request; only while thread reviews are on. */
+    review?: { isReviewed: boolean; openFindings: number; mustFix: number };
 };
 
 export type OpenBranch = { name: string; thread: ExistingWorkThread | null };
