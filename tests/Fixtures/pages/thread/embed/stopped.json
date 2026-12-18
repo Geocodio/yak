@@ -28,6 +28,7 @@
         "operationsPanel": null,
         "setup": null,
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -259,6 +260,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -375,7 +377,9 @@
             "detail": "Aut ipsum possimus consequuntur aliquam fugiat sit ratione. Aut aut necessitatibus adipisci nihil. Dolorem aliquid sint aut iure voluptates fuga libero cupiditate.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:00+00:00"
         },
         "actions": {
             "canStop": false,
@@ -421,6 +425,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -440,7 +445,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/app/embed/threads/thread01",
     "version": "a752d3a1d971501975a3054b5c202c6f",
@@ -456,6 +465,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

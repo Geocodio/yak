@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\BuiltInAutomation;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Models\User;
@@ -29,6 +30,7 @@ class DirectMessageRecipients
         NotificationType::Result,
         NotificationType::Error,
         NotificationType::Cancelled,
+        NotificationType::TuningSuggestions,
     ];
 
     /**
@@ -38,6 +40,10 @@ class DirectMessageRecipients
     {
         if (! in_array($type, self::PUSHING_TYPES, true)) {
             return [];
+        }
+
+        if ($type === NotificationType::TuningSuggestions) {
+            return $task->source === BuiltInAutomation::TunePrReviews->value ? $this->admins() : [];
         }
 
         $recipients = [];
@@ -65,6 +71,16 @@ class DirectMessageRecipients
 
             return false;
         }));
+    }
+
+    /**
+     * The weekly digest of review tuning suggestions goes to every admin who has direct messages on.
+     *
+     * @return list<User>
+     */
+    private function admins(): array
+    {
+        return array_values(User::query()->where('direct_messages_enabled', true)->get()->filter(fn (User $user): bool => $user->isAdmin())->all());
     }
 
     /**

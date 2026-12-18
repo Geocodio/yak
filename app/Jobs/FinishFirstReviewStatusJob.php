@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\PrReview;
+use App\Models\Repository;
 use App\Services\DeepReview\FirstReviewStatus;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,7 +47,17 @@ class FinishFirstReviewStatusJob implements ShouldBeUnique, ShouldQueue
     {
         $review = PrReview::find($this->prReviewId);
 
-        if ($review === null || ! isset($review->graphics['first'])) {
+        if ($review === null) {
+            return;
+        }
+
+        // A review without graphics gets the line above the body it kept, best effort.
+        if (! isset($review->graphics['first'])) {
+            $repository = Repository::query()->where('slug', $review->repo)->first();
+            if ($repository !== null) {
+                $status->finish($review, $repository, $this->state);
+            }
+
             return;
         }
 

@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "Repository 'enim-enim' not found or not configured in Yak.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -77,6 +78,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -234,6 +236,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -366,7 +369,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
+                "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -407,7 +410,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                 "text": "Change something",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -515,6 +518,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -631,7 +635,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -648,7 +654,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "q36b6bqb": "message-e290b8c9-8bfb-4ea6-855d-71811fffcd34"
+            "j46e9fms": "message-7b653e69-df00-4bc0-86f5-2b8219d26e58"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -840,6 +846,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -852,6 +859,10 @@
         "listTab": "mine",
         "lastReadSequence": 8,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -862,7 +873,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -875,6 +886,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -909,7 +921,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
+                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -931,6 +943,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "7b653e69-df00-4bc0-86f5-2b8219d26e58",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -944,7 +974,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -954,24 +984,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "e290b8c9-8bfb-4ea6-855d-71811fffcd34",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -1016,7 +1028,7 @@
                     "sequence": 12,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -1049,7 +1061,7 @@
                     "sequence": 15,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1edfa462-353a-45aa-a1c2-ea012ea072f1",
+                        "uuid": "d32261ff-de6a-49e9-b0ae-5dc1f57be30f",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:33:02+00:00"

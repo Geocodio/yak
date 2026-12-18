@@ -22,6 +22,7 @@
     "coOwner": null,
     "composer": {
         "accountName": null,
+        "autoCompact": null,
         "context": null,
         "contextWindows": {
             "claude-fable-5-2": 1000000,
@@ -270,10 +271,12 @@
     "stackParent": null,
     "stopped": {
         "detail": "The test suite failed three times.",
+        "isRestartedForUpdate": false,
         "isSandboxOutOfMemory": false,
         "isWaitingForSetup": false,
         "kind": "yak_stopped",
         "nextStep": "Press Retry and Yak will try again.",
+        "stoppedAt": "2026-11-15T12:00:00+00:00",
         "summary": "Tests kept failing."
     },
     "teleport": {

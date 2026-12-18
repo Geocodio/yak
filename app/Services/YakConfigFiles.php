@@ -57,6 +57,19 @@ class YakConfigFiles
     }
 
     /**
+     * The `.yak/config.yml` of a repository with its review path filters replaced. Comments in the old file are not kept.
+     *
+     * @param  array<string, mixed>  $config  the parsed file
+     * @param  list<string>  $patterns
+     */
+    public function withReviewExcludes(array $config, array $patterns): string
+    {
+        $config['review'] = [...(is_array($config['review'] ?? null) ? $config['review'] : []), 'exclude_paths' => $patterns];
+
+        return $this->render('config.yml', $config);
+    }
+
+    /**
      * @param  array<string, mixed>  $manifest
      * @return array<string, string>
      */

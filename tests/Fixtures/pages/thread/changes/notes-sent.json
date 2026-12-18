@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -116,8 +117,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -329,7 +331,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "54aca7ee-054d-4907-b670-234ae63fd37b",
+                "uuid": "80e33900-c198-4d6b-85bb-143d937dc2a7",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -394,7 +396,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "d3f2216c-cb55-4102-bc21-b65228de9d14",
+                "uuid": "d71a7978-05fd-4990-96a2-267959f1eab5",
                 "text": "Notes for Yak\n1. resources/js/board/DealCard.tsx, lines 22 to 24: Use the shared helper.\n2. resources/js/board/DealCard.tsx, line 25: Rename this.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -415,7 +417,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "712a3944-36d6-4ed0-b31c-7ccd3b150657",
+                "sendKey": "a4a5644b-c3f4-4483-9bb5-e7fc64e73508",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -502,6 +504,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -602,7 +605,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "27pxrga5": "message-54aca7ee-054d-4907-b670-234ae63fd37b"
+            "1rgrbaxn": "message-80e33900-c198-4d6b-85bb-143d937dc2a7"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -647,6 +650,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -659,6 +663,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -669,7 +677,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -682,6 +690,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -716,7 +725,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "54aca7ee-054d-4907-b670-234ae63fd37b",
+                        "uuid": "80e33900-c198-4d6b-85bb-143d937dc2a7",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -738,6 +747,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "80e33900-c198-4d6b-85bb-143d937dc2a7",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -751,7 +778,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -761,24 +788,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "54aca7ee-054d-4907-b670-234ae63fd37b",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -911,8 +920,8 @@
         },
         "/threads/thread01/diff": {
             "diff": {
-                "baseSha": "fc08eb63c5131a6422b9ba0587ec8852210b48b0",
-                "headSha": "187a0c46d1e5a8ee2d7c4057a8765b0f226565bb",
+                "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
+                "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
                 "capturedAt": "2026-03-02T09:30:31+00:00",
                 "isTruncated": false,
                 "filesCount": 1,
@@ -925,8 +934,8 @@
                         "repo": "acme/app",
                         "role": "primary",
                         "isThrowaway": false,
-                        "baseSha": "fc08eb63c5131a6422b9ba0587ec8852210b48b0",
-                        "headSha": "187a0c46d1e5a8ee2d7c4057a8765b0f226565bb",
+                        "baseSha": "e31256e41c3cb6bc73ae8194f5f191566e7eea8a",
+                        "headSha": "016f9aeab6810630e10dc5f8b34f7bfe23be2c01",
                         "filesCount": 1,
                         "additions": 3,
                         "deletions": 0,
@@ -1078,12 +1087,13 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "712a3944-36d6-4ed0-b31c-7ccd3b150657",
+                    "sendKey": "a4a5644b-c3f4-4483-9bb5-e7fc64e73508",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,
                     "outcomeSummary": null,
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 },
                 {
                     "id": 2,
@@ -1104,12 +1114,13 @@
                     "isMine": true,
                     "canEdit": false,
                     "author": null,
-                    "sendKey": "712a3944-36d6-4ed0-b31c-7ccd3b150657",
+                    "sendKey": "a4a5644b-c3f4-4483-9bb5-e7fc64e73508",
                     "sentAt": "2026-03-02T09:30:31+00:00",
                     "answeredAt": null,
                     "outcome": null,
                     "outcomeSummary": null,
-                    "createdAt": "2026-03-02T09:30:31+00:00"
+                    "createdAt": "2026-03-02T09:30:31+00:00",
+                    "attachments": []
                 }
             ],
             "waitingSendKeys": []

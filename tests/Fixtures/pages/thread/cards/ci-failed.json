@@ -35,6 +35,7 @@
                     "needsYouLabel": "Failed",
                     "needsYouDetail": "A exercitationem adipisci ut ut quae commodi modi. Et autem quo nobis consectetur. Natus autem ex sapiente corrupti maiores enim.",
                     "isFailed": true,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -418,6 +420,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -631,6 +634,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -650,7 +654,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "a752d3a1d971501975a3054b5c202c6f",
@@ -666,6 +674,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

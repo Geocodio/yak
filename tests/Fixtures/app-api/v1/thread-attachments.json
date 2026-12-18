@@ -33,6 +33,7 @@
     "coOwner": null,
     "composer": {
         "accountName": "Example account",
+        "autoCompact": null,
         "context": null,
         "contextWindows": {
             "claude-fable-5-2": 1000000,

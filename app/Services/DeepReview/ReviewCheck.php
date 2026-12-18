@@ -109,6 +109,15 @@ class ReviewCheck
     }
 
     /**
+     * A newer review round replaced this review's deep review before it started: the check completes as neutral.
+     */
+    public function superseded(YakTask $task): void
+    {
+        [$title, $summary] = ReviewWording::CHECK_SUPERSEDED;
+        $this->finish($task, $this->completed('neutral', $title, $summary));
+    }
+
+    /**
      * @param  array{blocking: int, should_fix: int, questions: int, nits?: int}  $tally
      */
     private function completeWith(YakTask $task, array $tally): void

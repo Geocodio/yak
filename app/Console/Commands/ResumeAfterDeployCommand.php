@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\Middleware\PausesDuringDrain;
+use App\Services\DeployDrain;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -21,6 +22,7 @@ class ResumeAfterDeployCommand extends Command
     public function handle(): int
     {
         Cache::forget(PausesDuringDrain::CACHE_KEY);
+        Cache::forget(DeployDrain::STARTED_AT_KEY);
         Cache::forever(self::RESUMED_AT_KEY, now()->getTimestamp());
 
         $this->components->info('Drain flag cleared — workers will resume picking up tasks.');

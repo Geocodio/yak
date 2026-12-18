@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -143,6 +144,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -229,6 +231,172 @@
                 ".vscode/**"
             ]
         },
+        "deepReview": {
+            "defaults": {
+                "large_change_lines": 1000,
+                "max_account_usage": 0.8,
+                "risk_trigger": true,
+                "specialists": {
+                    "logic": {
+                        "model": "fable",
+                        "runs": 2,
+                        "repeat_on_critical": true,
+                        "enabled": true
+                    },
+                    "security": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": true,
+                        "enabled": true
+                    },
+                    "tests": {
+                        "model": "sonnet",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "conventions": {
+                        "model": "sonnet",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "data": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "deployment": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "compatibility": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "performance": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    }
+                }
+            },
+            "global": {
+                "large_change_lines": 1000,
+                "max_account_usage": 0.8,
+                "risk_trigger": true,
+                "specialists": {
+                    "logic": {
+                        "model": "fable",
+                        "runs": 2,
+                        "repeat_on_critical": true,
+                        "enabled": true
+                    },
+                    "security": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": true,
+                        "enabled": true
+                    },
+                    "tests": {
+                        "model": "sonnet",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "conventions": {
+                        "model": "sonnet",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "data": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "deployment": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "compatibility": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    },
+                    "performance": {
+                        "model": "opus",
+                        "runs": 1,
+                        "repeat_on_critical": false,
+                        "enabled": true
+                    }
+                }
+            },
+            "overrides": [],
+            "specialists": [
+                {
+                    "name": "logic",
+                    "isOptional": false
+                },
+                {
+                    "name": "security",
+                    "isOptional": false
+                },
+                {
+                    "name": "tests",
+                    "isOptional": false
+                },
+                {
+                    "name": "conventions",
+                    "isOptional": false
+                },
+                {
+                    "name": "data",
+                    "isOptional": true
+                },
+                {
+                    "name": "deployment",
+                    "isOptional": true
+                },
+                {
+                    "name": "compatibility",
+                    "isOptional": true
+                },
+                {
+                    "name": "performance",
+                    "isOptional": true
+                }
+            ],
+            "models": [
+                {
+                    "value": "opus",
+                    "label": "Opus 5.5"
+                },
+                {
+                    "value": "fable",
+                    "label": "Fable 5.2"
+                },
+                {
+                    "value": "sonnet",
+                    "label": "Sonnet 5.5"
+                },
+                {
+                    "value": "haiku",
+                    "label": "Haiku 5.5"
+                }
+            ]
+        },
+        "canManage": true,
         "docsLinks": {
             "guide": "https://geocodio.github.io/yak/repositories/",
             "config": "https://geocodio.github.io/yak/repo-config/",
@@ -330,6 +498,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

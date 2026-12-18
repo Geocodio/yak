@@ -4,7 +4,7 @@ When a change can be seen in a browser, changes what an API or CLI returns, or c
 
 ## What a walkthrough shows
 
-A walkthrough has 1 to 12 shots and runs at least 10 seconds. Each shot is one of five kinds:
+A walkthrough is footage from start to end: it opens straight on the first shot and ends on a short recap card, with no title card, chapter cards or pauses in between. Each shot plays its action, with typing, loading and waiting sped up, then holds on the result for 1 to 3 seconds while the camera zooms onto the element that changed and softly dims the rest. Shots that carry on the same flow are filmed as one continuous recording: the camera eases back out after each focus and the video runs straight on. A shot that opens a new page, request, code view or drawing crossfades in. Clicks show a small ripple, key presses show their keys, and a thin progress bar along the bottom marks where each chapter starts. Most videos run 15 to 45 seconds; none runs under 10 or, before voiceover, over 90. Each shot is one of five kinds:
 
 - **Page**: a browser shot of the real page.
 - **Request**: a request Yak sent and stored while it worked the change, shown with its status and body. For an API change it can show the old response from the default branch next to the new one. Yak sends the requests itself and keeps them; the narrator never types one, so what you see is what the running code answered. Only requests that read data are sent to the default branch, and a request that changes data shows its stored response.
@@ -12,7 +12,7 @@ A walkthrough has 1 to 12 shots and runs at least 10 seconds. Each shot is one o
 - **Code**: up to 18 lines of a changed file, read from git and highlighted, for a point nothing running can show, such as a value no request reached.
 - **Diagram or chart**: a hand-drawn SVG, such as an order flow, revealed step by step and always next to the shot that proves it.
 
-Each shot proves one thing the change does, and its narration says only what is on screen. The people who watch include marketing, sales and support, so the narration is plain language and never reads out code, underscores or header names. Any goal of the request that no shot proves is named in the closing line, starting `Not shown:`. A change with nothing to confirm (a refactor, a dependency bump, tests or docs only) records nothing.
+Each shot proves one thing the change does, and its narration says only what is on screen. The people who watch include marketing, sales and support, so the narration is plain language and never reads out code, underscores or header names. Each caption is at most 14 words. Any goal of the request that no shot proves is named on the recap card, under its bullets, starting `Not shown:`. A change with nothing to confirm (a refactor, a dependency bump, tests or docs only) records nothing.
 
 ## Theming
 
@@ -26,12 +26,12 @@ The page has six color fields:
 
 | Field | Paints |
 |---|---|
-| Background | The page background behind every card |
-| Chapter card | The chapter card fill |
+| Background | The recap card background |
+| Progress bar | The bar along the bottom of the video |
 | Text | Body text |
 | Muted text | Secondary text |
-| Accent | The focused element and the caption rule |
-| Done | The checkmark on the summary card |
+| Accent | The ring around the focused element and the caption rule |
+| Done | The checkmarks on the recap card |
 
 There are three font roles: **Display**, **Body** and **Mono**. Each picker offers only the Google Fonts families the renderer bundles, so you cannot save an unsupported family.
 
@@ -39,7 +39,7 @@ There are three font roles: **Display**, **Body** and **Mono**. Each picker offe
 
 ### Logo
 
-Upload a PNG or SVG, up to 512 KB. It shows in the top-left of the title and summary cards. Yak rejects an SVG that is not well-formed XML or that contains scripts, `foreignObject` elements, event-handler attributes, external `href` references or animations that target them. Use **Remove** to go back to no logo.
+Upload a PNG or SVG, up to 512 KB. It shows in the top-right of the recap card. Yak rejects an SVG that is not well-formed XML or that contains scripts, `foreignObject` elements, event-handler attributes, external `href` references or animations that target them. Use **Remove** to go back to no logo.
 
 ### Render sample video
 

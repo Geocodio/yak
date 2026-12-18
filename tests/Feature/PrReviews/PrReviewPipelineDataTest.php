@@ -371,3 +371,15 @@ test('garbage in the stored deep state never breaks the pipeline', function () {
         ->and($pipeline['first']['costUsd'])->toBeNull()
         ->and(json_encode($pipeline))->not->toBeFalse();
 });
+
+test('a deep review a newer round cancelled is skipped, not a stopped worker', function () {
+    $task = pipelineTask();
+    $review = pipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => pipelinePlan('cancelled', ['cancelled_reason' => 'A newer review round started.'])]);
+
+    $pipeline = PrReviewPipelineData::for($task, $review);
+
+    expect($pipeline['state'])->toBe('done')
+        ->and($pipeline['lead']['state'])->toBe('skipped')
+        ->and($pipeline['lead']['failure'])->toBeNull()
+        ->and($pipeline['postDeep']['state'])->toBe('skipped');
+});

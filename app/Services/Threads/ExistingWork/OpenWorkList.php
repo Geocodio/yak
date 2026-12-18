@@ -3,6 +3,7 @@
 namespace App\Services\Threads\ExistingWork;
 
 use App\Channels\GitHub\AppService;
+use App\Http\Resources\PullRequestThreadHoldData;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
@@ -16,7 +17,7 @@ use RuntimeException;
  *
  * @phpstan-import-type ExistingThread from ExistingWorkThreads
  *
- * @phpstan-type OpenPullRequest array{repo: string, number: int, title: string, url: string, branch: string, isDraft: bool, isMine: bool, isFork: bool, author: ?string, failedChecks: int, thread: ?ExistingThread}
+ * @phpstan-type OpenPullRequest array{repo: string, number: int, title: string, url: string, branch: string, isDraft: bool, isMine: bool, isFork: bool, author: ?string, failedChecks: int, thread: ?ExistingThread, review?: array{isReviewed: bool, openFindings: int, mustFix: int}}
  * @phpstan-type OpenBranch array{name: string, thread: ?ExistingThread}
  */
 class OpenWorkList
@@ -220,7 +221,9 @@ class OpenWorkList
         return array_map(function (array $pullRequest) use ($viewer): array {
             $threads = $this->threads->find($viewer, $pullRequest['repo'], [$pullRequest['number']], [$pullRequest['branch']]);
 
-            return [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
+            $attached = [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
+
+            return [...$attached, 'review' => PullRequestThreadHoldData::reviewOf($pullRequest['url'])];
         }, $pullRequests);
     }
 

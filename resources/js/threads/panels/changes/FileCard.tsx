@@ -3,7 +3,7 @@ import { useState, type ComponentProps } from 'react';
 import { prefetchJson } from '../useJson';
 import type { ThreadDiffFile } from '@/types/thread-changes';
 import type { FileMark } from './compareDiffs';
-import { DiffViewer } from './DiffViewer';
+import { DiffViewer, type InlineMarker } from './DiffViewer';
 import { FileHeader } from './FileHeader';
 import { ImageDiff } from '../images/ImageDiff';
 import { imageTypeOf } from '../images/imageFiles';
@@ -29,10 +29,14 @@ type Props = {
     isLayerOn?: boolean;
     canAddNotes?: boolean;
     live?: ComponentProps<typeof DiffViewer>['live'];
+    /** The patch to show instead of fetching the thread's stored one. */
+    patch?: string | null;
+    /** Review findings drawn under their lines. */
+    inline?: InlineMarker[];
 };
 
 /** One changed file: its header over its diff, collapsible. */
-export function FileCard({ file, label, fileKey, threadId, mode, isCollapsed, isActive, isViewed, canExpand, isNarrow, onToggleCollapsed, onToggleViewed, onEditFile, mark, notes, isLayerOn, canAddNotes, live }: Props) {
+export function FileCard({ file, label, fileKey, threadId, mode, isCollapsed, isActive, isViewed, canExpand, isNarrow, onToggleCollapsed, onToggleViewed, onEditFile, mark, notes, isLayerOn, canAddNotes, live, patch, inline }: Props) {
     const type = imageTypeOf(file.path);
     const isImage = type !== null && (file.isBinary || type === 'SVG');
     const [imageMeta, setImageMeta] = useState<string | null>(null);
@@ -43,7 +47,7 @@ export function FileCard({ file, label, fileKey, threadId, mode, isCollapsed, is
             {!isCollapsed && isImage && <ImageDiff key={`image-${file.id}`} threadId={threadId} file={file} onMeta={setImageMeta} />}
             {!isCollapsed && !(isImage && file.isBinary) && (
                 <div className={isImage ? 'border-t border-hair' : undefined}>
-                    <DiffViewer key={file.id} threadId={threadId} file={file} mode={mode} canExpand={canExpand} notes={notes} isLayerOn={isLayerOn} canAddNotes={canAddNotes} live={live} />
+                    <DiffViewer key={file.id} threadId={threadId} file={file} mode={mode} canExpand={canExpand} notes={notes} isLayerOn={isLayerOn} canAddNotes={canAddNotes} live={live} patch={patch} inline={inline} />
                 </div>
             )}
         </article>

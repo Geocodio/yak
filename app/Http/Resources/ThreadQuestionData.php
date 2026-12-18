@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
  * its context, those in an option's preview are that option's attachments. References are resolved to the
  * thread's shared files by name and removed from the text; a reference that matches no file is dropped.
  *
- * @phpstan-type QuestionAttachment array{id: string, name: string, alt: string, kind: 'report'|'image'|'csv'|'pdf'|'text'|'file', url: string, rawUrl: string}
+ * @phpstan-type QuestionAttachment array{id: string, name: string, alt: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', url: string, rawUrl: string}
  * @phpstan-type QuestionProp array{id: string, header: string, question: string, multiSelect: bool, context: list<QuestionAttachment>, options: list<array{label: string, description: string, attachments: list<QuestionAttachment>, previewHtml: string|null}>}
  */
 class ThreadQuestionData

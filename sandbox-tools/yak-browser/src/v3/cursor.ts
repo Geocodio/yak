@@ -6,7 +6,7 @@ const SCROLL_MAX_MS = 1400;
 
 /**
  * Injected once per document. Renders a synthetic pointer (Playwright's real
- * cursor is not captured by the screencast) plus a click pulse, and forces
+ * cursor is not captured by the screencast; the cut draws the click ripple), and forces
  * scroll-behavior to auto so our own eased scrolling is the only motion.
  */
 export const CURSOR_INIT_SCRIPT = `(() => {
@@ -23,19 +23,8 @@ export const CURSOR_INIT_SCRIPT = `(() => {
   document.documentElement.appendChild(cursor);
   window.__yakCursor = cursor;
   window.__yakMoveCursor = (x, y) => { cursor.style.transform = 'translate(' + (x - 4) + 'px,' + (y - 2) + 'px)'; };
-  window.__yakClickPulse = () => {
-    const rect = cursor.getBoundingClientRect();
-    const pulse = document.createElement('div');
-    Object.assign(pulse.style, {
-      position: 'fixed', left: (rect.left + 4 - 18) + 'px', top: (rect.top + 2 - 18) + 'px',
-      width: '36px', height: '36px', borderRadius: '50%', border: '3px solid rgba(196,116,74,.9)',
-      zIndex: '2147483646', pointerEvents: 'none', animation: '__yakPulse 500ms ease-out forwards',
-    });
-    document.documentElement.appendChild(pulse);
-    setTimeout(() => pulse.remove(), 600);
-  };
   const style = document.createElement('style');
-  style.textContent = '@keyframes __yakPulse{from{transform:scale(.4);opacity:1}to{transform:scale(1.6);opacity:0}} html{scroll-behavior:auto !important}';
+  style.textContent = 'html{scroll-behavior:auto !important}';
   document.head.appendChild(style);
 })();`;
 
@@ -95,19 +84,16 @@ export async function smoothScrollTo(page: Page, selector: string): Promise<void
   );
 }
 
-/** Glide the synthetic cursor onto an element and wait for the transition. */
-export async function moveCursorTo(page: Page, selector: string): Promise<void> {
+/** Glide the synthetic cursor onto an element, wait for the transition, and return where its tip landed. */
+export async function moveCursorTo(page: Page, selector: string): Promise<{ x: number; y: number } | null> {
   const locator = page.locator(selector).first();
   const box = await locator.boundingBox();
-  if (box === null) return;
+  if (box === null) return null;
+  const point = { x: box.x + Math.min(box.width * 0.35, 220), y: box.y + Math.min(box.height / 2, 24) };
   await page.evaluate(
     ([x, y]) => (window as unknown as { __yakMoveCursor: (x: number, y: number) => void }).__yakMoveCursor(x, y),
-    [box.x + Math.min(box.width * 0.35, 220), box.y + Math.min(box.height / 2, 24)],
+    [point.x, point.y],
   );
   await sleep(CURSOR_GLIDE_MS + 50);
-}
-
-export async function clickPulse(page: Page): Promise<void> {
-  await page.evaluate(() => (window as unknown as { __yakClickPulse: () => void }).__yakClickPulse());
-  await sleep(250);
+  return point;
 }

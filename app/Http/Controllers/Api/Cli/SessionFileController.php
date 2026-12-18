@@ -11,6 +11,7 @@ use App\Services\Teleport\TeleportAuthorizer;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -22,7 +23,8 @@ class SessionFileController extends Controller
 {
     use ResolvesCliThread;
 
-    private const int CHUNK_LIMIT_BYTES = 1024 * 1024;
+    /** The longest session line a teleport can carry: screenshots make a single line run past 1 MiB. */
+    public const int CHUNK_LIMIT_BYTES = 16 * 1024 * 1024;
 
     private const int FILE_LIMIT_BYTES = 8 * 1024 * 1024;
 
@@ -43,11 +45,11 @@ class SessionFileController extends Controller
             'session_id' => ['required', 'string'],
             'rel_path' => ['required', 'string', 'max:500'],
             'offset' => ['required', 'integer', 'min:0'],
-            'chunk' => ['present', 'string'],
+            'chunk' => [Rule::excludeIf($this->isRaw($request)), 'present', 'string'],
             'chunk_sha256' => ['required', 'string', 'size:64'],
             'tail_sha256' => ['required', 'string', 'size:64'],
         ]);
-        $chunk = $this->decode($data['chunk'], 'chunk', self::CHUNK_LIMIT_BYTES);
+        $chunk = $this->payload($request, $data, 'chunk', self::CHUNK_LIMIT_BYTES);
 
         try {
             $outcome = $this->store->append(
@@ -94,9 +96,9 @@ class SessionFileController extends Controller
         $data = $request->validate([
             'session_id' => ['required', 'string'],
             'rel_path' => ['required', 'string', 'max:500'],
-            'content' => ['present', 'string'],
+            'content' => [Rule::excludeIf($this->isRaw($request)), 'present', 'string'],
         ]);
-        $content = $this->decode($data['content'], 'content', self::FILE_LIMIT_BYTES);
+        $content = $this->payload($request, $data, 'content', self::FILE_LIMIT_BYTES);
         $this->assertPath($data['session_id'], $data['rel_path']);
 
         try {
@@ -179,9 +181,22 @@ class SessionFileController extends Controller
         );
     }
 
-    private function decode(string $encoded, string $field, int $limit): string
+    /**
+     * A raw body carries the bytes as they are, with the other fields in the query string.
+     */
+    private function isRaw(Request $request): bool
     {
-        $decoded = base64_decode($encoded, true);
+        return str_starts_with((string) $request->header('Content-Type'), 'application/octet-stream');
+    }
+
+    /**
+     * The uploaded bytes: the raw body, or the base64 field older CLIs send in JSON.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function payload(Request $request, array $data, string $field, int $limit): string
+    {
+        $decoded = $this->isRaw($request) ? $request->getContent() : base64_decode((string) $data[$field], true);
 
         if ($decoded === false) {
             throw ValidationException::withMessages([$field => ["{$field} is not valid base64."]]);

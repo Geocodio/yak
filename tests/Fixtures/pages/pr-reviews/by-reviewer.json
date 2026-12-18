@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 2,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -66,7 +67,7 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
+            "hasLinkedGitHub": false,
             "opensPullRequestsAsYou": true,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
@@ -143,6 +144,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -164,7 +166,8 @@
                     "severity": "must_fix",
                     "category": "Tests",
                     "thumbsUp": 2,
-                    "thumbsDown": 0
+                    "thumbsDown": 0,
+                    "downReasons": []
                 },
                 {
                     "id": 2,
@@ -176,7 +179,8 @@
                     "severity": "should_fix",
                     "category": "Performance",
                     "thumbsUp": 0,
-                    "thumbsDown": 1
+                    "thumbsDown": 1,
+                    "downReasons": []
                 },
                 {
                     "id": 3,
@@ -188,7 +192,8 @@
                     "severity": "consider",
                     "category": "Simplicity",
                     "thumbsUp": 0,
-                    "thumbsDown": 0
+                    "thumbsDown": 0,
+                    "downReasons": []
                 }
             ],
             "first_page_url": "/pr-reviews?page=1",
@@ -224,7 +229,7 @@
         },
         "inProgress": [
             {
-                "id": "15f5smjk",
+                "id": "620902hb",
                 "status": "running",
                 "prNumber": 11,
                 "title": "Review PR #11: Sort by due date",
@@ -254,6 +259,10 @@
                 "down": 1
             }
         ],
+        "tuning": {
+            "suggestions": [],
+            "applied": []
+        },
         "filters": {
             "repo": "",
             "severity": "",
@@ -295,6 +304,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

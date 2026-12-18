@@ -122,6 +122,21 @@ func TestProxyRefusesMissingAndUnknownPlaceholders(t *testing.T) {
 	}
 }
 
+func TestProxyLogsWhyItRefusedAPlaceholderWithoutLoggingIt(t *testing.T) {
+	h := newProxyHarness(t, validCredentials)
+	h.do("POST", "/v1/messages", "", "10.0.0.5")
+	h.do("POST", "/v1/messages", "Bearer yakph-secret-x", "10.0.0.6")
+	logs := h.logs.String()
+	for _, want := range []string{`reason="no placeholder presented"`, `reason="unknown, revoked or bound to another sandbox" peer=10.0.0.6`} {
+		if !strings.Contains(logs, want) {
+			t.Fatalf("logs lack %q:\n%s", want, logs)
+		}
+	}
+	if strings.Contains(logs, "yakph-secret-x") {
+		t.Fatalf("logs hold the placeholder:\n%s", logs)
+	}
+}
+
 func TestProxyPassesSourceIPToTheCredentialSource(t *testing.T) {
 	h := newProxyHarness(t, validCredentials)
 	h.do("POST", "/v1/messages", "Bearer yakph-a", "10.0.0.5")

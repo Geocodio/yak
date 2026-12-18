@@ -46,7 +46,7 @@ The broker, wake proxy and terminal bridge are Go binaries built from `broker/` 
 
 ## Queues and Workers
 
-All queues use Redis. The workers run inside the container under Supervisor.
+All queues use Redis. The workers run inside the container under cbox-init, the process manager of the [cbox base image](https://github.com/cboxdk/php-baseimages), defined per container role in `docker/cbox-init/` (`web.yaml`, `worker.yaml`, and `all.yaml` for both in one container).
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
@@ -59,7 +59,9 @@ All queues use Redis. The workers run inside the container under Supervisor.
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 | `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |
 
-All worker programs belong to the Supervisor group `yak-workers`, so they are named `yak-workers:<program>` in `supervisorctl`, and they stop together.
+Every worker gets the stop signal at the same moment and finishes its current job; the signal reaches the PHP worker alone, so the processes its job started keep running until it is done. `docker exec yak cbox-init list` shows each program, its scale and its restarts.
+
+The image can also run as two containers: `web` (nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket) and `worker` (every queue worker), with `migrate` as a one-off command before they start. With no command it runs everything, migrating first.
 
 The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
 
@@ -107,7 +109,7 @@ Queue depth, throughput and worker state show on the System page.
 | Command | When to use it | Example |
 |---|---|---|
 | `yak:healthcheck` | Run every health check now and print the result. | `php artisan yak:healthcheck` |
-| `yak:drain {--wait=300} {--max-wait=2700} {--poll=5}` | Before recreating the container by hand. The playbook runs it for you. See [Deploys and draining](#deploys-and-draining). | `php artisan yak:drain --max-wait=600` |
+| `yak:drain {--wait=300} {--max-wait=2700} {--poll=5}` | Before replacing containers by hand. The playbook runs it for you on the move to split containers and with `yak_drain_before_deploy`. See [Deploys and draining](#deploys-and-draining). | `php artisan yak:drain --max-wait=600` |
 | `yak:resume` | Clear the drain flag so workers pick up jobs again. | `php artisan yak:resume` |
 | `yak:resume-interrupted-tasks {--max-resumes=3}` | Requeue tasks a drain force-failed. A task is resumed at most `--max-resumes` times. | `php artisan yak:resume-interrupted-tasks` |
 | `yak:dataset-fetch {repository} {--status}` | Turn on updates for a repository's dataset and queue an update now. The argument is the slug or the GitHub name, such as `acme/app`. It approves the logins and the size the repository's config asks for, and refuses a login for a public repository, or one whose visibility is not known yet (the hourly `yak:sync-repository-visibility` fills it). It prints the status, error and last output line of the newest update first. With `--status` it only prints them and changes nothing. | `php artisan yak:dataset-fetch acme/app` |
@@ -251,15 +253,28 @@ Closed threads lose their session files after `YAK_THREADS_SESSION_RETENTION_DAY
 
 ## Deploys and Draining
 
-A deploy recreates the container. The `yak-container` role keeps that from cutting off running work:
+A deploy replaces the web container and starts a new worker container, and the `yak-container` role keeps that from cutting off running work. The role works in this order:
 
-1. If a container exists, the role runs `yak:drain --wait=300 --max-wait=2100`. This sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container, and carries on through the recreate. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Tasks awaiting CI or clarification are left alone.
-2. The role recreates the container. Docker gives the old one 930 seconds to stop: every worker gets SIGTERM at once, takes no new job and finishes the one it runs, child processes such as a render included. On start the entrypoint runs `php artisan migrate --force`, then `yak:queue:requeue-orphans`, which hands every job a killed worker still held back to its queue before the new workers start.
-3. The role runs `yak:resume` to clear the flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed.
+1. Pulls the new image.
+2. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
+3. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
+4. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them.
+5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`. It takes the fixed address (`yak_worker_addresses`) that no retiring worker holds. The deploy fails if both are held.
+6. Replaces the web container `yak` (command `web`, 60 second stop timeout).
+7. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
-Drain is best-effort: if it fails, the deploy goes ahead. A deploy can block for up to `yak_drain_max_wait_seconds` plus 300 seconds while a review or repository setup finishes, plus up to 930 seconds while workers finish their jobs. The drain refreshes its flag on every poll and the flag expires 10 minutes later, so a deploy that dies mid-drain stops holding jobs on its own. To deploy sooner, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault.
+On the move from the all-in-one container, the web container replaces it first (step 6 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. A worker container runs it only when the deploy sets `YAK_REQUEUE_ORPHANS=true`: after that move, or when no retiring worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.
 
-To recreate the container by hand, run `yak:drain` first and `yak:resume` and `yak:resume-interrupted-tasks` afterwards. If workers stay paused after a failed deploy, `yak:resume` clears the flag.
+See the retiring workers with `docker ps --filter name=yak-workers-`. A worker container that is still listed is finishing a job.
+
+Two releases run at the same time for up to an hour, so each deploy must work with the release before it:
+
+- A migration must work with the previous release's code. Add a column in one release, drop or rename it a release later.
+- Queued job classes and their constructor arguments must stay readable by both releases for one deploy.
+
+To deploy sooner on a run that drains, set a smaller `yak_drain_max_wait_seconds` or `yak_drain_wait_seconds` in the vault. The drain refreshes its flag on every poll and the flag expires 10 minutes later, so a deploy that dies mid-drain stops holding jobs on its own.
+
+To replace containers by hand, run `yak:drain` first and `yak:resume` and `yak:resume-interrupted-tasks` afterwards. If workers stay paused after a failed deploy, `yak:resume` clears the flag.
 
 Threads themselves live in their sandboxes and in the broker, not in the container. A thread that is between turns is untouched by a deploy. Restarting `yak-broker` is also safe: it finds each channel again in Redis and the runners resume from their session.
 
