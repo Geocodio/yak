@@ -47,6 +47,28 @@ This runs four processes together with `concurrently`: `php artisan serve`, `php
 
 Open `http://localhost:8000`. Login is Google-only, so visit `http://localhost:8000/letmein`. In a `local` environment it signs you in as the first user (creating one if there is none) and lands on home: the most recent thread, or the Welcome page on an empty database. The route does not exist in other environments.
 
+### Demo The Review Feature In A Preview
+
+This branch's preview shows code review in threads with seeded data, so nothing needs GitHub or Claude. `.yak/preview-demo.sh`, which `cold_start` and `checkout_refresh` in `.yak/preview.yml` run, switches on `YAK_PR_REVIEW_THREAD_REVIEWS` in `.env` (and sets `YAK_GITHUB_INSTALLATION_ID` to a placeholder when it is empty, which the "View changes" range needs), migrates, runs `RedesignDemoSeeder` and starts one queue worker, so an action that only touches the database (a rating, an answer) completes. Sign in at `/letmein`; that person is made an admin, which the suggestions and Settings › PR review need. The seed is safe to run twice and gives a database seeded earlier the review states too. It never runs in production.
+
+Thread ids differ in every database, so find each state by its title in the sidebar (choose **Everyone**):
+
+| Thread | What it shows |
+|---|---|
+| Add team invites | The main thread: one row per pull request, grouped, each in a different review state |
+| Add the invite endpoint and the invite dialog (#128, part of the main thread) | A careful review with the deep review running, a teammate's changes requested, findings in the Files panel with **Proof** and **Proposed change** tabs, and 👍/👎 ratings with reasons |
+| Show pending invites (#41) | A review stopped on the usage limit, resetting in about an hour |
+| Mention team invites on the pricing page (#77) | A clean review: looks good, Quick |
+| Document team invites (#19) | A stale review: commits came after it, and **View changes** shows them from a cached compare |
+| Add rate limits to the export API | The deep review held for the usage limit |
+| Export usage as CSV | An address turn in progress: the plan with fixing, handled, your call and from teammates, a reply ready to post to a teammate, and a question card with recommended answers, a **New** step and a removed one |
+| Cache the pricing page | A finished second round: fixes confirmed, the teammate approved |
+| Fix typos in the importer docs | A quick review with findings to tick and **Apply** |
+
+Elsewhere: **PR reviews** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
+
+Actions that need GitHub, Claude or a sandbox (**Address**, **Apply**, **Post reply**, re-running a review) start and then wait or fail in their own pending or failed state. CI checks show "Could not reach GitHub" with **Retry**. Without a Reverb and Redis server the page polls and shows "Reconnecting".
+
 ## Repository Layout
 
 | Path | What lives there |

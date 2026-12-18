@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Gets the preview ready to demo the review feature with seeded data (see "Demo the review feature in a preview" in
+# docs/development.md). Called by cold_start and checkout_refresh in preview.yml; safe to run twice.
+# Usage: preview-demo.sh [restart-worker]
+set -euo pipefail
+
+cd /workspace
+
+# Sets KEY=VALUE in .env: replaces the key's own line when it holds another value, appends the line when it is missing.
+# Touches no other line, and prints none.
+set_env() {
+    local key=$1 value=$2
+    if grep -q "^${key}=" .env; then
+        grep -q "^${key}=${value}\$" .env || sed -i "s|^${key}=.*|${key}=${value}|" .env
+    else
+        printf '\n%s=%s\n' "$key" "$value" >> .env
+    fi
+}
+
+[ -f .env ] || cp .env.example .env
+set_env YAK_PR_REVIEW_THREAD_REVIEWS true
+# The "View changes" range of a review is read from a cache the seeder fills; the page only needs an installation to be set.
+grep -Eq '^YAK_GITHUB_INSTALLATION_ID=[^[:space:]]+' .env || set_env YAK_GITHUB_INSTALLATION_ID 1
+
+# The database container needs a moment after `docker compose up`.
+for _ in $(seq 1 60); do
+    php artisan migrate:status --no-interaction >/dev/null 2>&1 && break
+    sleep 2
+done
+
+php artisan migrate --force --no-interaction
+php artisan db:seed --class=RedesignDemoSeeder --force --no-interaction
+
+# One queue worker, so an action that only touches the database (a rating, an answer) completes. A refresh restarts it
+# to load the new code.
+if [ "${1:-}" = restart-worker ]; then
+    pkill -f '^php artisan queue:work' || true
+fi
+if ! pgrep -f '^php artisan queue:work' >/dev/null; then
+    nohup php artisan queue:work --sleep=1 --tries=1 >> storage/logs/preview-queue.log 2>&1 < /dev/null &
+fi

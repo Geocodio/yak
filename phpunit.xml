@@ -48,5 +48,7 @@
         <env name="YAK_DESCRIPTION_SUMMARIZER_ENABLED" value="false"/>
         <env name="YAK_PR_TITLE_WRITER_ENABLED" value="false"/>
         <env name="YAK_THREAD_TITLE_WRITER_ENABLED" value="false"/>
+        <env name="YAK_PR_REVIEW_THREAD_REVIEWS" value="false"/>
+        <env name="YAK_GITHUB_INSTALLATION_ID" value="0"/>
     </php>
 </phpunit>
