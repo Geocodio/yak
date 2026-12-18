@@ -11,6 +11,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\IncusSandboxManager;
 use App\Services\Telemetry\RunContext;
@@ -272,6 +273,18 @@ it('stops and records the account when the routed account needs a new secret', f
         ->and($result->failureCategory())->toBe('auth_failed')
         ->and($this->run->fresh()->claude_account_id)->toBe($broken->id)
         ->and(($this->sentTo)($this->channel))->toBe([]);
+});
+
+it('keeps the run an account stopped for the accounts page, also with telemetry off', function () {
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
+    $this->task->update(['external_id' => 'https://github.com/acme/widgets/pull/7', 'context' => json_encode(['pr_number' => 7])]);
+    $this->run->delete();
+    RunContext::set(null);
+
+    app(BrokerAgentRunner::class)->run(new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'account' => null]));
+
+    expect(app(StoppedReviews::class)->on($broken))->toBe([['repo' => 'acme/widgets', 'number' => 7]]);
 });
 
 it('fails cleanly when no account is available', function () {

@@ -11,6 +11,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Models\TaskRun;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\OneShotRuns;
 
@@ -58,16 +59,21 @@ class BrokerAgentRunner implements AgentRunner
             'started_at' => now(),
         ]);
 
+        $result = null;
+
         try {
             if (! $account->isUsable()) {
                 $run->forceFill(['claude_account_id' => $account->id])->save();
 
-                return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account needs a new secret'), 'auth_failed');
+                return $result = AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account needs a new secret'), 'auth_failed');
             }
 
-            return $this->runs->run($request, $run, $account);
+            return $result = $this->runs->run($request, $run, $account);
         } finally {
-            if ($ownsRun) {
+            if ($ownsRun && in_array($result?->failureCategory(), StoppedReviews::REASONS, true)) {
+                // The accounts page finds the work an account stopped by this row.
+                $run->forceFill(['error_subtype' => $result->failureCategory(), 'finished_at' => now()])->save();
+            } elseif ($ownsRun) {
                 $run->delete();
             }
         }

@@ -344,3 +344,13 @@ test('keeps the account choice of a member editable while the settings are read-
     await expect(page.getByTestId('no-accounts')).toBeVisible();
     await expect(page.getByTestId('route-acme/site-reviews')).toBeDisabled();
 });
+
+test('the settings name the shared account that a person put their threads on', async ({ yak, page }) => {
+    await yak.open('repositories/settings/accounts', (props) => {
+        const shared = props.claudeAccounts.accounts[0];
+        props.claudeAccounts.accounts = [{ ...shared, id: 2, name: 'Personal', isSystem: false, isDefault: true }, shared];
+        props.claudeAccounts.mySetting.accountId = shared.id;
+    });
+
+    await expect(page.getByTestId('resolved')).toContainText('Yak Acme');
+});

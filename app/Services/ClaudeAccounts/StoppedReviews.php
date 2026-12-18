@@ -19,6 +19,9 @@ final class StoppedReviews
     /** The weekly limit is the longest one, and a review that stopped before it no longer matters. */
     private const int DAYS = 8;
 
+    /** Why a run says its account stopped it. */
+    public const array REASONS = ['usage_limit', 'auth_failed'];
+
     /**
      * @return list<StoppedReview>
      */
@@ -27,7 +30,7 @@ final class StoppedReviews
         $taskIds = TaskRun::query()
             ->where('claude_account_id', $account->id)
             ->whereIn('kind', [TaskRunKind::Review, TaskRunKind::ReviewDeep])
-            ->whereIn('error_subtype', ['usage_limit', 'auth_failed'])
+            ->whereIn('error_subtype', self::REASONS)
             ->where('started_at', '>=', now()->subDays(self::DAYS))
             ->distinct()
             ->pluck('yak_task_id');

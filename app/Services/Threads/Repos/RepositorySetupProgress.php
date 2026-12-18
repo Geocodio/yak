@@ -82,8 +82,10 @@ final class RepositorySetupProgress
 
         $resetTime = TaskStop::usageLimitResetTime($task?->stop_summary);
 
+        $resetDay = TaskStop::usageLimitResetDay($task?->stop_summary);
+
         if ($resetTime !== null || str_contains((string) $task?->error_log, 'usage limit')) {
-            return "the setup can't run right now because the Claude account hit its usage limit" . ($resetTime === null ? '' : " (resets {$resetTime} UTC)");
+            return "the setup can't run right now because the Claude account hit its usage limit" . ($resetTime === null ? '' : " (resets {$resetTime} UTC" . ($resetDay === null ? '' : " on {$resetDay}") . ')');
         }
 
         $error = trim((string) strtok((string) $task?->error_log, "\n"));

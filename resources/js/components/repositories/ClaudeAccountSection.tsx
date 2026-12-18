@@ -42,11 +42,12 @@ function Alert({ tone, children }: { tone: 'warn' | 'fail'; children: ReactNode 
  * Both save on their own, independent of the save bar on the other sections.
  */
 export function ClaudeAccountSection({ slug, data }: { slug: string; data: RepositoryClaudeAccounts }) {
-    const mine = data.accounts.filter((account) => !account.isSystem);
+    // The accounts page can put a person's threads on a shared account, and then that one is a choice here too.
+    const mine = data.accounts.filter((account) => !account.isSystem || account.id === data.mySetting.accountId);
     const yakAccounts = data.accounts.filter((account) => account.isSystem);
     const mineForm = useForm({ claude_account_id: data.mySetting.accountId === null ? '' : String(data.mySetting.accountId), model: data.mySetting.model ?? '', effort: data.mySetting.effort ?? '' });
 
-    const overallDefault = mine.find((account) => account.isDefault && (account.usable ?? true));
+    const overallDefault = mine.find((account) => !account.isSystem && account.isDefault && (account.usable ?? true));
     const globalYak = yakAccounts.find((account) => account.id === data.globalSystemAccountId);
     const chosen = mine.find((account) => String(account.id) === mineForm.data.claude_account_id) ?? overallDefault;
     const brokenChoice = chosen && !(chosen.usable ?? chosen.status === 'active') ? chosen : null;
