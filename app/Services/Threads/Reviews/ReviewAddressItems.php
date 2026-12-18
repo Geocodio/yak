@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -290,7 +291,15 @@ class ReviewAddressItems
             $key = "thread:{$teammateThread->id}";
             $lastSettled = $settled->get($key)?->max('updated_at');
 
-            if (($lastSettled !== null && ($teammateThread->last_commented_at === null || $teammateThread->last_commented_at->lessThanOrEqualTo($lastSettled))) || ! $mayStart($teammateThread->author_login)) {
+            if (! $mayStart($teammateThread->author_login)) {
+                continue;
+            }
+
+            // Only what people who may start Yak wrote reaches the agent; other replies in the thread are left out.
+            $comments = array_values(array_filter($teammateThread->comments, fn (array $comment): bool => $mayStart($comment['author'])));
+            $lastCommentAt = collect($comments)->pluck('createdAt')->filter()->max();
+
+            if ($lastSettled !== null && ($lastCommentAt === null || Carbon::parse($lastCommentAt)->lessThanOrEqualTo($lastSettled))) {
                 continue;
             }
 
@@ -306,7 +315,7 @@ class ReviewAddressItems
                 'file' => $teammateThread->file_path,
                 'line' => $teammateThread->line_number,
                 'summary' => self::firstLine($teammateThread->body),
-                'body' => collect($teammateThread->comments)->map(fn (array $comment): string => "{$comment['author']}: {$comment['body']}")->implode("\n"),
+                'body' => collect($comments)->map(fn (array $comment): string => "{$comment['author']}: {$comment['body']}")->implode("\n"),
                 'author' => $teammateThread->author_login,
                 'proof' => null,
             ];

@@ -125,9 +125,122 @@ range.head = (args: { thread: string | { public_id: string }, number: string | n
     method: 'head',
 })
 
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::address
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:36
+* @route '/threads/{thread}/reviews/address'
+*/
+export const address = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: address.url(args, options),
+    method: 'post',
+})
+
+address.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/reviews/address',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::address
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:36
+* @route '/threads/{thread}/reviews/address'
+*/
+address.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return address.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::address
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:36
+* @route '/threads/{thread}/reviews/address'
+*/
+address.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: address.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::apply
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:43
+* @route '/threads/{thread}/reviews/{number}/apply'
+*/
+export const apply = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: apply.url(args, options),
+    method: 'post',
+})
+
+apply.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/reviews/{number}/apply',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::apply
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:43
+* @route '/threads/{thread}/reviews/{number}/apply'
+*/
+apply.url = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+            number: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+        number: args.number,
+    }
+
+    return apply.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace('{number}', parsedArgs.number.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::apply
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:43
+* @route '/threads/{thread}/reviews/{number}/apply'
+*/
+apply.post = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: apply.url(args, options),
+    method: 'post',
+})
+
 const reviews = {
     findings: Object.assign(findings, findings),
     range: Object.assign(range, range),
+    address: Object.assign(address, address),
+    apply: Object.assign(apply, apply),
 }
 
 export default reviews
