@@ -120,11 +120,16 @@ class PriorFindingsHydrator
 
     /**
      * A won't-fix finding returns to the review only when its lines changed. Without a way to read the file the
-     * lines count as changed, and a finding with no recorded lines never suppresses.
+     * lines count as changed. A finding stored without its lines takes them from the first head read here.
      */
     private function wontFixLinesChanged(?PrReviewFinding $finding, string $file, ?\Closure $readFileAtHead): bool
     {
         $content = $readFileAtHead?->__invoke($file);
+
+        // The answer was stored without its lines (the file could not be read then): it covers the lines as they are now.
+        if ($finding !== null && $content !== null && $finding->lines_hash === null) {
+            $finding->markWontFix($content);
+        }
 
         return $finding === null || $content === null || ! $finding->isStillCoveredByWontFix($content);
     }

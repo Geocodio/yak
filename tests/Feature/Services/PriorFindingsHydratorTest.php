@@ -241,3 +241,15 @@ it('does not show a fixed finding again once a review has confirmed it', functio
 
     expect($hydrated)->toBe([]);
 });
+
+it('keeps a won\'t-fix answer stored without its lines, and takes the lines from the head that first reads', function () {
+    [, $wontFix] = answeredFindings();
+    $finding = PrReviewFinding::query()->where('pr_review_comment_id', $wontFix->id)->sole();
+    $finding->update(['lines_hash' => null]);
+
+    $hydrated = app(PriorFindingsHydrator::class)
+        ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', [], readFileAtHead: fn (): string => "one\ntwo\nthree");
+
+    expect(array_column($hydrated, 'comment_id'))->toBe([5001])
+        ->and($finding->refresh()->lines_hash)->toBe(ReferencedLines::hash("one\ntwo\nthree", 2, 2));
+});
