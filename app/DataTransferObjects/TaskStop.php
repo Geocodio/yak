@@ -133,6 +133,12 @@ final readonly class TaskStop
         return str_starts_with($stop->summary, self::USAGE_LIMIT);
     }
 
+    /** The level to log a failed task at: a usage limit is a condition of the shared Claude account, not a fault to report. */
+    public static function failureLogLevel(?TaskStop $stop): string
+    {
+        return $stop !== null && self::isUsageLimitStop($stop) ? 'info' : 'error';
+    }
+
     /** The reset time ("13:00") a usage-limit stop names, or null. */
     public static function usageLimitResetTime(?string $summary): ?string
     {
