@@ -96,6 +96,8 @@ class VisibilityRoutes
         'threads.stack.split' => ['POST', '/threads/{child}/stack/split'],
         'threads.stack.drop' => ['POST', '/threads/{child}/stack/drop'],
         'threads.pull-requests.show' => ['GET', '/threads/{thread}/pull-requests'],
+        'threads.reviews.findings' => ['GET', '/threads/{thread}/reviews/12/findings?repo=example/web', [], 404],
+        'threads.reviews.range' => ['GET', '/threads/{thread}/reviews/12/range?repo=example/web', [], 404],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
         'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
