@@ -38,8 +38,10 @@ class UsageReadings
                 $rows[] = $fable;
             }
 
-            $latest = ClaudeAccount::latestReset()->toDateTimeString();
-            $rows = array_values(array_filter($rows, fn (array $row): bool => $row['resets_at'] <= $latest));
+            // The readings come out of a sandbox, so a reset later than the window is long is never believed.
+            $latest = [UsageWindow::FiveHour->value => CarbonImmutable::now('UTC')->addHours(6)->toDateTimeString()];
+            $longest = ClaudeAccount::latestReset()->utc()->toDateTimeString();
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $row['resets_at'] <= ($latest[$row['window']] ?? $longest)));
 
             if ($rows !== []) {
                 ClaudeAccountUsageSample::query()->upsert(

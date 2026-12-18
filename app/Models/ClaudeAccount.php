@@ -215,7 +215,7 @@ class ClaudeAccount extends Model
         $known = $this->usage_limit_resets_at;
 
         $this->forceFill(['usage_limit_resets_at' => match (true) {
-            $resetsAt !== null && $resetsAt->lte($latest) => $resetsAt,
+            $resetsAt !== null && $resetsAt->isFuture() && $resetsAt->lte($latest) => $resetsAt,
             $known !== null && $known->isFuture() && $known->lte($latest) => $known,
             default => now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
         }])->save();
