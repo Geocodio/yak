@@ -22,6 +22,7 @@ use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -159,7 +160,7 @@ class ReviewAddressFlow
             $left->each(fn (ReviewAddressItem $item) => $item->update(['status' => 'skipped', 'why' => "The pull request was {$word} first."]));
             $this->cards->close($thread, "#{$number} was {$word}.");
 
-            $this->steer($thread, "#{$number} was {$word} while you addressed its review. Stop work on its items now: do not commit or push to its branch. Reply with what you fixed and what is left ({$left->count()} items), then end your turn.");
+            $this->steer($thread, "#{$number} was {$word} while you addressed its review. Stop work on its items now: do not commit or push to its branch. Reply with what you fixed and what is left ({$left->count()} " . Str::plural('item', $left->count()) . '), then end your turn.');
         });
     }
 

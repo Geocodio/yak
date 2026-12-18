@@ -16,7 +16,6 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use App\Support\Markdown;
-use Illuminate\Support\Collection;
 
 /**
  * What a thread page shows of addressing review feedback, while thread reviews are on: which pull requests the viewer
