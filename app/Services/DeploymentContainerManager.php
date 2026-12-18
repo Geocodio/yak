@@ -6,6 +6,7 @@ use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
+use App\Exceptions\TemplateUnavailable;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Services\Datasets\DatasetClones;
@@ -53,6 +54,7 @@ class DeploymentContainerManager
     {
         $deployment->loadMissing('repository');
         $this->refuseTemplateBuiltWithPrivateAccess($deployment);
+        $this->refuseMissingTemplate($deployment);
         $ref = new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version);
 
         $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$ref->name()} {$deployment->container_name}");
@@ -87,6 +89,25 @@ class DeploymentContainerManager
         if (! $deployment->repository->isPublicOnGitHub()) {
             $this->datasetClones->attach($deployment, $deployment->repository, $deployment->container_name);
         }
+    }
+
+    /**
+     * Setup deletes the template before it builds the next one, so a preview started meanwhile has nothing to clone.
+     * promoteToTemplate() rebuilds every preview that is not destroyed once the new template is ready.
+     */
+    private function refuseMissingTemplate(BranchDeployment $deployment): void
+    {
+        $repository = $deployment->repository->fresh();
+
+        if ($repository === null || ! empty($repository->sandbox_snapshot)) {
+            return;
+        }
+
+        if ($repository->setup_status === 'failed') {
+            throw new TemplateUnavailable('The setup of this repo failed, so it has no sandbox to start a preview from. A person must run the setup again.');
+        }
+
+        throw new TemplateUnavailable('The sandbox of this repo is being set up again. The preview starts again when it is ready.');
     }
 
     /**
