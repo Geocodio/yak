@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -14,14 +15,14 @@ return new class extends Migration
     public function up(): void
     {
         DB::table('pr_reviews')->select('id')->orderBy('id')->chunkById(500, function ($reviews): void {
-            $this->backfill($reviews->pluck('id')->all());
+            $this->backfill($reviews->pluck('id'));
         });
     }
 
     /**
-     * @param  list<int>  $reviewIds
+     * @param  Collection<int, mixed>  $reviewIds
      */
-    private function backfill(array $reviewIds): void
+    private function backfill(Collection $reviewIds): void
     {
         $findings = DB::table('pr_review_comments')
             ->join('pr_reviews', 'pr_reviews.id', '=', 'pr_review_comments.pr_review_id')
