@@ -715,7 +715,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:21
+* @see app/Http/Controllers/Threads/StoreThreadController.php:23
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -730,7 +730,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:21
+* @see app/Http/Controllers/Threads/StoreThreadController.php:23
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -739,7 +739,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:21
+* @see app/Http/Controllers/Threads/StoreThreadController.php:23
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

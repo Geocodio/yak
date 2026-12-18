@@ -77,7 +77,7 @@ final class ThreadComposerData
             'model' => $thread->model,
             'effort' => $thread->effort,
             'models' => app(ClaudeModelCatalog::class)->families(),
-            'accountName' => $thread->claudeAccount?->name,
+            'accountName' => $thread->claudeAccount?->nameFor($viewer),
             'nextAttachmentNumber' => $attachments + 1,
             'context' => self::context($session),
             'autoCompact' => $session?->auto_compact,

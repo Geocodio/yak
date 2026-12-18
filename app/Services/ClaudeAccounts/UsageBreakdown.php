@@ -31,7 +31,7 @@ final class UsageBreakdown
     public const MAX_ITEMS = 200;
 
     /** What a run of the account costs: review runs record `cost_usd`, thread turns `recorded_cost_usd`. */
-    private const COST = 'cost_usd + recorded_cost_usd';
+    public const COST = 'cost_usd + recorded_cost_usd';
 
     private const GROUP_CASE = "case when kind = 'review_deep' then 'deep' when kind = 'review' then 'fast' when kind = 'setup' then 'setup' else 'thread' end";
 

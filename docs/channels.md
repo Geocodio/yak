@@ -21,7 +21,8 @@ Channels are enabled by the presence of credentials. No credentials, no channel.
 A thread runs on one Claude account (see [Claude accounts](claude-accounts.md)). For a channel-started task, Yak looks for the person who started it:
 
 - **Email** and **Linear** (when the issue's creator has a Yak user with the same email address) use that person's default account for the repository, then their overall default.
-- **Slack**, **Sentry**, **GitHub** comments and other work nobody started in Yak run on the repository's unattended account, then the global Yak account. Set the unattended account in the repository's **Accounts** section.
+- **Sentry** alerts, flaky tests and other threads Yak opens by itself run on the account of the repository's **Observations** route (see [Claude accounts](claude-accounts.md#routing)).
+- **Slack** messages and **GitHub** comments from someone without a Yak user run on a shared account: the one the repository has its own **Observations** route to, else the default Yak account.
 
 A follow-up in the same conversation stays on the thread's account.
 

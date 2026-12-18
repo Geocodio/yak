@@ -22,7 +22,7 @@ type Step = {
     onAction?: () => void;
 };
 
-export default function Welcome({ welcome, repos, picker, defaultRepo, myPullRequests, auth, setup }: PageProps<WelcomePageData>) {
+export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVisibility, myPullRequests, auth, setup }: PageProps<WelcomePageData>) {
     const [isAccountDialogOpen, setIsAccountDialogOpen] = useState(false);
     const accountMode = auth.user?.isAdmin === true && setup?.needsYakAccount === true ? 'addSystem' : 'add';
 
@@ -60,7 +60,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, myPullReq
         return (
             <>
                 <Head title="Welcome" />
-                <StartScreen testId="welcome-page" myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                <StartScreen testId="welcome-page" myPullRequests={myPullRequests} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
             </>
         );
     }

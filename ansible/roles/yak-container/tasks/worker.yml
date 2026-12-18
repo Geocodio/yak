@@ -15,6 +15,10 @@
       # The requeue hands back every reserved job, so it runs only when no worker of another
       # release can still hold one: after moving off the all-in-one container, or with no retiring worker.
       YAK_REQUEUE_ORPHANS: "{{ 'true' if (yak_is_transition or (yak_retiring_workers | length == 0)) else 'false' }}"
+      # Reverb listens on loopback in the web container, whose nginx forwards /apps/ to it, so workers
+      # send live updates through that container's port 80.
+      REVERB_HOST: "{{ yak_container_name }}"
+      REVERB_PORT: "80"
     # Docker kills the container 10 s after asking it to stop unless told otherwise, which cut
     # each worker's stop window short and killed renders and other jobs mid-run.
     # cbox-init gives workers up to 3600 s to finish their job.

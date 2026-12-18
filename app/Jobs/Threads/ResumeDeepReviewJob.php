@@ -9,6 +9,7 @@ use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\AgentJobDispatcher;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Bus\UniqueLock;
@@ -51,7 +52,7 @@ class ResumeDeepReviewJob extends ThreadActionJob
 
         // The held job waits in the queue holding the task's unique lock.
         (new UniqueLock(Cache::driver()))->release(new RunYakReviewJob($task));
-        RunYakReviewJob::dispatch($task);
+        app(AgentJobDispatcher::class)->dispatch($task, RunYakReviewJob::class);
         ThreadPageRevision::bump($thread->id);
     }
 }

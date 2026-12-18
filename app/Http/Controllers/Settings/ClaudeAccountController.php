@@ -10,6 +10,7 @@ use App\Http\Requests\Settings\StoreClaudeAccountRequest;
 use App\Http\Requests\Settings\UpdateClaudeAccountRequest;
 use App\Http\Resources\AwakeShareData;
 use App\Http\Resources\ClaudeAccountData;
+use App\Http\Resources\ClaudeAccountRoutesData;
 use App\Jobs\Settings\DeleteClaudeAccountJob;
 use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Models\ActionRun;
@@ -36,6 +37,7 @@ class ClaudeAccountController extends Controller
         return Inertia::render('Settings/ClaudeAccounts', [
             'accounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->where('owner_user_id', $request->user()?->id)), 'accounts'),
             'yakAccounts' => Inertia::defer(fn () => $this->present(ClaudeAccount::query()->whereNull('owner_user_id')), 'accounts'),
+            'routing' => Inertia::defer(fn (): array => ClaudeAccountRoutesData::for($request->user() ?? abort(401)), 'accounts'),
             'canManageYakAccounts' => $canManageYakAccounts,
             'awakeShare' => $canManageYakAccounts ? AwakeShareData::forAdmin() : null,
             'models' => app(ClaudeModelCatalog::class)->families(),

@@ -104,7 +104,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "3jgmbrhd",
+                            "id": "r1epsw4v",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "step": null,
@@ -163,7 +163,7 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "ns3h6t6p",
+                            "id": "dvcmme2b",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "step": null,
@@ -610,6 +610,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -750,7 +751,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "3jgmbrhd",
+                    "id": "r1epsw4v",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -760,7 +761,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "ns3h6t6p",
+                    "id": "dvcmme2b",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -794,7 +795,7 @@
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "3jgmbrhd",
+                    "threadId": "r1epsw4v",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -848,7 +849,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "ns3h6t6p",
+                    "threadId": "dvcmme2b",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -1232,7 +1233,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1401,7 +1402,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "3jgmbrhd",
+                    "id": "r1epsw4v",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1421,7 +1422,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "ns3h6t6p",
+                    "id": "dvcmme2b",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",

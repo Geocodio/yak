@@ -27,12 +27,18 @@ class AccountNotifier
     {
         $when = $resetsAt !== null ? ' It resets ' . $resetsAt->diffForHumans() . '.' : '';
 
-        app(PersonMessages::class)->send(
-            [...$this->owners($account), ...($driver !== null ? [$driver] : [])],
-            "Claude account \"{$account->name}\" hit its usage limit.{$when} {$this->link()}",
-            new AccountProblemMail("Claude account \"{$account->name}\" hit its usage limit", 'Usage limit', $when === '' ? 'Open Claude accounts to see its usage.' : trim($when)),
-            'Claude account',
-        );
+        $people = collect([...$this->owners($account), ...($driver !== null ? [$driver] : [])])->unique('id');
+
+        foreach ($people as $person) {
+            $name = $account->nameFor($person);
+
+            app(PersonMessages::class)->send(
+                [$person],
+                "Claude account \"{$name}\" hit its usage limit.{$when} {$this->link()}",
+                new AccountProblemMail("Claude account \"{$name}\" hit its usage limit", 'Usage limit', $when === '' ? 'Open Claude accounts to see its usage.' : trim($when)),
+                'Claude account',
+            );
+        }
     }
 
     public function expiringSoon(ClaudeAccount $account): void

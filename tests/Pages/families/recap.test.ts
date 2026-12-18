@@ -71,11 +71,11 @@ test('keeps the card and the line through a reload of the props, hides the card 
     await yak.open(returning);
     await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
 
-    // The server has seen the thread by now, so its next props carry no recap. A new event makes the page reload them.
+    // The server has seen the thread by now, so its next props carry no recap. A thread event makes the page reload them.
     yak.props.recap = null;
     const reloads = yak.sentTo('GET', '/threads/thread01').length;
-    yak.append('entry', { role: 'assistant', messageId: 'm9', blocks: [{ type: 'text', text: 'Another line from Claude.', html: '<p>Another line from Claude.</p>' }] });
-    await expect(page.getByText('Another line from Claude.')).toBeVisible();
+    // A thread event changes the live props signature; an entry alone reloads nothing.
+    yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'recap-reload' });
     await expect.poll(() => yak.sentTo('GET', '/threads/thread01').length).toBeGreaterThan(reloads);
     await expect(card(page)).toBeVisible();
     await expect(line(page)).toBeVisible();
@@ -94,8 +94,8 @@ test('opens no card when a recap arrives in the props of a visit that had none',
 
     yak.props.recap = savedPage(returning).props.recap;
     const reloads = yak.sentTo('GET', '/threads/thread01').length;
-    yak.append('entry', { role: 'assistant', messageId: 'm9', blocks: [{ type: 'text', text: 'Another line from Claude.', html: '<p>Another line from Claude.</p>' }] });
-    await expect(page.getByText('Another line from Claude.')).toBeVisible();
+    // A thread event changes the live props signature; an entry alone reloads nothing.
+    yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'recap-reload' });
     await expect.poll(() => yak.sentTo('GET', '/threads/thread01').length).toBeGreaterThan(reloads);
 
     await expect(card(page)).toHaveCount(0);

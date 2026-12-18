@@ -55,7 +55,7 @@ it('saves a thread while Yak addresses the feedback: the plan in every group, te
     $memory = addressFinding($review, 'must_fix', ['file_path' => 'app/Http/Controllers/UsageExportController.php', 'line_number' => 41, 'body' => 'Export loads every `usage_days` row into memory.', 'proof_status' => 'reproduced']);
     $format = addressFinding($review, 'should_fix', ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 19, 'body' => 'Should the export name the file after the team or the date range?', 'is_question' => true]);
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running', 'started_at' => now()->subMinutes(3)]);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => 'address-1', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
 
     addressPlanItem($run, "finding:{$memory->id}", ['severity' => 'must_fix', 'file_path' => 'app/Http/Controllers/UsageExportController.php', 'line_number' => 41, 'summary' => 'Stream the export instead of loading every row.', 'status' => 'fixed', 'sha' => 'c81d2e4000000000000000000000000000000000']);
     $disable = addressFinding($review, 'should_fix', ['file_path' => 'resources/js/pages/Usage/Index.tsx', 'line_number' => 88, 'body' => 'Export stays enabled while the download runs.']);
@@ -92,7 +92,7 @@ it('saves a thread with a quick review that offers Apply, and an applied quick r
     addressFinding($review, 'consider', ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 19, 'body' => 'Name the file after the team and the date range.']);
     addressFinding($review, 'consider', ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 30, 'body' => 'Use the shared header list.']);
     $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'started_at' => now()->subHours(2)]);
-    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => 'apply-1', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Apply 2 review fixes on #214.', 'intent' => ReviewAddressFlow::INTENT_APPLY]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2102', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Apply 2 review fixes on #214.', 'intent' => ReviewAddressFlow::INTENT_APPLY]);
     ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => 'https://github.com/acme/app/pull/214', 'tier' => 'quick', 'state' => 'done', 'sha' => '1f2e3d4000000000000000000000000000000000', 'tests_passed' => true, 'fixed_count' => 2, 'skipped_count' => 1, 'created_at' => now()->subHours(2)]);
 
     SavedPage::thread('thread/reviews/address-quick', $this->thread);

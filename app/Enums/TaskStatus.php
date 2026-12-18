@@ -43,6 +43,7 @@ enum TaskStatus: string implements StateMachine
         self::AwaitingCi,
         self::AwaitingClarification,
         self::AwaitingCoOwner,
+        self::Retrying,
         self::Success,
         self::Failed,
         self::Cancelled,

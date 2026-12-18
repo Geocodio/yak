@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\AutomationRunState;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSessionKind;
@@ -84,7 +85,8 @@ class ThreadFactory
 
             if (! $locked->runs()->exists()) {
                 $starter = $locked->created_by_user_id === null ? null : User::query()->find($locked->created_by_user_id);
-                $resolved = $this->resolver->forNewThread($starter, $repo, null, null);
+                $root = YakTask::query()->withoutGlobalScopes()->where('thread_id', $locked->id)->oldest('id')->first();
+                $resolved = $this->resolve($root, $starter, $repo);
                 $locked->forceFill(['claude_account_id' => $resolved->account?->id, 'model' => $resolved->model, 'effort' => $resolved->effort]);
             }
 
@@ -222,10 +224,17 @@ class ThreadFactory
         });
     }
 
+    private function resolve(?YakTask $root, ?User $starter, string $repo): ResolvedAccount
+    {
+        return $starter === null && in_array($root?->source, RunawayGuard::SELF_STARTED_SOURCES, true)
+            ? $this->resolver->forObservation($repo)
+            : $this->resolver->forNewThread($starter, $repo, null, null);
+    }
+
     private function create(string $repo, YakTask $root, ?string $branch, ?int $continuedFromThreadId): Thread
     {
         $starter = $root->started_by_user_id === null ? null : User::query()->find($root->started_by_user_id);
-        $resolved = $this->resolver->forNewThread($starter, $repo, null, null);
+        $resolved = $this->resolve($root, $starter, $repo);
         $headline = AttachmentReferences::stripFromText($root->headline());
         // A thread that goes on from another keeps its title, so the conversation reads as the same one.
         $earlierTitle = $continuedFromThreadId === null ? null : Thread::query()->withoutGlobalScopes()->whereKey($continuedFromThreadId)->value('title');

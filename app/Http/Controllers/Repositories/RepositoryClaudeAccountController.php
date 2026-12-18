@@ -27,11 +27,4 @@ class RepositoryClaudeAccountController extends Controller
 
         return back()->with('success', 'Saved.');
     }
-
-    public function updateUnattended(SaveRepositoryClaudeAccountRequest $request, Repository $repository): RedirectResponse
-    {
-        $repository->forceFill(['unattended_claude_account_id' => $request->integer('claude_account_id') ?: null])->save();
-
-        return back()->with('success', 'Saved.');
-    }
 }

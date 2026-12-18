@@ -181,7 +181,7 @@ it('prefers the account reset time over the tracker state', function () {
 });
 
 it('names the queue position of a thread waiting for an account', function () {
-    $account = ClaudeAccount::factory()->create(['name' => 'Team']);
+    $account = ClaudeAccount::factory()->system()->create(['name' => 'Team']);
     $waiting = fn (): Thread => tap(Thread::factory()->create(['claude_account_id' => $account->id, 'blocked_reason' => ThreadBlockReason::WaitingForAccount]), function (Thread $thread) use ($account): void {
         TaskRun::factory()->create(['thread_id' => $thread->id, 'claude_account_id' => $account->id, 'turn_state' => TurnState::WaitingForAccount]);
     });
@@ -219,7 +219,7 @@ it('counts only healthy waiters ahead and drops the sentence for an unhealthy ow
 });
 
 it('reports the queue position and turn counts for a thread waiting for its account', function () {
-    $account = ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2]);
+    $account = ClaudeAccount::factory()->system()->create(['name' => 'Work', 'max_concurrent_turns' => 2]);
     TaskRun::factory()->count(2)->create(['claude_account_id' => $account->id, 'account_slot_held_at' => now()]);
 
     $first = Thread::factory()->create(['blocked_reason' => ThreadBlockReason::WaitingForAccount, 'claude_account_id' => $account->id]);

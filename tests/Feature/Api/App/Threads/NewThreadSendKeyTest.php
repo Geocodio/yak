@@ -67,7 +67,7 @@ it('starts one thread for two requests at once', function () {
             parent::__construct($resolver, $dispatcher, $access);
         }
 
-        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?Thread $follows = null, ?ExistingWork $existingWork = null, ?PendingExistingWork $pendingExistingWork = null): Thread
+        public function start(User $starter, string $repo, TaskMode $mode, string $description, ?int $accountId, ?string $model, Collection $attachments = new Collection, array $extraRepositories = [], ?string $sendKey = null, ?string $effort = null, ThreadSource $source = ThreadSource::Dashboard, ThreadVisibility $visibility = ThreadVisibility::Team, ?int $automationRunId = null, ?Thread $follows = null, ?ExistingWork $existingWork = null, ?PendingExistingWork $pendingExistingWork = null, bool $isPublishConfirmed = false): Thread
         {
             ($this->beforeStart)();
 
