@@ -362,7 +362,7 @@ it('env template writes VAPID, system admin and dataset settings only when set',
 });
 
 it('nginx proxies the Reverb paths with websocket upgrade', function () {
-    $nginx = file_get_contents(base_path('docker/nginx.conf'));
+    $nginx = file_get_contents(base_path('docker/nginx-locations.conf'));
 
     foreach (['/app/', '/apps/'] as $path) {
         preg_match('/location ' . preg_quote($path, '/') . ' \{(.*?)\}/s', $nginx, $block);
@@ -372,8 +372,10 @@ it('nginx proxies the Reverb paths with websocket upgrade', function () {
             ->toContain('proxy_set_header Upgrade $http_upgrade')
             ->toContain('proxy_set_header Connection "upgrade"')
             ->toMatch('/proxy_read_timeout (3600|[4-9]\d{3}|\d{5,})s;/');
-        expect(strpos($nginx, "location $path {"))->toBeLessThan(strpos($nginx, 'location / {'));
     }
+
+    // The base image's server block owns `location /`; a second one would fail nginx's config check.
+    expect($nginx)->not->toContain('location / {');
 });
 
 it('restarts only running sandboxes, and succeeds when none are running', function () use ($ansibleYaml) {

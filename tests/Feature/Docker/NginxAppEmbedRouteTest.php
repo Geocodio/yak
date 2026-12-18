@@ -1,7 +1,7 @@
 <?php
 
 it('sends the embedded pages to Laravel and every other /app/ path to the websocket server', function () {
-    $config = file_get_contents(base_path('docker/nginx.conf'));
+    $config = file_get_contents(base_path('docker/nginx-locations.conf'));
 
     preg_match('/location \/app\/embed\/ \{(.*?)\}/s', $config, $embed);
     preg_match('/location \/app\/ \{(.*?)\}/s', $config, $websocket);

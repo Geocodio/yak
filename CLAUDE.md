@@ -255,7 +255,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 ## Do-Not-Touch List
 
 - `phpstan-baseline.neon` -- never add entries; fix the error instead
-- `docker/supervisord.conf` -- production config, do not modify without approval
+- `docker/cbox-init/yak.yaml`, `docker/run-logged.sh` -- production process config, do not modify without approval
 - `.chief/` -- local working files, never commit
 
 ## Changelog

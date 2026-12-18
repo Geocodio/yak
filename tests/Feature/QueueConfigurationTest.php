@@ -55,10 +55,10 @@ test('one-shot agent jobs dispatch to their own queue, so they never take every 
     expect((new SetupYakJob(YakTask::factory()->pending()->make()))->queue)->toBe('yak-one-shots')
         ->and((new RunYakReviewJob(YakTask::factory()->pending()->make()))->queue)->toBe('yak-one-shots');
 
-    $config = file_get_contents(base_path('docker/supervisord.conf'));
+    $processes = containerProcesses();
 
-    expect($config)->toContain('--queue=yak-claude,yak-one-shots ')
-        ->and($config)->toMatch('/\[program:yak-thread-worker\]\n(?:.*\n)*?command=[^\n]*--queue=yak-claude --/');
+    expect($processes['yak-claude-worker']['command'])->toContain('--queue=yak-claude,yak-one-shots')
+        ->and($processes['yak-thread-worker']['command'])->toContain('--queue=yak-claude');
 });
 
 test('the before-turn job has a short timeout and the agent jobs share 3600 seconds', function () {
@@ -180,120 +180,48 @@ test('retry_after exceeds default job timeout', function () {
 
 /*
 |--------------------------------------------------------------------------
-| Supervisord Configuration
+| Container processes
 |--------------------------------------------------------------------------
+|
+| docker/cbox-init/yak.yaml is what cbox-init runs in the production
+| container; containerProcesses() reads it the way the entrypoint selects it.
+|
 */
 
-test('supervisord config exists', function () {
-    expect(file_exists(base_path('docker/supervisord.conf')))->toBeTrue();
-});
+test('the yak-claude worker runs four processes for an hour each', function () {
+    $worker = containerProcesses()['yak-claude-worker'];
 
-test('supervisord config has yak-claude worker with correct settings', function () {
-    $config = file_get_contents(base_path('docker/supervisord.conf'));
-
-    expect($config)
-        ->toContain('[program:yak-claude-worker]')
-        ->toContain('--queue=yak-claude')
+    expect($worker['command'])->toContain('--queue=yak-claude,yak-one-shots')
         ->toContain('--timeout=3600')
-        ->toContain('numprocs=4');
+        ->and($worker['scale'])->toBe(4);
 });
 
-test('supervisord config has default worker with correct settings', function () {
-    $config = file_get_contents(base_path('docker/supervisord.conf'));
+test('the default worker runs three processes with a short timeout', function () {
+    $worker = containerProcesses()['default-worker'];
 
-    expect($config)
-        ->toContain('[program:default-worker]')
-        ->toContain('--queue=default')
+    expect($worker['command'])->toContain('--queue=default')
         ->toContain('--timeout=30')
-        ->toContain('numprocs=3');
+        ->and($worker['scale'])->toBe(3);
 });
 
-/*
-|--------------------------------------------------------------------------
-| Production Supervisord Configuration
-|--------------------------------------------------------------------------
-|
-| docker/supervisord.conf is the file that actually ships — Dockerfile
-| copies it to /etc/supervisor/conf.d/yak.conf and runs it as the CMD.
-| (base_path('docker/supervisord.conf') above is a local-dev leftover.)
-|
-*/
-
-/**
- * Parse docker/supervisord.conf into [program name => [directive => value]].
- *
- * @return array<string, array<string, string>>
- */
-function productionSupervisordPrograms(): array
-{
-    $path = base_path('docker/supervisord.conf');
-    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-
-    if ($lines === false) {
-        throw new RuntimeException("Unable to read {$path}");
-    }
-
-    $programs = [];
-    $current = null;
-
-    foreach ($lines as $line) {
-        $line = trim($line);
-
-        if (str_starts_with($line, '#') || str_starts_with($line, ';')) {
-            continue;
-        }
-
-        if (preg_match('/^\[program:(.+)\]$/', $line, $matches) === 1) {
-            $current = $matches[1];
-            $programs[$current] = [];
-
-            continue;
-        }
-
-        if (str_starts_with($line, '[')) {
-            $current = null;
-
-            continue;
-        }
-
-        if ($current !== null && str_contains($line, '=')) {
-            [$key, $value] = explode('=', $line, 2);
-            $programs[$current][trim($key)] = trim($value);
-        }
-    }
-
-    return $programs;
-}
-
-test('every supervisord program that runs artisan runs as www-data', function () {
-    // supervisord itself runs as root, so a program with no `user=` inherits
-    // root. Any program that drives the Laravel app must drop to www-data:
-    // /data, /app/storage and the shared CLAUDE_CONFIG_DIR are all www-data
-    // owned, and root-owned files landing there lock www-data out.
-    $programs = productionSupervisordPrograms();
-
-    $artisanPrograms = array_filter(
-        $programs,
-        fn (array $directives): bool => str_contains($directives['command'] ?? '', 'artisan'),
+test('every process that runs artisan runs as www-data', function () {
+    // cbox-init runs as root, so a process with no `user` runs as root. Any
+    // process that drives the Laravel app must drop to www-data: /data,
+    // /app/storage and the shared CLAUDE_CONFIG_DIR are all www-data owned,
+    // and root-owned files landing there lock www-data out.
+    $artisanProcesses = array_filter(
+        containerProcesses(),
+        fn (array $process): bool => str_contains(implode(' ', $process['command']), 'artisan'),
     );
 
-    expect($artisanPrograms)->not->toBeEmpty();
+    expect($artisanProcesses)->toHaveKeys(['scheduler', 'yak-thread-drivers', 'yak-credential-socket', 'reverb', 'yak-claude-worker']);
 
-    foreach ($artisanPrograms as $name => $directives) {
-        expect($directives['user'] ?? null)->toBe('www-data', "[program:{$name}] must declare user=www-data");
+    foreach ($artisanProcesses as $name => $process) {
+        expect($process['user'] ?? null)->toBe('www-data', "{$name} must run as www-data");
     }
 });
 
-test('scheduler runs as www-data so scheduled commands cannot leave root-owned state', function () {
-    // Scheduled commands write files the www-data workers read later; as
-    // root they would leave root-owned files behind.
-    $programs = productionSupervisordPrograms();
-
-    expect($programs)->toHaveKey('scheduler');
-    expect($programs['scheduler']['user'] ?? null)->toBe('www-data');
-});
-
-test('every queue jobs dispatch to has a supervisord worker consuming it', function () {
+test('every queue jobs dispatch to has a worker consuming it', function () {
     // A queue with no worker is a silent black hole: jobs pile up in the
     // `jobs` table forever and the feature just never runs. PollPullRequest-
     // ReactionsJob accumulated 3,160 rows on `yak-poll` between April and
@@ -318,8 +246,8 @@ test('every queue jobs dispatch to has a supervisord worker consuming it', funct
 
     $consumedQueues = [];
 
-    foreach (productionSupervisordPrograms() as $directives) {
-        if (preg_match('/--queue=(\S+)/', $directives['command'] ?? '', $matches) === 1) {
+    foreach (containerProcesses('worker') as $process) {
+        if (preg_match('/--queue=(\S+)/', implode(' ', $process['command']), $matches) === 1) {
             foreach (explode(',', $matches[1]) as $queue) {
                 $consumedQueues[$queue] = true;
             }
@@ -327,14 +255,30 @@ test('every queue jobs dispatch to has a supervisord worker consuming it', funct
     }
 
     foreach (array_keys($dispatchedQueues) as $queue) {
-        expect($consumedQueues)->toHaveKey($queue, "No supervisord worker consumes the '{$queue}' queue");
+        expect($consumedQueues)->toHaveKey($queue, "No worker consumes the '{$queue}' queue");
+    }
+});
+
+test('every worker gets the stop signal alone and a stop window that outlasts its job timeout', function () {
+    foreach (containerProcesses('worker') as $name => $process) {
+        $timeout = (int) Str::match('/--timeout=(\d+)/', implode(' ', $process['command']));
+
+        expect($process['command'][0])->toBe('run-logged')
+            ->and($process['command'][1])->toBe('--worker', "{$name} must keep SIGTERM away from the children of its job")
+            ->and($process['shutdown']['signal'])->toBe('SIGTERM')
+            ->and($process['shutdown']['kill_signal'])->toBe('SIGUSR1')
+            ->and($process['depends_on'] ?? [])->toBe([], "{$name} must stop together with the other workers")
+            // cbox-init never waits longer than 3600 s, so an hour-long job gets exactly its timeout.
+            ->and($process['shutdown']['timeout'])->toBe($timeout >= 3600 ? 3600 : $timeout + 10, "{$name} stop window");
     }
 });
 
 test('every queue a job is sent to has a worker in the container', function () {
-    $supervisor = file_get_contents(base_path('docker/supervisord.conf'));
-    preg_match_all('/queue:work redis --queue=([a-z0-9,-]+)/', $supervisor, $workers);
-    $served = collect($workers[1])->flatMap(fn (string $list): array => explode(',', $list))->unique()->all();
+    $served = collect(containerProcesses('worker'))
+        ->map(fn (array $process): string => (string) Str::match('/queue:work redis --queue=([a-z0-9,-]+)/', implode(' ', $process['command'])))
+        ->flatMap(fn (string $list): array => explode(',', $list))
+        ->unique()
+        ->all();
 
     $used = collect(File::allFiles(app_path()))
         ->flatMap(function (SplFileInfo $file): array {
@@ -351,11 +295,10 @@ test('every queue a job is sent to has a worker in the container', function () {
 });
 
 test('the interactive worker outlives the longest job a person waits on', function () {
-    $supervisor = file_get_contents(base_path('docker/supervisord.conf'));
-    preg_match('/\[program:yak-interactive-worker\](.*?)(\n\[|$)/s', $supervisor, $block);
+    $worker = containerProcesses('worker')['yak-interactive-worker'];
 
-    expect($block[1] ?? '')->toContain('--timeout=900')
-        ->and((int) Str::match('/stopwaitsecs=(\d+)/', $block[1]))->toBeGreaterThan(900)
+    expect($worker['command'])->toContain('--timeout=900')
+        ->and($worker['shutdown']['timeout'])->toBeGreaterThan(900)
         ->and(PrepareThreadTurnJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(ThreadActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900)
         ->and(RunSkillActionJob::TIMEOUT_SECONDS)->toBeLessThanOrEqual(900);

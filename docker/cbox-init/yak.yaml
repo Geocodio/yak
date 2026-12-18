@@ -1,0 +1,229 @@
+# Every process of the Yak container, supervised by cbox-init (the process manager of the cbox base
+# image, https://github.com/cboxdk/php-baseimages). docker/entrypoint.sh picks the role from the
+# container command and turns one half off:
+#
+#   all (default)  YAK_WEB_PROCESSES=true   YAK_WORKER_PROCESSES=true
+#   web            YAK_WEB_PROCESSES=true   YAK_WORKER_PROCESSES=false
+#   worker         YAK_WEB_PROCESSES=false  YAK_WORKER_PROCESSES=true
+#
+# One file for every role, so the all-in-one container is always exactly web plus worker.
+# cbox-init expands ${VAR:-default} anywhere in this file when it loads it, so no command may
+# contain a literal "${".
+#
+# Every artisan process runs as www-data: /data, /app/storage and the shared CLAUDE_CONFIG_DIR are
+# www-data's, and a root-owned file there locks the workers out. Their output goes to the same
+# per-program files under /app/storage/logs as before, through /usr/local/bin/run-logged
+# (docker/run-logged.sh); nginx and php-fpm write to the container's own output.
+version: "1.0"
+
+global:
+  # The longest stop below. cbox-init caps every shutdown at 3600 s; the container's stop timeout
+  # (docker stop -t, Ansible's stop_timeout) is what ends it sooner.
+  shutdown_timeout: 3600
+  # info, not warn: cbox-init logs the output of its processes at info.
+  log_level: info
+  log_format: text
+  metrics_enabled: false
+  restart_backoff_initial: 1s
+  restart_backoff_max: 60s
+  max_restart_attempts: 5
+  # A process that keeps crashing is tried again after a minute, then at doubling intervals up to
+  # ten minutes, for as long as the container lives, so a worker outlives a Redis or database
+  # outage (such as Redis refusing writes on a full disk) instead of staying down.
+  restart_cooldown: 1m
+  restart_cooldown_max: 10m
+
+processes:
+  # ── web ─────────────────────────────────────────────────────────────────────────────────────
+
+  php-fpm:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["php-fpm", "-F", "-R"]
+    restart: always
+    # FPM listens on a unix socket, so there is no port for a tcp check. This is the base image's
+    # own probe for that transport.
+    health_check:
+      type: exec
+      command: ["php", "-r", "exit(@stream_socket_client(getenv('PHP_FPM_SOCKET_URI')) ? 0 : 1);"]
+      initial_delay: 5
+      period: 10
+      timeout: 3
+      failure_threshold: 3
+    shutdown:
+      # SIGQUIT lets FPM finish the requests it is serving; SIGTERM cuts them off.
+      signal: SIGQUIT
+      timeout: 30
+
+  nginx:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["nginx", "-g", "daemon off;"]
+    restart: always
+    depends_on: [php-fpm]
+    health_check:
+      type: tcp
+      address: 127.0.0.1:80
+      initial_delay: 3
+      period: 10
+      timeout: 3
+      failure_threshold: 3
+      mode: liveness
+    shutdown:
+      # SIGQUIT is nginx's graceful stop; SIGTERM is its fast one.
+      signal: SIGQUIT
+      timeout: 30
+
+  # Every minute, never two runs at once. `yak:healthcheck` drives the Claude CLI against the shared
+  # CLAUDE_CONFIG_DIR; run as root it would leave a root-owned `.oauth_refresh.lock` there (the mutex
+  # around OAuth token refresh), every www-data refresh would then block on it, and every task 401s
+  # once the access token expires.
+  scheduler:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["run-logged", "scheduler.log", "-", "bash", "-c", "while true; do php /app/artisan schedule:run --no-interaction; sleep 60; done"]
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      timeout: 60
+
+  yak-thread-drivers:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["run-logged", "yak-thread-drivers.log", "yak-thread-drivers-error.log", "php", "/app/artisan", "yak:thread-drivers"]
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      timeout: 30
+
+  # The socket directory is fixed by entrypoint.sh as root before this starts; see CredentialSocketServer.
+  yak-credential-socket:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["run-logged", "yak-credential-socket.log", "yak-credential-socket-error.log", "php", "/app/artisan", "yak:credential-socket"]
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      timeout: 30
+
+  reverb:
+    enabled: ${YAK_WEB_PROCESSES:-true}
+    command: ["run-logged", "reverb.log", "reverb-error.log", "php", "/app/artisan", "reverb:start", "--host=127.0.0.1", "--port=8080"]
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      timeout: 30
+
+  # ── workers ─────────────────────────────────────────────────────────────────────────────────
+  #
+  # Workers have no dependencies, so a stop signals every one of them at the same moment and each
+  # finishes its current job in parallel; one at a time, a slow job would delay the rest past the
+  # container's stop timeout. run-logged --worker puts the PHP worker in a process group of its
+  # own and passes cbox-init's SIGTERM to the worker alone, so a child it waits for (a Remotion
+  # render, an `incus exec`) is not cut off. When shutdown.timeout runs out, the SIGUSR1 kill
+  # signal makes run-logged kill the worker's whole group. Each timeout outlasts the worker's
+  # --timeout, except the two 3600 s workers, which cbox-init's 3600 s cap stops exactly at it.
+
+  yak-claude-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-claude-worker.log", "yak-claude-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude,yak-one-shots", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
+    scale: 4
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 3600
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  # Serves thread work only, so reviews and repository setup on yak-one-shots never take every worker a thread needs.
+  yak-thread-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-thread-worker.log", "yak-thread-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
+    scale: 2
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 3600
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  default-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "default-worker.log", "-", "php", "/app/artisan", "queue:work", "redis", "--queue=default", "--timeout=30", "--memory=256", "--tries=3", "--sleep=3"]
+    scale: 3
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 40
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-render-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-render-worker.log", "yak-render-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-render", "--timeout=900", "--memory=2048", "--tries=2", "--sleep=3"]
+    scale: 1
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 910
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-deployments-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-deployments-worker.log", "yak-deployments-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-deployments", "--timeout=900", "--memory=512", "--tries=3", "--sleep=3"]
+    scale: 2
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 910
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-interactive-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-interactive-worker.log", "yak-interactive-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-interactive", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
+    scale: 4
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 910
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-poll-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-poll-worker.log", "yak-poll-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-poll", "--timeout=600", "--memory=512", "--tries=1", "--sleep=3"]
+    scale: 1
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 610
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-api-requests-worker:
+    enabled: ${YAK_WORKER_PROCESSES:-true}
+    command: ["run-logged", "--worker", "yak-api-requests-worker.log", "yak-api-requests-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-api-requests", "--timeout=360", "--memory=256", "--tries=1", "--sleep=1"]
+    scale: 4
+    working_dir: /app
+    user: www-data
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 370
+      kill_signal: SIGUSR1
+      kill_timeout: 5

@@ -1,5 +1,22 @@
 #!/usr/bin/env bash
+# Root setup for every container of this image, then the role the command names:
+#
+#   all, supervisord or none  every process (docker/cbox-init/yak.yaml), after migrating
+#   web                       nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket
+#   worker                    every queue worker
+#   migrate                   php artisan migrate, then exit
+#   anything else             run as a plain command
+#
+# web and worker never migrate: `migrate` runs once, before their containers start. The
+# processes start through the base image's entrypoint, which renders nginx and php-fpm from the
+# NGINX_*/PHP_FPM_* environment and then becomes cbox-init.
 set -e
+
+case "${1:-all}" in
+    all | supervisord) role=all ;;
+    web | worker | migrate) role="$1" ;;
+    *) role=command ;;
+esac
 
 # The time of the deploy, for the version in the sidebar. The file lives in the container's own layer:
 # a restart keeps it, and a new container writes a new one.
@@ -51,7 +68,7 @@ if [ -d "$CRED_DIR" ]; then
     export YAK_THREADS_CREDENTIAL_SOCKET_DIRECTORY_GID="$CRED_GID"
 fi
 
-# Pre-create log files so supervisor doesn't create them as root
+# Pre-create the log files so no root process creates one www-data cannot write.
 touch /app/storage/logs/yak-claude-worker.log \
       /app/storage/logs/yak-claude-worker-error.log \
       /app/storage/logs/yak-thread-worker.log \
@@ -95,17 +112,31 @@ for i in $(seq 1 30); do
     sleep 2
 done
 
-php artisan migrate --force --no-interaction
-# Learn which repositories are public right away; a GitHub outage must not stop the container.
-php artisan yak:sync-repository-visibility --unknown --no-interaction || true
+if [ "$role" = all ] || [ "$role" = migrate ]; then
+    php artisan migrate --force --no-interaction
+    # Learn which repositories are public right away; a GitHub outage must not stop the container.
+    php artisan yak:sync-repository-visibility --unknown --no-interaction || true
+fi
+
+if [ "$role" = migrate ]; then
+    exit 0
+fi
+
 php artisan route:cache --no-interaction
 php artisan view:cache --no-interaction
 
-# Workers start only with supervisord. Before they do, jobs that workers of
-# the previous container never finished go back to their queues; any other
-# command run from this image must leave them alone, since workers may be live.
-if [ "$1" = "supervisord" ]; then
+# Before workers start, jobs that workers of the previous container never finished go back to
+# their queues; any other command run from this image must leave them alone, since workers may be live.
+if [ "$role" = all ] || [ "$role" = worker ]; then
     php artisan yak:queue:requeue-orphans --no-interaction || true
 fi
 
-exec "$@"
+case "$role" in
+    all) export YAK_WEB_PROCESSES=true YAK_WORKER_PROCESSES=true ;;
+    web) export YAK_WEB_PROCESSES=true YAK_WORKER_PROCESSES=false ;;
+    worker) export YAK_WEB_PROCESSES=false YAK_WORKER_PROCESSES=true ;;
+    command) exec "$@" ;;
+esac
+
+export CBOX_INIT_CONFIG=/etc/cbox-init/yak.yaml
+exec /usr/local/bin/docker-entrypoint.sh cbox-init
