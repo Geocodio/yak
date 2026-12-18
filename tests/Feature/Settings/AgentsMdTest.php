@@ -119,3 +119,23 @@ it('gives PR reviews and other runs without a thread no file', function (): void
 
     expect(YakPromptBuilder::systemPrompt(YakTask::factory()->create()))->not->toContain('Team rule');
 });
+
+it('shows the result of a save on a page from before an update, and reloads on its next visit', function (array $data, Closure $assertResult): void {
+    $headers = ['X-Inertia' => 'true', 'X-Inertia-Version' => 'old-release', 'Referer' => route('settings.agents-md')];
+    $this->files->saveTeam('- Ours', $this->jane);
+
+    $this->actingAs($this->jane)->put(route('settings.agents-md.update', 'team'), $data + ['editedAt' => $this->files->team()['editedAt']], $headers)->assertStatus(303);
+    $result = $this->get(route('settings.agents-md'), $headers)->assertOk()->assertJsonPath('version', 'old-release');
+    $assertResult($result);
+
+    $this->get(route('settings.agents-md'), $headers)->assertStatus(409);
+})->with([
+    'saved' => [['text' => '- New'], fn () => fn ($result) => $result->assertJsonPath('props.agentsMd.team.text', '- New')],
+    'refused' => [['text' => '- New', 'editedAt' => null], fn () => fn ($result) => expect($result->json('props.errors.text'))->toContain('changed since you opened it')],
+]);
+
+it('still reloads a page from before an update when a save leads to another page', function (): void {
+    $this->actingAs($this->jane)->withSession(['success' => 'Saved.', '_flash' => ['new' => [], 'old' => ['success']]])
+        ->get(route('settings.agents-md'), ['X-Inertia' => 'true', 'X-Inertia-Version' => 'old-release', 'Referer' => url('/settings/profile')])
+        ->assertStatus(409);
+});

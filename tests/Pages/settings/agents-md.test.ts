@@ -43,6 +43,45 @@ test.describe('the AGENTS.md settings', () => {
         await expect(editor).toContainText('Keep replies short');
     });
 
+    test('asks once when both files have changes, and then leaves', async ({ yak, page }) => {
+        await yak.open('settings/agents-md');
+        yak.serve('settings/profile');
+        await page.getByRole('button', { name: 'Spell variable names out in full.' }).click();
+        await page.getByTestId('agents-md-tile-team').click();
+        await page.getByRole('button', { name: 'Ask before you add a dependency.' }).click();
+
+        await page.getByRole('link', { name: 'Profile' }).click();
+        await expect(page.getByText('Leave without saving?')).toHaveCount(1);
+        await page.getByTestId('leave-guard-confirm').click();
+
+        await expect(page).toHaveURL(/\/settings\/profile$/);
+        await expect(page.getByText('Leave without saving?')).toHaveCount(0);
+    });
+
+    test('leaves after one confirmation when Yak was updated in the meantime', async ({ yak, page }) => {
+        await yak.open('settings/agents-md');
+        const profile = yak.serve('settings/profile');
+        let isFirstVisit = true;
+        yak.answer('GET', '/settings/profile', () => {
+            if (!isFirstVisit) {
+                return undefined;
+            }
+
+            isFirstVisit = false;
+
+            return { status: 409, headers: { 'X-Inertia-Location': new URL(profile.url, page.url()).href, 'X-Inertia-Version': 'new-release' } };
+        });
+        const browserPrompts: string[] = [];
+        page.on('dialog', (dialog) => { browserPrompts.push(dialog.type()); void dialog.dismiss(); });
+
+        await page.getByRole('button', { name: 'Spell variable names out in full.' }).click();
+        await page.getByRole('link', { name: 'Profile' }).click();
+        await page.getByTestId('leave-guard-confirm').click();
+
+        await expect(page).toHaveURL(/\/settings\/profile$/);
+        expect(browserPrompts).toEqual([]);
+    });
+
     test('imports a file on the first visit, and refuses one that is too long', async ({ yak, page }) => {
         await yak.open('settings/agents-md-new');
         await expect(page.getByText('Bring the rules you already use')).toBeVisible();

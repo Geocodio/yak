@@ -1,7 +1,11 @@
 import type { PendingVisit } from '@inertiajs/core';
 import { router } from '@inertiajs/react';
-import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useState, type ReactNode } from 'react';
 import { ConfirmDialog } from '@geocodio/console-ui';
+
+// Shared by every guard on the page: one answer is enough when several sections have changes.
+let isVisitConfirmed = false;
+let hasLeft = false;
 
 /**
  * While `isDirty`, asks before a GET visit to another page and before the tab
@@ -14,9 +18,10 @@ import { ConfirmDialog } from '@geocodio/console-ui';
  */
 export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
     const [pending, setPending] = useState<PendingVisit | null>(null);
-    const isConfirmedRef = useRef(false);
 
     useEffect(() => {
+        hasLeft = false;
+
         if (!isDirty) {
             return;
         }
@@ -24,7 +29,7 @@ export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
         const removeBefore = router.on('before', (event) => {
             const { visit } = event.detail;
 
-            if (isConfirmedRef.current || visit.prefetch || visit.method !== 'get' || visit.url.pathname === window.location.pathname) {
+            if (isVisitConfirmed || event.defaultPrevented || visit.prefetch || visit.method !== 'get' || visit.url.pathname === window.location.pathname) {
                 return;
             }
 
@@ -32,7 +37,12 @@ export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
 
             return false;
         });
-        const warnBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
+        // A confirmed visit to a new version of Yak loads the whole page, which must not ask again. The Mac app would block it.
+        const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+            if (!hasLeft) {
+                event.preventDefault();
+            }
+        };
         window.addEventListener('beforeunload', warnBeforeUnload);
 
         return () => {
@@ -47,12 +57,13 @@ export function useLeaveGuard(isDirty: boolean): { dialog: ReactNode } {
         }
 
         // `before` fires synchronously inside `visit`, so the flag only covers this one visit.
-        isConfirmedRef.current = true;
+        isVisitConfirmed = true;
+        hasLeft = true;
 
         try {
             router.visit(pending.url, pending);
         } finally {
-            isConfirmedRef.current = false;
+            isVisitConfirmed = false;
         }
 
         setPending(null);
