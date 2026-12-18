@@ -546,8 +546,17 @@ it('renders one environment line for each dataset login and none when there are 
 });
 
 it('keeps container env secrets out of the logs', function () {
+    $withNestedTasks = function (mixed $task) use (&$withNestedTasks): array {
+        if (! is_array($task)) {
+            return [];
+        }
+
+        return [$task, ...collect(['block', 'rescue', 'always'])->flatMap(fn (string $key): array => collect($task[$key] ?? [])->flatMap($withNestedTasks)->all())->all()];
+    };
+
     $tasks = collect(glob(base_path('ansible/roles/*/tasks/*.yml')))
         ->flatMap(fn (string $path): array => Yaml::parseFile($path) ?? [])
+        ->flatMap($withNestedTasks)
         ->filter(fn (mixed $task): bool => is_array($task) && isset($task['community.docker.docker_container']['env']));
 
     expect($tasks)->not->toBeEmpty()
