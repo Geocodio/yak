@@ -99,7 +99,7 @@ func resumable(err error) error {
 		return err
 	}
 	if errors.Is(err, session.ErrLineTooLong) {
-		return userErrorf(err, "%v. Nothing on Yak changed, and running yak teleport again will stop at the same line.", strings.TrimRight(err.Error(), "."))
+		return userErrorf(err, "%v. Running yak teleport again will stop at the same line.", strings.TrimRight(err.Error(), "."))
 	}
 	if api.IsCode(err, "protocol_too_old") || api.IsCode(err, "device_revoked") || api.IsCode(err, "invalid_token") || isCancelled(err) {
 		return err
