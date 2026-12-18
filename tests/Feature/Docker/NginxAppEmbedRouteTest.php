@@ -19,3 +19,11 @@ it('keeps every embedded page route under the prefix the web server sends to Lar
     expect($uris)->not->toBeEmpty()
         ->and($uris->reject(fn (string $uri) => str_starts_with($uri, 'app/embed/'))->values()->all())->toBe([]);
 });
+
+it('never serves dotfiles', function () {
+    expect(file_get_contents(base_path('docker/nginx-locations.conf')))->toContain("location ~ /\\.(?!well-known).* {\n    deny all;\n}");
+});
+
+it('runs php-fpm without permission to run its pool as root', function () {
+    expect(file_get_contents(base_path('docker/cbox-init/yak.yaml')))->toContain('command: ["php-fpm", "-F"]')->not->toContain('"-R"');
+});

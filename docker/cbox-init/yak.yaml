@@ -38,7 +38,7 @@ processes:
 
   php-fpm:
     enabled: ${YAK_WEB_PROCESSES:-true}
-    command: ["php-fpm", "-F", "-R"]
+    command: ["php-fpm", "-F"]
     restart: always
     # FPM listens on a unix socket, so there is no port for a tcp check. This is the base image's
     # own probe for that transport.
