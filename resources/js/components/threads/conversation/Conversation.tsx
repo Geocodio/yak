@@ -49,7 +49,7 @@ import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
 import { PinnedRequest } from './PinnedRequest';
-import { endsPinnedRequest, isPinnableRequest } from './pinnedRequest';
+import { endsPinnedRequest, isPinnableRequest } from './pinnedRequestRules';
 import { SandboxMemoryNotice } from './SandboxMemoryNotice';
 import { PullRequestChips } from './PullRequestChip';
 import { MilestoneRow } from './MilestoneRow';

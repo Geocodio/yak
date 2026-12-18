@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
 import github from './github'
 import linearCc9558 from './linear'
+import agentsMd840cd9 from './agents-md'
 import notifications1ce82a from './notifications'
 import threadList from './thread-list'
 import video6ca361 from './video'
@@ -50,6 +51,50 @@ linear.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 */
 linear.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: linear.url(options),
+    method: 'head',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+export const agentsMd = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: agentsMd.url(options),
+    method: 'get',
+})
+
+agentsMd.definition = {
+    methods: ["get","head"],
+    url: '/settings/agents-md',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.url = (options?: RouteQueryOptions) => {
+    return agentsMd.definition.url + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: agentsMd.url(options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\Settings\AgentsMdController::agentsMd
+* @see app/Http/Controllers/Settings/AgentsMdController.php:17
+* @route '/settings/agents-md'
+*/
+agentsMd.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: agentsMd.url(options),
     method: 'head',
 })
 
@@ -364,6 +409,7 @@ sshKeys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 const settings = {
     github: Object.assign(github, github),
     linear: Object.assign(linear, linearCc9558),
+    agentsMd: Object.assign(agentsMd, agentsMd840cd9),
     notifications: Object.assign(notifications, notifications1ce82a),
     threadList: Object.assign(threadList, threadList),
     video: Object.assign(video, video6ca361),
