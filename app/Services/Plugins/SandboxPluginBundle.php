@@ -7,16 +7,26 @@ use App\Services\SkillManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
+use stdClass;
 
 /**
  * The enabled Claude Code plugins of the app container as one archive for thread and task sandboxes.
  * Every plugin's install folder becomes a top-level folder of the archive. The hash covers each plugin's
  * `name@marketplace` and install path, which carries the version, so it changes when a plugin is
  * enabled, disabled or updated and the archive is rebuilt only then.
+ *
+ * Claude Code gives hook commands no credential, so every command hook in the bundle is prefixed to read
+ * the thread placeholder from YAK_PLUGIN_AUTH_TOKEN as ANTHROPIC_AUTH_TOKEN, which the auth proxy swaps.
+ * Setting that variable for the agent itself would sign it in with the token instead of the claude.ai login.
  */
 class SandboxPluginBundle
 {
     public const SANDBOX_DIRECTORY = '/opt/yak-plugins';
+
+    public const HOOK_CREDENTIAL_PREFIX = 'ANTHROPIC_AUTH_TOKEN="$YAK_PLUGIN_AUTH_TOKEN" ';
+
+    /** Changes the hash, and with it every sandbox's bundle, when the way the archive is built changes. */
+    private const FORMAT = 'hook-credentials-1';
 
     public function __construct(private readonly SkillManager $skills) {}
 
@@ -28,7 +38,7 @@ class SandboxPluginBundle
             return null;
         }
 
-        return hash('sha256', implode("\n", array_map(fn (InstalledPlugin $plugin): string => $plugin->key() . ' ' . $plugin->installPath, $folders)));
+        return hash('sha256', self::FORMAT . "\n" . implode("\n", array_map(fn (InstalledPlugin $plugin): string => $plugin->key() . ' ' . $plugin->installPath, $folders)));
     }
 
     /**
@@ -112,6 +122,8 @@ class SandboxPluginBundle
                 if ($copy->failed()) {
                     throw new RuntimeException('Copying a plugin for the sandbox bundle failed: ' . trim($copy->errorOutput()));
                 }
+
+                $this->scopeHookCredentials("{$staging}/{$folder}");
             }
 
             $temporary = "{$archive}." . uniqid() . '.tmp';
@@ -131,5 +143,81 @@ class SandboxPluginBundle
         } finally {
             File::deleteDirectory($staging);
         }
+    }
+
+    /**
+     * Prefixes the command hooks of a copied plugin: those in hooks/hooks.json and in the files or inline
+     * object its plugin.json names. Only regular files inside the plugin are rewritten, never a symlink.
+     */
+    private function scopeHookCredentials(string $plugin): void
+    {
+        $manifest = $this->readJson($plugin, '.claude-plugin/plugin.json');
+        $declared = $manifest->hooks ?? null;
+        $files = ['hooks/hooks.json', ...(is_string($declared) ? [$declared] : (is_array($declared) ? $declared : []))];
+
+        foreach (array_unique(array_filter($files, 'is_string')) as $file) {
+            $relative = (string) preg_replace('#^\./#', '', $file);
+            $hooks = $this->readJson($plugin, $relative);
+
+            if ($hooks !== null && $this->prefixCommands($hooks->hooks ?? null)) {
+                $this->writeJson($plugin, $relative, $hooks);
+            }
+        }
+
+        if ($manifest !== null && $declared instanceof stdClass && $this->prefixCommands($declared->hooks ?? $declared)) {
+            $this->writeJson($plugin, '.claude-plugin/plugin.json', $manifest);
+        }
+    }
+
+    /**
+     * The file at a path inside the plugin, or null when it is missing, is not JSON, or the path leaves
+     * the plugin or passes through a symlink: writing through one could change files outside the copy.
+     */
+    private function containedPath(string $plugin, string $relative): ?string
+    {
+        $base = realpath($plugin);
+        $real = realpath("{$plugin}/{$relative}");
+
+        return $base !== false && $real !== false && $real === "{$base}/{$relative}" && is_file($real) ? $real : null;
+    }
+
+    /** Decoded as objects, so an empty `{}` is written back as `{}` and not as `[]`. */
+    private function readJson(string $plugin, string $relative): ?stdClass
+    {
+        $path = $this->containedPath($plugin, $relative);
+        $decoded = $path === null ? null : json_decode((string) file_get_contents($path));
+
+        return $decoded instanceof stdClass ? $decoded : null;
+    }
+
+    private function writeJson(string $plugin, string $relative, stdClass $contents): void
+    {
+        $path = $this->containedPath($plugin, $relative);
+
+        if ($path !== null) {
+            file_put_contents($path, json_encode($contents, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        }
+    }
+
+    /**
+     * Prefixes each command hook in place: event name => list of matcher groups, each with a list of hooks.
+     * Returns whether any command changed, so a file without one is left byte for byte as it was.
+     */
+    private function prefixCommands(mixed $events): bool
+    {
+        $changed = false;
+
+        foreach ($events instanceof stdClass ? get_object_vars($events) : [] as $groups) {
+            foreach (is_array($groups) ? $groups : [] as $group) {
+                foreach ($group instanceof stdClass && is_array($group->hooks ?? null) ? $group->hooks : [] as $hook) {
+                    if ($hook instanceof stdClass && ($hook->type ?? null) === 'command' && is_string($hook->command ?? null) && ! str_starts_with($hook->command, self::HOOK_CREDENTIAL_PREFIX)) {
+                        $hook->command = self::HOOK_CREDENTIAL_PREFIX . $hook->command;
+                        $changed = true;
+                    }
+                }
+            }
+        }
+
+        return $changed;
     }
 }

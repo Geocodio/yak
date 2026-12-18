@@ -196,7 +196,7 @@ return [
         // bumped in the same commit. On the next task clone, any repo
         // template whose stored `sandbox_base_version` differs gets
         // destroyed and re-provisioned from the fresh yak-base.
-        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 14),
+        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 15),
 
         // Hash of the installation's own yak-base extras script
         // (`yak_sandbox_base_extras` in Ansible), empty when it has none.

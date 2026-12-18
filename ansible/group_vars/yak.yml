@@ -72,7 +72,7 @@ incus_version_pin: "7.6"
 # Runner changes do NOT need a bump: every app deploy carries the runner bundle and the app pushes it
 # into a sandbox whose /opt/yak-runner/.version differs, when its runner starts. The runner baked here
 # is only the fallback for a sandbox where that push fails.
-yak_sandbox_base_version: 14
+yak_sandbox_base_version: 15
 
 # Tools one installation adds to yak-base on top of the shared image: a shell script run as root
 # inside the base container at the end of its build, for example
