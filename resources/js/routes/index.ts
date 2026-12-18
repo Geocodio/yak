@@ -122,7 +122,7 @@ install.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 /**
-* @see routes/web.php:185
+* @see routes/web.php:184
 * @route '/letmein'
 */
 export const letmein = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -136,7 +136,7 @@ letmein.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:185
+* @see routes/web.php:184
 * @route '/letmein'
 */
 letmein.url = (options?: RouteQueryOptions) => {
@@ -144,7 +144,7 @@ letmein.url = (options?: RouteQueryOptions) => {
 }
 
 /**
-* @see routes/web.php:185
+* @see routes/web.php:184
 * @route '/letmein'
 */
 letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -153,7 +153,7 @@ letmein.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 })
 
 /**
-* @see routes/web.php:185
+* @see routes/web.php:184
 * @route '/letmein'
 */
 letmein.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -295,7 +295,7 @@ costs.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:17
+* @see app/Http/Controllers/UsageLimitsController.php:14
 * @route '/usage'
 */
 export const usage = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -310,7 +310,7 @@ usage.definition = {
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:17
+* @see app/Http/Controllers/UsageLimitsController.php:14
 * @route '/usage'
 */
 usage.url = (options?: RouteQueryOptions) => {
@@ -319,7 +319,7 @@ usage.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:17
+* @see app/Http/Controllers/UsageLimitsController.php:14
 * @route '/usage'
 */
 usage.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -329,7 +329,7 @@ usage.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\UsageLimitsController::__invoke
-* @see app/Http/Controllers/UsageLimitsController.php:17
+* @see app/Http/Controllers/UsageLimitsController.php:14
 * @route '/usage'
 */
 usage.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
