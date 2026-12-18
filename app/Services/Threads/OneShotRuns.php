@@ -232,6 +232,10 @@ class OneShotRuns
             return $result->stoppedBy(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
 
+        // The accounts page shows the stop and offers the stand-in from this time, also when Claude sent no usage reading.
+        $known = $account->usage_limit_resets_at;
+        $account->forceFill(['usage_limit_resets_at' => $failure->resetsAt ?? ($known?->isFuture() ? $known : now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')))])->save();
+
         app(UsageLimitNotice::class)->send($account, $failure->resetsAt);
 
         return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');

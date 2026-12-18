@@ -50,7 +50,7 @@ final class StoppedReviews
             ->pluck('pr_url');
 
         return array_values($tasks
-            ->filter(fn (YakTask $task, string $url): bool => (int) $newest->get($url) === $task->id && ! $closed->contains($url))
+            ->filter(fn (YakTask $task, string $url): bool => (int) $newest->get($url) === $task->id && $task->pr_merged_at === null && $task->pr_closed_at === null && ! $closed->contains($url))
             ->map(fn (YakTask $task): array => [
                 'repo' => (string) $task->repo,
                 'number' => (int) ((json_decode((string) $task->context, true) ?: [])['pr_number'] ?? 0),

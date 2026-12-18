@@ -1,11 +1,14 @@
 <?php
 
+use App\Actions\RecordPullRequestOutcome;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
+use App\Enums\UsageWindow;
 use App\Http\Resources\ClaudeAccountRoutesData;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -140,6 +143,9 @@ it('runs the stopped reviews again only when asked, and skips the ones that ran 
     stoppedReview($this->personal, 6);
     PrReview::factory()->create(['pr_url' => 'https://github.com/acme/web/pull/6', 'pr_merged_at' => now()]);
     stoppedReview($this->shared, 7);
+    stoppedReview($this->personal, 8);
+    YakTask::query()->where('external_id', 'https://github.com/acme/web/pull/8')->update(['pr_url' => 'https://github.com/acme/web/pull/8']);
+    app(RecordPullRequestOutcome::class)->record('https://github.com/acme/web/pull/8', merged: true);
 
     expect(collect(ClaudeAccountRoutesData::for($this->admin)['accounts'])->firstWhere('id', $this->personal->id)['stoppedReviews'])->toBe([['repo' => 'acme/web', 'number' => 4]]);
     Queue::assertNothingPushed();
@@ -196,4 +202,14 @@ it('runs threads on the shared default a person chose, whatever all repositories
     ($this->route)('*', 'threads', $this->shared->id);
 
     expect(ClaudeAccountRoutesData::for($this->admin)['defaults']['threads'])->toBe(['accountId' => $this->shared->id, 'routeId' => null]);
+});
+
+it('names the weekly limit also when it resets within five hours', function () {
+    $resetsAt = now()->addHours(3);
+    ClaudeAccountUsageSample::factory()->for($this->personal)->create(['window' => UsageWindow::SevenDay, 'utilisation' => 1.0, 'resets_at' => $resetsAt]);
+    $window = fn () => collect(ClaudeAccountRoutesData::for($this->admin)['accounts'])->firstWhere('id', $this->personal->id)['stop']['window'];
+    expect($window())->toBe('seven_day');
+
+    $this->personal->update(['usage_limit_resets_at' => now()->addHour()]);
+    expect($window())->toBe('five_hour');
 });

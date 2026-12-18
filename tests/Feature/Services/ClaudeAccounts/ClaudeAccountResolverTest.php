@@ -157,3 +157,12 @@ it('opens the threads of Yak on the routed account, and moves them only to a sha
     $personal->forceFill(['covered_by_account_id' => $shared->id, 'covered_until' => now()->addHour()])->save();
     expect($resolve())->toBe($shared->id);
 });
+
+it('never opens a thread on the account of a person who covers the shared one', function () {
+    $shared = ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $cover = ClaudeAccount::factory()->create();
+    $shared->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
+
+    expect($shared->standIn()->id)->toBe($cover->id)
+        ->and(app(ClaudeAccountResolver::class)->forObservation('acme/widgets')->account->id)->toBe($shared->id);
+});

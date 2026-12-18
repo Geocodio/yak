@@ -168,7 +168,8 @@ it('returns a failure for a usage limit and tells the owner of the account', fun
     $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)());
 
     expect($result->isError)->toBeTrue()
-        ->and($result->resultSummary)->toContain('usage limit');
+        ->and($result->resultSummary)->toContain('usage limit')
+        ->and($this->account->fresh()->usage_limit_resets_at)->not->toBeNull();
 });
 
 it('keeps what a run used when it dies at a usage limit', function () {

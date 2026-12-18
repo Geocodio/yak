@@ -121,15 +121,15 @@ final class ClaudeAccountRoutesData
         $rows = [];
 
         foreach ($accounts as $account) {
-            $isVisible = self::isVisible($account, $user);
+            $isVisible = $account->isVisibleTo($user);
             $canManage = $user->can('manage', $account);
             $usage = app(UsageHistory::class)->for($samples->get($account->id, collect()), $now);
             $standIn = $account->standIn();
-            $stop = $isVisible ? self::stop($account, $now) : null;
+            $stop = $isVisible ? self::stop($account, $usage['current']['sevenDay']['resetsAt'] ?? null, $now) : null;
 
             $rows[] = [
                 'id' => $account->id,
-                'name' => $isVisible ? $account->name : $account->teamName(),
+                'name' => $account->nameFor($user),
                 'icon' => $account->icon->value,
                 'color' => $account->color->value,
                 'isShared' => $account->isSystem(),
@@ -147,18 +147,13 @@ final class ClaudeAccountRoutesData
         return $rows;
     }
 
-    private static function isVisible(ClaudeAccount $account, User $user): bool
-    {
-        return $account->isSystem() || $account->owner_user_id === $user->id;
-    }
-
     /**
      * @param  Collection<int, ClaudeAccount>  $accounts
      * @return \Illuminate\Support\Collection<int|string, Collection<int, ClaudeAccountUsageSample>>
      */
     private static function samples(Collection $accounts, User $user): \Illuminate\Support\Collection
     {
-        $metered = $accounts->filter(fn (ClaudeAccount $account): bool => self::isVisible($account, $user) && $account->kind !== ClaudeAccountKind::ApiKey);
+        $metered = $accounts->filter(fn (ClaudeAccount $account): bool => $account->isVisibleTo($user) && $account->kind !== ClaudeAccountKind::ApiKey);
 
         return ClaudeAccountUsageSample::query()
             ->whereIn('claude_account_id', $metered->modelKeys())
@@ -171,7 +166,7 @@ final class ClaudeAccountRoutesData
     /**
      * @return ?Stop
      */
-    private static function stop(ClaudeAccount $account, CarbonImmutable $now): ?array
+    private static function stop(ClaudeAccount $account, ?string $weeklyResetsAt, CarbonImmutable $now): ?array
     {
         if (! $account->isUsable()) {
             return ['reason' => 'secret', 'window' => null, 'resetsAt' => null];
@@ -179,9 +174,16 @@ final class ClaudeAccountRoutesData
 
         $resetsAt = app(CoverSharedAccount::class)->limitResetsAt($account, $now);
 
-        return $resetsAt === null ? null : [
+        if ($resetsAt === null) {
+            return null;
+        }
+
+        $isWeekly = $resetsAt->gt($now->addHours(5))
+            || ($weeklyResetsAt !== null && abs($resetsAt->diffInSeconds(CarbonImmutable::parse($weeklyResetsAt))) < 60);
+
+        return [
             'reason' => 'limit',
-            'window' => $resetsAt->gt($now->addHours(5)) ? 'seven_day' : 'five_hour',
+            'window' => $isWeekly ? 'seven_day' : 'five_hour',
             'resetsAt' => $resetsAt->toIso8601String(),
         ];
     }

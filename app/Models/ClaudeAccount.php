@@ -120,6 +120,17 @@ class ClaudeAccount extends Model
         return $this->owner_user_id === null;
     }
 
+    /** A shared account and a person's own are open to them; of somebody else's account they see only whose it is. */
+    public function isVisibleTo(?User $viewer): bool
+    {
+        return $this->isSystem() || ($viewer !== null && $this->owner_user_id === $viewer->id);
+    }
+
+    public function nameFor(?User $viewer): string
+    {
+        return $this->isVisibleTo($viewer) ? $this->name : $this->teamName();
+    }
+
     /** What everyone may read: the name of a shared account, and only whose account a person's own is. */
     public function teamName(): string
     {
