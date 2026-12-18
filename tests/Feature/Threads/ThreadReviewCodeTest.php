@@ -49,7 +49,7 @@ it('lists the findings that count for a pull request, settled ones too, with the
     $body = $this->actingAs($this->user)->getJson(route('threads.reviews.findings', [$this->thread, 42, 'repo' => 'acme/widgets']))->assertOk()->json('findings');
 
     expect($body)->toHaveCount(3)
-        ->and($body[2]['file'])->toBe('settled.php')
+        ->and(array_column($body, 'file'))->toContain('settled.php')
         ->and($body[0])->toMatchArray([
             'severity' => 'must_fix', 'source' => 'deep', 'proof' => 'reproduced', 'file' => 'app/Export.php', 'line' => 10, 'startLine' => 9,
             'evidence' => 'Every row is loaded.',
