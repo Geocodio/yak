@@ -21,6 +21,9 @@
     # Docker kills a container 10 s after asking it to stop. MariaDB needs longer to flush InnoDB and close tc.log;
     # killed mid-write, tc.log is left unreadable and MariaDB refuses to start.
     stop_timeout: 120
+    # The module sets StopTimeout only when it creates the container; strict recreates one that has another value.
+    comparisons:
+      stop_timeout: strict
     ports:
       - "127.0.0.1:3306:3306"
     volumes:

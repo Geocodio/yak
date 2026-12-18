@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
 final class TaskStopSummary
 {
     /**
-     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool}|null
+     * @return array{kind: string, summary: string, detail: string|null, nextStep: string, isWaitingForSetup: bool, isSandboxOutOfMemory: bool, isRestartedForUpdate: bool, stoppedAt: string|null}|null
      */
     public static function for(YakTask $task): ?array
     {
@@ -38,6 +38,7 @@ final class TaskStopSummary
             'isWaitingForSetup' => $isWaitingForSetup,
             'isSandboxOutOfMemory' => $isSandboxOutOfMemory,
             'isRestartedForUpdate' => $isRestartedForUpdate,
+            'stoppedAt' => $task->completed_at?->toIso8601String(),
         ];
     }
 

@@ -11,6 +11,8 @@ dataset('classified lines', [
     'result usage limit with success subtype' => [['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 429, 'api_error' => 'usage_limit_reached'], AccountFailureKind::UsageLimit],
     'assistant transient 429' => [['type' => 'assistant', 'api_error_status' => 429], AccountFailureKind::TransientRateLimit],
     'result transient 429 with success subtype' => [['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 429], AccountFailureKind::TransientRateLimit],
+    'result 403 from the auth proxy' => [['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 403, 'api_error' => 'request_forbidden'], AccountFailureKind::ProxyRejected],
+    'assistant 403 labelled authentication_failed' => [['type' => 'assistant', 'error' => 'authentication_failed', 'api_error_status' => 403, 'api_error' => 'request_forbidden'], AccountFailureKind::ProxyRejected],
 ]);
 
 dataset('benign lines', [

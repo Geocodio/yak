@@ -21,4 +21,13 @@ final readonly class AccountFailure
     {
         return $this->kind->blockReason() !== null;
     }
+
+    /**
+     * Whether the turn's runner can do no more work: the account is blocked, or Yak's auth proxy refused the
+     * sandbox's placeholder and the runner needs a fresh one.
+     */
+    public function endsTurn(): bool
+    {
+        return $this->isBlocking() || $this->kind === AccountFailureKind::ProxyRejected;
+    }
 }

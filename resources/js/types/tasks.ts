@@ -120,6 +120,7 @@ export type StopData = {
     isWaitingForSetup: boolean;
     isSandboxOutOfMemory: boolean;
     isRestartedForUpdate: boolean;
+    stoppedAt: string | null;
 } | null;
 
 export type MediaItem = {

@@ -156,3 +156,48 @@ test('cancelling a retry ends the pending run and its queued job does nothing', 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($run->fresh()->status)->toBe('failed');
 });
+
+test('cancelling a retry leaves a run that already started', function () {
+    Queue::fake();
+    $this->withoutVite();
+    Repository::factory()->create(['slug' => 'web', 'is_active' => true]);
+    $task = YakTask::factory()->failed()->create(['mode' => TaskMode::Fix, 'repo' => 'web', 'pr_url' => null]);
+    $thread = Thread::query()->findOrFail($task->thread_id);
+    $run = ActionRun::factory()->create(['subject_type' => $thread->getMorphClass(), 'subject_id' => $thread->id, 'kind' => 'task.retry', 'status' => 'pending', 'message' => 'Checking the pull request on GitHub']);
+
+    $this->actingAs(User::factory()->create())->delete(route('threads.cancel-retry', $thread))->assertRedirect();
+
+    expect($run->fresh()->status)->toBe('pending');
+});
+
+test('a stop carries when it happened', function () {
+    $task = YakTask::factory()->failed()->create(['completed_at' => now()]);
+    $task->recordStop(TaskStop::yakSideProblem('x'));
+
+    expect(TaskStopSummary::for($task->fresh())['stoppedAt'])->toBe($task->completed_at->toIso8601String());
+});
+
+test('cancel refuses a run that already reported a step', function () {
+    $run = ActionRun::factory()->create(['kind' => 'task.retry', 'status' => 'pending', 'message' => 'Checking the pull request on GitHub']);
+
+    expect($run->cancel())->toBeFalse()
+        ->and($run->fresh()->status)->toBe('pending');
+
+    $fresh = ActionRun::factory()->create(['kind' => 'task.retry', 'status' => 'pending']);
+
+    expect($fresh->cancel())->toBeTrue()
+        ->and($fresh->fresh()->status)->toBe('failed');
+});
+
+test('a job that loses the race to a cancel does not retry', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create();
+    $run = ActionRun::factory()->create(['subject_type' => $thread->getMorphClass(), 'subject_id' => $thread->id, 'kind' => 'task.retry', 'status' => 'pending']);
+    $staleCopy = ActionRun::query()->find($run->id);
+    $run->cancel();
+    // The thread has no task, so a retry that ran would refuse and throw.
+    $perform = new ReflectionMethod(RunThreadTaskActionJob::class, 'perform');
+    $perform->invoke(new RunThreadTaskActionJob($run->id, $thread->id, $user->id, RunThreadTaskActionJob::RETRY), $staleCopy);
+
+    expect($run->fresh()->message)->toBe(ActionRun::CANCELLED_MESSAGE);
+});
