@@ -1109,7 +1109,22 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/12",
+                    "number": 12,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
         }
     },
     "url": "/threads/thread01",

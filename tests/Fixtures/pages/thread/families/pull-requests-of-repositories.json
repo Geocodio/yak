@@ -594,7 +594,35 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/412",
+                    "number": 412,
+                    "repo": "acme/api",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                },
+                {
+                    "url": "https://github.com/acme/widgets/pull/188",
+                    "number": 188,
+                    "repo": "acme/web",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "failed",
+                        "passed": 1,
+                        "total": 2
+                    }
+                }
+            ]
         }
     },
     "url": "/threads/thread01",

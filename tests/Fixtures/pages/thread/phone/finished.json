@@ -686,7 +686,22 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/42",
+                    "number": 42,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
         }
     },
     "url": "/threads/thread01",

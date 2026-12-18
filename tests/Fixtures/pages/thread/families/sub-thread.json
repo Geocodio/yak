@@ -833,7 +833,22 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/7",
+                    "number": 7,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
         }
     },
     "url": "/threads/cd000001",

@@ -716,7 +716,22 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/214",
+                    "number": 214,
+                    "repo": "acme/app",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
         },
         "familyLinearIssues": {
             "canEdit": true,

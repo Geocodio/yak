@@ -696,7 +696,22 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/418",
+                    "number": 418,
+                    "repo": "acme/api",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 2,
+                        "total": 2
+                    }
+                }
+            ]
         }
     },
     "url": "/threads/thread01",

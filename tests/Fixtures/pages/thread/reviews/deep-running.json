@@ -826,7 +826,228 @@
                 "questions": null,
                 "rounds": [],
                 "quickApply": []
-            }
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/214",
+                    "number": 214,
+                    "repo": "acme/app",
+                    "items": [
+                        {
+                            "key": "finding:1",
+                            "findingId": 1,
+                            "stepId": null,
+                            "severity": "must_fix",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 41,
+                            "sentence": "Export loads every `usage_days` row into memory; a two-year account runs out of memory.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "open",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": "reproduced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:2",
+                            "findingId": 2,
+                            "stepId": null,
+                            "severity": "must_fix",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "routes/web.php",
+                            "line": 212,
+                            "sentence": "The route has no `can:view,team`: any signed-in user can export another team's usage by id.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "open",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": "traced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:3",
+                            "findingId": 3,
+                            "stepId": null,
+                            "severity": "should_fix",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "resources/js/pages/Usage/Index.tsx",
+                            "line": 88,
+                            "sentence": "Export stays enabled while the download runs; a double click starts two exports.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "open",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:4",
+                            "findingId": 4,
+                            "stepId": null,
+                            "severity": "consider",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 19,
+                            "sentence": "Name the file after the team and the date range.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "open",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:5",
+                            "findingId": 5,
+                            "stepId": null,
+                            "severity": "consider",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 30,
+                            "sentence": "Use the shared header list.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "open",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        }
+                    ],
+                    "rounds": [
+                        {
+                            "key": "r1",
+                            "kind": "round",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "a41c9e2",
+                            "scope": "full",
+                            "state": "done",
+                            "verdict": "Changes needed",
+                            "summary": "The export is correct for small accounts.",
+                            "counts": {
+                                "found": 5,
+                                "mustFix": 2,
+                                "shouldFix": 1,
+                                "nits": 2,
+                                "questions": 0,
+                                "confirmed": 0,
+                                "proved": 0,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-4401"
+                        },
+                        {
+                            "key": "deep1",
+                            "kind": "deep",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "a41c9e2",
+                            "scope": null,
+                            "state": "running",
+                            "verdict": null,
+                            "summary": "",
+                            "counts": {
+                                "found": 0,
+                                "mustFix": 0,
+                                "shouldFix": 0,
+                                "nits": 0,
+                                "questions": 0,
+                                "confirmed": 0,
+                                "proved": 2,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": null
+                        }
+                    ],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
         },
         "familyLinearIssues": {
             "canEdit": true,
