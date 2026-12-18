@@ -6,7 +6,7 @@ use App\Enums\ClaudeAccountStatus;
 use App\Enums\TaskMode;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Models\ClaudeAccount;
-use App\Models\Repository;
+use App\Models\ClaudeAccountRoute;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\YakTask;
@@ -231,7 +231,7 @@ it('writes kill when the run times out', function () {
 
 it('uses the repository unattended account before the global account', function () {
     $unattended = ClaudeAccount::factory()->system()->create(['is_default' => false]);
-    Repository::factory()->create(['slug' => 'acme/widgets', 'unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $unattended->id]);
     ($this->feed)('natural-turn-end');
 
     $request = ($this->makeRequest)();
@@ -246,7 +246,7 @@ it('runs on the account that covers the shared account while the cover lasts', f
     $unattended = ClaudeAccount::factory()->system()->create(['is_default' => false]);
     $cover = ClaudeAccount::factory()->create();
     $unattended->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
-    Repository::factory()->create(['slug' => 'acme/widgets', 'unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $unattended->id]);
     ($this->feed)('natural-turn-end');
 
     $request = ($this->makeRequest)();
@@ -255,6 +255,20 @@ it('runs on the account that covers the shared account while the cover lasts', f
     app(BrokerAgentRunner::class)->run($request);
 
     expect($this->run->fresh()->claude_account_id)->toBe($cover->id);
+});
+
+it('stops and records the account when the routed account needs a new secret', function () {
+    ClaudeAccount::factory()->system()->default()->create();
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
+    $request = new AgentRunRequest(...[...get_object_vars(($this->makeRequest)()), 'account' => null]);
+
+    $result = app(BrokerAgentRunner::class)->run($request);
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->failureCategory())->toBe('auth_failed')
+        ->and($this->run->fresh()->claude_account_id)->toBe($broken->id)
+        ->and(($this->sentTo)($this->channel))->toBe([]);
 });
 
 it('fails cleanly when no account is available', function () {

@@ -300,7 +300,7 @@ Per-channel gotchas:
 There is no host-side `claude` login to fix. Each thread runs on a Claude account that a person added; see [Claude accounts](claude-accounts.md).
 
 - **Token problem or usage limit on a thread.** See the sections above.
-- **No usable account.** A task that cannot find an account for the repository fails with a message saying so. Add an account, or set the repository's unattended account.
+- **No usable account.** A task that cannot find an account for the repository fails with a message saying so. Add an account, or route the work to one under Settings > Claude accounts.
 - **Health row "Claude accounts".** Green when at least one Claude account is usable, the same test thread turns use to pick an account. When it is red, add an account or fix the token of an existing one under Settings > Claude accounts.
 
 Connections: open **Settings > Connections**. A row that says **Needs attention** shows the last error, for example that the server answered with a page instead of data. Use **Check connection** after you fix the address or sign in again. A row that says **Sign in** needs the sign-in of the person who sees it. If a call is refused as a private address, add the host to `YAK_CONNECTIONS_PRIVATE_HOSTS`. See [Connections](connections.md).

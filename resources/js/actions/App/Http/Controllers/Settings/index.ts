@@ -12,6 +12,7 @@ import ThreadListPreferenceController from './ThreadListPreferenceController'
 import PushDeviceController from './PushDeviceController'
 import VideoThemeController from './VideoThemeController'
 import ClaudeAccountController from './ClaudeAccountController'
+import ClaudeAccountRouteController from './ClaudeAccountRouteController'
 import DeviceController from './DeviceController'
 import DevicePairingCodeController from './DevicePairingCodeController'
 import LimitsController from './LimitsController'
@@ -33,6 +34,7 @@ const Settings = {
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),
     VideoThemeController: Object.assign(VideoThemeController, VideoThemeController),
     ClaudeAccountController: Object.assign(ClaudeAccountController, ClaudeAccountController),
+    ClaudeAccountRouteController: Object.assign(ClaudeAccountRouteController, ClaudeAccountRouteController),
     DeviceController: Object.assign(DeviceController, DeviceController),
     DevicePairingCodeController: Object.assign(DevicePairingCodeController, DevicePairingCodeController),
     LimitsController: Object.assign(LimitsController, LimitsController),

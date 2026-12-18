@@ -1,9 +1,13 @@
 <?php
 
+use App\DataTransferObjects\TaskStop;
 use App\Mail\AccountProblemMail;
 use App\Models\ClaudeAccount;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountNotifier;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
+use App\Support\ReviewWording;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
@@ -112,4 +116,31 @@ it('still sends Slack when the mail fails', function () {
     app(AccountNotifier::class)->invalid($account);
 
     expect(sentTexts())->toHaveCount(1);
+});
+
+it('tells the owner of a limit once, however much work stops and until it resets', function () {
+    $account = ClaudeAccount::factory()->for(slackUser('UOWNER'), 'owner')->create(['name' => 'Personal']);
+    $resetsAt = now()->addDays(3)->toImmutable();
+    $notice = app(UsageLimitNotice::class);
+
+    $notice->send($account, $resetsAt);
+    $notice->send($account, $resetsAt);
+    $this->travel(2)->days();
+    $notice->send($account, $resetsAt);
+    expect(collect(sentTexts())->pluck('channel')->all())->toBe(['UOWNER']);
+
+    $this->travel(2)->days();
+    $notice->send($account, now()->addDays(7)->toImmutable());
+    expect(sentTexts())->toHaveCount(2);
+});
+
+it('says on the pull request why a review stopped and when the limit resets, without the name of the account', function () {
+    $this->travelTo('2026-03-02 09:30:00');
+    $texts = fn (TaskStop $stop): array => ReviewWording::checkAccountStopped('Review failed.', $stop);
+
+    $weekly = $texts(TaskStop::claudeAccountUnavailable(false, 'Personal is at its limit', CarbonImmutable::parse('2026-03-07 13:00', 'UTC')));
+    expect($weekly[0])->toBe('Stopped at a usage limit, resets 13:00 UTC on 7 March 2026')
+        ->and($weekly[1])->toContain('/yak review')->not->toContain('Personal')
+        ->and($texts(TaskStop::claudeAccountUnavailable(false, '', CarbonImmutable::parse('2026-03-02 13:00', 'UTC')))[0])->toBe('Stopped at a usage limit, resets 13:00 UTC')
+        ->and($texts(TaskStop::claudeAccountUnavailable(true, ''))[0])->toBe('Stopped: the Claude account needs a new secret');
 });

@@ -8,6 +8,7 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ClaudeAccountWork;
 use App\Enums\TaskRunKind;
 use App\Enums\UsageWindow;
 use App\Exceptions\AccountSlotUnavailable;
@@ -106,10 +107,10 @@ class DeepReviewRunner
             DailyCost::accumulate($result->costUsd);
 
             if ($result->isError) {
-                if (TaskStop::isUsageLimitStop($result->stop())) {
+                if (TaskStop::isAccountStop($result->stop())) {
                     TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
 
-                    throw DeepReviewFailed::usageLimit();
+                    throw DeepReviewFailed::accountStopped($result->stop());
                 }
 
                 TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
@@ -147,7 +148,7 @@ class DeepReviewRunner
      */
     private function holdNearUsageLimit(YakTask $task, PrReview $review): void
     {
-        $account = app(ClaudeAccountResolver::class)->systemAccountFor($task->repo)?->standIn();
+        $account = app(ClaudeAccountResolver::class)->routedAccountFor($task->repo, ClaudeAccountWork::Reviews)?->standIn();
         $reading = $account === null ? null : ClaudeAccountUsageSample::query()
             ->where('claude_account_id', $account->id)
             ->where('window', UsageWindow::FiveHour->value)
@@ -295,7 +296,7 @@ class DeepReviewRunner
         }
 
         app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
-        app(ReviewCheck::class)->failed($task);
+        app(ReviewCheck::class)->failed($task, $exception instanceof DeepReviewFailed ? $exception->stop : null);
     }
 
     /**

@@ -24,6 +24,7 @@ class RenameRepositorySlug
         'thread_plan_parts',
         'pr_reviews',
         'user_repository_settings',
+        'claude_account_routes',
         'task_runs',
         'telemetry_events',
         'observations',

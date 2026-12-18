@@ -94,7 +94,7 @@ class ClaudeAccount extends Model
     }
 
     /**
-     * The person's own account that stands in for this shared account while it waits for its usage limit.
+     * The account that stands in for this one while it waits for its usage limit.
      *
      * @return BelongsTo<ClaudeAccount, $this>
      */
@@ -104,8 +104,8 @@ class ClaudeAccount extends Model
     }
 
     /**
-     * The account that runs reviews and other unattended work in this one's place: its cover until the cover ends,
-     * else itself. Threads never use a cover.
+     * The account that runs the team work routed to this one: its cover until the cover ends, else itself. Threads
+     * that run already never use a cover.
      */
     public function standIn(): self
     {

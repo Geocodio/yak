@@ -533,7 +533,6 @@ Route::middleware(['auth'])->group(function () {
 
     // Claude accounts.
     Route::put('repos/{repository}/claude-account', [RepositoryClaudeAccountController::class, 'updateMine'])->name('repos.claude-account.update');
-    Route::put('repos/{repository}/unattended-claude-account', [RepositoryClaudeAccountController::class, 'updateUnattended'])->name('repos.unattended-claude-account.update');
 
     // Shell and thread list.
     Route::get('threads/list', ThreadListController::class)->name('threads.list');

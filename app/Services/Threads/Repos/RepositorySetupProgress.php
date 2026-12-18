@@ -104,6 +104,12 @@ final class RepositorySetupProgress
             return null;
         }
 
+        $resetDay = TaskStop::usageLimitResetDay($task->stop_summary);
+
+        if ($resetDay !== null) {
+            return CarbonImmutable::parse("{$resetDay} {$resetTime}", 'UTC');
+        }
+
         $stoppedAt = $task->completed_at->utc();
         $resetsAt = $stoppedAt->setTimeFromTimeString($resetTime);
 

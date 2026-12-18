@@ -235,9 +235,74 @@
                 "model": null,
                 "effort": null
             },
-            "unattendedAccountId": null,
+            "routing": {
+                "accounts": [
+                    {
+                        "id": 1,
+                        "name": "Yak Acme",
+                        "icon": "briefcase",
+                        "color": "violet",
+                        "isShared": true,
+                        "isMine": false,
+                        "canManage": true,
+                        "usable": true,
+                        "fiveHour": null,
+                        "weekly": null,
+                        "stop": null,
+                        "standIn": null,
+                        "stoppedReviews": []
+                    }
+                ],
+                "defaults": {
+                    "reviews": {
+                        "accountId": 1,
+                        "routeId": null
+                    },
+                    "observations": {
+                        "accountId": 1,
+                        "routeId": null
+                    },
+                    "setup": {
+                        "accountId": 1,
+                        "routeId": null
+                    },
+                    "threads": {
+                        "accountId": 1,
+                        "routeId": null
+                    }
+                },
+                "repositories": [
+                    {
+                        "slug": "acme/site",
+                        "cells": {
+                            "reviews": {
+                                "accountId": 1,
+                                "routeId": null
+                            },
+                            "observations": {
+                                "accountId": 1,
+                                "routeId": null
+                            },
+                            "setup": {
+                                "accountId": 1,
+                                "routeId": null
+                            },
+                            "threads": {
+                                "accountId": 1,
+                                "routeId": null
+                            }
+                        },
+                        "costs": {
+                            "reviews": 0,
+                            "observations": 0,
+                            "setup": 0
+                        }
+                    }
+                ],
+                "sharedAccountId": 1,
+                "canRouteTeamWork": true
+            },
             "globalSystemAccountId": 1,
-            "canChangeUnattended": true,
             "models": [
                 {
                     "family": "opus",
@@ -339,7 +404,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/settings/accounts",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "3baaf2b812a8112ee559688e4ec0d82c",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -521,7 +521,7 @@ it('logs a deep run stopped by the Claude usage limit as info, not as an error',
     deepJobRun($setup);
 
     $levels = TaskLog::where('yak_task_id', $setup['task']->id)->where('message', 'like', 'Deep review%failed')->pluck('level')->unique()->all();
-    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe('The Claude account reached its usage limit.')
+    expect(PrReview::where('yak_task_id', $setup['task']->id)->sole()->deep_review['failure'])->toBe("Yak's Claude account hit its usage limit, so Yak stopped before finishing.")
         ->and($levels)->toBe(['info']);
 });
 

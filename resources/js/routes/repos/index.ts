@@ -9,7 +9,6 @@ import config from './config'
 import concerns from './concerns'
 import manifest from './manifest'
 import claudeAccount from './claude-account'
-import unattendedClaudeAccount from './unattended-claude-account'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
 * @see app/Http/Controllers/Repositories/RepositoryController.php:39
@@ -694,7 +693,6 @@ const repos = {
     rebuildDeployments: Object.assign(rebuildDeployments, rebuildDeployments),
     manifest: Object.assign(manifest, manifest),
     claudeAccount: Object.assign(claudeAccount, claudeAccount),
-    unattendedClaudeAccount: Object.assign(unattendedClaudeAccount, unattendedClaudeAccount),
 }
 
 export default repos

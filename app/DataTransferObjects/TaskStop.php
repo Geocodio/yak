@@ -111,16 +111,24 @@ final readonly class TaskStop
      */
     public static function claudeAccountUnavailable(bool $rejected, string $detail, ?CarbonImmutable $resetsAt = null): self
     {
-        $resets = $resetsAt === null ? '' : ' The limit resets at ' . $resetsAt->utc()->format('H:i') . ' UTC.';
+        $resets = $resetsAt === null ? '' : ' The limit resets at ' . self::resetText($resetsAt) . '.';
 
         return new self(
             StopKind::YakStopped,
             $rejected
-                ? "Claude rejected Yak's account, so Yak stopped before finishing."
+                ? self::REJECTED . ', so Yak stopped before finishing.'
                 : self::USAGE_LIMIT . ", so Yak stopped before finishing.{$resets}",
             $detail,
         );
     }
+
+    /** "13:00 UTC", with the day when the reset is more than a day away. */
+    public static function resetText(CarbonImmutable $resetsAt): string
+    {
+        return $resetsAt->utc()->format($resetsAt->gt(now()->addDay()) ? 'H:i \U\T\C \o\n j F Y' : 'H:i \U\T\C');
+    }
+
+    private const string REJECTED = "Claude rejected Yak's account";
 
     private const string USAGE_LIMIT = "Yak's Claude account hit its usage limit";
 
@@ -133,6 +141,12 @@ final readonly class TaskStop
         return str_starts_with($stop->summary, self::USAGE_LIMIT);
     }
 
+    /** Whether the Claude account stopped the work: its usage limit, or a secret Claude rejects. */
+    public static function isAccountStop(self $stop): bool
+    {
+        return self::isUsageLimitStop($stop) || str_starts_with($stop->summary, self::REJECTED);
+    }
+
     /** The level to log a failed task at: a usage limit is a condition of the shared Claude account, not a fault to report. */
     public static function failureLogLevel(?TaskStop $stop): string
     {
@@ -143,6 +157,12 @@ final readonly class TaskStop
     public static function usageLimitResetTime(?string $summary): ?string
     {
         return $summary !== null && self::isUsageLimitStop(new self(StopKind::YakStopped, $summary, '')) && preg_match('/resets at (\d{2}:\d{2}) UTC/', $summary, $match) === 1 ? $match[1] : null;
+    }
+
+    /** The day ("24 December 2026") a usage-limit stop names for a reset that is more than a day away, or null. */
+    public static function usageLimitResetDay(?string $summary): ?string
+    {
+        return $summary !== null && preg_match('/resets at \d{2}:\d{2} UTC on (\d{1,2} \w+ \d{4})/', $summary, $match) === 1 ? $match[1] : null;
     }
 
     private const string SANDBOX_OUT_OF_MEMORY = 'The sandbox ran out of memory';

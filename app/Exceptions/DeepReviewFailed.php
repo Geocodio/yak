@@ -2,6 +2,7 @@
 
 namespace App\Exceptions;
 
+use App\DataTransferObjects\TaskStop;
 use RuntimeException;
 
 /**
@@ -12,13 +13,17 @@ class DeepReviewFailed extends RuntimeException
 {
     public bool $isUsageLimit = false;
 
+    public ?TaskStop $stop = null;
+
     /**
-     * The shared Claude account hit its usage limit: an account condition, not a fault to report.
+     * The Claude account cannot run the review, for its usage limit or a rejected secret: an account condition, not a
+     * fault to report.
      */
-    public static function usageLimit(): self
+    public static function accountStopped(TaskStop $stop): self
     {
-        $exception = new self('The Claude account reached its usage limit.');
-        $exception->isUsageLimit = true;
+        $exception = new self($stop->summary);
+        $exception->stop = $stop;
+        $exception->isUsageLimit = TaskStop::isUsageLimitStop($stop);
 
         return $exception;
     }

@@ -5,6 +5,8 @@ namespace App\Agents;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\TaskStop;
+use App\Enums\ClaudeAccountWork;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Models\TaskRun;
@@ -13,9 +15,9 @@ use App\Services\Telemetry\RunContext;
 use App\Services\Threads\OneShotRuns;
 
 /**
- * Runs PR review and repo setup through the broker as one-shot runs, on an
- * unattended account (the request's, else the repository's, else the global one), or on the person's account
- * that covers it while it waits for its usage limit.
+ * Runs PR review and repo setup through the broker as one-shot runs, on the
+ * account of the request, else the one this work is routed to, or on the account that stands in for it until its
+ * usage limit resets.
  */
 class BrokerAgentRunner implements AgentRunner
 {
@@ -27,7 +29,7 @@ class BrokerAgentRunner implements AgentRunner
     public function run(AgentRunRequest $request): AgentRunResult
     {
         $task = $request->task;
-        $account = ($request->account ?? ($task === null ? null : $this->resolver->systemAccountFor($task->repo)))?->standIn();
+        $account = ($request->account ?? ($task === null ? null : $this->resolver->routedAccountFor($task->repo, ClaudeAccountWork::forMode($task->mode))))?->standIn();
 
         if ($task === null || $account === null) {
             return AgentRunResult::failure('No Claude account is available for this run. Add a system account in the account settings.', '{}');
@@ -57,6 +59,12 @@ class BrokerAgentRunner implements AgentRunner
         ]);
 
         try {
+            if (! $account->isUsable()) {
+                $run->forceFill(['claude_account_id' => $account->id])->save();
+
+                return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account needs a new secret'), 'auth_failed');
+            }
+
             return $this->runs->run($request, $run, $account);
         } finally {
             if ($ownsRun) {

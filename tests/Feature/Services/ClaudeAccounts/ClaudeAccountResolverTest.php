@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\ClaudeAccountWork;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
@@ -45,7 +47,7 @@ it('falls through the ladder one rung at a time', function () {
     expect(resolveAccount($this->user)->account->id)->toBe($global->id);
 
     $unattended = ClaudeAccount::factory()->system()->create();
-    $this->repo->update(['unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $unattended->id]);
     expect(resolveAccount($this->user)->account->id)->toBe($unattended->id)
         ->and(resolveAccount(null)->account->id)->toBe($unattended->id);
 
@@ -65,7 +67,7 @@ it('skips unusable candidates at each rung', function () {
     $bad = ClaudeAccount::factory()->invalid()->create(['owner_user_id' => $this->user->id, 'is_default' => true]);
     UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => ClaudeAccount::factory()->expired()->create(['owner_user_id' => $this->user->id])->id]);
     $unattended = ClaudeAccount::factory()->system()->invalid()->create();
-    $this->repo->update(['unattended_claude_account_id' => $unattended->id]);
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $unattended->id]);
 
     expect(resolveAccount($this->user, $bad->id)->account->id)->toBe($global->id);
 });
@@ -109,3 +111,42 @@ it('applies the repo setting model whenever the setting account is the account u
 
     expect(resolveAccount($this->user, $chosenId)->model)->toBe('haiku');
 })->with(['chosen', 'default']);
+
+it('never gives a person the routed account of somebody else', function () {
+    $shared = ClaudeAccount::factory()->system()->default()->create();
+    $theirs = ClaudeAccount::factory()->create();
+    foreach (ClaudeAccountWork::cases() as $work) {
+        ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => $work, 'claude_account_id' => $theirs->id]);
+        ClaudeAccountRoute::factory()->create(['work' => $work, 'claude_account_id' => $theirs->id]);
+    }
+
+    expect(resolveAccount($this->user)->account->id)->toBe($shared->id)
+        ->and(resolveAccount($this->user, $theirs->id)->account->id)->toBe($shared->id)
+        ->and(resolveAccount(null)->account->id)->toBe($shared->id);
+});
+
+it('routes each kind of work: the repository, then all repositories, then the shared default', function () {
+    $resolver = app(ClaudeAccountResolver::class);
+    $shared = ClaudeAccount::factory()->system()->default()->create();
+    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($shared->id);
+
+    $everywhere = ClaudeAccount::factory()->create();
+    ClaudeAccountRoute::factory()->create(['claude_account_id' => $everywhere->id]);
+    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($everywhere->id)
+        ->and($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Setup)->id)->toBe($shared->id);
+
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
+    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($broken->id);
+});
+
+it('opens the threads of Yak on the routed account, and moves them only to a shared account that stands in', function () {
+    $shared = ClaudeAccount::factory()->system()->default()->create();
+    $personal = ClaudeAccount::factory()->create();
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $personal->id]);
+    $resolve = fn () => app(ClaudeAccountResolver::class)->forObservation('acme/widgets')->account->id;
+    expect($resolve())->toBe($personal->id);
+
+    $personal->forceFill(['covered_by_account_id' => $shared->id, 'covered_until' => now()->addHour()])->save();
+    expect($resolve())->toBe($shared->id);
+});

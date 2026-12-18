@@ -7,7 +7,6 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TaskStop;
-use App\Enums\ClaudeAccountStatus;
 use App\Enums\StopKind;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
@@ -17,6 +16,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
@@ -227,10 +227,12 @@ class OneShotRuns
         }
 
         if ($failure->kind === AccountFailureKind::AuthFailed) {
-            $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
+            $account->markInvalid('Claude rejected this secret.');
 
             return $result->stoppedBy(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
         }
+
+        app(UsageLimitNotice::class)->send($account, $failure->resetsAt);
 
         return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
     }
