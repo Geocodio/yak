@@ -101,7 +101,11 @@ class ThreadReviewAddressController extends Controller
             }),
         };
 
-        $action === 'undo' || $loop->personActed($url);
+        match ($action) {
+            'undo' => null,
+            'dismiss' => $loop->itemDismissed($url),
+            default => $loop->personActed($url),
+        };
 
         return back()->with('success', $action === 'undo' ? 'Request taken back.' : 'Yak will take it up.');
     }

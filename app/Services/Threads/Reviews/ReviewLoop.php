@@ -117,6 +117,21 @@ class ReviewLoop
     }
 
     /**
+     * A person settled an item as not to be fixed. That asks for no other fix, so a stop stays while other items are
+     * open; with the last one gone there is nothing left to stop for.
+     */
+    public function itemDismissed(string $prUrl): void
+    {
+        $row = $this->rowOf($prUrl);
+
+        if ($row !== null && $row->review_stopped_for !== null && $this->itemsToFix($row) === []) {
+            $row->forceFill(['review_stopped_for' => null, 'review_notified_for' => null])->save();
+        }
+
+        AdvanceReviewLoopJob::dispatch($prUrl);
+    }
+
+    /**
      * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
      * items count; without an owner the first open thread's row stands in.
      */

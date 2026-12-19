@@ -198,7 +198,7 @@ For a pull request a thread holds:
 - Yak resolves its own review threads once they no longer apply: a fix a re-review confirms, a finding it withdraws (after a short retraction), one the deep review refutes, and one answered "won't fix" (after the reply). Threads of findings still outstanding or untouched stay open. A failed resolve is logged and never stops the review.
 - A re-review confirms fixes that Yak already replied to without replying again. It replies only when its verdict differs.
 - Should-fix findings and nits answered "won't fix" count as closed for approval. A must-fix answered "won't fix" still holds the approval for a person. Findings answered "won't fix" stay out of the prompt until their lines change.
-- Yak approves a pull request a person opened when its own commits there are only review fixes from this loop. Any other commit by Yak needs a person's approval.
+- Yak approves a pull request a person opened when its own commits there are only review fixes from this loop. A fix that the pull request's own author asked for, and any other commit by Yak, needs a person's approval.
 - A deep review of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
 
 ### The review in a thread

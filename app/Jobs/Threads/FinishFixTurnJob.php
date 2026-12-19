@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -114,6 +115,20 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * Whether a fix answers a comment of the pull request's own author, also one inside a teammate's thread. The author
+     * then steered Yak's commits, and their own pull request needs somebody else's approval. An unknown author counts.
+     */
+    private function hasAuthorRequest(ThreadRepository $row, TaskRun $run): bool
+    {
+        $author = $row->pull_request_author_login;
+        $items = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('source', 'teammate')->get();
+        $threadIds = $items->where('kind', ReviewAddressItem::KIND_TEAMMATE_THREAD)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
+        $logins = $items->pluck('author_login')->merge(PrTeammateReviewThread::query()->whereIn('id', $threadIds)->get()->flatMap(fn (PrTeammateReviewThread $thread): array => array_column($thread->comments, 'author')));
+
+        return $items->isNotEmpty() && ($author === null || $logins->contains(fn (?string $login): bool => $login === null || strcasecmp($login, $author) === 0));
+    }
+
+    /**
      * The commits between the head before and after the turn, read from GitHub. Null when anything is uncertain: no
      * base, the sandbox held other work at the start, a person spoke in the turn, another turn started since, the list
      * is cut short, or a commit is older than the turn. An approval depends on it.
@@ -140,7 +155,7 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
             ->where(fn ($runs) => $runs->whereNull('finished_at')->orWhere('finished_at', '>=', $run->started_at))
             ->exists();
 
-        if ($base === null || $didPersonSpeak || $hasLaterTurn || $hasOtherTurn || $run->finished_at === null || $row->review_fix_is_clean !== true) {
+        if ($base === null || $didPersonSpeak || $this->hasAuthorRequest($row, $run) || $hasLaterTurn || $hasOtherTurn || $run->finished_at === null || $row->review_fix_is_clean !== true) {
             return null;
         }
 

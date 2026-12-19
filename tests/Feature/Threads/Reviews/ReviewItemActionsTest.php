@@ -232,3 +232,14 @@ it('answers and resolves the review thread of a dismissed finding once, with fix
         ->and($finding->refresh()->resolution_status)->toBe('wont_fix');
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/graphql'));
 })->with([[false, 'Not fixing this: decided in the thread.'], [true, 'Not fixing this.']]);
+
+it('keeps a stop when a person dismisses one of several stuck items, and lifts it with the last', function (): void {
+    $other = addressFinding($this->review, 'should_fix');
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+
+    pressItem($this, 'dismiss')->assertRedirect();
+    expect(($this->row)())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+
+    pressItem($this, 'dismiss', ['key' => "finding:{$other->id}"])->assertRedirect();
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(3);
+});
