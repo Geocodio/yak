@@ -304,6 +304,8 @@ class ReviewLoop
             $row->forceFill(['review_stopped_for' => $next['reason']])->save();
         }
 
+        rescue(fn () => app(ReviewLoopNotices::class)->send($row));
+
         if (in_array($next['step'], ['none', 'stop'], true)) {
             $this->recordWhenLoopEnds($thread);
 

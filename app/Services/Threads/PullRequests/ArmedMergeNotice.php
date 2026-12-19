@@ -43,7 +43,7 @@ class ArmedMergeNotice
             return;
         }
 
-        $message = ($thread->isPrivate() ? 'A merge you asked Yak for needs you.' : $text) . " {$link}";
+        $message = ($thread->isPrivate() ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text) . " {$link}";
 
         try {
             $token = (string) config('yak.channels.slack.bot_token');
@@ -55,7 +55,7 @@ class ArmedMergeNotice
                 return;
             }
 
-            Mail::raw($message, fn ($mail) => $mail->to($person->email)->subject('Yak did not merge yet'));
+            Mail::raw($message, fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Armed merge notice failed', ['armed_merge_id' => $armed->id, 'error' => $exception->getMessage()]);
         }
@@ -85,7 +85,7 @@ class ArmedMergeNotice
                 default => "Holding the merge of {$pullRequest}.",
             },
             'failed' => "Could not merge {$pullRequest}: " . ($detail['message'] ?? 'GitHub refused the merge.'),
-            'cancelled' => $armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled.",
+            'cancelled' => $armed->reason === 'ready' ? "{$pullRequest} is ready to merge: Yak pushed review fixes after you asked, so it did not merge. Look at them, then merge." : ($armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled."),
             default => "{$pullRequest} merges when its checks pass.",
         };
     }

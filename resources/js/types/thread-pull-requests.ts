@@ -1,3 +1,4 @@
+import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { ActionRun } from '@/types/async';
 
 export type PullRequestCheck = {
@@ -55,6 +56,8 @@ export type PullRequestMergeFacts = {
     requiredChecks: { passed: number; total: number } | null;
     optionalFailures: string[];
     yakReview: { status: 'running' | 'none' };
+    /** Where Yak's review loop stands; null once the pull request is merged or closed. */
+    reviewStatus: ReviewStatus | null;
     approval: { approvedBy: string[]; changesRequestedBy: string[]; requestedReviewers: string[]; isReviewedByYou: boolean; canMarkReviewed: boolean };
     merge: { isMergeable: boolean; position: number | null; methods: { method: MergeMethod; label: string; isAllowed: boolean }[] | null; defaultMethod: MergeMethod | null; deletesBranchOnMerge: boolean };
     /** `[]` when none ran lately: read by key. */
@@ -62,7 +65,7 @@ export type PullRequestMergeFacts = {
 };
 
 /** Why an armed merge stopped or ended. `comment`, `review` and `commit` pause it; the rest of the stops hold it. */
-export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'approval_needed' | 'blocked' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'needs_token' | 'refused';
+export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'approval_needed' | 'blocked' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'ready' | 'needs_token' | 'refused';
 
 /** A merge Yak makes as a person once the checks pass (`ArmedMergeData`). `detail` depends on `reason`. */
 export type ArmedMerge = {

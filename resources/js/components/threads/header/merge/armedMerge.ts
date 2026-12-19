@@ -5,18 +5,34 @@ export type ArmedTone = 'info' | 'warn' | 'fail' | 'merged' | 'muted';
 
 export type ArmedAction = { key: 'cancel' | 'address' | 'merge_anyway'; label: string };
 
-/** The label of the arming button: the method and the word merge, so it says what will happen. */
-export function armLabel(methodLabel: string): string {
-    return `${methodLabel === 'Merge' ? 'Merge' : methodLabel} when checks pass`;
+/** Whether Yak is working on the review of the pull request: fixing, reviewing, resolving a conflict or waiting for a deep review. */
+export function isYakWorking(row: Partial<Pick<PullRequestRow, 'reviewStatus'>>): boolean {
+    return row.reviewStatus?.tone === 'work';
 }
 
 /**
- * Whether "Merge when checks pass" is the main button: GitHub does not let it merge yet only because checks still run.
- * Conflicts, a branch behind its base, requested changes, failing checks and drafts keep the usual "Merge…" with
- * its blockers.
+ * The label of the arming button: while Yak works it only tells the person, otherwise the method and the word merge, so
+ * it says what will happen.
  */
-export function prefersArming(row: Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval' | 'merge'>): boolean {
-    if (row.merge.isMergeable || row.isDraft || row.hasConflicts || row.mergeableState === 'behind' || row.approval.changesRequestedBy.length > 0) {
+export function armLabel(methodLabel: string, isTelling = false): string {
+    return isTelling ? 'Tell me when ready' : `${methodLabel} when ready`;
+}
+
+/**
+ * Whether "Merge when ready" is the main button: something resolves by itself, either checks that still run or Yak
+ * working on the review. Conflicts, a branch behind its base, requested changes, failing checks and drafts keep the
+ * usual "Merge…" with its blockers.
+ */
+export function prefersArming(row: Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval' | 'merge'> & Partial<Pick<PullRequestRow, 'reviewStatus'>>): boolean {
+    if (row.isDraft || row.hasConflicts || row.mergeableState === 'behind' || row.approval.changesRequestedBy.length > 0) {
+        return false;
+    }
+
+    if (isYakWorking(row)) {
+        return true;
+    }
+
+    if (row.merge.isMergeable) {
         return false;
     }
 
@@ -50,7 +66,7 @@ export function armedTitle(armed: ArmedMerge): { tone: ArmedTone; title: string 
         case 'failed':
             return { tone: 'fail', title: `Could not merge ${number}` };
         default:
-            return { tone: 'muted', title: `Merge of ${number} cancelled` };
+            return armed.reason === 'ready' ? { tone: 'info', title: `${number} is ready to merge` } : { tone: 'muted', title: `Merge of ${number} cancelled` };
     }
 }
 
@@ -96,6 +112,7 @@ export function armedBody(armed: ArmedMerge): string {
                 closed: 'The pull request was closed.',
                 merged_elsewhere: 'Someone merged the pull request.',
                 expired: 'Nothing passed within a day, so Yak stopped waiting.',
+                ready: `Yak pushed review fixes after ${who} asked to merge, so it has not merged. Look at them, then merge.`,
             };
 
             return why[armed.reason ?? ''] ?? 'Cancelled.';

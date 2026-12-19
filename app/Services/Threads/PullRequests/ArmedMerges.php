@@ -85,7 +85,7 @@ class ArmedMerges
 
         $this->publish($armed);
 
-        if ($notify && $state !== 'armed' && ($state !== 'cancelled' || $reason === 'expired')) {
+        if ($notify && $state !== 'armed' && ($state !== 'cancelled' || in_array($reason, ['expired', 'ready'], true))) {
             $this->notice->send($armed);
         }
     }

@@ -28,7 +28,7 @@ function openWith(yak: Yak, edit: (row: any) => void): Promise<unknown> {
     return yak.open('thread/pull-request-menu/one-clean', undefined, undefined, (saved) => edit(saved.answers![MENU].pullRequests[0]));
 }
 
-test.describe('merge when checks pass', () => {
+test.describe('merge when ready', () => {
     test('while checks run, the main button arms the merge and says the method and that it merges', async ({ yak, page }) => {
         await openWith(yak, (row) => {
             row.merge.isMergeable = false;
@@ -38,7 +38,7 @@ test.describe('merge when checks pass', () => {
         yak.answer('POST', '/threads/thread01/pull-requests/1/armed-merge', () => ({ status: 201, json: armed() }));
         await page.getByTestId('view-pull-request-menu').click();
 
-        await expect(page.getByTestId('arm-button')).toHaveText('Squash and merge when checks pass');
+        await expect(page.getByTestId('arm-button')).toHaveText('Squash and merge when ready');
         await page.getByTestId('arm-button').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge');
@@ -50,7 +50,7 @@ test.describe('merge when checks pass', () => {
         await page.getByTestId('view-pull-request-menu').click();
         await page.getByTestId('merge-button-method').click();
 
-        await expect(page.getByTestId('merge-button-arm')).toContainText('Squash and merge when checks pass');
+        await expect(page.getByTestId('merge-button-arm')).toContainText('Squash and merge when ready');
         await expect(page.getByTestId('merge-button-arm')).toContainText('Waits for green, then merges as you');
     });
 
@@ -60,7 +60,7 @@ test.describe('merge when checks pass', () => {
         });
         await page.getByTestId('view-pull-request-menu').click();
 
-        await expect(page.getByTestId('armed-merge')).toContainText('Squash and merge when checks pass: #418');
+        await expect(page.getByTestId('armed-merge')).toContainText('Squash and merge when ready: #418');
         await expect(page.getByTestId('armed-merge-body')).toHaveText('Armed by Mathias · commit 4184184. Merges as Mathias once the checks pass.');
         await expect(page.getByTestId('armed-merge-cancel')).toBeVisible();
         await expect(page.getByTestId('armed-merge-now')).toBeVisible();

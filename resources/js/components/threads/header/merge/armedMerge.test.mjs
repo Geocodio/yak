@@ -7,8 +7,19 @@ const row = (overrides = {}) => ({ isDraft: false, ci: { status: 'running', pass
 const armed = (overrides = {}) => ({ id: 1, rowId: 3, repo: 'acme/api', number: 598, url: null, state: 'armed', reason: null, detail: null, method: 'squash', methodLabel: 'Squash and merge', headSha: 'a1f93c2aa', waitsForPush: false, source: 'menu', armedBy: { id: 9, name: 'Mathias' }, armedAt: '2026-12-17T10:00:00Z', resolvedAt: null, resolvedBy: null, ...overrides });
 
 test('the arming label keeps the method and the word merge', () => {
-    assert.equal(armLabel('Squash and merge'), 'Squash and merge when checks pass');
-    assert.equal(armLabel('Merge'), 'Merge when checks pass');
+    assert.equal(armLabel('Squash and merge'), 'Squash and merge when ready');
+    assert.equal(armLabel('Merge'), 'Merge when ready');
+});
+
+test('while Yak works the arming button only tells the person', () => {
+    assert.equal(armLabel('Squash and merge', true), 'Tell me when ready');
+});
+
+test('Yak working keeps arming the main button, also when the pull request could merge now', () => {
+    const working = { reviewStatus: { tone: 'work' } };
+    assert.equal(prefersArming(row({ merge: { isMergeable: true }, ...working })), true);
+    assert.equal(prefersArming(row({ ci: { status: 'passing', passedChecks: 4, totalChecks: 4 }, requiredChecks: { passed: 4, total: 4 }, ...working })), true);
+    assert.equal(prefersArming(row({ hasConflicts: true, ...working })), false);
 });
 
 test('arming is the main button only while checks run and nothing else blocks', () => {
@@ -22,7 +33,7 @@ test('arming is the main button only while checks run and nothing else blocks', 
 });
 
 test('an armed merge says who armed it and which commit merges', () => {
-    assert.deepEqual(armedTitle(armed()), { tone: 'info', title: 'Squash and merge when checks pass: #598' });
+    assert.deepEqual(armedTitle(armed()), { tone: 'info', title: 'Squash and merge when ready: #598' });
     assert.equal(armedBody(armed()), 'Armed by Mathias · commit a1f93c2. Merges as Mathias once the checks pass.');
     assert.equal(armedBody(armed({ waitsForPush: true, headSha: null })), 'Waits for the next push, then for its checks. Merges as Mathias.');
     assert.deepEqual(armedActions(armed()).map(({ key }) => key), ['cancel']);

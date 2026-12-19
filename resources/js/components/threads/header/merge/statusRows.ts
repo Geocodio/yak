@@ -1,10 +1,11 @@
+import { reviewStatusText } from '../../../../threads/reviewStatus.ts';
 import type { PullRequestRow } from '@/types/thread-pull-requests';
 
 export type StatusTone = 'ok' | 'fail' | 'muted' | 'running';
 
 export type StatusLine = { key: string; tone: StatusTone; label: string; note?: string; chip?: 'Optional'; action?: 'mark_reviewed' };
 
-type RowFacts = Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval'>;
+type RowFacts = Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval'> & Partial<Pick<PullRequestRow, 'reviewStatus'>>;
 
 function names(logins: string[]): string {
     return logins.length > 2 ? `${logins.slice(0, 2).join(', ')} and ${logins.length - 2} more` : logins.join(' and ');
@@ -55,6 +56,19 @@ function approvalLine(row: RowFacts): StatusLine {
     return approval.requestedReviewers.length > 0 ? { key: 'approval', tone: 'muted', label: `Waiting for ${names(approval.requestedReviewers)}` } : { key: 'approval', tone: 'muted', label: 'Not reviewed yet' };
 }
 
+const clock = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+/** What Yak's review still needs, in the words of every other surface: Yak at work, or a person's turn. */
+function reviewLine(status: PullRequestRow['reviewStatus'] | undefined): StatusLine | null {
+    if (status === null || status === undefined || (status.tone !== 'work' && status.tone !== 'you')) {
+        return null;
+    }
+
+    const { title, detail } = reviewStatusText(status, clock);
+
+    return { key: 'yak-review', tone: status.tone === 'work' ? 'running' : 'fail', label: title, note: detail ?? undefined };
+}
+
 /** The status rows of one open pull request, in the order the menu draws them. */
 export function statusLines(row: RowFacts): StatusLine[] {
     const lines: StatusLine[] = [checksLine(row), ...row.optionalFailures.map((name): StatusLine => ({ key: `optional-${name}`, tone: 'muted', label: `${name} failed`, chip: 'Optional' }))];
@@ -63,7 +77,11 @@ export function statusLines(row: RowFacts): StatusLine[] {
         return [...lines, { key: 'draft', tone: 'muted', label: 'Draft: nobody reviews it yet' }];
     }
 
-    if (row.yakReview.status === 'running') {
+    const review = reviewLine(row.reviewStatus);
+
+    if (review !== null) {
+        lines.push(review);
+    } else if (row.yakReview.status === 'running') {
         lines.push({ key: 'yak-review', tone: 'running', label: 'Yak is reviewing' });
     }
 
