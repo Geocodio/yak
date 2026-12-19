@@ -22,9 +22,8 @@ it('renders the page with the props the front end reads', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('Automations/Index')
             ->has('automations', 1, fn (Assert $row) => $row->where('name', 'Weekly report')->where('canEdit', true)->has('runs')->etc())
-            ->has('picker.accounts')
-            ->has('connections')
-            ->has('people')
+            ->has('needsYou', 0)
+            ->has('settingUp', 0)
             ->has('builtIns', 5)
             ->where('callUrl', null));
 });

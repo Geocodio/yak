@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { runNow, toggle, update } from '@/routes/automations';
+import { turnOn } from '@/routes/automations/proposal';
 import { update as updateBuiltInRoute } from '@/routes/automations/built-in';
 import { updateSentryPolicy } from '@/actions/App/Http/Controllers/Automations/BuiltInAutomationController';
 import type { SentryPolicyValues } from '@/types/automations';
@@ -16,6 +17,16 @@ type Done = () => void;
 /** `revision` is of the card the person looked at: the server refuses to turn on what changed since. The time zone counts only for an automation that names none. */
 export function switchAutomation(id: string, on: boolean, extra: { revision?: string; allowedWrites?: string[]; isPrivate?: boolean } = {}, done?: Done): void {
     router.post(toggle.url(id), { on, ...extra, ...(on ? { timezone: homeZone() } : {}) }, {
+        preserveScroll: true,
+        preserveState: true,
+        onError: (errors) => toast.error(firstError(errors)),
+        onFinish: done,
+    });
+}
+
+/** Turns on a proposal that a setup run drew. The server checks it again against what the person may use now. */
+export function turnOnProposal(id: string, extra: { revision: string; allowedWrites: string[]; isPrivate: boolean }, done?: Done): void {
+    router.post(turnOn.url(id), { ...extra, timezone: homeZone() }, {
         preserveScroll: true,
         preserveState: true,
         onError: (errors) => toast.error(firstError(errors)),

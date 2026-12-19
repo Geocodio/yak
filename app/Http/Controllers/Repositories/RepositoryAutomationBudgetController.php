@@ -15,10 +15,10 @@ class RepositoryAutomationBudgetController extends Controller
     public function __invoke(Request $request, Repository $repository): RedirectResponse
     {
         abort_unless($request->user()?->isAdmin() === true, 403);
-        $validated = $request->validate(['budget' => ['required', 'integer', 'min:0', 'max:50']]);
+        $validated = $request->validate(['automation_pr_budget' => ['required', 'integer', 'min:0', 'max:50']]);
 
-        $repository->forceFill(['automation_pr_budget' => $validated['budget']])->save();
+        $repository->forceFill(['automation_pr_budget' => $validated['automation_pr_budget']])->save();
 
-        return back()->with('success', $validated['budget'] === 0 ? 'Automations may not open pull requests here.' : "Automations may have {$validated['budget']} pull requests open here.");
+        return back()->with('success', $validated['automation_pr_budget'] === 0 ? 'Automations may not open pull requests here.' : "Automations may have {$validated['automation_pr_budget']} pull requests open here.");
     }
 }

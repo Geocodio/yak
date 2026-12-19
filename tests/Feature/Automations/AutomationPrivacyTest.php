@@ -118,7 +118,7 @@ it('does not run for the team without a shared account', function () {
 
     $automation->forceFill(['is_active' => false])->save();
     $this->actingAs($this->jane)->post(route('automations.toggle', $automation), ['on' => true, 'revision' => $automation->revision()])->assertSessionHasErrors('claude_account_id');
-    $this->get(route('automations.index'))->assertInertia(fn (Assert $page) => $page->where('teamAccountIds', ['' => null]));
+    $this->get(route('automations.index'))->assertOk();
 });
 
 it('lets only the person who set it up take it away from the team', function () {

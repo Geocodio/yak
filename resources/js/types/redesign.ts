@@ -1,6 +1,6 @@
 /** Mirrors the array shapes in `App\Http\Resources\Redesign\*`. */
 
-import type { AutomationSchedule } from './automations';
+import type { AutomationProposal, AutomationSchedule } from './automations';
 
 export type Step = { title: string; state: 'pending' | 'active' | 'done' };
 
@@ -141,7 +141,7 @@ export type AutomationCard = { id: string; name: string; isActive: true; url: st
     /** Goes back with "Turn on", which is refused when the draft changed since. */
     revision: string;
     name: string;
-    trigger: 'time' | 'call' | 'check';
+    trigger: 'time' | 'call' | 'check' | 'event';
     /** Null for a time: the browser writes it. */
     triggerText: string | null;
     schedule: AutomationSchedule | null;
@@ -157,4 +157,7 @@ export type AutomationCard = { id: string; name: string; isActive: true; url: st
     /** Connection tools that change something, as `slug.tool`; the person may allow them when turning on. */
     writeTools: { name: string; label: string; connection: string; isAllowed: boolean }[];
     url: string;
+    /** What the setup run wrote with its reasons, null for a draft from before they existed. */
+    proposal: AutomationProposal | null;
+    repositories: string[];
 };

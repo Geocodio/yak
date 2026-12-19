@@ -1,7 +1,7 @@
-import { CalendarClock, Activity, Webhook } from 'lucide-react';
+import { CalendarClock, Activity, Webhook, Zap } from 'lucide-react';
 import type { AutomationTrigger } from '@/types/automations';
 
-const ICONS = { time: CalendarClock, call: Webhook, check: Activity } as const;
+const ICONS = { time: CalendarClock, call: Webhook, check: Activity, event: Zap } as const;
 
 /** The small square that says how an automation starts. */
 export function TriggerTile({ trigger }: { trigger: AutomationTrigger }) {

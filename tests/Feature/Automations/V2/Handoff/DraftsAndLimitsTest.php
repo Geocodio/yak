@@ -140,8 +140,8 @@ it('does not pause for pull requests of another automation or of people', functi
 it('lets an admin set the pull request budget of a repository and nobody else', function () {
     $repository = Repository::query()->where('slug', 'acme/app')->sole();
 
-    $this->actingAs($this->person)->put(route('repos.automation-budget.update', $repository), ['budget' => 2])->assertForbidden();
-    $this->actingAs(User::factory()->admin()->create())->put(route('repos.automation-budget.update', $repository), ['budget' => 0])->assertRedirect();
+    $this->actingAs($this->person)->put(route('repos.automation-budget.update', $repository), ['automation_pr_budget' => 2])->assertForbidden();
+    $this->actingAs(User::factory()->admin()->create())->put(route('repos.automation-budget.update', $repository), ['automation_pr_budget' => 0])->assertRedirect();
 
     expect($repository->fresh()->automation_pr_budget)->toBe(0);
 });

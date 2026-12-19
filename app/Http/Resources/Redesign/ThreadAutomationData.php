@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 /**
  * The automation that this thread proposed. The array shape is the source of truth for `AutomationCard` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, connection: string, isAllowed: bool}>, url: string}|array{id: string, name: string, isActive: true, url: string}
+ * @phpstan-type AutomationCard array{id: string, revision: string, name: string, trigger: string, triggerText: string|null, schedule: array<string, mixed>|null, timezone: string|null, what: string, isDraft: bool, isPrivate: bool, hasTeamAccount: bool, tellsOthers: list<string>, isActive: bool, canTurnOn: bool, writeTools: list<array{name: string, label: string, connection: string, isAllowed: bool}>, url: string, proposal: array<string, mixed>|null, repositories: list<string>}|array{id: string, name: string, isActive: true, url: string}
  */
 final class ThreadAutomationData
 {
@@ -64,7 +64,9 @@ final class ThreadAutomationData
             'isActive' => $automation->is_active,
             'canTurnOn' => $canTurnOn,
             'writeTools' => $canTurnOn ? self::writeTools($automation, $viewer) : [],
-            'url' => route('automations.index'),
+            'url' => route('automations.show', $automation),
+            'proposal' => $canTurnOn ? $automation->proposal : null,
+            'repositories' => $automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]),
         ];
     }
 
