@@ -20,6 +20,7 @@ use App\Services\Threads\ThreadStarter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -28,7 +29,7 @@ class NewThreadController extends Controller
     public function create(Request $request): JsonResponse
     {
         return response()->json([
-            ...NewThreadData::for($request->user()),
+            ...Arr::except(NewThreadData::for($request->user()), ['lastPicks']),
             'models' => app(ClaudeModelCatalog::class)->families(),
         ]);
     }

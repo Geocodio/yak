@@ -58,6 +58,16 @@ export function isEmptyDraft(draft: StartDraft): boolean {
 }
 
 /**
+ * A draft without picks of its own (none open, or only a description) starts from what the person picked when they
+ * last started a thread, so several threads in a row need no setting up again.
+ */
+export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null): StartDraft {
+    const hasPicks = draft.repo !== null || draft.repositories.length > 0 || draft.claudeAccountId !== null || draft.model !== null || draft.effort !== null;
+
+    return lastPicks === null || hasPicks ? draft : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: lastPicks.claudeAccountId };
+}
+
+/**
  * The form fields a stored draft gives, checked against what this form offers now: a repository or account that is
  * gone falls back to the default, and an explicit repository (a dialog opened for one) wins over the stored one.
  */

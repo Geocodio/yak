@@ -686,6 +686,8 @@ export type NewThreadPageData = {
     defaultRepo: string | null;
     /** Where the composer's Team / Only me switch starts: the person's setting. */
     defaultVisibility: ThreadData['visibility'];
+    /** What the person picked when they last started a thread; the form starts there when no draft of its own is open. */
+    lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null;
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;

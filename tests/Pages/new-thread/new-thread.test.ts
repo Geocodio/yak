@@ -340,7 +340,7 @@ test.describe('while the repository is being set up', () => {
 test.describe('in the new-thread dialog', () => {
     test('shows the add-a-repository state and closes it with Not now', async ({ yak, page }) => {
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null, defaultVisibility: 'team' };
+            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null, defaultVisibility: 'team', lastPicks: null };
         });
 
         await page.getByTestId('new-thread').click();
@@ -353,7 +353,7 @@ test.describe('in the new-thread dialog', () => {
     test('opens the account dialog in place from the connect-an-account state', async ({ yak, page }) => {
         const ready = await yak.open('new-thread/ready');
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo, defaultVisibility: 'team' };
+            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo, defaultVisibility: 'team', lastPicks: null };
         });
 
         await page.getByTestId('new-thread').click();

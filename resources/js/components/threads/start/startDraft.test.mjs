@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EMPTY_DRAFT, draftOfForm, isEmptyDraft, parseStartDraft, restoreStartDraft } from './startDraft.ts';
+import { EMPTY_DRAFT, draftOfForm, isEmptyDraft, parseStartDraft, restoreStartDraft, withLastPicks } from './startDraft.ts';
 
 const options = { repos: ['acme/app', 'acme/site', 'acme/docs'], accountIds: ['1', '2'], defaultRepo: 'acme/app', noRepository: 'workspace' };
 const draft = (fields) => ({ ...EMPTY_DRAFT, ...fields });
@@ -85,4 +85,13 @@ test('a form on the repository it was opened for keeps the repositories picked e
 
     assert.equal(draftOfForm(formOf({ repo: 'acme/app' }), options).repo, null);
     assert.deepEqual(draftOfForm(formOf({ repo: 'acme/site' }), options).repositories, []);
+});
+
+test('a draft without picks starts from the last picks, and a draft with picks keeps its own', () => {
+    const last = { repo: 'acme/site', repositories: [{ repo: 'acme/docs', role: 'context' }], claudeAccountId: '2' };
+
+    assert.deepEqual(withLastPicks(draft({ description: 'Next' }), last), draft({ description: 'Next', ...last }));
+    assert.deepEqual(withLastPicks(draft({ repo: 'acme/app' }), last), draft({ repo: 'acme/app' }));
+    assert.deepEqual(withLastPicks(EMPTY_DRAFT, null), EMPTY_DRAFT);
+    assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '2', model: null, effort: null });
 });
