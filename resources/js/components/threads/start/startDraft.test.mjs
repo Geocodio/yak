@@ -87,12 +87,17 @@ test('a form on the repository it was opened for keeps the repositories picked e
     assert.deepEqual(draftOfForm(formOf({ repo: 'acme/site' }), options).repositories, []);
 });
 
-test('only a form without a draft starts from the last picks; an open draft keeps a field put back on the default', () => {
+test('a draft starts from the last picks once, keeps a field put back on the default, and takes newer picks', () => {
     const last = { repo: 'acme/site', repositories: [{ repo: 'acme/docs', role: 'context' }], claudeAccountId: '2' };
+    const basedOn = JSON.stringify(last);
 
-    assert.deepEqual(withLastPicks(EMPTY_DRAFT, last), draft(last));
-    assert.deepEqual(withLastPicks(draft({ description: 'Next' }), last), draft({ description: 'Next' }));
-    assert.deepEqual(withLastPicks(draft({ repo: 'acme/app' }), last), draft({ repo: 'acme/app' }));
+    assert.deepEqual(withLastPicks(EMPTY_DRAFT, last), draft({ ...last, basedOn }));
+    assert.deepEqual(withLastPicks(draft({ description: 'Next', basedOn }), last), draft({ description: 'Next', basedOn }));
+    const newer = { repo: 'acme/docs', repositories: [], claudeAccountId: null };
+    assert.deepEqual(withLastPicks(draft({ description: 'Next', repo: 'acme/site', model: 'opus', basedOn }), newer), draft({ description: 'Next', ...newer, basedOn: JSON.stringify(newer) }));
+    // Opening and closing the form stores the picks with their stamp, so it does not count as a draft of its own later.
+    const stored = parseStartDraft(JSON.stringify(draftOfForm({ description: '', repo: 'acme/site', mode: 'fix', repositories: last.repositories, claude_account_id: '2', model: null, effort: null }, { defaultRepo: 'acme/app', saved: withLastPicks(EMPTY_DRAFT, last) })));
+    assert.equal(stored.basedOn, basedOn);
     assert.deepEqual(withLastPicks(EMPTY_DRAFT, null), EMPTY_DRAFT);
     assert.deepEqual(restoreStartDraft(withLastPicks(EMPTY_DRAFT, last), options), { repo: 'acme/site', mode: 'fix', repositories: [{ repo: 'acme/docs', role: 'context' }], claude_account_id: '2', model: null, effort: null });
 });
