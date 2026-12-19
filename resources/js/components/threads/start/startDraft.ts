@@ -58,13 +58,12 @@ export function isEmptyDraft(draft: StartDraft): boolean {
 }
 
 /**
- * A draft without picks of its own (none open, or only a description) starts from what the person picked when they
- * last started a thread, so several threads in a row need no setting up again.
+ * With no draft open, the form starts from what the person picked when they last started a thread, so several threads
+ * in a row need no setting up again. An open draft was saved by a form that already started there, so a field it holds
+ * at the default (stored as null) was put back on purpose and stays.
  */
 export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null): StartDraft {
-    const hasPicks = draft.repo !== null || draft.repositories.length > 0 || draft.claudeAccountId !== null || draft.model !== null || draft.effort !== null;
-
-    return lastPicks === null || hasPicks ? draft : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: lastPicks.claudeAccountId };
+    return lastPicks === null || !isEmptyDraft(draft) ? draft : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: lastPicks.claudeAccountId };
 }
 
 /**
