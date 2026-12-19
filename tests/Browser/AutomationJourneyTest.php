@@ -79,6 +79,7 @@ test('a person describes a problem, turns the proposal on, and starts the thread
     waitUntilPresent($page, '[data-testid=need-draft]');
     $page->assertSeeIn('[data-testid=need-draft]', 'Split the lint job');
     waitUntilSeen($page, 'The lint job runs alone for 6 minutes.');
+    $page->assertSeeIn('[data-testid=memory-section]', 'The lint job runs alone for 6 minutes.');
     $page->click('[data-testid=draft-start]');
     waitUntilPresent($page, '[data-testid=need-draft]', false);
     $page->assertNoJavaScriptErrors();
