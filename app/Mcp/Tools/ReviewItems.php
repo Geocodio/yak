@@ -54,6 +54,7 @@ class ReviewItems extends ReviewTool
             // The loop made this plan: what a person took off it, what waits for an answer and other pull requests stay out.
             $planned = ReviewAddressItem::query()->where('task_run_id', $run->id)->get();
             $items = array_values(array_filter($items, fn (array $item): bool => $planned->contains('item_key', $item['key'])));
+            $this->items->rememberAuthors($run, $items);
             $rows = array_values(array_filter($rows, fn (array $row): bool => $planned->contains('pr_url', $row['pullRequest']['url'])));
         } elseif ($run !== null) {
             $this->items->syncPlan($thread, $run, $items, array_map(fn (array $row): string => $row['pullRequest']['url'], $rows));

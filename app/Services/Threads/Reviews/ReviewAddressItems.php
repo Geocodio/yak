@@ -27,7 +27,7 @@ use Illuminate\Support\Str;
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
- * @phpstan-type ReviewItem array{key: string, kind: string, source: string, pr: array{number: int, repo: string, url: string}, holderThreadId: int, severity: ?string, isQuestion: bool, isSuggestion: bool, file: ?string, line: ?int, summary: string, body: string, author: ?string, proof: ?string}
+ * @phpstan-type ReviewItem array{key: string, kind: string, source: string, pr: array{number: int, repo: string, url: string}, holderThreadId: int, severity: ?string, isQuestion: bool, isSuggestion: bool, file: ?string, line: ?int, summary: string, body: string, author: ?string, commentAuthors: list<string>, proof: ?string}
  */
 class ReviewAddressItems
 {
@@ -118,6 +118,7 @@ class ReviewAddressItems
             ]);
         }
 
+        $this->rememberAuthors($run, $items);
         $openKeys = array_column($items, 'key');
         $existing
             ->filter(fn (ReviewAddressItem $row): bool => in_array($row->status, ReviewAddressItem::OPEN_STATUSES, true) && ! in_array($row->item_key, $openKeys, true) && ($pullRequestUrls === null || in_array($row->pr_url, $pullRequestUrls, true)))
@@ -127,6 +128,22 @@ class ReviewAddressItems
             });
 
         ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * Adds who wrote the comments the turn is given to its plan rows. Nobody leaves the list: a comment that is deleted
+     * or edited later still told Yak what to do.
+     *
+     * @param  list<ReviewItem>  $items
+     */
+    public function rememberAuthors(TaskRun $run, array $items): void
+    {
+        $rows = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('source', 'teammate')->get()->keyBy('item_key');
+
+        foreach ($items as $item) {
+            $row = $rows->get($item['key']);
+            $row?->update(['comment_authors' => array_values(array_unique([...($row->comment_authors ?? []), ...$item['commentAuthors']]))]);
+        }
     }
 
     /**
@@ -425,6 +442,7 @@ class ReviewAddressItems
                 'summary' => self::firstLine($finding->body),
                 'body' => $finding->body,
                 'author' => null,
+                'commentAuthors' => [],
                 'proof' => $finding->proof_status,
             ];
         }
@@ -467,6 +485,7 @@ class ReviewAddressItems
                 'summary' => self::firstLine($teammateThread->body),
                 'body' => collect($comments)->map(fn (array $comment): string => "{$comment['author']}: {$comment['body']}")->implode("\n"),
                 'author' => $teammateThread->author_login,
+                'commentAuthors' => array_values(array_unique(array_column($comments, 'author'))),
                 'proof' => null,
             ];
         }
@@ -495,6 +514,7 @@ class ReviewAddressItems
                 'summary' => self::firstLine((string) $review->body),
                 'body' => (string) $review->body,
                 'author' => $review->author_login,
+                'commentAuthors' => [$review->author_login],
                 'proof' => null,
             ];
         }

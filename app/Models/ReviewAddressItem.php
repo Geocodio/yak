@@ -39,6 +39,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property array{label: string, reason: string, options: list<array{label: string, description: string}>}|null $choice what Yak picked between real alternatives, and the other options
  * @property string|null $request what a person pressed and the next fix turn takes up: `fix`, `revert` or `option:<label>`
  * @property int|null $requested_by_user_id
+ * @property list<string>|null $comment_authors everybody whose comment Yak was given for a teammate's item; kept when the comment goes
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -70,6 +71,7 @@ class ReviewAddressItem extends Model
             'is_question' => 'boolean',
             'as_suggested' => 'boolean',
             'choice' => 'array',
+            'comment_authors' => 'array',
         ];
     }
 

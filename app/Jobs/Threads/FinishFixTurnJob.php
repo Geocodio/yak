@@ -6,7 +6,6 @@ use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
-use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -116,16 +115,16 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
     /**
      * Whether a fix answers a comment of the pull request's own author, also one inside a teammate's thread. The author
-     * then steered Yak's commits, and their own pull request needs somebody else's approval. An unknown author counts.
+     * then steered Yak's commits, and their own pull request needs somebody else's approval. An unknown author counts. A choice among
+     * the options Yak itself offered does not: its words are Yak's, and Yak reviews the result.
      */
     private function hasAuthorRequest(ThreadRepository $row, TaskRun $run): bool
     {
         $author = $row->pull_request_author_login;
         $items = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('source', 'teammate')->get();
-        $threadIds = $items->where('kind', ReviewAddressItem::KIND_TEAMMATE_THREAD)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
-        $logins = $items->pluck('author_login')->merge(PrTeammateReviewThread::query()->whereIn('id', $threadIds)->get()->flatMap(fn (PrTeammateReviewThread $thread): array => array_column($thread->comments, 'author')));
 
-        return $items->isNotEmpty() && ($author === null || $logins->contains(fn (?string $login): bool => $login === null || strcasecmp($login, $author) === 0));
+        return $items->isNotEmpty() && ($author === null || $items->contains(fn (ReviewAddressItem $item): bool => $item->comment_authors === null || $item->comment_authors === []
+            || in_array(strtolower($author), array_map(strtolower(...), $item->comment_authors), true)));
     }
 
     /**

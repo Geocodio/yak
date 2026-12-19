@@ -17,7 +17,6 @@ use App\Mcp\ToolCaller;
 use App\Mcp\Tools\ReviewItems;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
-use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -431,13 +430,18 @@ it('keeps the plan of the fix turn as the loop made it when the agent lists the 
         ->and(ReviewAddressItem::query()->where('task_run_id', $this->run->id)->count())->toBe(1);
 });
 
-it('counts a fix a teammate asked for as a review fix, and not one the author of the pull request asked for', function (string $commenter, bool $counts): void {
+it('counts a fix a teammate asked for as a review fix, and not one the author of the pull request asked for', function (array $seen, bool $counts): void {
     fakeGitHubAfterFixTurn();
     ($this->row)()->update(['pull_request_author_login' => 'jane-cooper']);
-    $teammateThread = PrTeammateReviewThread::factory()->create(['repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'author_login' => 'priya-shah', 'comments' => [['id' => 1, 'author' => 'priya-shah', 'body' => 'Use the shared list.'], ['id' => 2, 'author' => $commenter, 'body' => 'Also rename it.']]]);
-    $this->item->update(['status' => 'fixed', 'source' => 'teammate', 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'item_key' => "thread:{$teammateThread->id}", 'author_login' => 'priya-shah']);
+    $this->item->update(['status' => 'fixed', 'source' => 'teammate', 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'item_key' => 'thread:1', 'author_login' => 'priya-shah']);
+    app(ReviewAddressItems::class)->rememberAuthors($this->run, array_map(fn (array $authors): array => ['key' => 'thread:1', 'commentAuthors' => $authors], $seen));
 
     endFixTurn($this);
 
     expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBe($counts ? [FIX_AFTER] : null);
-})->with(['a teammate' => ['priya-shah', true], 'the author' => ['Jane-Cooper', false]]);
+})->with([
+    'a teammate' => [[['priya-shah']], true],
+    'the author' => [[['priya-shah', 'Jane-Cooper']], false],
+    'the author, whose comment is gone by now' => [[['priya-shah', 'jane-cooper'], ['priya-shah']], false],
+    'nobody on record' => [[], false],
+]);

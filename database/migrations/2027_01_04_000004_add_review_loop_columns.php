@@ -23,6 +23,7 @@ return new class extends Migration
             $table->json('choice')->nullable();
             $table->string('request', 191)->nullable();
             $table->unsignedBigInteger('requested_by_user_id')->nullable();
+            $table->json('comment_authors')->nullable();
         });
 
         Schema::table('pr_review_findings', function (Blueprint $table) {
@@ -59,7 +60,7 @@ return new class extends Migration
         });
 
         Schema::table('review_address_items', function (Blueprint $table) {
-            $table->dropColumn(['choice', 'request', 'requested_by_user_id']);
+            $table->dropColumn(['choice', 'request', 'requested_by_user_id', 'comment_authors']);
         });
 
         Schema::table('thread_repositories', function (Blueprint $table) {
