@@ -61,13 +61,14 @@ class AutomationRunner
     /**
      * @param  string|null  $payload  text that came from outside; it reaches the agent fenced as data
      * @param  string|null  $incidentKey  what makes two runs the same problem: the `key` of a call, or the incident of a check
+     * @param  list<int>  $originChain  every automation the chain of work came through
      * @param  User|null  $pressedBy  the person who started the run by hand; a draft that nobody turned on yet runs in their name
      *
      * @throws AuthorizationException|ValidationException when that person may not run it, or not any more
      */
-    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null, int $triggerDepth = 0, ?int $originAutomationId = null): AutomationRun
+    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = []): AutomationRun
     {
-        [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy, $repository, $triggerDepth, $originAutomationId): array {
+        [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy, $repository, $triggerDepth, $originAutomationId, $originChain): array {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
 
             if ($pressedBy !== null) {
@@ -89,6 +90,7 @@ class AutomationRunner
                 'automation_version_id' => $locked->current_version_id,
                 'trigger_depth' => $triggerDepth,
                 'origin_automation_id' => $originAutomationId,
+                'origin_chain' => $originChain === [] ? null : $originChain,
                 'acts_for_user_id' => $locked->created_by_user_id ?? ($locked->is_draft ? $pressedBy?->id : null),
                 'allowed_writes' => $locked->allowed_writes,
                 'started_at' => now(),
@@ -175,16 +177,17 @@ class AutomationRunner
      * @param  string|null  $repository  only this repository, when an event or a person names one
      * @param  int  $triggerDepth  how many automations in a chain caused this run
      * @param  int|null  $originAutomationId  the automation whose work caused this run
+     * @param  list<int>  $originChain  every automation the chain of work came through
      * @param  string|null  $incidentKey  what a check calls the incident; with `$reading` and `$checkText` see {@see start()}
      * @return list<AutomationRun>
      */
-    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null): array
+    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = [], ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null): array
     {
         $runs = [];
 
         foreach ($this->repositoriesOf($automation, $repository) as $slug) {
             try {
-                $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId);
+                $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId, originChain: $originChain);
             } catch (AuthorizationException|ValidationException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {

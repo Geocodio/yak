@@ -36,10 +36,12 @@ class AutomationEvents
      * @param  int|null  $originAutomationId  the automation whose work caused the event; it never wakes itself
      * @param  int  $triggerDepth  how deep in a chain of automations the work that caused the event was; 0 for a person's
      * @param  int|null  $onlyForPrivateOwnerId  the event is private to this person: only their private automations take it
+     * @param  list<int>  $originChain  every automation the chain of work came through; none of them takes the event
      * @return int how many automations took it now (a `paths` filter that needs GitHub is decided later, in a job)
      */
-    public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0, ?int $onlyForPrivateOwnerId = null): int
+    public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0, ?int $onlyForPrivateOwnerId = null, array $originChain = []): int
     {
+        $originChain = array_values(array_unique(array_filter([...$originChain, $originAutomationId])));
         $payload = $this->clip($payload);
         $taken = 0;
 
@@ -50,6 +52,12 @@ class AutomationEvents
                 continue;
             }
 
+            if (in_array($automation->id, $originChain, true)) {
+                $this->refuseLoop($automation);
+
+                continue;
+            }
+
             if ($triggerDepth + 1 > self::MAX_DEPTH) {
                 $this->refuseDepth($automation);
 
@@ -57,12 +65,12 @@ class AutomationEvents
             }
 
             if ($this->needsPathLookup($automation, $kind, $payload)) {
-                ResolveEventPathsJob::dispatch($automation->id, $kind->value, $repository, $payload, $dedupeKey, $originAutomationId, $triggerDepth);
+                ResolveEventPathsJob::dispatch($automation->id, $kind->value, $repository, $payload, $dedupeKey, $originAutomationId, $triggerDepth, $originChain);
 
                 continue;
             }
 
-            $taken += $this->store($automation, $kind, $repository, $payload, $dedupeKey, $originAutomationId, $triggerDepth);
+            $taken += $this->store($automation, $kind, $repository, $payload, $dedupeKey, $originAutomationId, $triggerDepth, $originChain);
         }
 
         return $taken;
@@ -72,8 +80,9 @@ class AutomationEvents
      * Keeps one event for one automation. A second event with the same key is ignored.
      *
      * @param  array<string, mixed>  $payload
+     * @param  list<int>  $originChain
      */
-    public function store(Automation $automation, AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId, int $triggerDepth): int
+    public function store(Automation $automation, AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId, int $triggerDepth, array $originChain = []): int
     {
         return AutomationEvent::query()->insertOrIgnore([
             'automation_id' => $automation->id,
@@ -83,6 +92,7 @@ class AutomationEvents
             'dedupe_key' => sha1($kind->value . '|' . $dedupeKey),
             'origin_automation_id' => $originAutomationId,
             'trigger_depth' => $triggerDepth,
+            'origin_chain' => $originChain === [] ? null : json_encode($originChain),
             'created_at' => now(),
         ]);
     }
@@ -155,6 +165,19 @@ class AutomationEvents
 
         if (Cache::add("automation-event-depth:{$automation->id}", true, now()->addDay())) {
             $this->notice->tellCreator($automation, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
+        }
+    }
+
+    /**
+     * An automation that is already in the chain of work that caused the event is refused, so a loop of automations
+     * ends at the first repeat. Counted as dropped; the owner is told once a day.
+     */
+    private function refuseLoop(Automation $automation): void
+    {
+        $automation->increment('events_dropped');
+
+        if (Cache::add("automation-event-loop:{$automation->id}", true, now()->addDay())) {
+            $this->notice->tellCreator($automation, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');
         }
     }
 

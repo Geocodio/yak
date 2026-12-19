@@ -151,7 +151,7 @@ class InputDriver implements InputDriverContract
      * Detect repo from an explicit `repo: owner/name` mention in the
      * issue description.
      */
-    private function detectRepo(string $description): ?string
+    public function detectRepo(string $description): ?string
     {
         if (preg_match('/\brepo:\s*([\w\-\/]+)/i', $description, $matches)) {
             $slug = $matches[1];

@@ -13,12 +13,12 @@ use App\Models\ThreadRepository;
 class EventOrigin
 {
     /**
-     * @return array{0: int|null, 1: int} the automation and how deep in a chain its run was; `[null, 0]` for a person's work
+     * @return array{0: int|null, 1: int, 2: list<int>} the automation, how deep in a chain its run was, and every automation the chain came through; `[null, 0, []]` for a person's work
      */
     public function forThread(?Thread $thread): array
     {
         if ($thread === null) {
-            return [null, 0];
+            return [null, 0, []];
         }
 
         $root = $thread->rootThread();
@@ -28,12 +28,12 @@ class EventOrigin
     }
 
     /**
-     * @return array{0: int|null, 1: int}
+     * @return array{0: int|null, 1: int, 2: list<int>}
      */
     public function forPullRequest(?string $pullRequestUrl): array
     {
         if ($pullRequestUrl === null || $pullRequestUrl === '') {
-            return [null, 0];
+            return [null, 0, []];
         }
 
         $row = ThreadRepository::query()->where('pull_request_url', $pullRequestUrl)->latest('thread_id')->first();
@@ -42,7 +42,7 @@ class EventOrigin
     }
 
     /**
-     * @return array{0: int|null, 1: int}
+     * @return array{0: int|null, 1: int, 2: list<int>}
      */
     public function forPullRequestNumber(string $repo, ?int $number): array
     {
@@ -52,10 +52,10 @@ class EventOrigin
     }
 
     /**
-     * @return array{0: int|null, 1: int}
+     * @return array{0: int|null, 1: int, 2: list<int>}
      */
     public function forRun(?AutomationRun $run): array
     {
-        return $run === null ? [null, 0] : [$run->automation_id, $run->trigger_depth];
+        return $run === null ? [null, 0, []] : [$run->automation_id, $run->trigger_depth, [...($run->origin_chain ?? []), $run->automation_id]];
     }
 }
