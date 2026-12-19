@@ -3,6 +3,7 @@
 namespace App\Services\Automations;
 
 use App\Channels\ChannelRegistry;
+use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
@@ -179,9 +180,19 @@ class BuiltInAutomations
     /**
      * A cap of the job as its automation says it (a guardrail value), or the one Yak ships.
      */
-    public function cap(BuiltInAutomation $automation, string $guardrail, int $default): int
+    public function cap(BuiltInAutomation $automation, string $guardrail, int $default, ?Repository $repository = null): int
     {
-        return max(1, (int) ($this->row($automation)->guardrails[$guardrail] ?? $default));
+        return app(Guardrails::class)->cap($this->row($automation), $guardrail, $default, $repository);
+    }
+
+    /**
+     * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
+     * the repository set it, otherwise the daily limit of the Sentry settings that were saved before.
+     */
+    public function sentryDailyLimit(Repository $repository): int
+    {
+        return app(Guardrails::class)->explicitCap($this->row(BuiltInAutomation::SentryIssues), 'runs_per_day', $repository)
+            ?? SentryPolicy::for($repository)->values['dailyLimit'];
     }
 
     /**

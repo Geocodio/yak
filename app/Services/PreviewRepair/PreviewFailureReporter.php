@@ -98,7 +98,7 @@ class PreviewFailureReporter
                 return [null, null];
             }
 
-            if ($this->tasksStartedToday($repository) >= $this->builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', self::DAILY_CAP_PER_REPOSITORY)) {
+            if ($this->tasksStartedToday($repository) >= $this->builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', self::DAILY_CAP_PER_REPOSITORY, $repository)) {
                 $this->decline($repository, $deployment, 'preview_repair.capped', "Preview investigations for {$repository->slug} reached the daily limit.", $details);
                 $capReached = true;
 

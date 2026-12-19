@@ -105,8 +105,9 @@ enum BuiltInAutomation: string
     }
 
     /**
-     * The caps of Yak's version of the job, as guardrail values. Sentry keeps its limit and policy in the Sentry
-     * settings of the repository, which `SentryPolicy` reads.
+     * The caps of Yak's version of the job, as guardrail values. Sentry has no value of its own: its daily limit
+     * is the `runs_per_day` of the row or of a repository when set, otherwise the limit in the Sentry settings
+     * (`SentryPolicy`), which a team may have saved already.
      *
      * @return array<string, int>
      */

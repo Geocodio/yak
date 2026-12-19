@@ -3,6 +3,7 @@
 namespace App\Services\Automations;
 
 use App\Models\Automation;
+use App\Models\Repository;
 use App\Models\Setting;
 
 /**
@@ -15,6 +16,9 @@ use App\Models\Setting;
 class Guardrails
 {
     public const string SETTING_KEY = 'automation_guardrails';
+
+    /** Key inside `automations.guardrails` of the limits one repository changes: `{slug: {key: value}}`. */
+    public const string REPOSITORIES = 'repositories';
 
     /**
      * @var array<string, int|string>
@@ -78,7 +82,28 @@ class Guardrails
      */
     public function for(Automation $automation): array
     {
-        return $this->clamp([...$this->defaults(), ...($automation->guardrails ?? [])]);
+        /** @var array<string, int|string> */
+        return array_diff_key($this->clamp([...$this->defaults(), ...($automation->guardrails ?? [])]), [self::REPOSITORIES => 1]);
+    }
+
+    /**
+     * One limit of a built-in job for a repository: the override of that repository, else the override of the
+     * automation, else `$default` (Yak's own value), held between 1 and the team ceiling.
+     */
+    public function cap(Automation $automation, string $key, int $default, ?Repository $repository = null): int
+    {
+        return $this->explicitCap($automation, $key, $repository) ?? max(1, min($default, $this->ceilings()[$key] ?? PHP_INT_MAX));
+    }
+
+    /**
+     * The same limit, or null when neither the repository nor the automation sets it.
+     */
+    public function explicitCap(Automation $automation, string $key, ?Repository $repository = null): ?int
+    {
+        $own = $automation->guardrails ?? [];
+        $value = ($repository === null ? null : $own[self::REPOSITORIES][$repository->slug][$key] ?? null) ?? $own[$key] ?? null;
+
+        return is_numeric($value) ? max(1, min((int) $value, $this->ceilings()[$key] ?? PHP_INT_MAX)) : null;
     }
 
     /**
@@ -89,7 +114,7 @@ class Guardrails
         $defaults = $this->defaults();
 
         foreach ($this->clamp($automation->guardrails ?? []) as $key => $value) {
-            if ($defaults[$key] !== $value) {
+            if ($key === self::REPOSITORIES || $defaults[$key] !== $value) {
                 return true;
             }
         }
@@ -101,11 +126,12 @@ class Guardrails
      * Keeps the known keys, casts them and holds each number between 1 and its ceiling. A value that cannot be read is dropped.
      *
      * @param  array<string, mixed>  $values
-     * @return array<string, int|string>
+     * @return array<string, mixed>
      */
     public function clamp(array $values): array
     {
         $ceilings = $this->ceilings();
+        /** @var array<string, mixed> */
         $clamped = [];
 
         foreach (self::DEFAULTS as $key => $default) {
@@ -125,6 +151,14 @@ class Guardrails
 
             if (is_numeric($value)) {
                 $clamped[$key] = max(1, min((int) $value, $ceilings[$key] ?? PHP_INT_MAX));
+            }
+        }
+
+        foreach (is_array($values[self::REPOSITORIES] ?? null) ? $values[self::REPOSITORIES] : [] as $slug => $own) {
+            $kept = is_array($own) ? array_intersect_key($this->clamp($own), array_flip(['runs_per_day', 'open_at_once'])) : [];
+
+            if ($kept !== []) {
+                $clamped[self::REPOSITORIES][$slug] = $kept;
             }
         }
 

@@ -23,6 +23,7 @@ use App\Services\Automations\Steps\SentryIssuesStep;
 use App\Services\Automations\Steps\StepPayload;
 use App\Services\Automations\Steps\WorkItem;
 use App\Services\CiFailure\CiFailureQualifier;
+use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\Connections\ConnectionCaller;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
@@ -139,9 +140,13 @@ it('finds the default-branch CI failures that qualify, one for each job', functi
     $qualifier = Mockery::mock(CiFailureQualifier::class);
     $qualifier->shouldReceive('qualify')->andReturnUsing(fn (Repository $r, CiJobFailure $failure) => new CiFailureQualification($failure->job_name === 'Lint', 'default_branch', collect([$failure])));
 
-    $items = (new CiFailuresStep($qualifier))->items($repository, [], false, fn () => null);
+    $creator = Mockery::mock(CiFailureTaskCreator::class);
+    $creator->shouldReceive('gather')->andReturn(['excerpts' => [7 => 'boom'], 'author' => 'octocat']);
 
-    expect($items)->toHaveCount(1)->and($items[0]->facts['job_name'])->toBe('Lint')->and($items[0]->title)->toBe('Lint is failing on main');
+    $items = (new CiFailuresStep($qualifier, $creator, Mockery::mock(AppService::class)))->items($repository, [], false, fn () => null);
+
+    expect($items)->toHaveCount(1)->and($items[0]->facts['job_name'])->toBe('Lint')
+        ->and($items[0]->facts['excerpts'])->toBe([7 => 'boom'])->and($items[0]->facts['author'])->toBe('octocat')->and($items[0]->facts['contains_fix'])->toBe([])->and($items[0]->title)->toBe('Lint is failing on main');
     expect($lint->job_url)->toBe($items[0]->url);
     expect($stale->exists)->toBeTrue();
 });

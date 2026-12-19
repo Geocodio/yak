@@ -65,7 +65,7 @@ class PreviewRepairMessenger
 
     public function capReached(Repository $repository): void
     {
-        $this->bestEffort(fn () => $this->postToFeed(PreviewRepairBlocks::capReached($repository, app(BuiltInAutomations::class)->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', PreviewFailureReporter::DAILY_CAP_PER_REPOSITORY))));
+        $this->bestEffort(fn () => $this->postToFeed(PreviewRepairBlocks::capReached($repository, app(BuiltInAutomations::class)->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', PreviewFailureReporter::DAILY_CAP_PER_REPOSITORY, $repository))));
     }
 
     public function repairPreviewFailed(BranchDeployment $deployment): void

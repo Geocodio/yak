@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Guardrails;
 use App\Services\Automations\Steps\AutomationSteps;
 
 it('makes one automation row for each built-in job, holding Yak\'s version of it', function () {
@@ -118,4 +119,34 @@ it('still lists the automations of people with the built-in rows present', funct
     app(BuiltInAutomations::class)->ensureRows();
 
     $this->actingAs($admin)->get(route('automations.index'))->assertOk();
+});
+
+it('reads the caps of the built-in jobs through the guardrails: Yak value, repository override, team ceiling', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
+    $other = Repository::factory()->create(['slug' => 'acme/web']);
+
+    expect($builtIns->cap(BuiltInAutomation::CiFailures, 'open_at_once', 3, $repository))->toBe(3)
+        ->and($builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', 3, $repository))->toBe(3);
+
+    $builtIns->row(BuiltInAutomation::CiFailures)->update(['guardrails' => ['open_at_once' => 4, 'repositories' => ['acme/api' => ['open_at_once' => 99]]]]);
+
+    expect($builtIns->cap(BuiltInAutomation::CiFailures, 'open_at_once', 3, $repository))->toBe(Guardrails::CEILINGS['open_at_once'])
+        ->and($builtIns->cap(BuiltInAutomation::CiFailures, 'open_at_once', 3, $other))->toBe(4);
+
+    app(Guardrails::class)->saveTeam([], ['open_at_once' => 2]);
+
+    expect($builtIns->cap(BuiltInAutomation::CiFailures, 'open_at_once', 3, $other))->toBe(2);
+});
+
+it('takes the Sentry daily limit from the guardrails, and from the saved Sentry settings when there are none', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'sentry_policy' => ['dailyLimit' => 7]]);
+
+    expect($builtIns->sentryDailyLimit($repository))->toBe(7);
+
+    $builtIns->row(BuiltInAutomation::SentryIssues)->update(['guardrails' => ['runs_per_day' => 2, 'repositories' => ['acme/api' => ['runs_per_day' => 9]]]]);
+
+    expect($builtIns->sentryDailyLimit($repository))->toBe(9)
+        ->and($builtIns->sentryDailyLimit(Repository::factory()->create()))->toBe(2);
 });
