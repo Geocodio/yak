@@ -6,6 +6,7 @@ use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Models\Thread;
 use App\Services\Stacks\ChildAwakeLimit;
@@ -34,6 +35,18 @@ class SandboxCapacity
     public function awakeCount(): int
     {
         return $this->countPlaces($this->withOwners());
+    }
+
+    /** Used places that automation work holds. */
+    public function automationAwakeCount(): int
+    {
+        return $this->countPlaces($this->withOwners()->where(self::isOfAutomation(...)));
+    }
+
+    /** The configured share, never the whole host: one place stays for people. */
+    public function automationAwakeCap(): int
+    {
+        return max(1, min((int) config('yak.threads.awake_cap_automation'), (int) config('yak.threads.awake_cap') - 1));
     }
 
     public function awakeCountFor(int $ownerUserId): int
@@ -104,6 +117,10 @@ class SandboxCapacity
 
         if ($this->isOverShare($thread->effectiveOwnerUserId(), $own)) {
             return EvictionReason::PersonShare;
+        }
+
+        if ($thread->isOfAutomation() && $this->automationAwakeCount() - $own >= $this->automationAwakeCap()) {
+            return EvictionReason::AutomationShare;
         }
 
         if ($this->awakeCount() - $own + $this->placesKeptFrom($thread) >= (int) config('yak.threads.awake_cap')) {
@@ -185,6 +202,7 @@ class SandboxCapacity
         $candidates = $this->awakeThreads()
             ->where('threads.sandbox_state', ThreadSandboxState::Paused->value)
             ->where(fn (Builder $query) => $query->whereNull('threads.last_activity_at')->orWhere('threads.last_activity_at', '<=', $cutoff))
+            ->when($reason === EvictionReason::AutomationShare, fn (Builder $query) => $query->where(self::isOfAutomation(...)))
             ->when($reason === EvictionReason::PersonShare && $ownerUserId !== null, fn (Builder $query) => $query->whereRaw('coalesce(roots.owner_user_id, threads.owner_user_id) = ?', [$ownerUserId]))
             ->where('threads.id', '!=', $thread->id)
             ->orderBy('threads.last_activity_at')
@@ -237,6 +255,18 @@ class SandboxCapacity
     private static function isAwake(Builder $query): Builder
     {
         return $query->whereIn('threads.sandbox_state', self::AWAKE_STATES)->whereNotNull('threads.sandbox_container');
+    }
+
+    /**
+     * Threads whose stack works for an automation, as {@see Thread::isOfAutomation()} says, on {@see withOwners()}.
+     *
+     * @param  Builder<Thread>  $query
+     * @return Builder<Thread>
+     */
+    private static function isOfAutomation(Builder $query): Builder
+    {
+        return $query->whereNotNull('roots.automation_run_id')->orWhereNotNull('threads.automation_run_id')
+            ->orWhere('roots.source', ThreadSource::Automation->value)->orWhere('threads.source', ThreadSource::Automation->value);
     }
 
     /**

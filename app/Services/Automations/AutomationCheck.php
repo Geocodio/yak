@@ -72,14 +72,15 @@ class AutomationCheck
         ]])->save();
 
         if ($matches && ! $wasInIncident) {
-            $run = $this->runner->start($automation, AutomationRunReason::Check, null, 'check', $reading, $this->describe($check['rule'], $reading));
+            // One run for each repository, so a public repository is refused on its own and the others still run.
+            $runs = $this->runner->startFor($automation, AutomationRunReason::Check, repository: null, incidentKey: 'check', reading: $reading, checkText: $this->describe($check['rule'], $reading));
 
             // A skipped start told nobody, so the next reading above the rule is still the news.
-            if ($run->state === AutomationRunState::Skipped) {
+            if (collect($runs)->every(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Skipped)) {
                 $automation->forceFill(['check_state' => [...$automation->check_state ?? [], 'inIncident' => false]])->save();
             }
 
-            return $run;
+            return $runs[0];
         }
 
         return $this->record($automation, AutomationRunState::Quiet, null, $reading);

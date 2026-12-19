@@ -819,6 +819,8 @@ return [
         'session_retention_days' => (int) env('YAK_THREADS_SESSION_RETENTION_DAYS', 30),
         'stream_catchup_minutes' => (int) env('YAK_THREADS_STREAM_CATCHUP_MINUTES', 10),
         'awake_cap' => (int) env('YAK_THREADS_AWAKE_CAP', 8),
+        // Most places that automation work may hold awake at once; kept below the global cap so people always have one.
+        'awake_cap_automation' => (int) env('YAK_THREADS_AWAKE_CAP_AUTOMATION', 3),
         'person_awake_cap' => (int) env('YAK_THREADS_PERSON_AWAKE_CAP', 4),
         'memory_floor_gb' => (int) env('YAK_THREADS_MEMORY_FLOOR_GB', 8),
         'pool_watermark_percent' => (int) env('YAK_THREADS_POOL_WATERMARK_PERCENT', 80),
