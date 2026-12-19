@@ -32,7 +32,7 @@ test.describe('the palette on any page', () => {
 
     test('new followed by text opens the dialog with that prompt', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
-            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo };
+            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
         });
         await openPalette(page);
 
@@ -159,7 +159,7 @@ test.describe('search results', () => {
 
     test('a repository result offers a new thread in it', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
-            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo };
+            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
         });
         answerPaletteSearch(yak);
         await openPalette(page);
@@ -242,7 +242,7 @@ test.describe('search results', () => {
 test.describe('keys', () => {
     test('an open palette blocks plain-key hotkeys even when focus is outside the input', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
-            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo };
+            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
         });
         await openPalette(page);
 

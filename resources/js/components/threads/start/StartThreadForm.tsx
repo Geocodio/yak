@@ -20,7 +20,7 @@ import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
-import { EMPTY_DRAFT, draftOfForm, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
+import { EMPTY_DRAFT, draftOfForm, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -51,6 +51,7 @@ export function StartThreadForm({
     picker,
     defaultRepo,
     defaultVisibility,
+    lastPicks,
     initialRepository,
     onStarted,
     autoFocus,
@@ -83,7 +84,7 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
-    const [savedDraft] = useState(readStartDraft);
+    const [savedDraft] = useState(() => withLastPicks(readStartDraft(), lastPicks));
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
         ...restoreStartDraft(savedDraft, {
             repos: repos.map((repo) => repo.slug),

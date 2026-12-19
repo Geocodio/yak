@@ -90,3 +90,22 @@ it('starts a thread from the app with the default', function () {
     $thread = Thread::query()->withoutGlobalScopes()->latest('id')->firstOrFail();
     expect($thread->visibility)->toBe(ThreadVisibility::Private)->and(ThreadPublishGuard::waitsForOwner($thread))->toBeFalse();
 });
+
+it('remembers the repositories, account and visibility of the last thread for the next new-thread form', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+
+    startThreadAs($this->person, $this->account, ['visibility' => 'private', 'repositories' => [['repo' => 'acme/docs', 'role' => 'context']]]);
+
+    expect($this->person->fresh()->default_thread_visibility)->toBe(ThreadVisibility::Private);
+    $this->actingAs($this->person)->get(route('threads.new'))->assertInertia(fn ($page) => $page
+        ->where('defaultVisibility', 'private')
+        ->where('lastPicks', ['repo' => 'acme/app', 'repositories' => [['repo' => 'acme/docs', 'role' => 'context']], 'claudeAccountId' => (string) $this->account->id]));
+});
+
+it('leaves the visibility alone when a follow-up of a private thread had no choice', function () {
+    $old = Thread::factory()->closed()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->person->id]);
+
+    startThreadAs($this->person, $this->account, ['follows' => $old->public_id, 'visibility' => 'team']);
+
+    expect($this->person->fresh()->default_thread_visibility)->toBe(ThreadVisibility::Team);
+});
