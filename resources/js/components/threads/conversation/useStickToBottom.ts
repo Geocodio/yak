@@ -9,6 +9,7 @@ const INTERACT_HOLD_MS = 1000;
 /**
  * A card in the `footer` element after the content is followed like content: it is scrolled into view when the reader is at the bottom, and raises `hasNew` when the reader has scrolled up.
  * Opens the conversation at the newest message (unless `startAtBottom` is false) and follows new content while the reader is at the bottom.
+ * A reader who leaves the page at the bottom is back at the newest message when the page shows again; one who scrolled up stays where they were.
  * Only scrolling decides whether the reader follows: a reader who scrolled up stays put, and `hasNew` then says that
  * content arrived below. A click inside the content holds the follow for a moment. A row the reader opens there leaves
  * them where they are: what it shows below the view does not scroll by, and following resumes once they are back at the
@@ -290,6 +291,18 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             }
         });
 
+        // A reader who left the page while reading the newest message comes back to the newest message, whatever the
+        // browser kept or moved meanwhile: a background tab, a phone resuming a tab, or Back served from the page cache.
+        let wasAtBottomWhenHidden = false;
+        const onVisibilityChange = (): void => {
+            if (document.visibilityState === 'hidden') {
+                wasAtBottomWhenHidden = isAtBottom.current;
+            } else if (wasAtBottomWhenHidden) {
+                setHasNew(false);
+                reattach.current();
+            }
+        };
+
         const onInteract = (event: MouseEvent): void => {
             holdUntil = Date.now() + INTERACT_HOLD_MS;
             isOpening = event.target instanceof Element && event.target.closest('[aria-expanded], summary') !== null;
@@ -314,8 +327,12 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         box.addEventListener('touchcancel', onTouchEnd, { passive: true });
         box.addEventListener('keydown', onKeyDown);
         inner.addEventListener('click', onInteract);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('pageshow', onVisibilityChange);
 
         return () => {
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+            window.removeEventListener('pageshow', onVisibilityChange);
             stopFollow();
             clearTimeout(holdTimer);
             reattach.current = () => {};
