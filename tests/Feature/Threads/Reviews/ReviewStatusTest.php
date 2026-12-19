@@ -19,6 +19,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\ReviewWording;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -206,7 +207,7 @@ it('queues the check job only when the status key or the head changed, with the 
 
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/check-runs' => Http::response(['id' => 77])]);
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/check-runs') && $request->data()['name'] === 'Yak review' && $request['conclusion'] === 'success' && $request['head_sha'] === 'a41c9e2000000000000000000000000000000000');
 
@@ -222,10 +223,10 @@ it('updates the same check run when the status changes on the same head', functi
     ($this->row)()->update(['ci_status' => 'passing']);
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/check-runs' => Http::response(['id' => 77]), 'api.github.com/repos/acme/app/check-runs/77' => Http::response([])]);
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
     addressFinding($this->review, 'must_fix');
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
     Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/77') && $request['status'] === 'in_progress');
 });
@@ -236,7 +237,7 @@ it('queues the check again when only its conclusion changed', function (): void 
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 77])]);
     $key = ReviewStatusData::for(($this->row)())['key'];
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'check-runs') && $request->data()['conclusion'] === 'neutral');
 
     $this->review->update(['deep_review' => null]);
@@ -254,7 +255,7 @@ it('posts no check for a head nobody reviewed, even when the loop stopped', func
 
     UpdateReviewCheckJob::dispatchWhenChanged(($this->row)());
     Queue::assertNotPushed(UpdateReviewCheckJob::class);
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'check-runs'));
 });
@@ -271,7 +272,7 @@ it('passes the check only for a clean review', function (): void {
     $this->review->update(['deep_review' => ['status' => 'failed']]);
     useGitHubAppKey();
     Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
-    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
     Http::assertSent(fn ($request): bool => str_contains($request->url(), 'check-runs') && $request->data()['conclusion'] === 'neutral');
 });

@@ -594,9 +594,6 @@ Route::middleware(['auth'])->group(function () {
         ->where(['number' => '[0-9]+']);
     Route::post('threads/{thread}/reviews/address', [ThreadReviewAddressController::class, 'address'])
         ->name('threads.reviews.address');
-    Route::post('threads/{thread}/reviews/{number}/apply', [ThreadReviewAddressController::class, 'apply'])
-        ->name('threads.reviews.apply')
-        ->where(['number' => '[0-9]+']);
     Route::post('threads/{thread}/reviews/{number}/once', [ThreadReviewAddressController::class, 'once'])
         ->name('threads.reviews.once')
         ->where(['number' => '[0-9]+']);

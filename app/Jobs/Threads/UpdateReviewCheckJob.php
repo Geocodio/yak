@@ -3,12 +3,12 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
-use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadReviews;
 use App\Support\ReviewWording;
 use App\Support\TaskPageUrl;
@@ -31,6 +31,9 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     private const REMEMBER_DAYS = 14;
 
     public int $tries = 3;
+
+    /** A lock whose job was lost must not silence the check for good. */
+    public int $uniqueFor = 300;
 
     public function __construct(public readonly string $pullRequestUrl)
     {
@@ -83,9 +86,9 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         return $this->pullRequestUrl;
     }
 
-    public function handle(AppService $github): void
+    public function handle(AppService $github, ReviewLoop $loop): void
     {
-        $row = ThreadRepository::query()->where('pull_request_url', $this->pullRequestUrl)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->orderBy('id')->first();
+        $row = $loop->rowOf($this->pullRequestUrl);
         $sha = (string) $row?->pull_request_head_sha;
         $repository = $row === null ? null : Repository::query()->where('slug', $row->repo)->first();
 

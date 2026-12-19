@@ -30,6 +30,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
@@ -55,6 +56,9 @@ class ReviewLoop
     public const MAX_ROUNDS = 3;
 
     public const QUIET_MINUTES = 10;
+
+    /** How long the job that ends a round gets to start the review; past it the loop starts the review itself. */
+    private const ROUND_END_MINUTES = 5;
 
     /** Plan statuses after which the loop does not take an item up again. */
     private const SETTLED_FINDING = ['handled', 'wont_fix', 'skipped', 'held'];
@@ -113,11 +117,31 @@ class ReviewLoop
     }
 
     /**
+     * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
+     * items count; without an owner the first open thread's row stands in.
+     */
+    public function rowOf(string $prUrl): ?ThreadRepository
+    {
+        $rows = ThreadRepository::query()->with(['thread' => fn ($threads) => $threads->withoutGlobalScopes()])
+            ->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
+            ->orderBy('id')->get()->sortBy(fn (ThreadRepository $row): int => $row->thread?->isOpen() === true ? 0 : 1)->values();
+
+        if ($rows->count() < 2) {
+            return $rows->first();
+        }
+
+        return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null
+            && ($this->reviews->rowFor($row->thread, (int) $row->pull_request_number, $row->repo)['isPrimary'] ?? false)) ?? $rows->first();
+    }
+
+    /**
      * Where the pull request stands. Reads stored data only: no outside call, no write.
      *
+     * @param  ReviewRow|null  $review  the review of the row when the caller has it already
+     * @param  list<ReviewItem>|null  $items  {@see itemsToFix()} when the caller has it already
      * @return NextStep
      */
-    public function nextStep(ThreadRepository $row): array
+    public function nextStep(ThreadRepository $row, ?array $review = null, ?array $items = null): array
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
         $url = (string) $row->pull_request_url;
@@ -130,7 +154,7 @@ class ReviewLoop
             return self::step('stop', $row->review_stopped_for);
         }
 
-        $review = $this->reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
+        $review ??= $this->reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
 
         if ($review === null) {
             return self::step('none');
@@ -141,14 +165,17 @@ class ReviewLoop
         if ($review['state'] === 'failed') {
             $isUsageLimit = ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value;
 
-            if (! $acted || ($isUsageLimit && self::isBeforeReset($review))) {
+            if (! $acted || ($isUsageLimit && ! self::hasActedSinceReset($row, $review))) {
                 return self::step('stop', $isUsageLimit ? 'usage_limit' : 'failed');
             }
 
-            return self::step('review');
+            // The review a person asked for was refused, so asking again gives the same answer.
+            return PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->where('skipped_at', '>=', $row->review_acted_at)->exists()
+                ? self::step('none', 'skipped')
+                : self::step('review');
         }
 
-        if ($review['state'] === 'deep_failed' && ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value && (! $acted || self::isBeforeReset($review))) {
+        if ($review['state'] === 'deep_failed' && ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value && (! $acted || ! self::hasActedSinceReset($row, $review))) {
             return self::step('stop', 'usage_limit');
         }
 
@@ -169,11 +196,16 @@ class ReviewLoop
             return self::step('wait', 'conflicts');
         }
 
-        $items = $this->openItems($thread, $url, (int) $row->pull_request_number);
+        // The replies of the last fix turn go out first, and the same job then starts the review of its push.
+        if (ReviewAddressRound::query()->where('pr_url', $url)->where('state', 'requested')->where('created_at', '>', now()->subMinutes(self::ROUND_END_MINUTES))->where('created_at', '>=', $this->lastReview($url)->created_at ?? '1970-01-01')->exists()) {
+            return self::step('wait', 'finishing');
+        }
+
+        $items ??= $this->openItems($thread, $row);
         $pressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
         if ($items !== [] || $pressed) {
-            if ($this->hasReturned($items)) {
+            if (! $pressed && $this->hasReturned($items)) {
                 return self::step('stop', 'returned');
             }
 
@@ -204,7 +236,7 @@ class ReviewLoop
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        return $thread === null ? [] : $this->openItems($thread, (string) $row->pull_request_url, (int) $row->pull_request_number);
+        return $thread === null ? [] : $this->openItems($thread, $row);
     }
 
     /**
@@ -264,7 +296,8 @@ class ReviewLoop
 
     /**
      * A turn of the thread ended: a fix turn is finished by the server, a turn a person spoke for counts as their
-     * action, and the loop looks at every pull request the thread holds again.
+     * action, and the loop looks at every pull request the thread holds again. An ordinary message never starts a
+     * review that stopped; a person asks for that.
      */
     public function afterTurn(Thread $thread, TaskRun $run): void
     {
@@ -284,13 +317,13 @@ class ReviewLoop
         $isPersonsTurn = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->whereNotNull('author_user_id')->exists();
 
         foreach ($urls as $url) {
-            $isPersonsTurn ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
+            $isPersonsTurn && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
         }
     }
 
     private function advanceLocked(string $prUrl): ?string
     {
-        $row = ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->orderBy('id')->first();
+        $row = $this->rowOf($prUrl);
 
         if ($row === null) {
             return null;
@@ -333,7 +366,7 @@ class ReviewLoop
         }
 
         $url = (string) $row->pull_request_url;
-        $items = $this->openItems($thread, $url, (int) $row->pull_request_number, mayLookUp: true);
+        $items = $this->openItems($thread, $row, mayLookUp: true);
         $rounds = (int) $row->review_rounds;
         $isPressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
@@ -364,6 +397,11 @@ class ReviewLoop
 
         $pullRequest = $this->openPullRequest($row);
 
+        // The stored head was behind GitHub and the last review covers the real one: nothing is new.
+        if ($pullRequest !== null && $this->lastReview((string) $row->pull_request_url)?->commit_sha_reviewed === $pullRequest['head']['sha'] && ! $this->hasFailedReview((string) $row->pull_request_url)) {
+            return null;
+        }
+
         return $pullRequest === null || $this->enqueueReview($repository, $pullRequest) === null ? null : 'review';
     }
 
@@ -387,7 +425,8 @@ class ReviewLoop
     }
 
     /**
-     * The pull request as GitHub has it now, or null when it is no longer open.
+     * The pull request as GitHub has it now, or null when it is no longer open. Its facts are stored, so a missed
+     * webhook does not leave the loop on an old head.
      *
      * @return array<string, mixed>|null
      */
@@ -395,17 +434,36 @@ class ReviewLoop
     {
         $pullRequest = app(AppService::class)->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
 
-        return $pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha']) ? null : $pullRequest;
+        if ($pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha'])) {
+            return null;
+        }
+
+        app(PullRequestFacts::class)->recordPullRequest($pullRequest, Repository::githubNameFor($row->repo));
+
+        return $pullRequest;
+    }
+
+    private function lastReview(string $url): ?PrReview
+    {
+        return PrReview::query()->withoutGlobalScopes()->where('pr_url', $url)->whereNull('dismissed_at')->latest('id')->first();
+    }
+
+    private function hasFailedReview(string $url): bool
+    {
+        return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $url)->latest('id')->first()?->status === TaskStatus::Failed;
     }
 
     /**
+     * A review that stopped on the usage limit goes on only when a person asks after the reset, so a reset never starts
+     * every stopped review at once.
+     *
      * @param  ReviewRow  $review
      */
-    private static function isBeforeReset(array $review): bool
+    private static function hasActedSinceReset(ThreadRepository $row, array $review): bool
     {
         $resetsAt = $review['failure']['resetsAt'] ?? null;
 
-        return $resetsAt !== null && now()->lessThan(CarbonImmutable::parse($resetsAt));
+        return $resetsAt === null || $row->review_acted_at?->greaterThanOrEqualTo(CarbonImmutable::parse($resetsAt)) === true;
     }
 
     /**
@@ -428,7 +486,7 @@ class ReviewLoop
      */
     private function afterReviewTask(Thread $thread, ThreadRepository $row, string $url): array
     {
-        $lastReview = PrReview::query()->withoutGlobalScopes()->where('pr_url', $url)->whereNull('dismissed_at')->latest('id')->first();
+        $lastReview = $this->lastReview($url);
         $hasFixPush = $lastReview !== null && ReviewAddressRound::query()->where('pr_url', $url)->where('created_at', '>=', $lastReview->created_at)->exists();
 
         if ($hasFixPush) {
@@ -462,14 +520,15 @@ class ReviewLoop
 
     /**
      * The open items of the pull request that a fix turn may take: not one that is settled, taken off the plan,
-     * answered with "don't fix", or waiting on an open question.
+     * answered with "don't fix", waiting on an open question, or fixed by a push no review has looked at yet.
      *
      * @param  bool  $mayLookUp  whether GitHub may be asked if a teammate may still start Yak; a page never may
      * @return list<ReviewItem>
      */
-    private function openItems(Thread $thread, string $url, int $number, bool $mayLookUp = false): array
+    private function openItems(Thread $thread, ThreadRepository $row, bool $mayLookUp = false): array
     {
-        $items = array_values(array_filter($this->items->openItems($thread, $number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
+        $url = (string) $row->pull_request_url;
+        $items = array_values(array_filter($this->items->openItems($thread, (int) $row->pull_request_number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
 
         if ($items === []) {
             return [];
@@ -479,6 +538,12 @@ class ReviewLoop
             ->whereNotNull('taken_off_by_user_id')
             ->orWhere(fn ($settled) => $settled->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', self::SETTLED_FINDING))
             ->orWhereIn('status', ['skipped', 'held']))->pluck('item_key')->all();
+        $lastReview = $this->lastReview($url);
+
+        if ($lastReview !== null && $lastReview->commit_sha_reviewed !== $row->pull_request_head_sha) {
+            array_push($left, ...ReviewAddressItem::query()->where('pr_url', $url)->where('kind', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')->where('created_at', '>=', $lastReview->created_at)->pluck('item_key')->all());
+        }
+
         $asked = [];
 
         foreach (ReviewQuestionCard::query()->where('thread_id', $thread->id)->where('state', 'open')->get() as $card) {

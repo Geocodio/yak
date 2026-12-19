@@ -17,6 +17,9 @@ class AdvanceReviewLoopJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $tries = 3;
 
+    /** A lock whose job was lost must not stop the loop for good. */
+    public int $uniqueFor = 300;
+
     public function __construct(public readonly string $pullRequestUrl)
     {
         $this->onQueue('yak-interactive');

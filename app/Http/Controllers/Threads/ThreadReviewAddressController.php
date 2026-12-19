@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Threads;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\Reviews\AddressReviewRequest;
-use App\Http\Requests\Threads\Reviews\ApplyReviewFixesRequest;
 use App\Http\Requests\Threads\Reviews\PostReviewReplyRequest;
 use App\Http\Requests\Threads\Reviews\ReviewItemActionRequest;
 use App\Http\Requests\Threads\Reviews\ReviewLoopActionRequest;
@@ -49,15 +48,6 @@ class ThreadReviewAddressController extends Controller
         $number = $request->validated('number');
 
         return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is addressing the review feedback.');
-    }
-
-    public function apply(ApplyReviewFixesRequest $request, Thread $thread, int $number, ReviewAddressFlow $flow): RedirectResponse
-    {
-        return $this->attempt(function () use ($request, $thread, $number, $flow): string {
-            $flow->apply($thread, $this->person(), $number, $request->validated('repo'), array_values(array_map(intval(...), (array) $request->validated('findings'))));
-
-            return 'Yak is applying the fixes.';
-        });
     }
 
     /**

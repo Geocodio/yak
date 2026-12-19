@@ -49,16 +49,6 @@ it('posts the request as the person\'s message with its chip, and a second press
     $this->actingAs($this->jane)->post(route('threads.reviews.address', $this->thread), ['number' => 214])->assertSessionHas('success', 'Yak is already addressing the review feedback.');
 });
 
-it('sends the ticked findings of a quick review as a short apply turn', function (): void {
-    $nit = addressFinding($this->review, 'consider');
-    $this->mock(ThreadMessageSender::class, function ($mock) use ($nit): void {
-        $mock->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => $input->intent === ReviewAddressFlow::INTENT_APPLY && $input->text === "Apply 1 review fix on #214: finding:{$nit->id} (app/Exports/UsageCsv.php:3).")
-            ->andReturn(new ThreadMessageResult('sent', 'u', null));
-    });
-
-    $this->actingAs($this->jane)->post(route('threads.reviews.apply', [$this->thread, 214]), ['findings' => [$nit->id, 999999]])->assertSessionHas('success');
-});
-
 it('leaves a guest thread read-only and refuses a pull request the thread does not hold', function (): void {
     $guest = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
     YakTask::factory()->create(['thread_id' => $guest->id, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'targets_external_pr' => true]);

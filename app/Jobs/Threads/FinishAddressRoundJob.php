@@ -5,6 +5,7 @@ namespace App\Jobs\Threads;
 use App\Channels\GitHub\AppService;
 use App\Models\ActionRun;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
@@ -64,8 +65,9 @@ class FinishAddressRoundJob extends ThreadActionJob
             $pullRequest = $github->getPullRequestOrFail($installationId, $repoFullName, $round->pr_number);
             $isOpen = $pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
 
-            // No review starts (a draft, reviews off, one already queued at this head): nothing would end the round, so ask the teammates now.
-            if ($isOpen && app(ReviewLoop::class)->startReview($repository, $pullRequest) === null) {
+            // Yak may not review this head (a draft, reviews off): nothing would end the round, so ask the teammates now. In
+            // any other case a review is queued already, or the loop starts one.
+            if ($isOpen && app(ReviewLoop::class)->startReview($repository, $pullRequest) === null && PrReviewSkip::query()->where('pr_url', $round->pr_url)->where('head_sha', $pullRequest['head']['sha'])->exists()) {
                 $round->update(['state' => 'skipped']);
             }
         }

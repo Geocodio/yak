@@ -140,6 +140,7 @@ class PullRequestFacts
 
         foreach ($this->rowsFor($repoFullName, $number) as $row) {
             $row->pull_request_is_draft = (bool) ($pullRequest['draft'] ?? false);
+            $row->review_bypass = $row->pull_request_is_draft ? $row->review_bypass : null;
             $row->pull_request_head_sha = $pullRequest['head']['sha'] ?? $row->pull_request_head_sha;
             $row->pull_request_base_branch = $pullRequest['base']['ref'] ?? $row->pull_request_base_branch;
 

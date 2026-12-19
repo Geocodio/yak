@@ -421,7 +421,7 @@ function armedMergeWithFixes(string $pushedHead = 'fff999000'): array
     $world = armedMergeWorld(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean']);
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
     $armed = armIt($world);
-    ReviewAddressRound::factory()->create(['thread_id' => $world['thread']->id, 'repo' => 'acme/api', 'pr_number' => 598, 'pr_url' => 'https://github.com/acme/api/pull/598', 'pushed_shas' => [$pushedHead]]);
+    ReviewAddressRound::factory()->create(['thread_id' => $world['thread']->id, 'repo' => 'acme/api', 'pr_number' => 598, 'pr_url' => 'https://github.com/acme/api/pull/598', 'pushed_shas' => [$pushedHead], 'state' => 'done']);
     addressReview(598, ['commit_sha_reviewed' => $pushedHead, 'verdict' => 'Approve'], 'acme/api');
     $world['row']->update(['pull_request_head_sha' => $pushedHead, 'pull_request_url' => 'https://github.com/acme/api/pull/598']);
 

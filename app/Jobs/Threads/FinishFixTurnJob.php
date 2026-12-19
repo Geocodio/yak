@@ -3,7 +3,6 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
-use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
@@ -12,9 +11,11 @@ use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\ThreadReviews;
 use Carbon\CarbonImmutable;
@@ -33,6 +34,9 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 3;
 
+    /** A lock whose job was lost must not keep the sweep from sending it again. */
+    public int $uniqueFor = 900;
+
     public function __construct(public readonly int $taskRunId)
     {
         $this->onQueue('yak-interactive');
@@ -43,7 +47,7 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         return (string) $this->taskRunId;
     }
 
-    public function handle(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews): void
+    public function handle(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts): void
     {
         $run = TaskRun::query()->find($this->taskRunId);
         $thread = $run === null ? null : Thread::query()->withoutGlobalScopes()->find($run->thread_id);
@@ -52,22 +56,14 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $urls = ReviewAddressItem::query()->where('task_run_id', $run->id)->distinct()->pluck('pr_url')
-            ->merge(ThreadRepository::query()->where('review_fix_run_id', $run->id)->pluck('pull_request_url'))->unique();
-
-        foreach ($urls as $url) {
-            $row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $url)->where('role', '!=', RepositoryRole::Context->value)->first();
-
-            if ($row !== null) {
-                $this->finish($github, $rounds, $reviews, $thread, $run, $row);
-                ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
-            }
-
-            AdvanceReviewLoopJob::dispatch((string) $url);
+        foreach (ThreadRepository::query()->where('thread_id', $thread->id)->where('review_fix_run_id', $run->id)->get() as $row) {
+            $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row);
+            ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
+            AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
         }
     }
 
-    private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, Thread $thread, TaskRun $run, ThreadRepository $row): void
+    private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): void
     {
         if ($run->turn_state === TurnState::Interrupted) {
             $row->forceFill(['review_stopped_for' => $run->stopped_by_user_id !== null ? 'person' : 'failed'])->save();
@@ -89,12 +85,13 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        $facts->recordPullRequest($pullRequest, Repository::githubNameFor($row->repo));
         $head = (string) $pullRequest['head']['sha'];
         $base = $row->review_fix_base_sha;
         $hasPushed = $base !== null && $head !== $base;
         $items = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->get();
-        // An item that waits on a question is the person's, not one the turn left behind.
-        $hasOpenItems = $items->whereIn('status', ['queued', 'fixing'])->isNotEmpty();
+        // Without a push nothing was fixed, whatever the plan says. An item that waits on a question is the person's.
+        $hasOpenItems = $items->whereIn('status', ['queued', 'fixing', 'fixed'])->isNotEmpty();
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
 
         if (! $hasPushed && $hasOpenItems) {
@@ -126,7 +123,10 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     private function pushedShas(AppService $github, int $installationId, ThreadRepository $row, TaskRun $run, ?string $base, string $head, bool $hasPushed): ?array
     {
         $didPersonSpeak = ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereNotNull('author_user_id')->exists()
-            || ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->where('source', '!=', 'system')->exists();
+            || ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->where('source', '!=', 'system')->exists()
+            // Comments and notes ride in front of the turn's text, and they can ask for other work.
+            || ThreadComment::query()->where('delivered_task_run_id', $run->id)->exists()
+            || ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereNotNull('pending_steering_message_id')->exists();
 
         // The head was read before this, so another turn that pushed into the range exists by now.
         $hasLaterTurn = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();

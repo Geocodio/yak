@@ -193,7 +193,6 @@ function desktopCoverageAllowed(): array
             'threads.repository-answer.store',
             'threads.request-review',
             'threads.reviews.address',
-            'threads.reviews.apply',
             'threads.reviews.once',
             'threads.reviews.resume-deep',
             'threads.review-questions.draft',

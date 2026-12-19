@@ -7,6 +7,7 @@ use App\Mcp\ToolRefused;
 use App\Models\ReviewAddressItem;
 use App\Models\Thread;
 use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -49,7 +50,12 @@ class ReviewItems extends ReviewTool
         $items = $this->items->openItems($thread, $number, mayLookUp: true);
         $run = ThreadTurns::activeTurn($thread);
 
-        if ($run !== null) {
+        if ($run !== null && ReviewLoop::isFixTurn($run)) {
+            // The loop made this plan: what a person took off it, what waits for an answer and other pull requests stay out.
+            $planned = ReviewAddressItem::query()->where('task_run_id', $run->id)->get();
+            $items = array_values(array_filter($items, fn (array $item): bool => $planned->contains('item_key', $item['key'])));
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $planned->contains('pr_url', $row['pullRequest']['url'])));
+        } elseif ($run !== null) {
             $this->items->syncPlan($thread, $run, $items, array_map(fn (array $row): string => $row['pullRequest']['url'], $rows));
         }
 

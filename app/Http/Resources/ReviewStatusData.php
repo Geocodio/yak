@@ -64,8 +64,8 @@ final class ReviewStatusData
 
         $loop = app(ReviewLoop::class);
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-        $next = $loop->nextStep($row);
         $items = $loop->itemsToFix($row);
+        $next = $loop->nextStep($row, $review, $items);
         $counts = self::counts($row, $review, $items);
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;

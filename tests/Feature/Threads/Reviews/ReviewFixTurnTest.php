@@ -7,11 +7,14 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
+use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\FinishFixTurnJob;
+use App\Mcp\ToolCaller;
+use App\Mcp\Tools\ReviewItems;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -21,12 +24,14 @@ use App\Models\ReviewQuestionCard;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadComment;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
@@ -42,6 +47,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Laravel\Mcp\Request as McpRequest;
 
 require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -72,7 +78,7 @@ beforeEach(function (): void {
  */
 function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null): void
 {
-    test()->pullRequestAfter = ['state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest];
+    test()->pullRequestAfter = ['number' => 214, 'state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest];
     Http::fake([
         'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
     ]);
@@ -81,7 +87,7 @@ function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?stri
 function endFixTurn(object $test, TurnState $state = TurnState::Completed, array $attributes = []): void
 {
     $test->run->update(['turn_state' => $state, 'finished_at' => now(), ...$attributes]);
-    (new FinishFixTurnJob($test->run->id))->handle(app(AppService::class), app(ReviewAddressRounds::class), app(ThreadReviews::class));
+    (new FinishFixTurnJob($test->run->id))->handle(app(AppService::class), app(ReviewAddressRounds::class), app(ThreadReviews::class), app(PullRequestFacts::class));
 }
 
 it('puts a person\'s message in its own turn, gives the fix turn one note to finish, and goes on after the person\'s turn', function (): void {
@@ -167,7 +173,7 @@ it('stores failed when the fix turn failed, and person when a person stopped it'
     endFixTurn($this, TurnState::Failed);
     expect(($this->row)()->review_stopped_for)->toBe('failed');
 
-    ($this->row)()->update(['review_stopped_for' => null]);
+    ($this->row)()->update(['review_stopped_for' => null, 'review_fix_run_id' => $this->run->id]);
     endFixTurn($this, TurnState::Interrupted, ['stopped_by_user_id' => $this->jane->id]);
 
     expect(($this->row)()->review_stopped_for)->toBe('person')->and(($this->row)()->review_fix_run_id)->toBeNull();
@@ -378,4 +384,48 @@ it('gives the answer back to the person when sending fails for any reason', func
     expect($card)->state->toBe('open')->and($card->steps[0]['sentAt'])->toBeNull()
         ->and($card->drafts[(string) $this->jane->id]['s1']['other'])->toBe('Stream it, and tell the team')
         ->and(app(ReviewQuestionCards::class)->undelivered($this->thread))->toBeNull();
+});
+
+it('starts no second fix turn on what the first one just fixed, and reviews the push when the round never did', function (): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    endFixTurn($this);
+    $this->thread->update(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null]);
+
+    expect(app(ReviewLoop::class)->nextStep(($this->row)()))->toMatchArray(['step' => 'wait', 'reason' => 'finishing'])
+        ->and(($this->row)()->pull_request_head_sha)->toBe(FIX_AFTER);
+
+    $this->travel(6)->minutes();
+
+    expect(app(ReviewLoop::class)->nextStep(($this->row)())['step'])->toBe('review');
+});
+
+it('does not believe a fix without a push', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(($this->row)()->review_stopped_for)->toBe('no_push');
+});
+
+it('never counts the commits as review fixes when a comment rode into the turn', function (): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    ThreadComment::factory()->create(['thread_id' => $this->thread->id, 'author_user_id' => null, 'body' => 'Also change the billing export.', 'delivered_task_run_id' => $this->run->id]);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('keeps the plan of the fix turn as the loop made it when the agent lists the items', function (): void {
+    $off = addressFinding($this->review, 'should_fix');
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$off->id}", 'status' => 'skipped', 'taken_off_by_user_id' => $this->jane->id]);
+    $this->run->update(['turn_state' => TurnState::Running]);
+
+    $text = (string) app(ReviewItems::class)->handle(new McpRequest([]), new ToolCaller($this->jane, $this->thread->refresh(), ToolSource::Thread))->content();
+
+    expect($text)->toContain($this->item->item_key)->not->toContain("finding:{$off->id}")
+        ->and(ReviewAddressItem::query()->where('task_run_id', $this->run->id)->count())->toBe(1);
 });

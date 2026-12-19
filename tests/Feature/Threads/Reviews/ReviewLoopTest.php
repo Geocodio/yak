@@ -280,3 +280,60 @@ it('does not review again before the usage limit resets, also when a person acts
 
     expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'usage_limit']);
 });
+
+it('goes on after the usage limit only when a person asks after the reset', function (): void {
+    YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()]);
+    $this->travel(1)->minutes();
+    ($this->loop)()->personActed($this->url);
+    $this->travel(2)->hours();
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'usage_limit']);
+
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe('review');
+});
+
+it('does not start a failed review again because of an ordinary message', function (): void {
+    YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed]);
+    $this->travel(1)->minutes();
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2199', 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Thanks', 'author_user_id' => $this->jane->id]);
+
+    ($this->loop)()->afterTurn($this->thread, $run);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'failed']);
+});
+
+it('takes a finding that came back when a person presses Try again', function (): void {
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    $this->finding->update(['repeats_finding_id' => 9001]);
+
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('returned');
+
+    $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "finding:{$this->finding->id}", 'action' => 'retry'])->assertSessionHasNoErrors();
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+});
+
+it('works in the thread that owns the pull request when an older thread holds it too', function (): void {
+    $owner = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app', 'started_from_pull_request' => 214, 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet', 'branch' => 'yak/export']);
+    YakTask::factory()->create(['thread_id' => $owner->id, 'repo' => 'acme/app', 'pr_url' => $this->url]);
+    addressPullRequest($owner, 214);
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix')
+        ->and(TaskRun::query()->sole()->thread_id)->toBe($owner->id);
+});
+
+it('stores the head of GitHub and reviews nothing when the last review covers it', function (): void {
+    $this->head = 'b72d4f1000000000000000000000000000000000';
+    Http::fake(['api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(['number' => 214, 'state' => 'open', 'head' => ['sha' => $this->head]])]);
+    $this->finding->update(['resolution_status' => 'fixed']);
+    $this->review->update(['commit_sha_reviewed' => $this->head]);
+    $this->travel(1)->hours();
+    $reviews = YakTask::query()->where('mode', 'review')->count();
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(YakTask::query()->where('mode', 'review')->count())->toBe($reviews);
+});

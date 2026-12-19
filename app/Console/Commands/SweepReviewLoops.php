@@ -11,6 +11,7 @@ use App\Models\ThreadRepository;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Console\Command;
+use Illuminate\Support\Collection;
 
 /**
  * Every minute: looks at the pull requests whose loop waits on time or missed an event, and releases the backlog.
@@ -38,10 +39,13 @@ class SweepReviewLoops extends Command
             ->whereNotNull('pull_request_url')
             ->where('pull_request_state', 'open')
             ->where('role', '!=', RepositoryRole::Context->value)
-            ->whereNull('review_stopped_for')
             ->whereHas('thread', fn ($threads) => $threads->withoutGlobalScopes()->where('status', 'open'))
             ->orderByDesc('id')
-            ->get();
+            ->get()
+            ->groupBy('pull_request_url')
+            ->map(fn (Collection $holders, string $url): ?ThreadRepository => $holders->count() === 1 ? $holders->first() : $loop->rowOf($url))
+            ->filter(fn (?ThreadRepository $row): bool => $row !== null && $row->review_stopped_for === null)
+            ->values();
 
         $this->finishLostTurns();
         $steps = [];

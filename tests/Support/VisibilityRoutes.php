@@ -99,7 +99,6 @@ class VisibilityRoutes
         'threads.reviews.findings' => ['GET', '/threads/{thread}/reviews/12/findings?repo=example/web', [], 404],
         'threads.reviews.range' => ['GET', '/threads/{thread}/reviews/12/range?repo=example/web', [], 404],
         'threads.reviews.address' => ['POST', '/threads/{thread}/reviews/address', ['number' => 12], 302],
-        'threads.reviews.apply' => ['POST', '/threads/{thread}/reviews/12/apply', ['findings' => [1]], 302],
         'threads.reviews.resume-deep' => ['POST', '/threads/{thread}/reviews/12/resume-deep', ['repo' => 'example/web'], 404],
         'threads.reviews.once' => ['POST', '/threads/{thread}/reviews/12/once', ['repo' => 'example/web'], 404],
         'threads.review-questions.draft' => ['PUT', '/threads/{thread}/review-questions/999999/draft', ['step' => 's1', 'choices' => []], 404],

@@ -2,7 +2,6 @@
 
 namespace App\Services\Threads\Reviews;
 
-use App\Enums\ReviewSkipCode;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\StartReviewOfHeadJob;
 use App\Models\Thread;
@@ -43,8 +42,6 @@ class ReviewLoopActions
         $this->loop->personActed($url, advances: $action !== 'review');
 
         if ($action === 'review') {
-            // A person may ask for a review of a draft, and then Yak also checks its fixes there.
-            $row->forceFill(['review_bypass' => ReviewSkipCode::Draft->value])->save();
             StartReviewOfHeadJob::dispatch($url);
         }
 

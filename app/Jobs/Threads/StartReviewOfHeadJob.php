@@ -3,8 +3,10 @@
 namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
+use App\Enums\ReviewSkipCode;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewLoop;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -25,9 +27,9 @@ class StartReviewOfHeadJob implements ShouldQueue
         $this->onQueue('yak-interactive');
     }
 
-    public function handle(AppService $github, ReviewLoop $loop): void
+    public function handle(AppService $github, ReviewLoop $loop, PullRequestFacts $facts): void
     {
-        $row = ThreadRepository::query()->where('pull_request_url', $this->pullRequestUrl)->where('pull_request_state', 'open')->orderBy('id')->first();
+        $row = $loop->rowOf($this->pullRequestUrl);
         $repository = $row === null ? null : Repository::query()->where('slug', $row->repo)->first();
 
         if ($row === null || $repository === null) {
@@ -37,6 +39,13 @@ class StartReviewOfHeadJob implements ShouldQueue
         $pullRequest = $github->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
 
         if ($pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha'])) {
+            $facts->recordPullRequest($pullRequest, Repository::githubNameFor($row->repo));
+
+            // A person may ask for a review of a draft, and then Yak also checks its fixes there until it is ready for review.
+            if (($pullRequest['draft'] ?? false) === true) {
+                ThreadRepository::query()->where('pull_request_url', $this->pullRequestUrl)->update(['review_bypass' => ReviewSkipCode::Draft->value]);
+            }
+
             $loop->startReview($repository, $pullRequest);
         }
 
