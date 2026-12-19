@@ -230,6 +230,22 @@ it('updates the same check run when the status changes on the same head', functi
     Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/77') && $request['status'] === 'in_progress');
 });
 
+it('queues the check again when only its conclusion changed', function (): void {
+    ($this->row)()->update(['ci_status' => 'passing']);
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 77])]);
+    $key = ReviewStatusData::for(($this->row)())['key'];
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'check-runs') && $request->data()['conclusion'] === 'neutral');
+
+    $this->review->update(['deep_review' => null]);
+
+    expect(ReviewStatusData::for(($this->row)())['key'])->toBe($key);
+    UpdateReviewCheckJob::dispatchWhenChanged(($this->row)());
+    Queue::assertPushed(UpdateReviewCheckJob::class, 1);
+});
+
 it('posts no check for a head nobody reviewed, even when the loop stopped', function (): void {
     ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
     addressFinding($this->review, 'must_fix');

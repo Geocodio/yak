@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Puts the review status of a pull request on its "Yak review" check, whether or not the deep review is on. It is
- * queued only when the status key or the head commit changed since the check last said so. The check never fails: an
+ * queued only when the status key, the conclusion or the head commit changed since the check last said so. The check never fails: an
  * open finding ends it neutral, so it cannot block a merge. A head that has no review yet gets no check, so a required
  * check stays pending until a review starts, as it does without the loop.
  */
@@ -45,7 +45,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $sha = (string) $row->pull_request_head_sha;
         $check = self::checkOf($row);
 
-        if ($sha === '' || $check === null || Cache::get(self::postedKey((string) $row->pull_request_url)) === "{$sha}:{$check['key']}") {
+        if ($sha === '' || $check === null || Cache::get(self::postedKey((string) $row->pull_request_url)) === "{$sha}:{$check['key']}:{$check['conclusion']}") {
             return;
         }
 
@@ -99,7 +99,6 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $key = $check['key'];
         $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->first();
         $changes = array_filter([
             'status' => $check['status'],
@@ -123,7 +122,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         if ($runId !== null) {
             Cache::put($runKey, $runId, now()->addDays(self::REMEMBER_DAYS));
-            Cache::put(self::postedKey($this->pullRequestUrl), "{$sha}:{$key}", now()->addDays(self::REMEMBER_DAYS));
+            Cache::put(self::postedKey($this->pullRequestUrl), "{$sha}:{$check['key']}:{$check['conclusion']}", now()->addDays(self::REMEMBER_DAYS));
         }
     }
 
