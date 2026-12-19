@@ -7,7 +7,7 @@ export function PrivateThreadBanner({ thread }: { thread: ThreadData }) {
 
     return (
         <p data-testid="private-banner" className="shrink-0 border-b border-hair bg-panel-2 px-4 py-2 text-[12.5px] text-muted sm:px-8">
-            Only you can read this thread. It holds everything Yak read on your computer, so Yak keeps it private until you share it.
+            Only you can read this thread until you share it.
         </p>
     );
 }

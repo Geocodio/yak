@@ -28,6 +28,7 @@
         "operationsPanel": null,
         "setup": null,
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -49,7 +50,8 @@
                     "severity": "must_fix",
                     "category": "Simplicity",
                     "thumbsUp": 0,
-                    "thumbsDown": 0
+                    "thumbsDown": 0,
+                    "downReasons": []
                 }
             ],
             "first_page_url": "/app/embed/pr-reviews?page=1",
@@ -91,6 +93,7 @@
             "mostDownvotedCategory": null
         },
         "reviewerStats": [],
+        "tuning": null,
         "filters": {
             "repo": "",
             "severity": "",
@@ -126,6 +129,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

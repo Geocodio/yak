@@ -28,6 +28,7 @@
         "operationsPanel": null,
         "setup": null,
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -183,12 +184,12 @@
                         "id": 1,
                         "name": "archive.zip",
                         "reference": "File #1",
-                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=9c6585ae76fd5819dd3ac58fb7e7ac07fa618622335d2916b6150fab64342e3b",
                         "mimeType": "application/zip",
                         "size": 1938649,
                         "isImage": false,
                         "previewKind": null,
-                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=37c026a0fbffa99d23ac384db92029007cbe9f82c95da4121feb3c3f601ba669"
                     }
                 ],
                 "attachmentIds": [
@@ -234,7 +235,7 @@
             "isRecording": false,
             "isRendering": false,
             "video": {
-                "url": "/artifacts/daxckah0/walkthrough.mp4?expires=1773050400&signature=aa63fc42fee12168b0b144d7d0873f6f53ea58cf85a64b5236967e53d4a7c93e",
+                "url": "/artifacts/02y847wa/walkthrough.mp4?expires=1773050400&signature=6383a2f4ef9eaf33bb0e20b7a7e4b3e1ca18fa4893e3ec81bd49bd6fd23258ec",
                 "thumbnailUrl": null,
                 "durationSeconds": 0,
                 "width": null,
@@ -251,11 +252,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01M9ZKAFDEWT1CBDPYB52VN7ME",
+                "id": "01MA5AS53TR90Y8HNK46BYDND6",
                 "name": "research-report.html",
                 "kind": "report",
                 "sizeBytes": 212000,
-                "url": "/files/01M9ZKAFDEWT1CBDPYB52VN7ME",
+                "url": "/files/01MA5AS53TR90Y8HNK46BYDND6",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -339,6 +340,7 @@
             "accountName": null,
             "nextAttachmentNumber": 2,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -351,6 +353,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -366,7 +369,7 @@
         },
         "stackParent": null,
         "question": {
-            "taskId": "fjypdtea",
+            "taskId": "s4rqdaj3",
             "expiresAt": "2026-03-09T09:30:00+00:00",
             "questions": [
                 {
@@ -508,7 +511,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "daxckah0": "message-89079764-f041-395d-9c37-d1d2bed08f98"
+            "02y847wa": "message-89079764-f041-395d-9c37-d1d2bed08f98"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -607,6 +610,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -619,6 +623,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -629,7 +637,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -642,6 +650,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

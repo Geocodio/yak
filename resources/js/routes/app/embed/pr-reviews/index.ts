@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
 * @route '/app/embed/pr-reviews'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
 * @route '/app/embed/pr-reviews'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
 * @route '/app/embed/pr-reviews'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewFeedbackController::__invoke
-* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:23
+* @see app/Http/Controllers/PrReviews/PrReviewFeedbackController.php:27
 * @route '/app/embed/pr-reviews'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:26
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 export const show = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -60,7 +60,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:26
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show.url = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions) => {
@@ -86,7 +86,7 @@ show.url = (args: { repoSlug: string | number, prNumber: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:26
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show.get = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -96,7 +96,7 @@ show.get = (args: { repoSlug: string | number, prNumber: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\PrReviews\PrReviewForPrController::show
-* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:26
+* @see app/Http/Controllers/PrReviews/PrReviewForPrController.php:27
 * @route '/app/embed/pr-reviews/{repoSlug}/{prNumber}'
 */
 show.head = (args: { repoSlug: string | number, prNumber: string | number } | [repoSlug: string | number, prNumber: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({

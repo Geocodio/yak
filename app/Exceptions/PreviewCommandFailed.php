@@ -6,8 +6,9 @@ use Illuminate\Contracts\Debug\ShouldntReport;
 use RuntimeException;
 
 /**
- * A repository's own preview command (cold_start, checkout_refresh or
- * .yak/preview.sh) exited non-zero. The person sees it through the preview
- * failure report and the deployment log, so it is not a Yak error to report.
+ * A command from the repository's own preview recipe (cold_start, checkout
+ * refresh, .yak/preview.sh) exited non-zero. That is a fault of the repo,
+ * not of Yak: the person hears about it through the preview repair flow,
+ * so it stays out of the error tracker.
  */
 class PreviewCommandFailed extends RuntimeException implements ShouldntReport {}

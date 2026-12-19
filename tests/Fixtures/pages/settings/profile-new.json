@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -146,6 +147,8 @@
             "email": "priya@example.com",
             "hasUnverifiedEmail": false,
             "directMessagesEnabled": true,
+
+            "defaultThreadVisibility": "team",
             "github": null,
             "emailToYak": {
                 "inboundAddress": "yak@yak.example.test",
@@ -167,6 +170,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

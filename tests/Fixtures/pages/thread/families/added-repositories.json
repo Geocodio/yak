@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -339,6 +340,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -351,6 +353,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -447,6 +450,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -466,7 +470,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "5fb413740a866f654ca5be4f8e61db61",
@@ -482,6 +490,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

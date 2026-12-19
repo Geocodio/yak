@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -453,6 +454,7 @@
             "accountName": "consequatur dolor",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -472,6 +474,7 @@
                 "startedAt": "2026-03-02T09:30:31+00:00",
                 "isRunning": true
             },
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -639,6 +642,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -658,7 +662,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
     "version": "068b47ba9ba7e2011fbfc1d5472d6907",
@@ -674,6 +682,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -732,24 +741,6 @@
                     "sequence": 5,
                     "type": "turn",
                     "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 6,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "da2be513-0ba6-4ef2-b48f-da9e96014480",
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "thread",
-                    "data": {
                         "status": "open",
                         "sandboxState": "none",
                         "runnerState": "idle",
@@ -761,8 +752,8 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 8,
-                    "type": "thread",
+                    "sequence": 6,
+                    "type": "message.state",
                     "data": {
                         "status": "open",
                         "sandboxState": "none",
@@ -771,6 +762,24 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "thread",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 8,
+                    "type": "thread",
+                    "data": {
+                        "uuid": "77c9e552-6f3a-4b33-9fed-cd8d8788ad19",
+                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },

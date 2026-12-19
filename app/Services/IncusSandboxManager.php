@@ -15,10 +15,12 @@ use App\Models\YakTask;
 use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\ProcessResult as ProcessResultOf;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 
 /**
  * Manages Incus system containers for sandboxed task execution.
@@ -179,9 +181,15 @@ class IncusSandboxManager implements SandboxShell
         // for each stdout/stderr buffer flush — used by deployment refresh
         // to stream live progress into deployment_logs while long-running
         // builds (docker build, composer install, etc.) are still running.
-        return $output !== null
-            ? $process->run($cmd, $output)
-            : $process->run($cmd);
+        // A signal from outside (a stop of the host or the container) ends the client like any failed command,
+        // with exit code 128 + signal, so callers mark the step failed instead of losing it to an exception.
+        try {
+            return $output !== null
+                ? $process->run($cmd, $output)
+                : $process->run($cmd);
+        } catch (ProcessSignaledException $e) {
+            return new ProcessResultOf($e->getProcess());
+        }
     }
 
     /**

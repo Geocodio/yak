@@ -153,12 +153,38 @@ test.describe('Stop', () => {
     });
 });
 
+test.describe('steer or queue while Yak works', () => {
+    test('steers by default, and sends a queued message for after the turn once Queue is picked', async ({ yak, page }) => {
+        await yak.open('thread/composer/running');
+        const input = page.getByTestId('thread-composer-input');
+
+        await expect(page.getByTestId('thread-send')).toHaveText('Steer');
+        await input.fill('Use the staging bucket');
+        await page.getByTestId('thread-send').click();
+        expect((await yak.waitForSent('POST', messages)).body).toMatchObject({ message: 'Use the staging bucket', delivery: 'steer' });
+
+        await page.getByTestId('composer-mode').click();
+        await page.getByTestId('composer-mode-queue').click();
+        await expect(page.getByTestId('thread-send')).toHaveText('Queue');
+        await input.fill('Then update the docs');
+        await page.getByTestId('thread-send').click();
+        expect((await yak.waitForSent('POST', messages, 2)).body).toMatchObject({ message: 'Then update the docs', delivery: 'after_turn' });
+    });
+
+    test('has no picker while Yak is idle', async ({ yak, page }) => {
+        await yak.open('thread/composer/idle');
+
+        await expect(page.getByTestId('thread-send')).toHaveText('Send');
+        await expect(page.getByTestId('composer-mode')).toHaveCount(0);
+    });
+});
+
 test.describe('the working bar', () => {
     test('says Yak is working and for how long, above the composer', async ({ yak, page }) => {
         await yak.open('thread/composer/running');
 
-        // The page opens at the time it was saved, twenty minutes into the turn.
-        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 20m \d{2}s$/);
+        // The page opens at the time it was saved; the clock counts from when the agent started, nineteen minutes earlier.
+        await expect(page.getByTestId('thread-working-bar')).toHaveText(/^Yak is working · 19m \d{2}s$/);
     });
 
     test('is not there while Claude is idle', async ({ yak, page }) => {

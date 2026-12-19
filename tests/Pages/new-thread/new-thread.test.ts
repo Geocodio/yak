@@ -49,6 +49,23 @@ test.describe('ready to start', () => {
         });
     }
 
+    test('starts the visibility switch on the default and sends the pick', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.defaultVisibility = 'private';
+        });
+        yak.answer('POST', '/threads', () => {});
+
+        await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('start-private-note')).toContainText('Only you can see this thread.');
+
+        await page.getByTestId('start-visibility-team').click();
+
+        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
+        await description(page).fill('Try another cache');
+        await page.getByTestId('start-thread-submit').click();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ visibility: 'team' });
+    });
+
     test('keeps the prompt, repos and mode in the browser and clears them once the thread starts', async ({ yak, page }) => {
         const stored = () => page.evaluate(() => localStorage.getItem('yak.newThreadDraft'));
         yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
@@ -323,7 +340,7 @@ test.describe('while the repository is being set up', () => {
 test.describe('in the new-thread dialog', () => {
     test('shows the add-a-repository state and closes it with Not now', async ({ yak, page }) => {
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null };
+            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null, defaultVisibility: 'team' };
         });
 
         await page.getByTestId('new-thread').click();
@@ -336,7 +353,7 @@ test.describe('in the new-thread dialog', () => {
     test('opens the account dialog in place from the connect-an-account state', async ({ yak, page }) => {
         const ready = await yak.open('new-thread/ready');
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo };
+            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo, defaultVisibility: 'team' };
         });
 
         await page.getByTestId('new-thread').click();

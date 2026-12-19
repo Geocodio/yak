@@ -4,6 +4,8 @@ namespace App;
 
 use App\Contracts\SandboxShell;
 use App\Models\YakTask;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 /**
@@ -16,6 +18,31 @@ use RuntimeException;
  */
 class GitOperations
 {
+    /**
+     * Git errors that come from a brief network blip (a DNS lookup or connection that timed out) and clear by
+     * themselves.
+     */
+    private const string TRANSIENT_NETWORK_ERROR = '/Could not resolve host|Connection timed out|Failed to connect to|Operation timed out|Temporary failure in name resolution|Connection reset by peer|early EOF/i';
+
+    /**
+     * Runs a git command in a sandbox, and runs it again, up to three times in all, while it fails with a
+     * network error that clears by itself. Any other result, success or not, is returned at once.
+     */
+    public static function runRetryingNetworkErrors(SandboxShell $sandbox, string $containerName, string $command, int $timeout): ProcessResult
+    {
+        foreach ([2, 5] as $waitSeconds) {
+            $result = $sandbox->run($containerName, $command, timeout: $timeout);
+
+            if ($result->successful() || preg_match(self::TRANSIENT_NETWORK_ERROR, $result->errorOutput()) !== 1) {
+                return $result;
+            }
+
+            Sleep::for($waitSeconds)->seconds();
+        }
+
+        return $sandbox->run($containerName, $command, timeout: $timeout);
+    }
+
     /**
      * The branch of a task's first run: from its external id, or from its public id in a public repository, whose
      * branch names hold no ticket or channel id.

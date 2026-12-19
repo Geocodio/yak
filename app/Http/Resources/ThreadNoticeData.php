@@ -43,7 +43,7 @@ final class ThreadNoticeData
     public static function for(Thread $thread, ?User $viewer = null): ?array
     {
         $account = $thread->claudeAccount;
-        $accountName = $account !== null ? $account->name : 'the account';
+        $accountName = $account !== null ? $account->nameFor($viewer) : 'the account';
         $sentenceAccountName = ucfirst($accountName);
         $isOwnerOfAccount = $viewer !== null && $account !== null && $account->owner_user_id === $viewer->id;
         $ownerName = $account?->owner?->name;

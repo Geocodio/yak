@@ -7,8 +7,9 @@ use Illuminate\Support\Facades\Process;
 use RuntimeException;
 
 /**
- * Cuts `walkthrough-preview.gif` out of the rendered mp4: the title card
- * plus the opening of the first shot (spec §8). GitHub renders a GIF
+ * Cuts `walkthrough-preview.gif` out of the rendered mp4: the opening of
+ * the cut plus the opening of the first shot (spec §8); the cut now opens
+ * on its first shot, so the two ranges are one. GitHub renders a GIF
  * inline in a PR body, so a reviewer sees motion without leaving the PR —
  * as long as it stays under camo's size limit, which the cap enforces.
  */

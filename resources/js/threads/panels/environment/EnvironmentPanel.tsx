@@ -7,6 +7,7 @@ import { isWithoutRepository } from '@/threads/workspaceRepository';
 import { LinksGroup } from './LinksGroup';
 import { OverviewGroup } from './OverviewRow';
 import { PeopleGroup } from './PeopleGroup';
+import { ReviewsGroup } from './ReviewsGroup';
 import { SourceGroup } from './SourceGroup';
 import { StatusGroup } from './StatusGroup';
 import { useThreadEnvironment } from './useThreadEnvironment';
@@ -46,6 +47,7 @@ export function EnvironmentPanel(props: PanelProps) {
                         </p>
                     )}
                 </OverviewGroup>
+                <ReviewsGroup thread={thread} reviews={props.reviews} />
                 <VideoGroup {...props} />
                 {thread.hasRepository && <SharedFilesGroup {...props} />}
                 <FoldGroup {...props} environment={null} />
@@ -57,6 +59,7 @@ export function EnvironmentPanel(props: PanelProps) {
         <div data-testid="environment-panel">
             <StatusGroup {...props} />
             {!isWithoutRepository(props.thread) && <LinksGroup {...props} environment={environment} onChanged={reload} />}
+            <ReviewsGroup thread={thread} reviews={props.reviews} />
             <SourceGroup {...props} environment={environment} />
             <VideoGroup {...props} />
             {thread.hasRepository && <SharedFilesGroup {...props} />}

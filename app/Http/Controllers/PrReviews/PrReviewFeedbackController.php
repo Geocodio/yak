@@ -4,9 +4,13 @@ namespace App\Http\Controllers\PrReviews;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\PrReviewInProgressData;
+use App\Http\Resources\ReviewTuningData;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewCommentReaction;
+use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
+use App\Services\ReviewFindings\ReviewRatings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -31,6 +35,7 @@ class PrReviewFeedbackController extends Controller
         $sort = $request->string('sort', 'submitted_at')->toString();
         $dir = $request->string('dir', 'desc')->toString() === 'asc' ? 'asc' : 'desc';
         $tab = $request->string('tab', 'all')->toString();
+        $tab = $tab === 'suggestions' && $request->user()?->isAdmin() !== true ? 'all' : $tab;
 
         $sortColumn = in_array($sort, self::SORTABLE_COLUMNS, true) ? $sort : 'submitted_at';
 
@@ -39,6 +44,8 @@ class PrReviewFeedbackController extends Controller
             'inProgress' => fn () => PrReviewInProgressData::list($repo),
             'stats' => fn () => $this->stats(),
             'reviewerStats' => fn () => $this->reviewerStats(),
+            // Only an admin can answer a suggestion, so only an admin is sent them.
+            'tuning' => fn (): ?array => $request->user()?->isAdmin() === true ? ReviewTuningData::forAdmin() : null,
             'filters' => [
                 'repo' => $repo,
                 'severity' => $severity,
@@ -71,6 +78,7 @@ class PrReviewFeedbackController extends Controller
      *     category: string,
      *     thumbsUp: int,
      *     thumbsDown: int,
+     *     downReasons: list<array{label: string, count: int}>,
      * }>>
      */
     private function paginatedComments(
@@ -103,6 +111,8 @@ class PrReviewFeedbackController extends Controller
         /** @var LengthAwarePaginator<int, PrReviewComment> $comments */
         $comments = $query->paginate(50);
 
+        $reasons = $this->downReasons(array_map(fn (PrReviewComment $comment): int => $comment->id, $comments->items()));
+
         $comments = $comments->through(fn (PrReviewComment $comment): array => [
             'id' => $comment->id,
             'repoSlug' => $comment->review?->repo,
@@ -114,25 +124,64 @@ class PrReviewFeedbackController extends Controller
             'category' => $comment->category,
             'thumbsUp' => $comment->thumbs_up,
             'thumbsDown' => $comment->thumbs_down,
+            'downReasons' => $reasons[$comment->id] ?? [],
         ]);
 
         return Inertia::scroll($comments)->matchOn('data.id');
     }
 
     /**
+     * The reasons people gave for a thumbs down, per comment.
+     *
+     * @param  array<int, int>  $commentIds
+     * @return array<int, list<array{label: string, count: int}>>
+     */
+    private function downReasons(array $commentIds): array
+    {
+        $ratings = PrReviewRating::query()
+            ->where('value', 'down')
+            ->whereNotNull('reason')
+            ->whereIn('pr_review_finding_id', PrReviewFinding::query()->whereIn('pr_review_comment_id', $commentIds)->select('id'))
+            ->with('finding:id,pr_review_comment_id')
+            ->get();
+
+        $byComment = [];
+
+        foreach ($ratings as $rating) {
+            $commentId = $rating->finding?->pr_review_comment_id;
+            $label = PrReviewRating::REASONS[(string) $rating->reason] ?? null;
+
+            if ($commentId !== null && $label !== null) {
+                $byComment[$commentId][$label] = ($byComment[$commentId][$label] ?? 0) + 1;
+            }
+        }
+
+        return array_map(fn (array $counts): array => array_map(fn (string $label, int $count): array => ['label' => $label, 'count' => $count], array_keys($counts), $counts), $byComment);
+    }
+
+    /**
+     * Comment counts are already one vote per person and finding (see {@see ReviewRatings::refreshComment()}); the
+     * findings that have no GitHub comment, rated in Yak only, are added to them.
+     *
      * @return array{reviews: int, suggestions: int, thumbsUpRate: float, mostDownvotedCategory: ?string}
      */
     private function stats(): array
     {
+        $unposted = PrReviewFinding::query()->whereNull('pr_review_comment_id')->whereHas('ratings')->get(['id', 'category']);
+        $tally = app(ReviewRatings::class)->tally($unposted->modelKeys());
+        $downByCategory = PrReviewComment::where('thumbs_down', '>', 0)->selectRaw('category, SUM(thumbs_down) as total')->groupBy('category')->pluck('total', 'category')->map(fn (mixed $total): int => (int) $total)->all();
+
+        foreach ($unposted as $finding) {
+            $downByCategory[$finding->category] = ($downByCategory[$finding->category] ?? 0) + ($tally[$finding->id]['down'] ?? 0);
+        }
+
+        arsort($downByCategory);
+
         return [
             'reviews' => PrReview::count(),
             'suggestions' => PrReviewComment::where('is_suggestion', true)->count(),
-            'thumbsUpRate' => $this->computeThumbsUpRate(),
-            'mostDownvotedCategory' => PrReviewComment::where('thumbs_down', '>', 0)
-                ->selectRaw('category, SUM(thumbs_down) as total')
-                ->groupBy('category')
-                ->orderByDesc('total')
-                ->value('category'),
+            'thumbsUpRate' => $this->computeThumbsUpRate($tally),
+            'mostDownvotedCategory' => ($top = array_key_first(array_filter($downByCategory))) === null ? null : (string) $top,
         ];
     }
 
@@ -153,15 +202,19 @@ class PrReviewFeedbackController extends Controller
             ]);
     }
 
-    private function computeThumbsUpRate(): float
+    /**
+     * @param  array<int, array{up: int, down: int}>  $unpostedTally  votes on findings that have no comment
+     */
+    private function computeThumbsUpRate(array $unpostedTally): float
     {
-        $total = PrReviewComment::where(fn (Builder $q) => $q->where('thumbs_up', '>', 0)->orWhere('thumbs_down', '>', 0))->count();
+        $total = PrReviewComment::where(fn (Builder $q) => $q->where('thumbs_up', '>', 0)->orWhere('thumbs_down', '>', 0))->count() + count($unpostedTally);
 
         if ($total === 0) {
             return 0.0;
         }
 
-        $positive = PrReviewComment::where('thumbs_up', '>', 0)->whereColumn('thumbs_up', '>=', 'thumbs_down')->count();
+        $positive = PrReviewComment::where('thumbs_up', '>', 0)->whereColumn('thumbs_up', '>=', 'thumbs_down')->count()
+            + count(array_filter($unpostedTally, fn (array $votes): bool => $votes['up'] > 0 && $votes['up'] >= $votes['down']));
 
         return round(($positive / $total) * 100, 1);
     }

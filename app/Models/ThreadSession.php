@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $session_id
  * @property string|null $parent_session_id
  * @property ThreadSessionKind $kind
- * @property array{input: int, cacheRead: int, cacheCreation: int}|null $context_usage Input side of the session's latest assistant message; null until one is measured.
+ * @property array{input: int, cacheRead: int, cacheCreation: int}|null $context_usage Input side of the session's latest assistant message, or what a compaction left; null until one is measured.
+ * @property array{threshold: int|null, enabled: bool, model: string|null}|null $auto_compact When Claude Code compacts the session on its own, as the runner last read it; null until read.
  */
 class ThreadSession extends Model
 {
@@ -29,7 +30,7 @@ class ThreadSession extends Model
      */
     protected function casts(): array
     {
-        return ['kind' => ThreadSessionKind::class, 'context_usage' => 'array'];
+        return ['kind' => ThreadSessionKind::class, 'context_usage' => 'array', 'auto_compact' => 'array'];
     }
 
     /**

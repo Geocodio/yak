@@ -5,7 +5,7 @@ import type { Script } from '../v3/types.ts';
 
 const REVIEW_CHECKLIST = `
 Editor pass — answer these three before shooting:
-  1. Does the intro say what changed, in the reviewer's language?
+  1. Does the first shot show the change itself, with no warm-up?
   2. Does every shot show something the diff touched?
   3. Would a reviewer know where to look in each shot?
 `;

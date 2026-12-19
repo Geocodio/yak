@@ -1,0 +1,1601 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "thread01",
+                    "title": "Export usage as CSV",
+                    "repo": "acme/app",
+                    "step": null,
+                    "status": "running",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [
+                        {
+                            "number": 214,
+                            "url": "https://github.com/acme/app/pull/214",
+                            "state": "open",
+                            "ciStatus": "none",
+                            "repo": "acme/app",
+                            "additions": null,
+                            "deletions": null,
+                            "changedFiles": null,
+                            "review": {
+                                "tone": "fail",
+                                "mustFix": 1,
+                                "activity": null
+                            }
+                        }
+                    ],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "working",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 1
+                    }
+                ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "loading",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 2,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "thread01",
+            "name": "at-quia",
+            "title": "Export usage as CSV",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [
+                {
+                    "repo": "acme/app",
+                    "role": "changes",
+                    "setupStatus": "ready"
+                }
+            ],
+            "pullRequestCount": 1,
+            "isOwner": false,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "destroyed",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": true,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "thread01",
+                        "title": "Export usage as CSV",
+                        "kind": "general",
+                        "url": null,
+                        "state": "destroyed",
+                        "canRestore": true,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true,
+                                "hasApi": false
+                            }
+                        ]
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": null,
+                        "path": "/",
+                        "isDefault": true,
+                        "hasApi": false
+                    }
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": {
+            "number": 214,
+            "url": "https://github.com/acme/app/pull/214",
+            "state": "open"
+        },
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport thread01",
+            "link": "yak://teleport/thread01",
+            "hasDevices": false,
+            "runningTurn": true,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "turn-message-1",
+                "channelCard": null,
+                "review": null,
+                "answeredQuestions": null,
+                "noteSet": null,
+                "decision": null,
+                "uuid": "3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2101",
+                "text": "Address the review feedback on #214",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": null,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": "opus",
+                "effort": null,
+                "state": "pending",
+                "canEditText": false,
+                "intent": "address_review",
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Address the review feedback on #214</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "working",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "autoCompact": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-5": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": {
+                "steps": 0,
+                "limit": null,
+                "canAddSteps": false,
+                "stepsToAdd": 300,
+                "startedAt": "2026-03-02T09:11:00+00:00",
+                "isRunning": true
+            },
+            "conflicts": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-5": "Opus 5.5",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.5",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "current"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 1,
+            "stepCount": 11,
+            "attempts": null,
+            "durationSeconds": 393,
+            "costUsd": 3.7299,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": "2026-03-02T09:27:00+00:00",
+            "completedAt": "2026-03-02T09:30:00+00:00",
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": true,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": false,
+            "moveTargets": [],
+            "canRequestReview": true,
+            "canRetryRender": false
+        },
+        "card": null,
+        "actionRuns": [],
+        "accessRequests": null,
+        "ciChecks": null,
+        "publicReview": null,
+        "turnAnchors": [],
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "working",
+                "stepsThisTurn": 0,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "isPausedForUpdate": false,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "sendRun": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [
+            {
+                "number": 214,
+                "url": "https://github.com/acme/app/pull/214",
+                "state": "open",
+                "ciStatus": "none",
+                "repo": "acme/app",
+                "additions": null,
+                "deletions": null,
+                "changedFiles": null
+            }
+        ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 214,
+                        "repo": "acme/app",
+                        "url": "https://github.com/acme/app/pull/214",
+                        "headSha": "a41c9e2000000000000000000000000000000000",
+                        "title": "Export usage as CSV",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "reviewed",
+                    "skip": null,
+                    "round": 1,
+                    "scope": "full",
+                    "reviewedSha": "a41c9e2000000000000000000000000000000000",
+                    "isBehindHead": false,
+                    "verdict": "Changes needed",
+                    "counts": {
+                        "mustFix": 1,
+                        "shouldFix": 1,
+                        "questions": 2,
+                        "nits": 1
+                    },
+                    "findings": {
+                        "open": 5,
+                        "addressed": 0,
+                        "total": 5,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": {
+                        "level": "careful",
+                        "reasons": [
+                            {
+                                "code": "must_fix",
+                                "text": "A review raised a must-fix finding."
+                            }
+                        ]
+                    },
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": null,
+                    "runLogUrl": "/pr-reviews/for/acme/app/214",
+                    "canRequestReview": true,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": {
+                        "tone": "fail",
+                        "mustFix": 1,
+                        "activity": null
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "key": "214-review-1",
+                    "kind": "review_posted",
+                    "at": "2026-03-02T09:30:00+00:00",
+                    "pullRequest": {
+                        "number": 214,
+                        "url": "https://github.com/acme/app/pull/214",
+                        "repo": "acme/app"
+                    },
+                    "sha": "a41c9e2000000000000000000000000000000000",
+                    "isFollowUp": false,
+                    "verdict": "Changes needed",
+                    "verdictTone": "fail",
+                    "summaryHtml": "<p>Two things to fix.</p>\n",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "totalFindings": 4,
+                    "findings": [
+                        {
+                            "id": 1,
+                            "severity": "must_fix",
+                            "isQuestion": false,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 41,
+                            "body": "Export loads every `usage_days` row into memory.",
+                            "proof": "reproduced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "id": 3,
+                            "severity": "should_fix",
+                            "isQuestion": false,
+                            "file": "resources/js/pages/Usage/Index.tsx",
+                            "line": 88,
+                            "body": "Export stays enabled while the download runs.",
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "id": 4,
+                            "severity": "consider",
+                            "isQuestion": false,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 30,
+                            "body": "Use the shared header list.",
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "id": 2,
+                            "severity": "should_fix",
+                            "isQuestion": true,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 19,
+                            "body": "Should the export name the file after the team or the date range?",
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        }
+                    ],
+                    "added": 0,
+                    "withdrawn": 0,
+                    "failure": null
+                }
+            ],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/app/pull/214",
+                        "number": 214,
+                        "repo": "acme/app",
+                        "openItems": 5,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": true,
+                "plan": {
+                    "runId": 1,
+                    "at": "2026-03-02T09:27:00+00:00",
+                    "isRunning": true,
+                    "tier": "careful",
+                    "closedNote": null,
+                    "pullRequests": [
+                        {
+                            "number": 214,
+                            "repo": "acme/app"
+                        }
+                    ],
+                    "items": [
+                        {
+                            "id": 1,
+                            "key": "finding:1",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "fixing",
+                            "source": "yak",
+                            "authorLogin": null,
+                            "severity": "must_fix",
+                            "isQuestion": false,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 41,
+                            "findingId": 1,
+                            "summary": "Stream the export instead of loading every row.",
+                            "status": "fixed",
+                            "why": null,
+                            "sha": "c81d2e4",
+                            "canTakeOff": false,
+                            "reply": null
+                        },
+                        {
+                            "id": 2,
+                            "key": "finding:3",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "fixing",
+                            "source": "yak",
+                            "authorLogin": null,
+                            "severity": "should_fix",
+                            "isQuestion": false,
+                            "file": "resources/js/pages/Usage/Index.tsx",
+                            "line": 88,
+                            "findingId": 3,
+                            "summary": "Disable Export while the download runs.",
+                            "status": "queued",
+                            "why": null,
+                            "sha": null,
+                            "canTakeOff": true,
+                            "reply": null
+                        },
+                        {
+                            "id": 3,
+                            "key": "finding:4",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "handled",
+                            "source": "yak",
+                            "authorLogin": null,
+                            "severity": "consider",
+                            "isQuestion": false,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 30,
+                            "findingId": 4,
+                            "summary": "Use the shared header list.",
+                            "status": "handled",
+                            "why": "Left as is: the shared list has no usage columns yet.",
+                            "sha": null,
+                            "canTakeOff": false,
+                            "reply": null
+                        },
+                        {
+                            "id": 4,
+                            "key": "finding:5",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "asking",
+                            "source": "deep",
+                            "authorLogin": null,
+                            "severity": "should_fix",
+                            "isQuestion": true,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 24,
+                            "findingId": 5,
+                            "summary": "Does any team export more than a million rows a month?",
+                            "status": "asking",
+                            "why": null,
+                            "sha": null,
+                            "canTakeOff": false,
+                            "reply": null
+                        },
+                        {
+                            "id": 5,
+                            "key": "finding:2",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "asking",
+                            "source": "yak",
+                            "authorLogin": null,
+                            "severity": "should_fix",
+                            "isQuestion": true,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 19,
+                            "findingId": 2,
+                            "summary": "Name the file after the team or the date range?",
+                            "status": "asking",
+                            "why": null,
+                            "sha": null,
+                            "canTakeOff": false,
+                            "reply": null
+                        },
+                        {
+                            "id": 6,
+                            "key": "thread:1",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "teammates",
+                            "source": "teammate",
+                            "authorLogin": "priya-shah",
+                            "severity": null,
+                            "isQuestion": false,
+                            "file": "routes/web.php",
+                            "line": 212,
+                            "findingId": null,
+                            "summary": "Add a policy check on the export route.",
+                            "status": "fixed",
+                            "why": null,
+                            "sha": "c81d2e4",
+                            "canTakeOff": false,
+                            "reply": {
+                                "body": "Added `can:view,team` to the route in c81d2e4.",
+                                "status": "ready",
+                                "error": null,
+                                "canPost": true
+                            }
+                        },
+                        {
+                            "id": 7,
+                            "key": "thread:2",
+                            "pullRequest": {
+                                "number": 214,
+                                "repo": "acme/app"
+                            },
+                            "group": "teammates",
+                            "source": "teammate",
+                            "authorLogin": "sam-lee",
+                            "severity": null,
+                            "isQuestion": false,
+                            "file": null,
+                            "line": null,
+                            "findingId": null,
+                            "summary": "Keep the old CSV columns for one release.",
+                            "status": "wont_fix",
+                            "why": "The old columns were removed in #201.",
+                            "sha": null,
+                            "canTakeOff": false,
+                            "reply": {
+                                "body": "The old columns went away in #201, so there is nothing left to keep.",
+                                "status": "failed",
+                                "error": "The review thread is resolved.",
+                                "canPost": true
+                            }
+                        }
+                    ]
+                },
+                "questions": {
+                    "id": 1,
+                    "version": 2,
+                    "canAnswer": true,
+                    "steps": [
+                        {
+                            "id": "s1",
+                            "label": "#214 · File name",
+                            "question": "What should the export file be called?",
+                            "found": "Every export downloads as usage.csv.",
+                            "why": "Finance downloads one file a month, and identical names overwrite each other.",
+                            "recommendation": "It keeps months apart.",
+                            "isNew": false,
+                            "removedReason": null,
+                            "multiSelect": false,
+                            "options": [
+                                {
+                                    "label": "Team and date range",
+                                    "example": "acme-usage-2026-11.csv",
+                                    "description": "Each month gets its own file.",
+                                    "recommended": true
+                                },
+                                {
+                                    "label": "Team only",
+                                    "example": "acme-usage.csv",
+                                    "description": "Monthly downloads still collide.",
+                                    "recommended": false
+                                }
+                            ],
+                            "answer": null,
+                            "draft": null,
+                            "finding": {
+                                "id": 2,
+                                "severity": "should_fix",
+                                "source": "fast",
+                                "isQuestion": true,
+                                "file": "app/Exports/UsageCsv.php",
+                                "line": 19,
+                                "proof": null,
+                                "bodyHtml": "<p>Should the export name the file after the team or the date range?</p>\n",
+                                "pullRequest": {
+                                    "number": 214,
+                                    "repo": "acme/app"
+                                }
+                            }
+                        },
+                        {
+                            "id": "s2",
+                            "label": "#214 · Volume",
+                            "question": "Does any team export more than a million rows a month?",
+                            "found": "The export builds the whole file while the person waits.",
+                            "why": "Above a million rows the download times out.",
+                            "recommendation": null,
+                            "isNew": true,
+                            "removedReason": null,
+                            "multiSelect": false,
+                            "options": [
+                                {
+                                    "label": "No, keep it a download",
+                                    "example": "",
+                                    "description": "",
+                                    "recommended": true
+                                },
+                                {
+                                    "label": "Yes, queue it",
+                                    "example": "",
+                                    "description": "",
+                                    "recommended": false
+                                }
+                            ],
+                            "answer": null,
+                            "draft": null,
+                            "finding": {
+                                "id": 5,
+                                "severity": "should_fix",
+                                "source": "deep",
+                                "isQuestion": true,
+                                "file": "app/Http/Controllers/UsageExportController.php",
+                                "line": 24,
+                                "proof": null,
+                                "bodyHtml": "<p>Does any team export more than a million rows a month?</p>\n",
+                                "pullRequest": {
+                                    "number": 214,
+                                    "repo": "acme/app"
+                                }
+                            }
+                        },
+                        {
+                            "id": "s3",
+                            "label": "#214 · Old export",
+                            "question": "Keep the old export link?",
+                            "found": null,
+                            "why": null,
+                            "recommendation": null,
+                            "isNew": false,
+                            "removedReason": "Priya resolved the thread on GitHub.",
+                            "multiSelect": false,
+                            "options": [
+                                {
+                                    "label": "Keep it",
+                                    "example": "",
+                                    "description": "",
+                                    "recommended": true
+                                },
+                                {
+                                    "label": "Remove it",
+                                    "example": "",
+                                    "description": "",
+                                    "recommended": false
+                                }
+                            ],
+                            "answer": null,
+                            "draft": null,
+                            "finding": null
+                        }
+                    ]
+                },
+                "rounds": [
+                    {
+                        "id": 1,
+                        "at": "2026-03-02T08:30:00+00:00",
+                        "pullRequest": {
+                            "number": 214,
+                            "repo": "acme/app",
+                            "url": "https://github.com/acme/app/pull/214"
+                        },
+                        "tier": "careful",
+                        "state": "requested",
+                        "sha": "b72d4f1",
+                        "testsPassed": true,
+                        "fixed": 3,
+                        "skipped": 1,
+                        "open": 1,
+                        "isQuick": false
+                    }
+                ]
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/app/pull/214",
+                    "number": 214,
+                    "repo": "acme/app",
+                    "items": [
+                        {
+                            "key": "finding:1",
+                            "findingId": 1,
+                            "stepId": null,
+                            "severity": "must_fix",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 41,
+                            "sentence": "Export loads every `usage_days` row into memory.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "fixed",
+                            "reason": null,
+                            "sha": "c81d2e4",
+                            "commitUrl": "https://github.com/acme/app/pull/214/commits/c81d2e4000000000000000000000000000000000",
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": "reproduced",
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:2",
+                            "findingId": 2,
+                            "stepId": "s1",
+                            "severity": "should_fix",
+                            "category": "Correctness",
+                            "isQuestion": true,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 19,
+                            "sentence": "Should the export name the file after the team or the date range?",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "decide",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:3",
+                            "findingId": 3,
+                            "stepId": null,
+                            "severity": "should_fix",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "resources/js/pages/Usage/Index.tsx",
+                            "line": 88,
+                            "sentence": "Export stays enabled while the download runs.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "queued",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:5",
+                            "findingId": 5,
+                            "stepId": "s2",
+                            "severity": "should_fix",
+                            "category": "Correctness",
+                            "isQuestion": true,
+                            "source": "deep",
+                            "authorLogin": null,
+                            "file": "app/Http/Controllers/UsageExportController.php",
+                            "line": 24,
+                            "sentence": "Does any team export more than a million rows a month?",
+                            "foundIn": {
+                                "kind": "deep",
+                                "round": 1
+                            },
+                            "state": "decide",
+                            "reason": null,
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "finding:4",
+                            "findingId": 4,
+                            "stepId": null,
+                            "severity": "consider",
+                            "category": "Correctness",
+                            "isQuestion": false,
+                            "source": "yak",
+                            "authorLogin": null,
+                            "file": "app/Exports/UsageCsv.php",
+                            "line": 30,
+                            "sentence": "Use the shared header list.",
+                            "foundIn": {
+                                "kind": "round",
+                                "round": 1
+                            },
+                            "state": "left",
+                            "reason": "Left as is: the shared list has no usage columns yet.",
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": null,
+                            "proof": null,
+                            "rating": {
+                                "value": null,
+                                "reason": null,
+                                "note": null,
+                                "github": null,
+                                "postsToGitHub": false
+                            }
+                        },
+                        {
+                            "key": "thread:1",
+                            "findingId": null,
+                            "stepId": null,
+                            "severity": null,
+                            "category": null,
+                            "isQuestion": false,
+                            "source": "teammate",
+                            "authorLogin": "priya-shah",
+                            "file": "routes/web.php",
+                            "line": 212,
+                            "sentence": "Add a policy check on the export route.",
+                            "foundIn": {
+                                "kind": "github",
+                                "round": null
+                            },
+                            "state": "fixed",
+                            "reason": null,
+                            "sha": "c81d2e4",
+                            "commitUrl": "https://github.com/acme/app/pull/214/commits/c81d2e4000000000000000000000000000000000",
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": {
+                                "body": "Added `can:view,team` to the route in c81d2e4.",
+                                "status": "ready"
+                            },
+                            "proof": null,
+                            "rating": null
+                        },
+                        {
+                            "key": "thread:2",
+                            "findingId": null,
+                            "stepId": null,
+                            "severity": null,
+                            "category": null,
+                            "isQuestion": false,
+                            "source": "teammate",
+                            "authorLogin": "sam-lee",
+                            "file": null,
+                            "line": null,
+                            "sentence": "Keep the old CSV columns for one release.",
+                            "foundIn": {
+                                "kind": "github",
+                                "round": null
+                            },
+                            "state": "wont_fix",
+                            "reason": "The old columns were removed in #201.",
+                            "sha": null,
+                            "commitUrl": null,
+                            "confirmedInRound": null,
+                            "answer": null,
+                            "reply": {
+                                "body": "The old columns went away in #201, so there is nothing left to keep.",
+                                "status": "failed"
+                            },
+                            "proof": null,
+                            "rating": null
+                        }
+                    ],
+                    "rounds": [
+                        {
+                            "key": "r1",
+                            "kind": "round",
+                            "number": 1,
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "sha": "a41c9e2",
+                            "scope": "full",
+                            "state": "done",
+                            "verdict": "Changes needed",
+                            "summary": "Two things to fix.",
+                            "counts": {
+                                "found": 4,
+                                "mustFix": 1,
+                                "shouldFix": 1,
+                                "nits": 1,
+                                "questions": 1,
+                                "confirmed": 0,
+                                "proved": 0,
+                                "withdrawn": 0
+                            },
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848"
+                        }
+                    ],
+                    "commits": [
+                        {
+                            "sha": "c81d2e4",
+                            "url": "https://github.com/acme/app/pull/214/commits/c81d2e4000000000000000000000000000000000",
+                            "at": "2026-03-02T09:30:00+00:00",
+                            "itemKeys": [
+                                "finding:1",
+                                "thread:1"
+                            ]
+                        }
+                    ],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null
+    },
+    "url": "/threads/thread01",
+    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/thread01/events": {
+            "events": [
+                {
+                    "sequence": 1,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "24991e3f053d"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 2,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "e820471530f5"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 3,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "c718691e0537"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "latestSequence": 3,
+            "source": "database"
+        },
+        "/threads/thread01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": {
+                "number": 214,
+                "url": "https://github.com/acme/app/pull/214",
+                "state": "open"
+            },
+            "deployment": null,
+            "account": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [
+                {
+                    "id": 1,
+                    "repo": "acme/app",
+                    "role": "changes",
+                    "path": "/home/yak/extras/widgets",
+                    "setupStatus": "ready",
+                    "setupError": null,
+                    "setupOutput": null,
+                    "addedBy": null,
+                    "addedAt": "2026-03-02T09:30:00+00:00",
+                    "isDatasetAttached": false,
+                    "canMakeContextOnly": false
+                }
+            ],
+            "notUploadedDirectories": []
+        },
+        "/threads/thread01/diff": {
+            "diff": null
+        },
+        "/threads/thread01/stack": {
+            "rootId": "thread01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 1,
+                "costUsd": 0,
+                "activeHours": 0.05,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": true,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

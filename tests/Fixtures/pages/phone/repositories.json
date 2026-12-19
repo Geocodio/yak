@@ -58,7 +58,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 2
+            "observationsNew": 2,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -143,6 +144,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -187,6 +189,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

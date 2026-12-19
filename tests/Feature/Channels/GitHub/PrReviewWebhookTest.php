@@ -7,6 +7,7 @@ use App\Jobs\RunYakReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
+use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
@@ -482,4 +483,68 @@ it('stores a review task for a pull request with a very long multibyte descripti
 
     expect(strlen($task->fresh()->context))->toBeGreaterThan(65535)
         ->and(json_decode($task->fresh()->context, true)['body'])->toBe($body);
+});
+
+/**
+ * @param  array<string, mixed>  $overrides
+ */
+function postOpenedPullRequest(int $number, array $overrides = []): void
+{
+    $payload = [
+        'action' => 'opened',
+        'pull_request' => array_replace_recursive([
+            'html_url' => "https://github.com/acme/api/pull/{$number}",
+            'draft' => false,
+            'user' => ['login' => 'alex', 'id' => TEST_GITHUB_PERSON_ID],
+            'head' => ['ref' => 'x', 'sha' => 'head-' . $number, 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+            'number' => $number, 'title' => '', 'body' => '',
+        ], $overrides),
+        'repository' => ['full_name' => 'acme/api'],
+    ];
+
+    test()->postJson('/webhooks/github', $payload, [
+        'X-GitHub-Event' => 'pull_request',
+        'X-Hub-Signature-256' => signGhPayload(json_encode($payload)),
+    ])->assertOk();
+}
+
+it('records why a Yak-authored pull request was not reviewed when self review is off', function () {
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
+    config()->set('yak.pr_review.self_review_enabled', false);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+
+    postOpenedPullRequest(3, ['user' => ['login' => 'yak-bot[bot]']]);
+
+    $skip = PrReviewSkip::sole();
+    expect($skip->pr_url)->toBe('https://github.com/acme/api/pull/3')
+        ->and($skip->repo)->toBe('acme/api')
+        ->and($skip->pr_number)->toBe(3)
+        ->and($skip->head_sha)->toBe('head-3')
+        ->and($skip->code)->toBe('yak_authored_self_review_off')
+        ->and($skip->reason)->toBe('Yak-authored, self-review off')
+        ->and(YakTask::count())->toBe(0);
+});
+
+it('records a skipped draft and clears the record once the pull request is reviewed', function () {
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+
+    postOpenedPullRequest(8, ['draft' => true]);
+
+    expect(PrReviewSkip::sole()->code)->toBe('draft');
+
+    postOpenedPullRequest(8, ['draft' => false]);
+
+    expect(PrReviewSkip::count())->toBe(0)
+        ->and(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
+});
+
+it('keeps one skip record per pull request and records the latest reason', function () {
+    Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
+    Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+
+    postOpenedPullRequest(8, ['draft' => true]);
+    postOpenedPullRequest(8, ['head' => ['repo' => ['full_name' => 'someone/api']]]);
+
+    expect(PrReviewSkip::sole()->code)->toBe('fork');
 });

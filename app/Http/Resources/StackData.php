@@ -112,7 +112,7 @@ final class StackData
             'limit' => self::limit($root),
             'maxChildren' => (int) config('yak.threads.max_children'),
             'models' => app(ClaudeModelCatalog::class)->families(),
-            'parentAccountName' => $root->claudeAccount?->name,
+            'parentAccountName' => $root->claudeAccount?->nameFor($viewer),
             'usage' => [
                 'turnCount' => $usage['turnCount'],
                 'costUsd' => $usage['costUsd'],

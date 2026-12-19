@@ -795,6 +795,7 @@ function runLevelTwoReviewWithPriorFinding(string $status): array
     app()->instance(ReviewOutputParser::class, $parser);
     $github->shouldReceive('listReviewThreads')->andReturn([['is_resolved' => $status === ParsedPriorFinding::STATUS_FIXED, 'comment_database_ids' => [777]]]);
     $github->shouldReceive('replyToReviewComment')->andReturn(['id' => 5]);
+    $github->shouldReceive('resolveReviewThreadsOf');
     $github->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'docs/guide.md', 'status' => 'added', 'patch' => "@@ -0,0 +1 @@\n+Docs"]]);
     $github->shouldReceive('listPullRequestCommits')->andReturn([]);
     $github->shouldReceive('getPullRequestOrFail')->andReturn(approvalLivePullRequest('head'));

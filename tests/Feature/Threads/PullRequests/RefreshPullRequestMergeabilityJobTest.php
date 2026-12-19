@@ -108,6 +108,16 @@ it('skips an open row that has no pull request number on a default branch push',
     Queue::assertNotPushed(fn (RefreshPullRequestMergeabilityJob $job) => $job->prNumber === 0);
 });
 
+it('dispatches for the pull requests based on a pushed branch that is not the default one', function () {
+    Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
+    ThreadRepository::factory()->for(Thread::factory()->create())->withPullRequest(43)->create(['repo' => 'acme-app', 'pull_request_base_branch' => 'release/2']);
+
+    postMergeabilityWebhook('push', ['ref' => 'refs/heads/release/2', 'after' => 'def', 'repository' => ['full_name' => 'acme/app']]);
+
+    Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, 1);
+    Queue::assertPushed(fn (RefreshPullRequestMergeabilityJob $job) => $job->prNumber === 43);
+});
+
 it('ignores a push to another branch', function () {
     Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
 

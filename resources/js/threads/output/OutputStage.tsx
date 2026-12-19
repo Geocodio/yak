@@ -288,7 +288,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     };
     const pinned = useMemo(() => shownNotes.filter((note) => output.rects[String(note.id)] != null), [shownNotes, output.rects]);
 
-    const save = async (body: string, isSentNow: boolean): Promise<void> => {
+    const save = async (body: string, isSentNow: boolean, files: File[]): Promise<void> => {
         if (draft === null) {
             return;
         }
@@ -296,9 +296,9 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         const { anchor } = draft;
 
         if (target.kind === 'shared_file') {
-            await notes.add({ body, surface: 'shared_file', anchor: { artifactId: target.artifactId, version: draft.version, yakId: anchor.id, selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null } }, isSentNow);
+            await notes.add({ body, surface: 'shared_file', anchor: { artifactId: target.artifactId, version: draft.version, yakId: anchor.id, selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null } }, isSentNow, files);
         } else {
-            await notes.add({ body, surface: 'app', anchor: { app: target.app, path: appPath(output.location, target.path), selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null, frameWidth: Math.round(frame?.clientWidth ?? 0), rect: draft.rect } }, isSentNow);
+            await notes.add({ body, surface: 'app', anchor: { app: target.app, path: appPath(output.location, target.path), selector: anchor.selector, tag: anchor.tag, text: anchor.text, elementPath: anchor.path ?? null, frameWidth: Math.round(frame?.clientWidth ?? 0), rect: draft.rect } }, isSentNow, files);
         }
 
         setDraft(null);
@@ -356,7 +356,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
                         <div className="output-pinned" style={boxStyle(draftRect, output.scroll)} />
                         <span ref={setDraftSlot} style={boxStyle(draftRect, output.scroll)} aria-hidden />
                         <FloatingBox anchor={draftSlot}>
-                            <NoteEditor label={`New note · ${elementLabel(draft.anchor)}`} canSendNow onSave={save} onCancel={() => setDraft(null)} onBodyChange={(body) => liveLayer.sendDraft({ kind: 'element', element: draft.anchor }, body)} />
+                            <NoteEditor label={`New note · ${elementLabel(draft.anchor)}`} canSendNow canAttach onSave={save} onCancel={() => setDraft(null)} onBodyChange={(body) => liveLayer.sendDraft({ kind: 'element', element: draft.anchor }, body)} />
                         </FloatingBox>
                     </>
                 )}

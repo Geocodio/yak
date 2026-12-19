@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { CircleAlert, CircleCheck, CircleX } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleX, LoaderCircle } from 'lucide-react';
 import type { ThreadMilestone } from '@/types/threads';
 
 const TONE: Record<ThreadMilestone['tone'], { icon: typeof CircleCheck | null; className: string }> = {
@@ -7,6 +7,7 @@ const TONE: Record<ThreadMilestone['tone'], { icon: typeof CircleCheck | null; c
     ok: { icon: CircleCheck, className: 'text-ok' },
     warn: { icon: CircleAlert, className: 'text-warn' },
     bad: { icon: CircleX, className: 'text-fail' },
+    running: { icon: LoaderCircle, className: 'animate-spin text-info motion-reduce:animate-none' },
 };
 
 const PILL = 'inline-flex items-center gap-[5px] rounded-pill bg-panel-2 py-[3px] pr-[9px] pl-1.5 text-[12px] text-muted';

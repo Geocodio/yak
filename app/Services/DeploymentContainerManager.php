@@ -459,7 +459,9 @@ class DeploymentContainerManager
         if ($result->exitCode() !== 0) {
             $message = "Command failed in container {$container} (phase={$phase}): {$result->errorOutput()}";
 
-            throw in_array($phase, ['cold_start', 'refresh'], true) ? new PreviewCommandFailed($message) : new RuntimeException($message);
+            throw in_array($phase, ['cold_start', 'refresh'], true)
+                ? new PreviewCommandFailed($message)
+                : new RuntimeException($message);
         }
     }
 

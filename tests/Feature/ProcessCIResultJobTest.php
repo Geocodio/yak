@@ -585,6 +585,19 @@ test('a failure of optional checks only is a pass even while a newer run owns th
     expect(PendingSteeringMessage::query()->count())->toBe(0);
 });
 
+test('a failure while the run is still running is queued for that run instead of retrying', function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'org/my-repo']);
+    $task = YakTask::factory()->running()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-RUNNING', 'source' => 'manual', 'attempts' => 1]);
+
+    (new ProcessCIResultJob($task, false, 'Build failed'))->handle();
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Running)
+        ->and($task->fresh()->attempts)->toBe(1)
+        ->and(PendingSteeringMessage::where('root_task_id', $task->id)->where('source', 'ci')->value('text'))->toContain('Build failed');
+    Queue::assertNotPushed(RetryYakJob::class);
+});
+
 test('first failure sets task status to retrying and increments attempts', function () {
     Queue::fake();
 

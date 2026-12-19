@@ -12,6 +12,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\CaptureAppNoteScreenshotJob;
 use App\Models\Artifact;
 use App\Models\PendingSteeringMessage;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadApiResponse;
@@ -24,7 +25,9 @@ use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadShowChanged;
+use App\Support\AttachmentNumbering;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -56,13 +59,15 @@ class ThreadNotes
 
     /**
      * Stores a ready note under the thread row lock: the author joins the thread's people first, so the note carries
-     * their colour, and the next number comes from the thread, so a removed number is never reused.
+     * their colour, and the next number comes from the thread, so a removed number is never reused. Files go with the
+     * note and stay out of the conversation until the note is sent.
      *
      * @param  array{repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, lines: list<string>}|array{artifactId: string, version: int, yakId: ?string, selector: string, tag: string, text: string, elementPath?: ?string}|array{app?: ?string, path: string, selector: string, tag: string, text: string, elementPath?: ?string, frameWidth: int, rect: array{x: float|int|string, y: float|int|string, width: float|int|string, height: float|int|string}}|array{responseId: string}  $anchor
+     * @param  list<UploadedFile>  $files
      *
      * @throws ThreadActionRefused
      */
-    public function add(Thread $thread, User $author, string $body, NoteSurface $surface, array $anchor): ThreadNote
+    public function add(Thread $thread, User $author, string $body, NoteSurface $surface, array $anchor, array $files = []): ThreadNote
     {
         $startedSharedWork = false;
         $stored = $this->storedAnchor($thread, $surface, $anchor);
@@ -103,6 +108,14 @@ class ThreadNotes
         });
 
         $this->publisher->flush();
+
+        if ($files !== []) {
+            $taskId = $thread->headTask()?->id;
+
+            foreach ($files as $file) {
+                TaskAttachment::storeUpload($file, ['yak_task_id' => $taskId, 'context' => TaskAttachment::CONTEXT_NOTE, 'thread_note_id' => $note->id, 'uploaded_by_user_id' => $author->id]);
+            }
+        }
 
         if ($startedSharedWork) {
             ThreadShowChanged::publish($thread->id);
@@ -204,12 +217,14 @@ class ThreadNotes
      * steers Claude, never answers its question and never clears the sender's draft. Under the thread lock a send key
      * that was seen before moves no note, so a repeat never marks a note readied in between as sent; a send the thread
      * refuses, or one that stored no request, puts its notes back to ready. With `$only` the set is that one note: "Send now".
+     * The files of the notes go with the request, labelled after the conversation's earlier files.
      *
      * @throws ThreadActionRefused
      */
     public function send(Thread $thread, User $sender, string $sendKey, ?ThreadNote $only = null): ThreadMessageResult
     {
-        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey, $only): ?array {
+        $attachmentIds = [];
+        $card = ShortLockWait::threadTransaction(function () use ($thread, $sendKey, $only, &$attachmentIds): ?array {
             Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 
             if (ThreadNote::query()->where('thread_id', $thread->id)->where('send_key', $sendKey)->exists() || $this->requestExists($thread, $sendKey)) {
@@ -225,8 +240,10 @@ class ThreadNotes
             }
 
             ThreadNote::query()->whereKey($ready->modelKeys())->update(['state' => NoteState::Sent, 'send_key' => $sendKey, 'sent_at' => now()]);
+            $references = $this->labelAttachments($thread, $ready);
+            $attachmentIds = array_keys($references);
 
-            return NoteSetText::card($ready);
+            return NoteSetText::card($ready, $references);
         });
 
         if ($card === null) {
@@ -242,7 +259,7 @@ class ThreadNotes
                 intent: null,
                 sendKey: $sendKey,
                 delivery: MessageDelivery::AfterTurn,
-                storeAttachments: null,
+                storeAttachments: $attachmentIds === [] ? null : fn (ThreadTurnMessage|PendingSteeringMessage $message) => $this->moveAttachments($thread, $attachmentIds, $message),
                 noteSet: $card,
             ));
         } catch (ThreadActionRefused $refusal) {
@@ -263,6 +280,53 @@ class ThreadNotes
         }
 
         return $result;
+    }
+
+    /**
+     * Labels the files of the notes being sent after every file the conversation already has, in note order, and
+     * answers with each file's label by its id. A set sent again after its turn failed gets fresh labels.
+     *
+     * @param  Collection<int, ThreadNote>  $notes
+     * @return array<int, array{noteId: int, reference: string}>
+     */
+    private function labelAttachments(Thread $thread, Collection $notes): array
+    {
+        $attachments = TaskAttachment::query()->withoutGlobalScopes()->whereIn('thread_note_id', $notes->pluck('id'))->orderBy('id')->get(['id', 'thread_note_id', 'mime_type']);
+
+        if ($attachments->isEmpty()) {
+            return [];
+        }
+
+        $number = $thread->tasks()->exists() ? AttachmentNumbering::nextNumberFor($thread->messagesRootTask()->conversation()) : 1;
+        $byNote = $attachments->groupBy('thread_note_id');
+        $references = [];
+
+        foreach ($notes as $note) {
+            foreach ($byNote->get($note->id) ?? [] as $attachment) {
+                $reference = ($attachment->isImage() ? 'Image' : 'File') . ' #' . $number++;
+                TaskAttachment::query()->withoutGlobalScopes()->whereKey($attachment->id)->update(['reference' => $reference]);
+                $references[$attachment->id] = ['noteId' => $note->id, 'reference' => $reference];
+            }
+        }
+
+        return $references;
+    }
+
+    /**
+     * Puts the files of a sent set on the request it became, the way a message's own files are kept, so the turn that
+     * reads the set stages them and the conversation shows them under it.
+     *
+     * @param  list<int>  $attachmentIds
+     */
+    private function moveAttachments(Thread $thread, array $attachmentIds, ThreadTurnMessage|PendingSteeringMessage $message): void
+    {
+        if (! $message->exists) {
+            return;
+        }
+
+        TaskAttachment::query()->withoutGlobalScopes()->whereKey($attachmentIds)->update($message instanceof ThreadTurnMessage
+            ? ['context' => TaskAttachment::CONTEXT_REQUEST, 'yak_task_id' => $thread->headTask()?->id, 'thread_turn_message_id' => $message->id, 'pending_steering_message_id' => null]
+            : ['context' => TaskAttachment::CONTEXT_REQUEST, 'thread_turn_message_id' => null, 'pending_steering_message_id' => $message->id]);
     }
 
     /**
@@ -422,6 +486,8 @@ class ThreadNotes
         $this->assertIsAuthor($note, $actor);
         $this->assertChanged($this->changeable($note)->delete());
         Cache::put($this->undoKey($note->thread_id, $note->id), $note->getAttributes(), self::UNDO_SECONDS);
+        // The prune of a removed note's files counts the undo window from here.
+        TaskAttachment::query()->withoutGlobalScopes()->where('thread_note_id', $note->id)->update(['updated_at' => now()]);
 
         $this->publishChange($note->thread_id);
     }

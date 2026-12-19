@@ -447,6 +447,18 @@ test.describe('the confetti', () => {
         await expect(page.getByTestId('merged-summary')).toContainText('Merged by Ana Silva');
     });
 
+    test('fires when the pull request is merged outside Yak while the page is open', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(0);
+
+        yak.props.familyPullRequests[0].state = 'merged';
+        yak.props.pullRequest.state = 'merged';
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'merged-on-github' });
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
+    });
+
     test('is not fired for a merge that was already done when the page loaded', async ({ yak, page }) => {
         await yak.open('thread/pull-request-menu/merged');
         await openMenu(page);

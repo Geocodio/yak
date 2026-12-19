@@ -19,6 +19,7 @@ class YakPersonality
         'expiry' => 'This one timed out. ⏰',
         'reminder' => 'Still waiting on you: {context} ⏰',
         'cancelled' => '{context} 🛑',
+        'tuning-suggestions' => '{context}',
     ];
 
     public static function generate(NotificationType $type, string $context): string
