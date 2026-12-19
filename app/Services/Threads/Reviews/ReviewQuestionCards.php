@@ -300,10 +300,10 @@ class ReviewQuestionCards
         if ($hasOwnWords || $this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
             try {
                 $this->deliverAsMessage($thread, $person, $card, $sentIds);
-            } catch (ThreadActionRefused $refusal) {
+            } catch (Throwable $exception) {
                 $this->unsend($card, $person, $sentIds, $before);
 
-                throw $refusal;
+                throw $exception;
             }
         } else {
             foreach ($this->openPullRequestUrls($thread) as $url) {
@@ -316,7 +316,8 @@ class ReviewQuestionCards
 
     /**
      * The sent answers no fix turn has taken yet, as the text of the turn's prompt and as the card the conversation
-     * shows, with where to mark them delivered once the turn has started. Null when there are none.
+     * shows, with where to mark them delivered once the turn has started. Null when there are none. An answer in a
+     * person's own words is never among them.
      *
      * @return array{text: string, answeredQuestions: array<string, mixed>, delivered: array<int, list<string>>}|null
      */
@@ -327,7 +328,7 @@ class ReviewQuestionCards
 
         foreach ($this->sentCards($thread) as $card) {
             foreach ($card->currentSteps() as $step) {
-                if (($step['sentAt'] ?? null) !== null && ($step['deliveredAt'] ?? null) === null && ($pullRequestNumber === null || $step['pr'] === null || $step['pr'] === $pullRequestNumber)) {
+                if (($step['sentAt'] ?? null) !== null && ($step['deliveredAt'] ?? null) === null && blank($step['answer']['other'] ?? null) && ($pullRequestNumber === null || $step['pr'] === null || $step['pr'] === $pullRequestNumber)) {
                     $steps[] = $step;
                     $delivered[$card->id][] = $step['id'];
                 }

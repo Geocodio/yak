@@ -368,3 +368,14 @@ it('sends an answer in a person\'s own words as their message, never into a turn
     expect(PendingSteeringMessage::query()->where('text', 'like', '%tell the team%')->sole()->author_user_id)->toBe($this->jane->id)
         ->and(app(ReviewQuestionCards::class)->undelivered($this->thread))->toBeNull();
 });
+
+it('gives the answer back to the person when sending fails for any reason', function (): void {
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andThrow(new RuntimeException('database gone'));
+
+    expect(fn () => sendAnswerDuringFixTurn($this, ['choices' => [], 'other' => 'Stream it, and tell the team']))->toThrow(RuntimeException::class);
+
+    $card = ReviewQuestionCard::query()->sole();
+    expect($card)->state->toBe('open')->and($card->steps[0]['sentAt'])->toBeNull()
+        ->and($card->drafts[(string) $this->jane->id]['s1']['other'])->toBe('Stream it, and tell the team')
+        ->and(app(ReviewQuestionCards::class)->undelivered($this->thread))->toBeNull();
+});
