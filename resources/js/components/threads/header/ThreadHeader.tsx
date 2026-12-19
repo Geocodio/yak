@@ -30,6 +30,7 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
+import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -308,10 +309,11 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         )}
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
-                    {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent. */}
-                    {parent !== null && (
+                    {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent, and a public repo its badge. */}
+                    {(parent !== null || isPublicRepo) && (
                         <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted lg:hidden" data-testid="thread-header-phone-meta">
-                            <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
+                            {parent !== null && <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>}
+                            {isPublicRepo && <PublicRepoHeaderBadge />}
                         </div>
                     )}
                     <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">

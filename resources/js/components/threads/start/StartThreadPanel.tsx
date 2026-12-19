@@ -21,6 +21,8 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     autoFocus?: boolean;
     /** Drops the composer's own card edge, for a host that already draws one. */
     isEmbedded?: boolean;
+    /** Shown in a bottom sheet, with a wide Start button pinned to its bottom. */
+    isSheet?: boolean;
     /** A request dropped into the composer by an example chip. */
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */

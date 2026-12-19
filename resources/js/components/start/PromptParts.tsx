@@ -18,8 +18,8 @@ export function PromptKeys() {
     );
 }
 
-/** The button that sends a prompt. While it works it keeps its colour and shows a spinner. */
-export function PromptButton({ isBusy, disabled, children, ...props }: { isBusy: boolean; children: ReactNode } & Omit<ComponentProps<'button'>, 'type' | 'className'>) {
+/** The button that sends a prompt. While it works it keeps its colour and shows a spinner. A wide one fills the bottom of a sheet. */
+export function PromptButton({ isBusy, isWide = false, disabled, children, ...props }: { isBusy: boolean; isWide?: boolean; children: ReactNode } & Omit<ComponentProps<'button'>, 'type' | 'className'>) {
     return (
         <button
             type="button"
@@ -27,6 +27,7 @@ export function PromptButton({ isBusy, disabled, children, ...props }: { isBusy:
             aria-busy={isBusy || undefined}
             className={cn(
                 'inline-flex h-[34px] items-center gap-1.5 whitespace-nowrap rounded-[10px] pl-[11px] pr-[13px] text-[13px] font-semibold tracking-[-0.005em] transition-[transform,filter,background-color] duration-150 motion-reduce:transition-none max-sm:h-10',
+                isWide && 'h-11 w-full justify-center rounded-[12px] text-[14px] max-sm:h-11',
                 disabled && !isBusy
                     ? 'cursor-not-allowed bg-hair text-faint'
                     : 'bg-accent text-accent-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(0,0,0,0.16)] hover:brightness-[1.07] active:translate-y-px active:scale-[0.98] active:brightness-95 disabled:cursor-progress',
