@@ -6,6 +6,7 @@ use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\TeammateReviewSync;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -296,4 +297,26 @@ it('does nothing for a pull request no thread holds any more', function () {
     runReviewThreadSync();
 
     expect(PrTeammateReviewThread::count())->toBe(0);
+});
+
+it('stores the numeric GitHub id of authors, and none for a bot', function () {
+    holdPullRequestInThread();
+    User::factory()->create(['github_id' => 7001]);
+    $thread = graphqlThread('PRRT_1', ['comments' => ['nodes' => [['author' => ['login' => 'Sam-Dev', '__typename' => 'User', 'databaseId' => 7001]]]]]);
+    $thread['comments']['nodes'][] = ['databaseId' => 601, 'body' => 'Bot says.', 'url' => null, 'diffHunk' => null, 'createdAt' => '2026-12-16T11:00:00Z', 'author' => ['login' => 'sam-dev', '__typename' => 'Bot', 'databaseId' => 7001], 'pullRequestReview' => null];
+    fakeReviewFetch([$thread], [
+        ['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc'],
+        ['id' => 501, 'state' => 'CHANGES_REQUESTED', 'body' => 'Beep.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'Bot'], 'commit_id' => 'abc'],
+    ]);
+
+    runReviewThreadSync();
+
+    $stored = PrTeammateReviewThread::sole();
+    $reviews = PrTeammateReview::orderBy('github_review_id')->get();
+    expect($stored->author_github_id)->toBe(7001)
+        ->and($stored->author_permitted)->toBeTrue()
+        ->and(array_column($stored->comments, 'authorId'))->toBe([7001, null])
+        ->and(array_column($stored->comments, 'authorType'))->toBe(['User', 'Bot'])
+        ->and($reviews->pluck('author_github_id')->all())->toBe([7001, null])
+        ->and($reviews->pluck('author_permitted')->all())->toBe([true, false]);
 });

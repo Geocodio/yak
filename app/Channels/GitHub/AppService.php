@@ -2329,7 +2329,7 @@ GRAPHQL;
      * Every review thread of a pull request with its comments, for storing what reviewers said. Throws when GitHub
      * cannot answer, so an outage is never stored as a pull request without feedback.
      *
-     * @return list<array{id: string, isResolved: bool, isOutdated: bool, resolvedBy: ?string, path: ?string, line: ?int, comments: list<array{id: int, author: string, body: string, url: ?string, diffHunk: ?string, createdAt: ?string, reviewId: ?int, reviewState: ?string}>}>
+     * @return list<array{id: string, isResolved: bool, isOutdated: bool, resolvedBy: ?string, path: ?string, line: ?int, comments: list<array{id: int, author: string, authorId: ?int, authorType: ?string, body: string, url: ?string, diffHunk: ?string, createdAt: ?string, reviewId: ?int, reviewState: ?string}>}>
      */
     public function listReviewThreadsWithComments(int $installationId, string $repoSlug, int $prNumber): array
     {
@@ -2356,7 +2356,7 @@ GRAPHQL;
                   url
                   diffHunk
                   createdAt
-                  author { login }
+                  author { login __typename ... on User { databaseId } ... on Bot { databaseId } }
                   pullRequestReview { databaseId state }
                 }
               }
@@ -2403,6 +2403,8 @@ GRAPHQL;
                     'comments' => array_values(array_map(fn (array $comment): array => [
                         'id' => (int) $comment['databaseId'],
                         'author' => (string) ($comment['author']['login'] ?? 'ghost'),
+                        'authorId' => isset($comment['author']['databaseId']) ? (int) $comment['author']['databaseId'] : null,
+                        'authorType' => isset($comment['author']['__typename']) ? (string) $comment['author']['__typename'] : null,
                         'body' => (string) ($comment['body'] ?? ''),
                         'url' => isset($comment['url']) ? (string) $comment['url'] : null,
                         'diffHunk' => isset($comment['diffHunk']) ? (string) $comment['diffHunk'] : null,

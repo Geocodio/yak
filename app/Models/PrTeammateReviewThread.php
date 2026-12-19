@@ -18,6 +18,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $github_comment_id the first comment of the thread
  * @property int|null $github_review_id the review that comment belongs to
  * @property string $author_login
+ * @property int|null $author_github_id numeric GitHub id; a row without one starts nothing
+ * @property bool|null $author_permitted the verdict at the last sync, for display only
  * @property string|null $review_state state of that review: approved, changes_requested, commented
  * @property string $body
  * @property string|null $file_path
@@ -27,7 +29,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $is_resolved
  * @property bool $is_outdated
  * @property string|null $resolved_by_login
- * @property list<array{id: int, author: string, body: string, url: string|null, createdAt: string|null}> $comments
+ * @property list<array{id: int, author: string, authorId?: int|null, authorType?: string|null, authorPermitted?: bool|null, body: string, url: string|null, createdAt: string|null}> $comments
  * @property CarbonImmutable|null $commented_at
  * @property CarbonImmutable|null $last_commented_at
  */
@@ -44,6 +46,7 @@ class PrTeammateReviewThread extends Model
     protected function casts(): array
     {
         return [
+            'author_permitted' => 'boolean',
             'is_resolved' => 'boolean',
             'is_outdated' => 'boolean',
             'comments' => 'array',

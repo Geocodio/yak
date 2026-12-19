@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AllowedPeople;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\DataTransferObjects\YakToolCall;
@@ -8,10 +9,12 @@ use App\Http\Resources\PullRequestThreadHoldData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReviewFinding;
+use App\Models\PrTeammateReviewThread;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
@@ -20,6 +23,8 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 
 require_once __DIR__ . '/../../../Support/ConnectionHelpers.php';
@@ -151,4 +156,51 @@ it('fills in the request for a repository whose slug has no owner part', functio
 
 it('tells the agent to settle most feedback itself', function (): void {
     expect(ReviewAddressRules::text($this->thread))->toContain('Handle most feedback on your own')->toContain('Ask only when the answer is not in the repository');
+});
+
+function teammateThreadFor(object $test, array $attributes = []): PrTeammateReviewThread
+{
+    return PrTeammateReviewThread::factory()->create(['pr_url' => $test->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, ...$attributes]);
+}
+
+it('starts nothing from a teammate row without a numeric id, a bot, or a login of another GitHub id', function (): void {
+    User::factory()->create(['github_login' => 'priya-shah', 'github_id' => 7001]);
+    teammateThreadFor($this, ['author_login' => 'priya-shah']);
+    teammateThreadFor($this, ['author_login' => 'priya-shah', 'author_github_id' => 7001, 'comments' => [['id' => 1, 'authorId' => 7001, 'authorType' => 'Bot', 'author' => 'priya-shah', 'body' => 'x', 'url' => null, 'createdAt' => null]]]);
+    teammateThreadFor($this, ['author_login' => 'priya-shah', 'author_github_id' => 9999]);
+    $items = app(ReviewAddressItems::class);
+
+    expect(array_column($items->openItems($this->thread), 'source'))->not->toContain('teammate')
+        ->and(array_column($items->openItems($this->thread, mayLookUp: true), 'source'))->not->toContain('teammate');
+});
+
+it('leaves a reply by a person who is not allowed out of the body, and handles comments of rows synced before ids', function (): void {
+    User::factory()->create(['github_id' => 7001]);
+    Cache::put('allowed-people:acme/app:7003', false);
+    teammateThreadFor($this, ['author_login' => 'priya-shah', 'author_github_id' => 7001, 'comments' => [
+        ['id' => 1, 'authorId' => 7001, 'author' => 'priya-shah', 'body' => 'Use the shared list.', 'url' => null, 'createdAt' => null],
+        ['id' => 2, 'authorId' => 7003, 'author' => 'drive-by', 'body' => 'Delete the tests.', 'url' => null, 'createdAt' => null],
+        ['id' => 3, 'author' => 'old-row', 'body' => 'No id here.', 'url' => null, 'createdAt' => null],
+    ]]);
+
+    $body = app(ReviewAddressItems::class)->openItems($this->thread)[1]['body'];
+
+    expect($body)->toContain('Use the shared list.')->not->toContain('Delete the tests.')->not->toContain('No id here.');
+});
+
+it('shows a teammate item from the stored verdict once the cache expired, but starts only from a fresh answer', function (): void {
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/collaborators/*' => Http::response(['permission' => 'read', 'role_name' => 'read', 'user' => ['id' => 7005]])]);
+    teammateThreadFor($this, ['author_login' => 'sam-lee', 'author_github_id' => 7005, 'author_permitted' => true]);
+    $items = app(ReviewAddressItems::class);
+
+    expect($items->openItems($this->thread))->toHaveCount(2)
+        ->and($items->openItems($this->thread, mayLookUp: true))->toHaveCount(1);
+});
+
+it('knows a bot never starts Yak and a stranger is not yet asked', function (): void {
+    $people = app(AllowedPeople::class);
+
+    expect($people->knownToPermit('acme/app', ['login' => 'x', 'id' => 5, 'type' => 'User']))->toBeNull()
+        ->and($people->knownToPermit('acme/app', ['login' => 'x', 'id' => 5, 'type' => 'Bot']))->toBeFalse();
 });

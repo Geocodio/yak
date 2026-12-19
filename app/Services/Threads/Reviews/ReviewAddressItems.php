@@ -2,7 +2,7 @@
 
 namespace App\Services\Threads\Reviews;
 
-use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\AllowedPeople;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PrReviewFinding;
 use App\Models\PrTeammateReview;
@@ -12,14 +12,11 @@ use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
-use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
-use Throwable;
 
 /**
  * The open review feedback of the pull requests a thread holds, and the plan an address turn makes of it: Yak's open
@@ -224,39 +221,20 @@ class ReviewAddressItems
     }
 
     /**
-     * Whether a teammate may start Yak on the repository: a linked Yak account, or write access on GitHub. A page render
-     * reads only what is cached; the address turn may ask GitHub.
+     * Whether a person may start Yak on the repository, by the numeric GitHub id a sync stored. A row without one, and a
+     * bot, never may. Asking GitHub is only for a queued job; a page reads what is known, and falls back to the verdict
+     * the sync stored, which it shows and never acts on.
      */
-    public function mayStartYak(string $repoFullName, string $login, bool $mayLookUp): bool
+    private function mayStart(string $repoFullName, ?int $githubId, string $login, ?string $type, ?bool $storedVerdict, bool $mayLookUp): bool
     {
-        if (User::query()->whereRaw('lower(github_login) = ?', [strtolower($login)])->exists()) {
-            return true;
-        }
-
-        $key = 'review-address-may-start:' . strtolower("{$repoFullName}:{$login}");
-        $cached = Cache::get($key);
-
-        if (is_bool($cached) || ! $mayLookUp) {
-            return $cached === true;
-        }
-
-        $installationId = (int) config('yak.channels.github.installation_id');
-
-        if ($installationId <= 0) {
+        if ($githubId === null || $githubId <= 0) {
             return false;
         }
 
-        try {
-            $verdict = GitHubWriteAccess::grantsWrite(app(AppService::class)->collaboratorPermission($installationId, $repoFullName, $login, isTimeBounded: true));
-        } catch (Throwable $exception) {
-            report($exception);
+        $user = ['login' => $login, 'id' => $githubId, 'type' => $type ?? 'User'];
+        $people = app(AllowedPeople::class);
 
-            return false;
-        }
-
-        Cache::put($key, $verdict, now()->addMinutes(30));
-
-        return $verdict;
+        return $mayLookUp ? $people->permits($repoFullName, $user) : ($people->knownToPermit($repoFullName, $user) ?? $storedVerdict === true);
     }
 
     /**
@@ -289,9 +267,9 @@ class ReviewAddressItems
 
         $settled = ReviewAddressItem::query()->where('pr_url', $pr['url'])->where('source', 'teammate')->whereIn('status', self::SETTLED)->get()->groupBy('item_key');
         $repoFullName = Repository::githubNameFor($pr['repo']);
-        $mayStartByLogin = [];
-        $mayStart = function (string $login) use ($repoFullName, $mayLookUp, &$mayStartByLogin): bool {
-            return $mayStartByLogin[strtolower($login)] ??= $this->mayStartYak($repoFullName, $login, $mayLookUp);
+        $mayStartById = [];
+        $mayStart = function (?int $githubId, string $login, ?string $type, ?bool $storedVerdict) use ($repoFullName, $mayLookUp, &$mayStartById): bool {
+            return $mayStartById[(int) $githubId] ??= $this->mayStart($repoFullName, $githubId, $login, $type, $storedVerdict, $mayLookUp);
         };
 
         foreach (PrTeammateReviewThread::query()->where('pr_url', $pr['url'])->where('is_resolved', false)->orderBy('id')->get() as $teammateThread) {
@@ -299,12 +277,12 @@ class ReviewAddressItems
             // From when the item entered a plan: a comment after that is one Yak has not seen, whenever it settled.
             $lastSettled = $settled->get($key)?->max('created_at');
 
-            if (! $mayStart($teammateThread->author_login)) {
+            if (! $mayStart($teammateThread->author_github_id, $teammateThread->author_login, $teammateThread->comments[0]['authorType'] ?? null, $teammateThread->author_permitted)) {
                 continue;
             }
 
             // Only what people who may start Yak wrote reaches the agent; other replies in the thread are left out.
-            $comments = array_values(array_filter($teammateThread->comments, fn (array $comment): bool => $mayStart($comment['author'])));
+            $comments = array_values(array_filter($teammateThread->comments, fn (array $comment): bool => $mayStart($comment['authorId'] ?? null, $comment['author'], $comment['authorType'] ?? null, $comment['authorPermitted'] ?? null)));
             $lastCommentAt = collect($comments)->pluck('createdAt')->filter()->max();
 
             if ($lastSettled !== null && ($lastCommentAt === null || Carbon::parse($lastCommentAt)->lessThanOrEqualTo($lastSettled))) {
@@ -335,7 +313,7 @@ class ReviewAddressItems
         foreach ($latestByAuthor as $review) {
             $key = "review:{$review->id}";
 
-            if ($review->state !== 'changes_requested' || trim((string) $review->body) === '' || $settled->has($key) || ! $mayStart($review->author_login)) {
+            if ($review->state !== 'changes_requested' || trim((string) $review->body) === '' || $settled->has($key) || ! $mayStart($review->author_github_id, $review->author_login, null, $review->author_permitted)) {
                 continue;
             }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads\PullRequests;
 
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
@@ -25,7 +26,7 @@ class TeammateReviewSync
         'dismissed' => 'dismissed',
     ];
 
-    public function __construct(private readonly AppService $github) {}
+    public function __construct(private readonly AppService $github, private readonly AllowedPeople $allowedPeople) {}
 
     public function sync(string $repoFullName, int $prNumber): void
     {
@@ -47,8 +48,8 @@ class TeammateReviewSync
         $botLogin = $this->github->appBotLogin();
         $prUrl = (string) $row->pull_request_url;
 
-        $this->storeReviews($slug, $prNumber, $prUrl, $reviews, $botLogin);
-        $this->storeThreads($slug, $prNumber, $prUrl, $threads, $botLogin);
+        $this->storeReviews($slug, $repoFullName, $prNumber, $prUrl, $reviews, $botLogin);
+        $this->storeThreads($slug, $repoFullName, $prNumber, $prUrl, $threads, $botLogin);
 
         ThreadPageRevision::bumpForPullRequest($prUrl);
         rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
@@ -57,7 +58,7 @@ class TeammateReviewSync
     /**
      * @param  array<int, array<string, mixed>>  $reviews
      */
-    private function storeReviews(string $slug, int $prNumber, string $prUrl, array $reviews, string $botLogin): void
+    private function storeReviews(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $reviews, string $botLogin): void
     {
         $kept = [];
 
@@ -70,6 +71,7 @@ class TeammateReviewSync
             }
 
             $kept[] = (int) $review['id'];
+            $author = $this->author($repoFullName, $login, data_get($review, 'user.id'), data_get($review, 'user.type'));
 
             PrTeammateReview::query()->updateOrCreate(
                 ['pr_url' => $prUrl, 'github_review_id' => (int) $review['id']],
@@ -77,6 +79,8 @@ class TeammateReviewSync
                     'repo' => $slug,
                     'pr_number' => $prNumber,
                     'author_login' => $login,
+                    'author_github_id' => $author['id'],
+                    'author_permitted' => $author['permitted'],
                     'state' => $state,
                     'body' => (string) ($review['body'] ?? ''),
                     'commit_sha' => isset($review['commit_id']) ? (string) $review['commit_id'] : null,
@@ -92,7 +96,7 @@ class TeammateReviewSync
     /**
      * @param  list<array<string, mixed>>  $threads
      */
-    private function storeThreads(string $slug, int $prNumber, string $prUrl, array $threads, string $botLogin): void
+    private function storeThreads(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $threads, string $botLogin): void
     {
         $kept = [];
 
@@ -106,6 +110,8 @@ class TeammateReviewSync
 
             $kept[] = $thread['id'];
             $last = $comments[count($comments) - 1];
+            $comments = array_map(fn (array $comment): array => [...$comment, ...$this->commentAuthor($repoFullName, $comment['author'], $comment['authorId'], $comment['authorType'])], $comments);
+            $firstAuthor = $this->author($repoFullName, $first['author'], $first['authorId'], $first['authorType']);
 
             PrTeammateReviewThread::query()->updateOrCreate(
                 ['pr_url' => $prUrl, 'github_thread_id' => $thread['id']],
@@ -115,6 +121,8 @@ class TeammateReviewSync
                     'github_comment_id' => $first['id'],
                     'github_review_id' => $first['reviewId'],
                     'author_login' => $first['author'],
+                    'author_github_id' => $firstAuthor['id'],
+                    'author_permitted' => $firstAuthor['permitted'],
                     'review_state' => $first['reviewState'],
                     'body' => $first['body'],
                     'file_path' => $thread['path'],
@@ -127,6 +135,9 @@ class TeammateReviewSync
                     'comments' => array_map(fn (array $comment): array => [
                         'id' => $comment['id'],
                         'author' => $comment['author'],
+                        'authorId' => $comment['authorId'],
+                        'authorType' => $comment['authorType'],
+                        'authorPermitted' => $comment['authorPermitted'],
                         'body' => $comment['body'],
                         'url' => $comment['url'],
                         'createdAt' => $comment['createdAt'],
@@ -138,6 +149,38 @@ class TeammateReviewSync
         }
 
         PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNotIn('github_thread_id', $kept)->delete();
+    }
+
+    /**
+     * @return array{authorId: ?int, authorType: ?string, authorPermitted: ?bool}
+     */
+    private function commentAuthor(string $repoFullName, string $login, ?int $id, ?string $type): array
+    {
+        $author = $this->author($repoFullName, $login, $id, $type);
+
+        return ['authorId' => $author['id'], 'authorType' => $author['authorType'], 'authorPermitted' => $author['permitted']];
+    }
+
+    /**
+     * The numeric id of an author and whether they may start Yak. Asks GitHub when nobody asked lately, which is why
+     * only this queued job does it. The verdict is stored for pages, which show it and never start work from it; a
+     * failed lookup stores nothing. A bot has no id here, so it never matches a person.
+     *
+     * @return array{id: ?int, authorType: ?string, permitted: ?bool}
+     */
+    private function author(string $repoFullName, string $login, mixed $id, mixed $type): array
+    {
+        $isBot = $type === 'Bot';
+        $id = $isBot || ! is_numeric($id) || (int) $id <= 0 ? null : (int) $id;
+        $permitted = false;
+
+        if (! $isBot && $id !== null) {
+            $user = ['login' => $login, 'id' => $id, 'type' => 'User'];
+            $this->allowedPeople->permits($repoFullName, $user);
+            $permitted = $this->allowedPeople->knownToPermit($repoFullName, $user);
+        }
+
+        return ['id' => $id, 'authorType' => is_string($type) ? $type : null, 'permitted' => $permitted];
     }
 
     private function isYak(string $login, string $botLogin): bool
