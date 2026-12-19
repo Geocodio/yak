@@ -61,7 +61,10 @@ export function StartThreadForm({
     initialDescription = '',
     initialPullRequest,
     isEmbedded = false,
+    isSheet = false,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
+    /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
+    isSheet?: boolean;
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -394,7 +397,7 @@ export function StartThreadForm({
     const isStartDisabled = !canSubmit || isStarting;
 
     return (
-        <div data-testid="start-thread-form">
+        <div className={cn(isSheet && 'flex flex-1 flex-col')} data-testid="start-thread-form">
             {follows !== null && (
                 <p className="mb-2 flex min-w-0 items-center gap-1.5 px-1 text-[12.5px] text-muted" data-testid="start-follows">
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
@@ -456,7 +459,7 @@ export function StartThreadForm({
                     <VisibilitySwitch value={visibility} onChange={setPickedVisibility} isLocked={follows?.isPrivate === true} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
-                        {existingThread === null && (
+                        {existingThread === null && !isSheet && (
                             <>
                                 <PromptKeys />
                                 <PromptButton onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-label={isStarting ? 'Starting' : startLabel} aria-describedby={hasSeveralPublic ? 'public-repos-refusal' : undefined} data-testid="start-thread-submit">
@@ -541,6 +544,13 @@ export function StartThreadForm({
                         How multi-repo threads work <ArrowUpRight size={12} aria-hidden="true" />
                     </a>
                 </p>
+            )}
+            {isSheet && existingThread === null && (
+                <div className="sticky bottom-0 mt-auto bg-panel px-3 pt-3 pb-1">
+                    <PromptButton isWide onClick={submit} isBusy={isStarting} disabled={isStartDisabled} aria-describedby={hasSeveralPublic ? 'public-repos-refusal' : undefined} data-testid="start-thread-submit">
+                        {isStarting ? 'Starting...' : startLabel}
+                    </PromptButton>
+                </div>
             )}
         </div>
     );
