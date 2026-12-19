@@ -16,6 +16,7 @@ use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationLedger;
 use App\Services\Automations\AutomationNotice;
 use App\Services\Threads\ThreadStarter;
+use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -41,7 +42,7 @@ it('builds the sections for one person', function () {
 
     expect($content['quiet'])->toBe(['Weekly look' => 3])
         ->and($content['dropped'])->toBe(['Weekly look' => 1])
-        ->and(collect($content['needsYou'])->pluck('text')->implode('|'))->toContain('Waiting for your answer')->toContain('Fix the flaky test')->toContain('runs_per_day')
+        ->and(collect($content['needsYou'])->pluck('text')->implode('|'))->toContain('Waiting for your answer')->toContain('Fix the flaky test')->toContain('Suggests a change to runs per day')
         ->and(collect($content['happened'])->pluck('text')->implode('|'))->toContain('Invites rose by a fifth')->toContain('Started a thread')
         ->and($text)->toContain('## Needs you')->toContain('## What happened')->toContain('## Quiet runs')->toContain('## Dropped events');
 });
@@ -146,6 +147,8 @@ it('holds the digest in a private thread without any agent turn', function () {
 
     $thread = Thread::query()->sole();
     expect($thread->isPrivate())->toBeTrue()->and($thread->owner_user_id)->toBe($this->person->id)
+        ->and($thread->isWorkspaceOnly())->toBeTrue()
+        ->and(ThreadWaits::for(collect([$thread]), $this->person)[$thread->id])->toBeNull()
         ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'entry')->get()->pluck('payload.blocks.0.text')->implode(''))->toContain('Invites rose by a fifth')->toContain('## What happened');
     Queue::assertNothingPushed();
     $this->withoutVite()->actingAs($this->person)->get(route('threads.show', $thread))->assertOk();

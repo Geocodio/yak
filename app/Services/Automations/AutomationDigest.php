@@ -73,7 +73,7 @@ class AutomationDigest
         }
 
         foreach (AutomationSuggestion::query()->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get() as $suggestion) {
-            $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$suggestion->setting}: {$suggestion->why}", 'url' => $link($automations[$suggestion->automation_id])];
+            $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$this->settingLabel($suggestion->setting)}: {$suggestion->why}", 'url' => $link($automations[$suggestion->automation_id])];
         }
 
         foreach (array_filter($automations, fn (Automation $automation): bool => ! $automation->is_active && filled($automation->paused_reason)) as $automation) {
@@ -106,6 +106,19 @@ class AutomationDigest
             'quiet' => $this->countsByName($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Quiet), $automations),
             'dropped' => $this->countsByName(AutomationEvent::query()->whereIn('automation_id', $ids)->where('created_at', '>=', $since)->get()->filter(fn (AutomationEvent $event): bool => filled($event->payload['dropped_reason'] ?? null) && $canOpen($event->repository)), $automations),
         ];
+    }
+
+    /** The names the board gives the settings a run may suggest a change to. */
+    private const array SETTING_LABELS = [
+        'runs_per_day' => 'runs per day', 'daily_limit' => 'runs per day', 'threads_per_run' => 'threads per run', 'open_at_once' => 'threads open at once',
+        'same_work_days' => 'same work again after', 'failure_pause' => 'pause after failures', 'attention_days' => 'pause when unseen',
+        'merge_rate_closed' => 'pause when unmerged', 'merge_rate_window' => 'pause when unmerged', 'event_batch' => 'event runs',
+        'start_mode' => 'starting threads', 'repositories' => 'repositories', 'allowed_writes' => 'what it may change', 'schedule' => 'schedule',
+    ];
+
+    private function settingLabel(string $setting): string
+    {
+        return self::SETTING_LABELS[$setting] ?? str_replace(['_', '.'], ' ', $setting);
     }
 
     /**

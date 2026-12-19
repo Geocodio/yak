@@ -2,6 +2,7 @@
 
 namespace App\Services\Automations;
 
+use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskRunOutcome;
@@ -10,6 +11,7 @@ use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -35,7 +37,7 @@ class AutomationDigestThread
             $thread = Thread::query()->create([
                 'name' => Str::slug($title) . '-' . Str::lower(Str::random(6)),
                 'title' => $title,
-                'repo' => Thread::UNKNOWN_REPOSITORY,
+                'repo' => Repository::workspace()->slug,
                 'kind' => ThreadKind::General,
                 'source' => ThreadSource::Dashboard,
                 'visibility' => ThreadVisibility::Private,
@@ -43,9 +45,12 @@ class AutomationDigestThread
                 'created_by_user_id' => $person->id,
             ]);
 
+            // The workspace holds no repository, so the thread never asks which repository it is for.
+            $thread->repositories()->create(['repo' => $thread->repo, 'role' => RepositoryRole::Primary, 'sandbox_path' => (string) config('yak.sandbox.workspace_path', '/workspace')]);
+
             $task = YakTask::query()->create([
                 'source' => 'automation_digest',
-                'repo' => Thread::UNKNOWN_REPOSITORY,
+                'repo' => $thread->repo,
                 'external_id' => 'DIGEST-' . Str::upper(Str::random(8)),
                 'description' => $title,
                 'mode' => TaskMode::Research,
