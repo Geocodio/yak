@@ -4,13 +4,11 @@ import { expect, test } from '../support/yak.ts';
 const CONTROLLER = 'app/Http/Controllers/UsageExportController.php';
 const RANGE = '/threads/thread01/reviews/214/range';
 
-test('says a review is out of date and opens the commits since it, with the touched findings, from the bar and the conversation', async ({ yak, page }) => {
+test('opens the commits since it, with the touched findings, from the conversation', async ({ yak, page }) => {
     await yak.open('thread/reviews/code-context');
 
-    await expect(page.getByTestId('review-bar-status')).toContainText("New commits since the review.");
-    await expect(page.getByTestId('review-line-214')).toContainText('Out of date');
     await expect(page.getByTestId('review-commits-line')).toContainText("New commits on #214 · after Yak's review");
-    await page.getByTestId('review-bar-view-changes').click();
+    await page.getByTestId('review-commits-view').click();
 
     await expect(page.getByTestId('range-title')).toHaveText("Changes since Yak's review · a41c9e2 → 9f3c1d0 · +4 −2");
     await expect(page.getByTestId('range-commit')).toHaveCount(2);

@@ -51,7 +51,18 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
         case 'checking':
         case 'reviewing': return question ?? (counts.round > 0 ? `Round ${counts.round}` : null);
         case 'deep_waiting': return at === null ? question : `Starts at ${time(at)}`;
-        case 'paused': return at === null ? null : `Resets at ${time(at)}`;
+        case 'paused': {
+            const done = counts.total > 0 ? `${counts.done} of ${counts.total} fixed` : null;
+
+            return at === null ? done : done === null ? `Resets at ${time(at)}` : `${done} · resets at ${time(at)}`;
+        }
+        case 'needs_you':
+            if (counts.stuck > 0) {
+                return counts.questions === 0 && counts.round > 1 ? `Failed in ${counts.round} rounds` : reason;
+            }
+
+            return counts.total > 0 && counts.done === counts.total ? 'Everything else is fixed and checked' : reason;
+        case 'ready': return counts.total > 0 && counts.round > 0 ? `${plural(counts.total, 'item')} settled in ${plural(counts.round, 'round')}` : null;
         case 'unreviewed_commits': return at === null ? null : `Next review at ${time(at)}`;
         case 'reviewed': {
             const first = blockers[0];

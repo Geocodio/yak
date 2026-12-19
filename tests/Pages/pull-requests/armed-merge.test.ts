@@ -42,7 +42,7 @@ test.describe('merge when ready', () => {
         await page.getByTestId('arm-button').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge');
-        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash' });
+        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false });
     });
 
     test('a pull request that can merge now offers it in the method menu', async ({ yak, page }) => {
@@ -79,7 +79,7 @@ test.describe('merge when ready', () => {
         await page.getByTestId('armed-merge-merge_anyway').click();
 
         const sent = await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge');
-        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash' });
+        expect(sent.body).toEqual({ head_sha: HEAD, method: 'squash', tells_only: false });
     });
 
     test('a held merge asks to fix it first, and the card in the thread follows each change live', async ({ yak, page }) => {

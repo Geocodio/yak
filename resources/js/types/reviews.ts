@@ -135,6 +135,10 @@ export type ReviewTabItem = {
     reply: { body: string; status: string } | null;
     proof: 'reproduced' | 'traced' | null;
     rating: FindingRating | null;
+    /** What a person pressed and no turn has finished yet; `option` names the other option they want. */
+    request: { kind: 'fix' | 'revert' | 'option'; option: string | null; byName: string; canUndo: boolean } | null;
+    /** What Yak decided by itself on this item, why, and what else it could have done. */
+    choice: { label: string; reason: string; options: { label: string; description: string }[] } | null;
 };
 
 /** A review round or a deep review. Mirrors `ReviewTabRound`. */

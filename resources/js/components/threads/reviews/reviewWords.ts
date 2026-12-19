@@ -95,18 +95,6 @@ export function placeByTime<Entry>(entries: ReadonlyArray<Entry>, timeOf: (entry
     return index;
 }
 
-const TONE_RANK = { fail: 3, warn: 2, ok: 1 } as const;
-const ACTIVITY_RANK = { limit: 3, running: 2, held: 1 } as const;
-
-/** One chip for several pull requests: the strongest tone, the sum of the must-fix counts, the most urgent activity. */
-export function combineGlyphs(glyphs: (ReviewGlyph | null | undefined)[]): ReviewGlyph | null {
-    const present = glyphs.filter((glyph): glyph is ReviewGlyph => glyph !== null && glyph !== undefined);
-    const tone = present.reduce<ReviewGlyph['tone']>((strongest, glyph) => (glyph.tone !== null && (strongest === null || TONE_RANK[glyph.tone] > TONE_RANK[strongest]) ? glyph.tone : strongest), null);
-    const activity = present.reduce<ReviewGlyph['activity']>((strongest, glyph) => (glyph.activity !== null && (strongest === null || ACTIVITY_RANK[glyph.activity] > ACTIVITY_RANK[strongest]) ? glyph.activity : strongest), null);
-
-    return tone === null && activity === null ? null : { tone, mustFix: present.reduce((sum, glyph) => sum + glyph.mustFix, 0), activity };
-}
-
 function findingCount(count: number): string {
     return `${count} finding${count === 1 ? '' : 's'}`;
 }

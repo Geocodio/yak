@@ -29,3 +29,11 @@ export function answerNote(options: { label: string }[], answer: QuestionAnswer)
 
     return parts.length > 0 ? parts.join('\n\n') : null;
 }
+
+/** A stored answer as the form shows it: the written part stands under Other, or is the note on the picked option. */
+export function answerOf(stored: { choices: string[]; other: string | null } | null): QuestionAnswer {
+    const text = stored?.other ?? '';
+    const hasChoice = (stored?.choices.length ?? 0) > 0;
+
+    return { choices: stored?.choices ?? [], other: hasChoice ? null : text, otherOpen: !hasChoice && text !== '', note: hasChoice ? text : '', noteOpen: hasChoice && text !== '' };
+}

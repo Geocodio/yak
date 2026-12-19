@@ -20,6 +20,14 @@ test('questions and stuck fixes read alone or together', () => {
     assert.equal(words({ key: 'needs_you', counts: { questions: 1, stuck: 2 } })[0], '3 need you');
 });
 
+test('says what is behind a question, a stuck fix, a pause and a clean review', () => {
+    assert.equal(words({ key: 'needs_you', counts: { questions: 1, done: 5, total: 5 } })[1], 'Everything else is fixed and checked');
+    assert.equal(words({ key: 'needs_you', counts: { questions: 1, done: 4, total: 5 } })[1], null);
+    assert.equal(words({ key: 'needs_you', counts: { stuck: 1, round: 3, done: 5, total: 5 } })[1], 'Failed in 3 rounds');
+    assert.equal(words({ key: 'paused', at: '2026-12-19T14:00:00Z', counts: { done: 2, total: 5 } })[1], '2 of 5 fixed · resets at 14:00');
+    assert.equal(words({ key: 'ready', counts: { total: 5, round: 1 } })[1], '5 items settled in 1 round');
+});
+
 test('times come in the words of the reader', () => {
     assert.deepEqual(words({ key: 'paused', at: '2026-12-19T14:00:00Z' }), ['Paused at the usage limit', 'Resets at 14:00']);
     assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['1 commit not reviewed', 'Next review at 14:00']);

@@ -1,22 +1,34 @@
 <?php
 
+use App\Enums\ReviewFailureKind;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageKind;
+use App\Http\Resources\ReviewStatusData;
+use App\Models\Artifact;
+use App\Models\PrReview;
+use App\Models\PrTeammateReview;
+use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewFixTurn;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\Support\SavedPage;
 
 require_once __DIR__ . '/../../Support/ReviewAddressHelpers.php';
 
 /*
- * The pages of addressing review feedback from a thread, with thread reviews on, saved for tests/Pages/reviews/address.test.ts.
+ * The pages of addressing review feedback from a thread, with thread reviews on, saved for tests/Pages/reviews.
  * UPDATE_PAGE_FIXTURES=1 saves them again.
  */
 beforeEach(function (): void {
@@ -96,4 +108,166 @@ it('saves a thread with a quick review that offers Apply, and an applied quick r
     ReviewAddressRound::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => 'https://github.com/acme/app/pull/214', 'tier' => 'quick', 'state' => 'done', 'sha' => '1f2e3d4000000000000000000000000000000000', 'tests_passed' => true, 'fixed_count' => 2, 'skipped_count' => 1, 'created_at' => now()->subHours(2)]);
 
     SavedPage::thread('thread/reviews/address-quick', $this->thread);
+});
+
+/** The page of one review status, with the details the Review tab reads by itself. */
+function saveReviewState(Thread $thread, string $name, string $status): void
+{
+    expect(ReviewStatusData::for(ThreadRepository::query()->where('pull_request_number', 214)->firstOrFail())['key'])->toBe($status);
+
+    SavedPage::thread("thread/reviews/state-{$name}", $thread, ['/threads/thread01/reviews/214/findings' => route('threads.reviews.findings', [$thread, 214, 'repo' => 'acme/app'])]);
+}
+
+/** @param array<string, mixed> $attributes */
+function changeReviewedPullRequest(array $attributes): void
+{
+    ThreadRepository::query()->where('pull_request_number', 214)->update($attributes);
+}
+
+/**
+ * The review of #214 and the turn Yak fixes it with: three fixes, a choice of its own, a request of Priya Shah, and what
+ * the test asks. Each status is the item's status on the plan, or null to leave the item out of the plan.
+ *
+ * @param  array{memory?: string, admin?: string, failed?: string, zone?: string, header?: string}  $statuses
+ * @return array{review: PrReview, run: TaskRun}
+ */
+function reviewWithFixTurn(Thread $thread, array $statuses = [], bool $isRunning = false, bool $isChecked = true): array
+{
+    $sha = 'b72d4f1000000000000000000000000000000000';
+    $url = 'https://github.com/acme/app/pull/214';
+    $review = addressReview(214, ['submitted_at' => now()->subMinutes(20)]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => $isRunning ? 'running' : 'completed', 'started_at' => now()->subMinutes(15), 'finished_at' => $isRunning ? null : now()->subMinutes(8)]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2103', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Fix the review feedback on #214', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'source' => ReviewFixTurn::SOURCE, 'created_at' => now()->subMinutes(15)]);
+
+    $findings = [
+        'memory' => ['must_fix', 'app/Exports/UsageCsv.php', 26, "`UsageCsv` loads every row into memory.\n\n```original\n\$rows = UsageDay::all();\n```\n\n```suggestion\n\$rows = UsageDay::query()->lazy();\n```"],
+        'admin' => ['must_fix', 'routes/exports.php', 58, '`PUT settings/exports` has no admin check.'],
+        'failed' => ['should_fix', 'app/Jobs/ExportJob.php', 81, 'A failed export keeps the state `running`.'],
+        'zone' => ['should_fix', 'app/Exports/UsageCsv.php', 44, 'Dates in the file have no time zone.'],
+    ];
+
+    foreach ($findings as $name => [$severity, $file, $line, $body]) {
+        $status = $statuses[$name] ?? 'fixed';
+        $isConfirmed = $status === 'fixed' && $isChecked;
+        $finding = addressFinding($review, $severity, ['file_path' => $file, 'line_number' => $line, 'body' => $body, ...($isChecked ? ['resolution_status' => $isConfirmed ? 'fixed' : 'untouched'] : [])]);
+        addressPlanItem($run, "finding:{$finding->id}", [
+            'severity' => $severity, 'file_path' => $file, 'line_number' => $line, 'summary' => strtok($body, "\n"), 'status' => $status, 'sha' => $status === 'fixed' ? $sha : null,
+            'why' => $status === 'held' ? 'The test for failed exports still fails after 3 tries.' : null,
+            'choice' => $name === 'zone' && $status === 'fixed' ? ['label' => 'ISO 8601 with the offset', 'reason' => 'Spreadsheets and scripts both read it', 'options' => [['label' => 'The date as the page shows it', 'description' => 'Easier to read, harder to sort']]] : null,
+        ]);
+    }
+
+    $header = $statuses['header'] ?? 'fixed';
+    $thread1 = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'is_resolved' => $header === 'fixed' && $isChecked, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'body' => 'Use the shared header list here.', 'url' => null, 'createdAt' => now()->subMinutes(18)->toIso8601String()]]]);
+    PrTeammateReview::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'state' => 'changes_requested', 'body' => null]);
+    addressPlanItem($run, "thread:{$thread1->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'severity' => null, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'summary' => 'Use the shared header list here.', 'status' => $header, 'sha' => $header === 'fixed' ? $sha : null, ...($header === 'fixed' && $isChecked ? ['reply_body' => 'Fixed in b72d4f1: it uses the shared header list.', 'reply_status' => 'posted'] : [])]);
+
+    if ($isChecked) {
+        addressReview(214, ['verdict' => 'Approve', 'review_scope' => 'incremental', 'github_review_id' => 4402, 'submitted_at' => now()->subMinutes(4)]);
+        changeReviewedPullRequest(['pull_request_requested_reviewers' => json_encode(['priya-shah'])]);
+    }
+
+    changeReviewedPullRequest(['ci_status' => 'passing', 'review_rounds' => 1]);
+
+    return ['review' => $review, 'run' => $run];
+}
+
+/**
+ * Questions of Yak about items of the review, the first with a drawing and a picture on each option.
+ *
+ * @param  array{review: PrReview, run: TaskRun}  $turn
+ */
+function askAboutReview(Thread $thread, array $turn, int $count): void
+{
+    Storage::fake('artifacts');
+    URL::forceRootUrl('http://yak.test');
+    $files = [];
+
+    foreach (['totals' => 'Where the totals differ', 'with' => 'With archived teams', 'without' => 'Active teams only'] as $name => $caption) {
+        Storage::disk('artifacts')->put("shared/{$name}.png", 'png');
+        $files[$name] = [['artifactId' => Artifact::factory()->shared("{$name}.png")->create(['yak_task_id' => $thread->headTask()?->id])->public_id, 'caption' => $caption]];
+    }
+
+    $steps = [];
+
+    foreach (array_slice([
+        ['Archived teams', 'Should the export include archived teams?', 31, 'The totals match the invoice.', [['label' => 'Include them', 'description' => 'The totals match the invoice', 'recommended' => true, 'attachments' => $files['with']], ['label' => 'Leave them out', 'description' => 'The file matches the page', 'recommended' => false, 'attachments' => $files['without']]], ['attachments' => $files['totals']]],
+        ['Access', 'Who may download an export?', 60, 'It is who may see the invoice today.', [['label' => 'Billing admins', 'description' => 'The same people as the invoices', 'recommended' => true], ['label' => 'Everyone in the team', 'description' => 'The same people as the usage page', 'recommended' => false]], []],
+        ['Time range', 'How far back may an export go?', 72, 'Longer ranges time out.', [['label' => '12 months', 'description' => 'One file, under a minute', 'recommended' => true], ['label' => 'Everything', 'description' => 'Needs a queue', 'recommended' => false]], []],
+    ], 0, $count) as $index => [$header, $question, $line, $reason, $options, $extra]) {
+        $finding = addressFinding($turn['review'], 'should_fix', ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => $line, 'body' => $question, 'is_question' => true, 'resolution_status' => 'untouched']);
+        addressPlanItem($turn['run'], "finding:{$finding->id}", ['severity' => 'should_fix', 'is_question' => true, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => $line, 'summary' => $question, 'status' => 'asking']);
+        $steps[] = addressQuestionStep('s' . ($index + 1), $header, $question, $options, ['findingId' => $finding->id, 'itemKey' => "finding:{$finding->id}", 'recommendation' => $reason, 'found' => $index === 0 ? 'The invoice counts archived teams, the usage page does not.' : null, ...$extra]);
+    }
+
+    ReviewQuestionCard::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $turn['run']->id, 'state' => 'open', 'steps' => $steps]);
+}
+
+it('saves a pull request that nobody reviewed', function (): void {
+    changeReviewedPullRequest(['ci_status' => 'passing']);
+
+    saveReviewState($this->thread, 'not-reviewed', 'not_reviewed');
+});
+
+it('saves a first review while it runs', function (): void {
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'status' => TaskStatus::Running, 'started_at' => now()->subMinutes(2)]);
+
+    saveReviewState($this->thread, 'reviewing', 'reviewing');
+});
+
+it('saves a fix turn that runs beside an open question', function (): void {
+    $turn = reviewWithFixTurn($this->thread, ['failed' => 'fixing', 'zone' => 'queued', 'header' => 'queued'], isRunning: true, isChecked: false);
+    askAboutReview($this->thread, $turn, 1);
+
+    saveReviewState($this->thread, 'fixing', 'fixing');
+});
+
+it('saves three questions, one with a drawing and pictures', function (): void {
+    askAboutReview($this->thread, reviewWithFixTurn($this->thread), 3);
+
+    saveReviewState($this->thread, 'questions', 'needs_you');
+});
+
+it('saves a fix that failed', function (): void {
+    reviewWithFixTurn($this->thread, ['failed' => 'held']);
+    changeReviewedPullRequest(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+
+    saveReviewState($this->thread, 'stuck', 'needs_you');
+});
+
+it('saves a review that stopped at the usage limit halfway', function (): void {
+    reviewWithFixTurn($this->thread, ['failed' => 'queued', 'zone' => 'queued', 'header' => 'queued'], isChecked: false);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHours(2)]);
+
+    saveReviewState($this->thread, 'paused', 'paused');
+});
+
+it('saves open items that Yak may not push', function (): void {
+    $review = addressReview(214);
+    addressFinding($review, 'must_fix', ['line_number' => 26, 'body' => '`UsageCsv` loads every row into memory.']);
+    addressFinding($review, 'should_fix', ['line_number' => 44, 'body' => 'Dates in the file have no time zone.']);
+    changeReviewedPullRequest(['ci_status' => 'passing', 'review_stopped_for' => 'person']);
+
+    saveReviewState($this->thread, 'blocked', 'blocked');
+});
+
+it('saves a review with newer commits', function (): void {
+    reviewWithFixTurn($this->thread);
+    changeReviewedPullRequest(['pull_request_head_sha' => str_repeat('c', 40), 'pull_request_head_moved_at' => now()]);
+
+    saveReviewState($this->thread, 'new-commits', 'unreviewed_commits');
+});
+
+it('saves a finished review that waits for a teammate', function (): void {
+    reviewWithFixTurn($this->thread);
+
+    saveReviewState($this->thread, 'reviewed', 'reviewed');
+});
+
+it('saves a pull request that is ready to merge', function (): void {
+    reviewWithFixTurn($this->thread);
+    PrTeammateReview::query()->update(['state' => 'approved']);
+    changeReviewedPullRequest(['pull_request_requested_reviewers' => null]);
+
+    saveReviewState($this->thread, 'ready', 'ready');
 });

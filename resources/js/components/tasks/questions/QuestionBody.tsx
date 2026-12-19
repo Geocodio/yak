@@ -6,9 +6,26 @@ import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@
 import { noteAnchor, toggleOption, toggleOther, type QuestionAnswer } from './answers';
 import { QuestionAttachment } from './QuestionAttachment';
 
+type QuestionBodyProps = {
+    question: Pick<QuestionData, 'id' | 'context' | 'options' | 'multiSelect'>;
+    answer: QuestionAnswer;
+    who: string;
+    error?: string;
+    onChange: (answer: QuestionAnswer) => void;
+    /** The option Yak recommends, with its reason. */
+    recommended?: { label: string; reason: string | null };
+    /** Options added after the person first saw the question. */
+    newLabels?: string[];
+    /** A sent answer: shown as it was given, and nothing can change. */
+    isLocked?: boolean;
+    /** Whether the person can also write: Other, and a note on the picked option. */
+    canWrite?: boolean;
+};
+
 /** What a person reads and picks for one question: the attached context, the options, Other, and the note on a picked option. */
-export function QuestionBody({ question, answer, who, error, onChange }: { question: Pick<QuestionData, 'id' | 'context' | 'options' | 'multiSelect'>; answer: QuestionAnswer; who: string; error?: string; onChange: (answer: QuestionAnswer) => void }) {
-    const anchor = noteAnchor(question.options, answer);
+export function QuestionBody({ question, answer, who, error, onChange, recommended, newLabels = [], isLocked = false, canWrite = true }: QuestionBodyProps) {
+    const anchor = canWrite ? noteAnchor(question.options, answer) : null;
+    const border = (selected: boolean) => (selected ? 'border-accent bg-accent-soft' : cn('border-hair-strong bg-panel', !isLocked && 'hover:border-accent'));
 
     return (
         <>
@@ -24,14 +41,15 @@ export function QuestionBody({ question, answer, who, error, onChange }: { quest
                             className={cn(
                                 'flex min-w-0 flex-col rounded-control border',
                                 isCard ? 'gap-2.5 p-2' : 'col-span-full',
-                                selected ? 'border-accent bg-accent-soft' : 'border-hair-strong bg-panel hover:border-accent',
+                                border(selected),
                             )}
                             data-testid={isCard ? 'question-option-card' : undefined}
                         >
-                            <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => onChange(toggleOption(answer, option.label, question.multiSelect))} isCardHeader={isCard} />
+                            <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => onChange(toggleOption(answer, option.label, question.multiSelect))} isCardHeader={isCard} isLocked={isLocked} isNew={newLabels.includes(option.label)} recommended={recommended?.label === option.label ? recommended : undefined} />
                             {isCard && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
                             {isCard && option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
-                            {anchor === option.label && (
+                            {anchor === option.label && isLocked && answer.note !== '' && <p className={cn('text-[12.5px] whitespace-pre-line text-body', isCard ? 'pr-1.5 pb-1 pl-[34px]' : 'pr-3 pb-2.5 pl-10')}>{answer.note}</p>}
+                            {anchor === option.label && !isLocked && (
                                 <AnswerNote
                                     questionId={question.id}
                                     who={who}
@@ -46,10 +64,12 @@ export function QuestionBody({ question, answer, who, error, onChange }: { quest
                         </div>
                     );
                 })}
-                <div className={cn('col-span-full rounded-control border', answer.otherOpen ? 'border-accent bg-accent-soft' : 'border-hair-strong bg-panel hover:border-accent')}>
-                    <OptionRow label="Other" description="Write your own answer." selected={answer.otherOpen} multiSelect={question.multiSelect} onClick={() => onChange(toggleOther(answer, question.multiSelect))} />
-                </div>
-                {answer.otherOpen && (
+                {canWrite && (!isLocked || answer.otherOpen) && (
+                    <div className={cn('col-span-full rounded-control border', border(answer.otherOpen))}>
+                        <OptionRow label="Other" description={isLocked ? (answer.other ?? '') : ''} selected={answer.otherOpen} multiSelect={question.multiSelect} onClick={() => onChange(toggleOther(answer, question.multiSelect))} isLocked={isLocked} />
+                    </div>
+                )}
+                {answer.otherOpen && !isLocked && (
                     <label className="flex flex-col gap-1.5 text-[12px] text-muted">
                         Your answer
                         <Textarea
@@ -91,15 +111,17 @@ function QuestionContext({ attachments }: { attachments: QuestionAttachmentData[
     );
 }
 
-function OptionRow({ label, description, selected, multiSelect, onClick, isCardHeader = false }: { label: string; description: string; selected: boolean; multiSelect: boolean; onClick: () => void; isCardHeader?: boolean }) {
+function OptionRow({ label, description, selected, multiSelect, onClick, isCardHeader = false, isLocked = false, isNew = false, recommended }: { label: string; description: string; selected: boolean; multiSelect: boolean; onClick: () => void; isCardHeader?: boolean; isLocked?: boolean; isNew?: boolean; recommended?: { reason: string | null } }) {
     return (
         <button
             type="button"
             role={multiSelect ? 'checkbox' : 'radio'}
             aria-checked={selected}
+            disabled={isLocked}
             onClick={onClick}
             className={cn(
-                'flex min-h-11 w-full cursor-pointer items-start gap-3 rounded-control text-left',
+                'flex min-h-11 w-full items-start gap-3 rounded-control text-left',
+                !isLocked && 'cursor-pointer',
                 isCardHeader ? 'px-1.5 py-1' : 'px-3 py-2.5',
             )}
         >
@@ -113,9 +135,14 @@ function OptionRow({ label, description, selected, multiSelect, onClick, isCardH
             >
                 {selected && <Check className="size-3" strokeWidth={3} />}
             </span>
-            <span className="flex flex-col gap-0.5">
-                <span className="text-[13px] font-semibold">{label}</span>
-                {description !== '' && <span className="text-[12px] leading-snug text-muted">{description}</span>}
+            <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-semibold">
+                    {label}
+                    {recommended !== undefined && <span className="rounded-chip bg-ok-soft px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-ok">Recommended</span>}
+                    {isNew && <span className="rounded-chip bg-info-soft px-1.5 py-0.5 text-[11px] leading-4 font-semibold text-info">New</span>}
+                </span>
+                {description !== '' && <span className="text-[12px] leading-snug whitespace-pre-line text-muted">{description}</span>}
+                {recommended !== undefined && recommended.reason !== null && <span className="text-[12px] leading-snug text-body">{recommended.reason}</span>}
             </span>
         </button>
     );

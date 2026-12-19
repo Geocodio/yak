@@ -14,9 +14,10 @@ import { address as addressReview } from '@/routes/threads/reviews';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SeveralPullRequestsList } from '@/components/threads/header/merge/PullRequestMenu';
-import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
-import type { ReviewAddress, ReviewGlyph } from '@/types/reviews';
+import { ReviewStatusChip } from '@/threads/panels/review/ReviewStatusParts';
+import type { ReviewStatus } from '@/threads/reviewStatus';
+import type { ReviewAddress } from '@/types/reviews';
 
 const DOT_CLASS: Record<PullRequestLink['state'], string> = {
     open: 'bg-ok',
@@ -48,7 +49,7 @@ function SubThreadLine({ row }: { row: Pick<BoardRow, 'name' | 'state' | 'stateT
  * with one button that opens every live pull request. A dot never carries the state alone; the list says it in words.
  * `withoutPullRequest` are the sub-threads still at work that have no pull request of their own. The list names each with its state, so nobody has to guess what is missing.
  */
-export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback. */ address?: ReviewAddress; /** The reviews of these pull requests, as one chip. */ review?: ReviewGlyph | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
+export function PullRequestsButton({ pullRequests, withoutPullRequest = [], review = null, address, className, testId = 'thread-header-pull-requests' }: { pullRequests: PullRequestLink[]; /** Addressing review feedback. */ address?: ReviewAddress; /** The review that needs the person most. */ review?: ReviewStatus | null; withoutPullRequest?: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; className?: string; testId?: string }) {
     const flow = usePullRequestFlow();
     const [isBlocked, setIsBlocked] = useState(false);
     const data = flow.data;
@@ -92,7 +93,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                 onFocus={() => void prefetchJson(showPullRequests.url(flow.thread.id))}
                 aria-label={`${count}${isAllMerged ? '' : `, ${pullRequestSummary(pullRequests)}`}. Show the list`}
                 data-testid={testId}
-                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
+                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 lg:@max-[62rem]:gap-1.5 rounded-[8px] border border-hair bg-panel px-3 lg:@max-[62rem]:px-2 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
             >
                 <Icon size={13} aria-hidden />
                 <span className="tnum whitespace-nowrap">
@@ -105,7 +106,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                         <StateDot key={pullRequest.url} pullRequest={pullRequest} />
                     ))}
                 </span>
-                <ReviewGlyphChip glyph={review} testId={`${testId}-review`} />
+                {review !== null && <ReviewStatusChip status={review} testId={`${testId}-review`} />}
                 <ChevronDown size={13} aria-hidden className="text-muted" />
             </Popover.Trigger>
             <Popover.Portal>

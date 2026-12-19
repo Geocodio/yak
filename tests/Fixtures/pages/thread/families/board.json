@@ -475,7 +475,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "quibusdam commodi",
+            "accountName": "Alva's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -612,7 +612,7 @@
                     "older": []
                 }
             ],
-            "accountName": "quibusdam commodi",
+            "accountName": "Alva's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -1097,7 +1097,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -1128,6 +1146,24 @@
                         "state": "passed",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -1142,7 +1178,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1181,7 +1217,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "32kv3dcs",
+                        "childThreadId": "7qeqvbsk",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1204,7 +1240,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "56tnntz0",
+                        "childThreadId": "tt2sbfpa",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1227,7 +1263,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "zmhmzhpk",
+                        "childThreadId": "xetrptt7",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1270,7 +1306,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "559a191f680f"
+                        "showKey": "d9ac2d8e5d7b"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1284,7 +1320,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e37b930e37c9"
+                        "showKey": "0be362ab1589"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1301,7 +1337,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "quibusdam commodi",
+                "name": "Alva's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -1474,7 +1510,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "quibusdam commodi",
+            "parentAccountName": "Alva's account",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,

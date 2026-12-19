@@ -352,7 +352,7 @@
         },
         "thread": {
             "id": "cd000001",
-            "name": "occaecati-nihil-quam-quaerat",
+            "name": "id-et-et-aspernatur",
             "title": "Widget API",
             "repo": "acme/app",
             "kind": "implement",
@@ -470,7 +470,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Enim enim cumque quasi corporis impedit.",
+                "text": "Est modi ipsam et maxime eos totam doloribus.",
                 "authorName": "Yak",
                 "authorInitials": "Y",
                 "via": {
@@ -499,7 +499,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Enim enim cumque quasi corporis impedit.</p>\n",
+                "bodyHtml": "<p>Est modi ipsam et maxime eos totam doloribus.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -611,7 +611,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "doloremque-impedit-esse-consequatur",
             "title": "Launch the widget"
         },
         "question": null,
@@ -820,7 +820,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -851,6 +869,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -865,7 +901,7 @@
         "openLog": null
     },
     "url": "/threads/cd000001",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -896,7 +932,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "0ea71514b6b2"
+                        "showKey": "440835a17331"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -949,13 +985,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "quibusdam-itaque-ut-quia",
+                "name": "doloremque-impedit-esse-consequatur",
                 "title": "Launch the widget"
             },
             "children": [
                 {
                     "id": "cd000001",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "id-et-et-aspernatur",
                     "title": "Widget API",
                     "kind": "implement",
                     "model": "sonnet",
