@@ -13,10 +13,12 @@ use App\Models\AutomationEvent;
 use App\Models\AutomationRun;
 use App\Models\AutomationSuggestion;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\URL;
 
 /**
  * The daily digest of the automations of one person. It is built for that person: only the automations they may read
@@ -28,6 +30,8 @@ class AutomationDigest
 {
     /** What the effects of the digest do not list: notes and numbers are no news. */
     private const array QUIET_EFFECTS = [AutomationEffectKind::MemorySaved, AutomationEffectKind::ReadingRecorded, AutomationEffectKind::SuggestionMade];
+
+    private const int LINK_DAYS = 7;
 
     public function __construct(private readonly AutomationAccess $access, private readonly ThreadAccess $threads) {}
 
@@ -53,12 +57,12 @@ class AutomationDigest
         $ids = array_keys($automations);
         $openable = Repository::query()->selectable()->where('is_active', true)->pluck('slug')->all();
         $canOpen = fn (?string $repository): bool => $repository === null || in_array($repository, $openable, true);
-        $link = fn (Automation $automation): string => route('automations.show', $automation);
+        $link = fn (Automation $automation): string => $this->openUrl($automation, null);
         $needsYou = [];
         $happened = [];
 
         $runs = AutomationRun::query()->with('thread')->whereIn('automation_id', $ids)->where('created_at', '>=', $since->copy()->subDays(8))->get()->filter(fn (AutomationRun $run): bool => $canOpen($run->repository));
-        $runUrl = fn (AutomationRun $run): string => $run->thread !== null && $this->threads->canSee($person, $run->thread) ? route('threads.show', $run->thread) : $link($automations[$run->automation_id]);
+        $runUrl = fn (AutomationRun $run): string => $run->thread !== null && $this->threads->canSee($person, $run->thread) ? $this->openUrl($automations[$run->automation_id], $run->thread) : $link($automations[$run->automation_id]);
 
         foreach ($runs->filter(fn (AutomationRun $run): bool => $run->asked_at !== null && $run->state === AutomationRunState::Running) as $run) {
             $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
@@ -144,6 +148,15 @@ class AutomationDigest
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * A link that is good for a week and says what it opens. The person is counted as having looked at the automation
+     * only when they land on the target logged in, see AutomationDigestLinkController.
+     */
+    public function openUrl(?Automation $automation, ?Thread $thread): string
+    {
+        return URL::temporarySignedRoute('automations.digest.open', now()->addDays(self::LINK_DAYS), array_filter(['automation' => $automation?->id, 'thread' => $thread?->public_id]));
     }
 
     /**

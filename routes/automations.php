@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Automations\AutomationAdoptController;
+use App\Http\Controllers\Automations\AutomationDigestLinkController;
 use App\Http\Controllers\Automations\AutomationDraftController;
 use App\Http\Controllers\Automations\AutomationDuplicateController;
 use App\Http\Controllers\Automations\AutomationEffectController;
@@ -56,3 +57,6 @@ Route::post('automations/{automation}/duplicate', AutomationDuplicateController:
 // list
 Route::get('settings/automations', [AutomationTeamSettingsController::class, 'show'])->name('settings.automations.show');
 Route::put('settings/automations', [AutomationTeamSettingsController::class, 'update'])->name('settings.automations.update');
+
+// digest
+Route::get('automations-digest/open', AutomationDigestLinkController::class)->middleware('signed')->name('automations.digest.open');

@@ -13,6 +13,7 @@ import AutomationSetupController from './AutomationSetupController'
 import AutomationProposalController from './AutomationProposalController'
 import AutomationResetController from './AutomationResetController'
 import AutomationDuplicateController from './AutomationDuplicateController'
+import AutomationDigestLinkController from './AutomationDigestLinkController'
 
 const Automations = {
     AutomationCallController: Object.assign(AutomationCallController, AutomationCallController),
@@ -30,6 +31,7 @@ const Automations = {
     AutomationProposalController: Object.assign(AutomationProposalController, AutomationProposalController),
     AutomationResetController: Object.assign(AutomationResetController, AutomationResetController),
     AutomationDuplicateController: Object.assign(AutomationDuplicateController, AutomationDuplicateController),
+    AutomationDigestLinkController: Object.assign(AutomationDigestLinkController, AutomationDigestLinkController),
 }
 
 export default Automations

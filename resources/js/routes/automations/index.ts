@@ -7,6 +7,7 @@ import effects from './effects'
 import suggestions from './suggestions'
 import setup from './setup'
 import proposal from './proposal'
+import digest from './digest'
 /**
 * @see \App\Http\Controllers\Automations\AutomationListController::index
 * @see app/Http/Controllers/Automations/AutomationListController.php:28
@@ -647,6 +648,7 @@ const automations = {
     proposal: Object.assign(proposal, proposal),
     reset: Object.assign(reset, reset),
     duplicate: Object.assign(duplicate, duplicate),
+    digest: Object.assign(digest, digest),
 }
 
 export default automations
