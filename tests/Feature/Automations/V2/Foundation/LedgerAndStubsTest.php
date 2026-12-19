@@ -12,13 +12,11 @@ use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Prompt\HandOffSection;
 use App\Services\Automations\Prompt\MemorySection;
-use App\Services\Automations\Prompt\SuggestionsSection;
 use App\Services\Automations\SetupThreadGuard;
 use App\Services\Automations\Tools\AutomationInventoryHandler;
 use App\Services\Automations\Tools\RecordReadingHandler;
 use App\Services\Automations\Tools\ScheduleFollowUpHandler;
 use App\Services\Automations\Tools\StartThreadHandler;
-use App\Services\Automations\Tools\SuggestChangeHandler;
 use Carbon\CarbonImmutable;
 
 it('records an effect of a run in the ledger', function () {
@@ -53,11 +51,11 @@ it('lets the stubs do nothing safely', function () {
     $gate = app(AutomationStepGate::class)->run($run->automation, 'acme/widgets', false);
     expect($gate->shouldRun)->toBeTrue()->and($gate->payload)->toBeNull()->and($gate->say)->toBe('');
 
-    foreach ([MemorySection::class, HandOffSection::class, SuggestionsSection::class] as $section) {
+    foreach ([MemorySection::class, HandOffSection::class] as $section) {
         expect(app($section)->render($run))->toBe('');
     }
 
-    foreach ([StartThreadHandler::class, ScheduleFollowUpHandler::class, RecordReadingHandler::class, SuggestChangeHandler::class, AutomationInventoryHandler::class] as $handler) {
+    foreach ([StartThreadHandler::class, ScheduleFollowUpHandler::class, RecordReadingHandler::class, AutomationInventoryHandler::class] as $handler) {
         $result = app($handler)->handle($thread, []);
         expect($result->isError)->toBeTrue()->and($result->content)->toBe('This tool is not available yet.');
     }

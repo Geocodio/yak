@@ -4,7 +4,9 @@ namespace App\Services\Automations;
 
 use App\Channels\Slack\UserLookup;
 use App\Models\Automation;
+use App\Models\AutomationDraft;
 use App\Models\AutomationRun;
+use App\Models\AutomationSuggestion;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Push\PushEvent;
@@ -13,6 +15,7 @@ use App\Services\Threads\ThreadNotificationGuard;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -48,6 +51,83 @@ class AutomationNotice
     }
 
     /**
+     * Right away: the run asked a question in its thread and waits for an answer.
+     */
+    public function questionAsked(AutomationRun $run, Thread $thread, string $question): void
+    {
+        $this->send($this->recipients($run), "{$run->automation->name} has a question: " . Str::limit(trim($question), 140), $thread);
+    }
+
+    /**
+     * Right away: a draft waits for a person to start it or skip it.
+     */
+    public function draftWaiting(Automation $automation, AutomationDraft $draft, ?Thread $thread = null): void
+    {
+        $this->send($this->peopleToTell($automation), "{$automation->name} has a draft waiting: " . Str::limit($draft->title, 140), $thread);
+    }
+
+    /**
+     * Right away: the run suggests a change to its own settings, which a person accepts or dismisses.
+     */
+    public function suggestion(Automation $automation, AutomationSuggestion $suggestion, ?Thread $thread = null): void
+    {
+        $this->send($this->peopleToTell($automation), "{$automation->name} suggests a change to {$suggestion->setting}: " . Str::limit($suggestion->why, 140), $thread);
+    }
+
+    /**
+     * Right away: the automation paused itself or was paused by a guardrail.
+     */
+    public function paused(Automation $automation, string $reason, ?Thread $thread = null): void
+    {
+        $this->send($this->peopleToTell($automation), "{$automation->name} paused. {$reason}", $thread);
+    }
+
+    /**
+     * Right away: a run failed.
+     */
+    public function failed(AutomationRun $run, string $sentence, ?Thread $thread = null): void
+    {
+        $this->send($this->recipients($run), "{$run->automation->name} failed. {$sentence}", $thread ?? $run->thread);
+    }
+
+    /**
+     * Right away: the automation finished itself, because its work is done and it turned itself off.
+     */
+    public function finishedItself(AutomationRun $run, ?string $headline = null, ?Thread $thread = null): void
+    {
+        $text = "{$run->automation->name} finished itself." . ($headline === null || trim($headline) === '' ? '' : ' ' . trim($headline));
+
+        $this->send($this->recipients($run), $text, $thread ?? $run->thread);
+    }
+
+    /**
+     * The daily digest: a push to its thread, then, by the person's choice, Slack with email as the fallback, or email.
+     * The summary carries counts only, so it is safe to send also when the thread is private.
+     */
+    public function deliverDigest(User $person, string $summary, ?Thread $thread, string $channel): void
+    {
+        if ($thread !== null && $this->guard->mayNotify($person, $thread)) {
+            $this->push->send(PushEvent::NeedsYou, $thread, [$person], $summary);
+        }
+
+        if ($channel !== 'yak') {
+            $this->sendByChat($person, $summary, $channel === 'email');
+        }
+    }
+
+    /**
+     * Whoever the automation tells: its tell list, else its creator.
+     *
+     * @return list<User>
+     */
+    private function peopleToTell(Automation $automation): array
+    {
+        $ids = $automation->tell_user_ids !== [] ? $automation->tell_user_ids : array_filter([$automation->created_by_user_id]);
+
+        return array_values(User::query()->whereIn('id', $ids)->get()->all());
+    }
+
+    /**
      * @return list<User>
      */
     private function recipients(AutomationRun $run): array
@@ -77,11 +157,11 @@ class AutomationNotice
         }
     }
 
-    private function sendByChat(User $person, string $notice): void
+    private function sendByChat(User $person, string $notice, bool $isEmailOnly = false): void
     {
         try {
             $token = (string) config('yak.channels.slack.bot_token');
-            $slackUserId = $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
+            $slackUserId = ! $isEmailOnly && $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
 
             if ($slackUserId !== null) {
                 Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $notice]);

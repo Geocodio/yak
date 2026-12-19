@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Services\Automations;
+
+use App\Enums\AutomationDraftState;
+use App\Enums\AutomationEffectKind;
+use App\Enums\AutomationRunState;
+use App\Enums\AutomationSuggestionState;
+use App\Models\Automation;
+use App\Models\AutomationDraft;
+use App\Models\AutomationEffect;
+use App\Models\AutomationEvent;
+use App\Models\AutomationRun;
+use App\Models\AutomationSuggestion;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Threads\ThreadAccess;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Collection;
+
+/**
+ * The daily digest of the automations of one person. It is built for that person: only the automations they may read
+ * and tell, only the repositories they can open, and a thread link only for the threads they may see.
+ *
+ * An event that an automation dropped carries `dropped_reason` in its payload.
+ */
+class AutomationDigest
+{
+    /** What the effects of the digest do not list: notes and numbers are no news. */
+    private const array QUIET_EFFECTS = [AutomationEffectKind::MemorySaved, AutomationEffectKind::ReadingRecorded, AutomationEffectKind::SuggestionMade];
+
+    public function __construct(private readonly AutomationAccess $access, private readonly ThreadAccess $threads) {}
+
+    /**
+     * The automations whose news goes to the person: they made them or are in the tell list.
+     *
+     * @return Collection<int, Automation>
+     */
+    public function automationsFor(User $person): Collection
+    {
+        return $this->access->visibleTo(Automation::query()->where('is_draft', false), $person)->get()
+            ->filter(fn (Automation $automation): bool => $this->access->mayReadDetails($automation, $person) && ($automation->created_by_user_id === $person->id || in_array($person->id, $automation->tell_user_ids, true)))
+            ->values();
+    }
+
+    /**
+     * @return array{needsYou: list<array{automation: string, text: string, url: string}>, happened: list<array{automation: string, text: string, url: string}>, quiet: array<string, int>, dropped: array<string, int>}
+     */
+    public function build(User $person, CarbonInterface $since): array
+    {
+        /** @var array<int, Automation> $automations */
+        $automations = $this->automationsFor($person)->keyBy('id')->all();
+        $ids = array_keys($automations);
+        $openable = Repository::query()->selectable()->where('is_active', true)->pluck('slug')->all();
+        $canOpen = fn (?string $repository): bool => $repository === null || in_array($repository, $openable, true);
+        $link = fn (Automation $automation): string => route('automations.show', $automation);
+        $needsYou = [];
+        $happened = [];
+
+        $runs = AutomationRun::query()->with('thread')->whereIn('automation_id', $ids)->where('created_at', '>=', $since->copy()->subDays(8))->get()->filter(fn (AutomationRun $run): bool => $canOpen($run->repository));
+        $runUrl = fn (AutomationRun $run): string => $run->thread !== null && $this->threads->canSee($person, $run->thread) ? route('threads.show', $run->thread) : $link($automations[$run->automation_id]);
+
+        foreach ($runs->filter(fn (AutomationRun $run): bool => $run->asked_at !== null && $run->state === AutomationRunState::Running) as $run) {
+            $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
+        }
+
+        foreach (AutomationDraft::query()->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get() as $draft) {
+            $needsYou[] = ['automation' => $automations[$draft->automation_id]->name, 'text' => "Draft waiting: {$draft->title}", 'url' => $link($automations[$draft->automation_id])];
+        }
+
+        foreach (AutomationSuggestion::query()->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get() as $suggestion) {
+            $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$suggestion->setting}: {$suggestion->why}", 'url' => $link($automations[$suggestion->automation_id])];
+        }
+
+        foreach (array_filter($automations, fn (Automation $automation): bool => ! $automation->is_active && filled($automation->paused_reason)) as $automation) {
+            $needsYou[] = ['automation' => $automation->name, 'text' => "Paused. {$automation->paused_reason}", 'url' => $link($automation)];
+        }
+
+        $recent = $runs->filter(fn (AutomationRun $run): bool => $run->created_at !== null && $run->created_at->gte($since));
+
+        foreach ($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Failed) as $run) {
+            $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'A run failed. ' . $run->headline, 'url' => $runUrl($run)];
+        }
+
+        foreach ($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Result) as $run) {
+            $happened[] = ['automation' => $automations[$run->automation_id]->name, 'text' => (string) $run->headline, 'url' => $runUrl($run)];
+        }
+
+        $effects = AutomationEffect::query()->with('run')->whereIn('automation_id', $ids)->where('created_at', '>=', $since)->whereNotIn('kind', self::QUIET_EFFECTS)->get()
+            ->filter(fn (AutomationEffect $effect): bool => $canOpen($effect->run?->repository))
+            ->groupBy(fn (AutomationEffect $effect): string => $effect->automation_id . '|' . $effect->kind->value);
+
+        foreach ($effects as $group) {
+            /** @var AutomationEffect $first */
+            $first = $group->first();
+            $happened[] = ['automation' => $automations[$first->automation_id]->name, 'text' => $first->kind->label() . ($group->count() > 1 ? " ({$group->count()} times)" : ''), 'url' => $link($automations[$first->automation_id])];
+        }
+
+        return [
+            'needsYou' => $needsYou,
+            'happened' => $happened,
+            'quiet' => $this->countsByName($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Quiet), $automations),
+            'dropped' => $this->countsByName(AutomationEvent::query()->whereIn('automation_id', $ids)->where('created_at', '>=', $since)->get()->filter(fn (AutomationEvent $event): bool => filled($event->payload['dropped_reason'] ?? null) && $canOpen($event->repository)), $automations),
+        ];
+    }
+
+    /**
+     * @param  array{needsYou: list<array{automation: string, text: string, url: string}>, happened: list<array{automation: string, text: string, url: string}>, quiet: array<string, int>, dropped: array<string, int>}  $digest
+     */
+    public function isEmpty(array $digest): bool
+    {
+        return $digest['needsYou'] === [] && $digest['happened'] === [] && $digest['quiet'] === [] && $digest['dropped'] === [];
+    }
+
+    /**
+     * @param  array{needsYou: list<array{automation: string, text: string, url: string}>, happened: list<array{automation: string, text: string, url: string}>, quiet: array<string, int>, dropped: array<string, int>}  $digest
+     */
+    public function summary(array $digest): string
+    {
+        $needs = count($digest['needsYou']);
+
+        return 'Your automations: ' . ($needs === 0 ? 'nothing needs you' : "{$needs} " . ($needs === 1 ? 'thing needs' : 'things need') . ' you') . ', ' . count($digest['happened']) . ' happened.';
+    }
+
+    /**
+     * @param  array{needsYou: list<array{automation: string, text: string, url: string}>, happened: list<array{automation: string, text: string, url: string}>, quiet: array<string, int>, dropped: array<string, int>}  $digest
+     */
+    public function markdown(array $digest): string
+    {
+        $lines = [$this->summary($digest)];
+
+        foreach (['Needs you' => $digest['needsYou'], 'What happened' => $digest['happened']] as $heading => $items) {
+            if ($items !== []) {
+                array_push($lines, '', "## {$heading}", ...array_map(fn (array $item): string => "- [{$item['automation']}]({$item['url']}): {$item['text']}", $items));
+            }
+        }
+
+        if ($digest['quiet'] !== []) {
+            array_push($lines, '', '## Quiet runs', ...array_map(fn (string $name, int $count): string => "- {$name}: {$count} " . ($count === 1 ? 'run' : 'runs') . ' with nothing to report', array_keys($digest['quiet']), $digest['quiet']));
+        }
+
+        if ($digest['dropped'] !== []) {
+            array_push($lines, '', '## Dropped events', ...array_map(fn (string $name, int $count): string => "- {$name}: {$count} " . ($count === 1 ? 'event was' : 'events were') . ' dropped', array_keys($digest['dropped']), $digest['dropped']));
+        }
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * @param  iterable<AutomationRun|AutomationEvent>  $rows
+     * @param  array<int, Automation>  $automations
+     * @return array<string, int>
+     */
+    private function countsByName(iterable $rows, array $automations): array
+    {
+        $counts = [];
+
+        foreach ($rows as $row) {
+            $name = $automations[$row->automation_id]->name;
+            $counts[$name] = ($counts[$name] ?? 0) + 1;
+        }
+
+        return $counts;
+    }
+}

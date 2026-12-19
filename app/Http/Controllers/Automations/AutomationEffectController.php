@@ -6,20 +6,30 @@ use App\Http\Concerns\AuthorizesAutomation;
 use App\Http\Controllers\Controller;
 use App\Models\Automation;
 use App\Models\AutomationEffect;
+use App\Services\Automations\AutomationLedger;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Owner: ledger
+ * Takes back an effect of a run. The work happens in a queued job; the page follows the action run.
  */
 class AutomationEffectController extends Controller
 {
     use AuthorizesAutomation;
 
-    public function undo(Request $request, Automation $automation, AutomationEffect $effect): Response
+    public function undo(Request $request, Automation $automation, AutomationEffect $effect, AutomationLedger $ledger): Response
     {
-        $this->authorizeChange($request, $automation);
+        $user = $this->authorizeChange($request, $automation);
+        abort_unless($effect->automation_id === $automation->id, 404);
 
-        abort(501);
+        $refusal = $ledger->refusalToUndo($effect);
+
+        if ($refusal !== null) {
+            return back()->with('error', $refusal);
+        }
+
+        $ledger->startUndo($effect, $user);
+
+        return back();
     }
 }
