@@ -18,7 +18,7 @@ beforeEach(function () {
     ClaudeAccount::factory()->system()->create(['is_default' => true]);
 });
 
-function failure(string $name, string $branch, string $sha, string $build): CIBuildFailure
+function flakyStepFailure(string $name, string $branch, string $sha, string $build): CIBuildFailure
 {
     return new CIBuildFailure(testName: $name, output: "{$name} broke", buildUrl: "https://ci.test/{$build}", buildId: $build, branch: $branch, commitSha: $sha);
 }
@@ -36,11 +36,11 @@ it('finds the same work as the scanner starts, and writes nothing while finding'
     FlakyTestClaim::create(['repo' => 'step-repo', 'test_class' => 'Tests\\Feature\\ClaimedTest', 'yak_task_id' => YakTask::factory()->pending()->create(['repo' => 'step-repo'])->id, 'created_at' => now()]);
 
     scannerReturning(
-        failure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'),
-        failure('Tests\\Feature\\BetaTest > it b', 'main', 'sha-1', '11'),
-        failure('Tests\\Feature\\GammaTest > it c', 'main', 'sha-2', '12'),
-        failure('Tests\\Feature\\FeatureOnlyTest > it d', 'feature/x', 'sha-3', '13'),
-        failure('Tests\\Feature\\ClaimedTest > it e', 'main', 'sha-4', '14'),
+        flakyStepFailure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'),
+        flakyStepFailure('Tests\\Feature\\BetaTest > it b', 'main', 'sha-1', '11'),
+        flakyStepFailure('Tests\\Feature\\GammaTest > it c', 'main', 'sha-2', '12'),
+        flakyStepFailure('Tests\\Feature\\FeatureOnlyTest > it d', 'feature/x', 'sha-3', '13'),
+        flakyStepFailure('Tests\\Feature\\ClaimedTest > it e', 'main', 'sha-4', '14'),
     );
 
     $step = app(FlakyTestStep::class);
@@ -69,7 +69,7 @@ it('finds the same work as the scanner starts, and writes nothing while finding'
 
 it('turns the items into one fenced payload for the agent', function () {
     $repository = Repository::factory()->create(['slug' => 'payload-repo', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
-    scannerReturning(failure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'));
+    scannerReturning(flakyStepFailure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'));
 
     $payload = StepPayload::text(app(FlakyTestStep::class)->items($repository, [], false, fn (string $line) => null));
 
@@ -81,7 +81,7 @@ it('turns the items into one fenced payload for the agent', function () {
 it('shows each task the scan starts as a run of the flaky test automation', function () {
     Queue::fake();
     Repository::factory()->create(['slug' => 'run-repo', 'ci_system' => 'github_actions', 'default_branch' => 'main']);
-    scannerReturning(failure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'), failure('Tests\\Feature\\GammaTest > it c', 'main', 'sha-2', '12'));
+    scannerReturning(flakyStepFailure('Tests\\Feature\\AlphaTest > it a', 'main', 'sha-1', '10'), flakyStepFailure('Tests\\Feature\\GammaTest > it c', 'main', 'sha-2', '12'));
 
     $this->artisan('yak:scan-ci', ['--repo' => 'run-repo'])->assertSuccessful();
 
