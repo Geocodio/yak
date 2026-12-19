@@ -20,12 +20,12 @@ use Illuminate\Support\Collection;
  * `resources/js/threads/reviewStatus.ts`, which only words it.
  *
  * `tone` is `idle` (not reviewed), `work` (Yak), `you` (a person's turn) or `good`. A blocker's `kind` is `checks`,
- * `conflict`, `teammate` or `approval`.
+ * `conflict`, `teammate`, `approval` or `checks_running`.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
- * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>, hasOpenQuestion: bool}
+ * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>, hasOpenQuestion: bool}
  */
 final class ReviewStatusData
 {
@@ -145,17 +145,17 @@ final class ReviewStatusData
         }
 
         $blockers = self::blockers($row, $review);
-        $isReady = $blockers === [] && $row->ci_status !== 'running' && $review['findings']['open'] === 0;
+        $isReady = $blockers === [] && $review['findings']['open'] === 0;
 
         return self::make($isReady ? 'ready' : 'reviewed', $counts, blockers: $blockers);
     }
 
     /**
      * What stands between a reviewed pull request and a merge, in the order a person fixes it: checks, conflict,
-     * teammates, approval.
+     * teammates, approval. Checks that still run come last, because nobody has to act on them.
      *
      * @param  ReviewRow  $review
-     * @return list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>
+     * @return list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>
      */
     private static function blockers(ThreadRepository $row, array $review): array
     {
@@ -179,12 +179,16 @@ final class ReviewStatusData
             $blockers[] = ['kind' => 'approval', 'name' => null];
         }
 
+        if ($row->ci_status === 'running') {
+            $blockers[] = ['kind' => 'checks_running', 'name' => null];
+        }
+
         return $blockers;
     }
 
     /**
      * @param  ReviewStatusCounts  $counts
-     * @param  list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>  $blockers
+     * @param  list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>  $blockers
      * @return ReviewStatus
      */
     private static function make(string $key, array $counts, ?string $at = null, ?string $reason = null, array $blockers = [], bool $hasOpenQuestion = false): array

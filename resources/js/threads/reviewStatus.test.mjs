@@ -35,6 +35,7 @@ test('times come in the words of the reader', () => {
 
 test('reviewed names the first thing that is missing', () => {
     assert.deepEqual(words({ key: 'reviewed', blockers: [{ kind: 'teammate', name: 'Priya Shah' }, { kind: 'approval', name: null }] }), ['Reviewed', 'Waiting for Priya Shah']);
+    assert.deepEqual(words({ key: 'reviewed', blockers: [{ kind: 'checks_running', name: null }] }), ['Reviewed', 'Waiting for CI']);
     assert.deepEqual(words({ key: 'reviewed' }), ['Reviewed', null]);
 });
 

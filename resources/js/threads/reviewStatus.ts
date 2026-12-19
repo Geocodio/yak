@@ -8,7 +8,7 @@ export type ReviewStatus = {
     counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
     at: string | null;
     reason: string | null;
-    blockers: { kind: 'checks' | 'conflict' | 'teammate' | 'approval'; name: string | null }[];
+    blockers: { kind: 'checks' | 'conflict' | 'teammate' | 'approval' | 'checks_running'; name: string | null }[];
     hasOpenQuestion: boolean;
 };
 
@@ -40,7 +40,7 @@ function title({ key, counts }: ReviewStatus): string {
     }
 }
 
-const BLOCKERS = { checks: 'Checks failed', conflict: 'Merge conflict', approval: 'Approval missing' };
+const BLOCKERS = { checks: 'Checks failed', conflict: 'Merge conflict', approval: 'Approval missing', checks_running: 'Waiting for CI' };
 
 function detail(status: ReviewStatus, time: (iso: string) => string): string | null {
     const { key, counts, at, reason, blockers } = status;
