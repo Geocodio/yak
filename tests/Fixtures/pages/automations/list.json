@@ -26,7 +26,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "gdxd0mpn",
+                    "id": "bw15yxym",
                     "title": "Vitae alias laudantium et consequatur.",
                     "repo": "acme/widgets",
                     "step": "Reading .github/workflows/ci.yml in acme/app",
@@ -67,7 +67,7 @@
                     "stateLine": null
                 },
                 {
-                    "id": "mfjfgz20",
+                    "id": "3zymz8fb",
                     "title": "Laravel 14 upgrade",
                     "repo": "acme/widgets",
                     "step": null,
@@ -257,7 +257,7 @@
         },
         "automations": [
             {
-                "id": "ah564jz8",
+                "id": "6cfz2x4a",
                 "revision": "63ad8fdd7e3326dd2a4586bb7ef5a7d6835a15da",
                 "name": "Dependency upgrades",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -305,14 +305,14 @@
                         "state": "quiet",
                         "headline": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
                         "at": "2026-03-02T08:30:00+00:00",
-                        "threadId": "mfjfgz20"
+                        "threadId": "3zymz8fb"
                     }
                 ],
                 "readings": [],
                 "canEdit": true
             },
             {
-                "id": "2qm1ypdq",
+                "id": "n7fme63m",
                 "revision": "a678203123878dfa7c0f308eacf2dedc0b249875",
                 "name": "Learn from closed pull requests",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -351,14 +351,14 @@
                 "canEdit": true
             },
             {
-                "id": "x5krqy62",
+                "id": "4q5emvzm",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
             },
             {
-                "id": "1vqx4e4f",
+                "id": "jsajvx0w",
                 "revision": "ef0c8b0c76d4f478a136cc925d18c4b83596d579",
                 "name": "Pest migration",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -400,7 +400,7 @@
                 "canEdit": true
             },
             {
-                "id": "2qv1q3em",
+                "id": "ggj5y2dv",
                 "revision": "67e5e33d753db01c3e905c247c0f24431e000e70",
                 "name": "Release checklist",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -439,7 +439,7 @@
                 "canEdit": true
             },
             {
-                "id": "f4zeb9mj",
+                "id": "6eswny8q",
                 "revision": "0f7f5c1aa0044392e6a16505c9989d2b75adc50f",
                 "name": "Security advisories",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -489,7 +489,7 @@
                 "canEdit": true
             },
             {
-                "id": "525bmyfc",
+                "id": "hggfxqgd",
                 "revision": "565ae74f53eea9a15bb59920485617b722a6dcd2",
                 "name": "Stale flags",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -534,7 +534,7 @@
                 "canEdit": true
             },
             {
-                "id": "1epcjzza",
+                "id": "pk6x4yf2",
                 "revision": "bd88f83a97c7ae40ba58f18509ef19e1dcb6c9af",
                 "name": "Trim CI run-time",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -594,7 +594,7 @@
         ],
         "builtInRows": [
             {
-                "id": "8k98ef3g",
+                "id": "1rzr6gff",
                 "revision": "e4f9156f9fa0406b94c0ee0088f53445e8bb539d",
                 "name": "Fix flaky tests",
                 "prompt": "Look at the weekly report and tell me what changed.",
@@ -635,8 +635,8 @@
                 "canEdit": true
             },
             {
-                "id": "qs5facgn",
-                "revision": "29b1690e6f94b484f4fb70a5916d0049d81cbab3",
+                "id": "6wttgffq",
+                "revision": "5bce1f07cdfd97b1557eca8525de661bab3cd82e",
                 "name": "Repair broken previews",
                 "prompt": "A preview did not start. Find out why from the output of the preview. Open a PR only when the shared preview setup of the repository is broken.",
                 "trigger": "call",
@@ -656,7 +656,7 @@
                 "model": null,
                 "effort": null,
                 "tell": [],
-                "allowedWrites": null,
+                "allowedWrites": [],
                 "dailyLimit": 4,
                 "isActive": false,
                 "isDraft": false,
@@ -758,19 +758,19 @@
         ],
         "needsYou": [
             {
-                "id": "question-ah564jz8",
+                "id": "question-6cfz2x4a",
                 "kind": "question",
-                "automationId": "ah564jz8",
+                "automationId": "6cfz2x4a",
                 "automationName": "Dependency upgrades",
                 "text": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
                 "count": 1,
                 "at": "2026-03-02T08:30:00+00:00",
-                "threadId": "mfjfgz20"
+                "threadId": "3zymz8fb"
             },
             {
-                "id": "drafts-525bmyfc",
+                "id": "drafts-hggfxqgd",
                 "kind": "drafts",
-                "automationId": "525bmyfc",
+                "automationId": "hggfxqgd",
                 "automationName": "Stale flags",
                 "text": "drafted 2 threads for you to start: Remove the beta-export flag, Remove the new-billing flag",
                 "count": 2,
@@ -778,9 +778,9 @@
                 "threadId": null
             },
             {
-                "id": "suggestions-1epcjzza",
+                "id": "suggestions-pk6x4yf2",
                 "kind": "suggestions",
-                "automationId": "1epcjzza",
+                "automationId": "pk6x4yf2",
                 "automationName": "Trim CI run-time",
                 "text": "suggests a change: It hit the limit three days in a row.",
                 "count": 1,
@@ -788,9 +788,9 @@
                 "threadId": null
             },
             {
-                "id": "paused-1vqx4e4f",
+                "id": "paused-jsajvx0w",
                 "kind": "paused",
-                "automationId": "1vqx4e4f",
+                "automationId": "jsajvx0w",
                 "automationName": "Pest migration",
                 "text": "Nobody looked at its work for 14 days.",
                 "count": 1,
@@ -800,7 +800,7 @@
         ],
         "settingUp": [
             {
-                "threadId": "gdxd0mpn",
+                "threadId": "bw15yxym",
                 "state": "drawing",
                 "startedAt": "2026-03-02T09:30:00+00:00",
                 "step": "Reading .github/workflows/ci.yml in acme/app"
@@ -810,7 +810,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "168cf644e555bfee1ccf1e9b4e81e66e",
     "sharedProps": [
         "errors",
         "userActionRuns",
