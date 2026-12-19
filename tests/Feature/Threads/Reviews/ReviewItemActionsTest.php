@@ -7,6 +7,7 @@ use App\Http\Resources\ThreadReviewTabData;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\DismissReviewItemJob;
 use App\Jobs\Threads\StartReviewOfHeadJob;
+use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -208,3 +209,26 @@ it('reviews a draft when a person asks, and leaves it alone until then', functio
 
     expect($reviews())->toBe($before + 1);
 });
+
+it('answers and resolves the review thread of a dismissed finding once, with fixed words in a public repository', function (bool $isPublic, string $expected): void {
+    Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => $isPublic ? 'public' : 'private']);
+    $finding = addressFinding($this->review, 'should_fix', [], 9001);
+    useGitHubAppKey();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/contents/*' => Http::response(['content' => base64_encode("one\ntwo\nthree\n"), 'encoding' => 'base64']),
+        'api.github.com/repos/acme/app/pulls/214/comments/9001/replies' => Http::response(['id' => 9100]),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]]),
+    ]);
+    pressItem($this, 'dismiss', ['key' => "finding:{$finding->id}"])->assertRedirect();
+    $item = ReviewAddressItem::query()->sole();
+
+    app()->call([new DismissReviewItemJob($item->id), 'handle']);
+    app()->call([new DismissReviewItemJob($item->id), 'handle']);
+
+    $replies = Http::recorded(fn ($request): bool => str_ends_with($request->url(), '/comments/9001/replies'));
+    expect($replies)->toHaveCount(1)->and($replies->first()[0]['body'])->toBe($expected)
+        ->and($item->refresh()->reply_status)->toBe('posted')
+        ->and($finding->refresh()->resolution_status)->toBe('wont_fix');
+    Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/graphql'));
+})->with([[false, 'Not fixing this: decided in the thread.'], [true, 'Not fixing this.']]);
