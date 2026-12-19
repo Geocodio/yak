@@ -119,6 +119,11 @@ class CommitChecks
             return false;
         }
 
+        // GitHub starts no checks on a pull request with conflicts. They start with the commit that resolves them.
+        if ($runs === [] && $isOnGitHub && $row->pull_request_mergeable_state === 'dirty') {
+            return false;
+        }
+
         // No answer is not a pass: only GitHub can say that a commit has no checks, and only for the commit on the branch.
         if ($runs === [] && $system !== 'none') {
             $head = $isOnGitHub ? $this->github->getBranchHeadSha($installationId, $name, $this->branchOf($row)) : null;

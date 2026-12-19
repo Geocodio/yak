@@ -64,10 +64,23 @@ class ThreadActions
     }
 
     /**
-     * Nothing is recorded for a null actor, nor, unless a tool did it, while only one person has acted in the thread. Inside a transaction the
-     * action waits for the commit.
+     * A line about something Yak did by itself, also in a thread with one person.
+     */
+    public function recordByYak(Thread $thread, string $kind, ?string $text): void
+    {
+        DB::afterCommit(fn () => $this->publisher->append($thread->id, 'action', [
+            'kind' => $kind,
+            'actor' => PersonRefData::for($thread, null, 'Yak'),
+            'forPerson' => null,
+            'text' => $text,
+        ]));
+    }
+
+    /**
+     * Nothing is recorded for a null actor, nor, unless a tool did it or `isAlwaysShown` is set, while only one person has acted in the
+     * thread. Inside a transaction the action waits for the commit.
      *
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}, isAlwaysShown?: bool}  $extra
      */
     public function record(Thread $thread, string $kind, ?User $actor, array $extra = []): void
     {
@@ -79,14 +92,14 @@ class ThreadActions
     }
 
     /**
-     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}}  $extra
+     * @param  array{forUser?: ?User, forName?: ?string, text?: ?string, via?: array{source: string, threadId?: int}, isAlwaysShown?: bool}  $extra
      */
     private function recordNow(Thread $thread, string $kind, User $actor, array $extra): void
     {
         $this->participants->recordQuietly($thread, $actor);
 
         // An action that a tool did leaves its line with where it came from, also while only one person has acted.
-        if (! isset($extra['via']) && ! $this->hasSharedWork($thread)) {
+        if (! isset($extra['via']) && ! ($extra['isAlwaysShown'] ?? false) && ! $this->hasSharedWork($thread)) {
             return;
         }
 

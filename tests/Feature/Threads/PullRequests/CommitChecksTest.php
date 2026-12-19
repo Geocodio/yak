@@ -105,6 +105,17 @@ it('does not read an empty list of runs as passed when the branch head is not th
     Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
 });
 
+it('waits for the commit that resolves the conflicts, because GitHub checks none before it', function () {
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->row->forceFill(['pull_request_mergeable_state' => 'dirty'])->save();
+    workflowRunsOnGitHub([]);
+    $this->travel(31)->minutes();
+
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->row->refresh()->ci_status)->toBe('running');
+});
+
 it('tells the main thread once that a Drone commit got no result, and is not green', function () {
     Repository::query()->where('slug', 'acme/web')->firstOrFail()->update(['ci_system' => 'drone']);
     $main = Thread::factory()->create(['repo' => 'acme/web']);
