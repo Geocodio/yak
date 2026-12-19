@@ -140,6 +140,7 @@ The GitHub App subscribes to:
 - `push`: refreshes branch preview deployments and re-reads `.yak/` when the default branch moves
 - `delete`: tears down branch preview deployments
 - `repository.renamed` / `repository.transferred`: keeps Yak's record of where the repo lives on GitHub current
+- `issues` (**Issues**) and `release` (**Releases**): wake automations that listen for a new or labelled issue, or a published release. Existing installs must add both to the GitHub App's event subscriptions; in a public repository only issues and pull requests by owners, members and collaborators count
 
 Webhook URL: `https://{your-domain}/webhooks/ci/github` for CI; `https://{your-domain}/webhooks/github` for PR review and follow-up events.
 
@@ -371,7 +372,7 @@ Yak installs into a Linear workspace as an **Agent**: a first-class workspace pa
 1. **Register the OAuth Application** at Linear → **Settings → API → Applications → New application**.
    - Name: `Yak`
    - Callback URL: `https://{your-domain}/auth/linear/callback`
-   - Enable **Webhooks**, set the URL to `https://{your-domain}/webhooks/linear`, and under **App events** tick **Agent session events**. Under **Authorization events**, tick OAuth authorization events if you want to track installs.
+   - Enable **Webhooks**, set the URL to `https://{your-domain}/webhooks/linear`, and under **App events** tick **Agent session events**. Under **Data change events**, tick **Issues** if automations should start when an issue is created or changes state. Under **Authorization events**, tick OAuth authorization events if you want to track installs.
    - Copy the app's webhook **signing secret**.
 2. Add the following to `ansible/vault/secrets.yml`:
 
@@ -453,7 +454,7 @@ Yak sets up everything in Sentry itself. You create two tokens once; after that 
 ### Setup
 
 1. In Sentry, go to **Settings > Developer Settings > Custom Integrations > Create New Integration > Internal Integration**.
-2. Set the webhook URL to `https://{your-domain}/webhooks/sentry`. Leave the webhook subscriptions (Issues, Errors, ...) unchecked: Yak only handles the alert deliveries it creates itself.
+2. Set the webhook URL to `https://{your-domain}/webhooks/sentry`. Tick only the **Issue** webhook subscription and leave the others (Errors, ...) unchecked. Yak creates tasks only from the alert deliveries it makes itself; Issue deliveries tell automations that listen for a resolved or regressed issue.
 3. Give it these permissions and nothing else: **Alerts: Read & Write**, **Issue & Event: Read**, **Project: Read**, **Organization: Read**.
 4. Copy the values into `ansible/vault/secrets.yml`:
 
