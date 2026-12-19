@@ -65,6 +65,12 @@ export function actionSentence(action: Action): string {
             return 'asked for a preview';
         case 'ci.fix_requested':
             return 'asked Yak to fix CI';
+        case 'conflicts.fix_requested':
+            return 'asked Yak to fix the merge conflicts';
+        case 'conflicts.found':
+            return `found merge conflicts with ${action.text ?? 'the base branch'}`;
+        case 'conflicts.none_left':
+            return `found no conflicts left with ${action.text ?? 'the base branch'}`;
         case 'refresh.requested':
             return 'asked for a refresh';
         case 'automation.run':

@@ -2,6 +2,7 @@
 
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Exceptions\DeploymentStartTimeoutException;
+use App\Exceptions\PreviewCommandFailed;
 use App\Exceptions\TemplateUnavailable;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
@@ -465,6 +466,43 @@ it('writes an error-level log when a command fails, then throws', function () {
     expect($log->phase)->toBe('fetch');
     expect($log->output())->toContain('boom on fetch');
     expect($log->metadata['exit_code'])->toBe(1);
+});
+
+it('keeps a failed fetch reportable, since that step belongs to Yak', function () {
+    Process::fake([
+        "incus exec 'deploy-fail' -- bash -c *" => Process::result(exitCode: 0),
+        "incus exec 'deploy-fail' -- sudo -u yak -H bash -c *" => Process::result(exitCode: 1, errorOutput: 'boom on fetch'),
+    ]);
+
+    $deployment = BranchDeployment::factory()->running()->create(['container_name' => 'deploy-fail']);
+
+    try {
+        app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha');
+        $this->fail('Expected the fetch to fail');
+    } catch (RuntimeException $e) {
+        expect($e)->not->toBeInstanceOf(ShouldntReport::class);
+    }
+});
+
+it('does not report a failed refresh command of the repo to the error tracker', function () {
+    Process::fake([
+        "incus exec 'deploy-fail' -- bash -c *" => Process::result(exitCode: 0),
+        "incus exec 'deploy-fail' -- sudo -u yak -H bash -c *docker build*" => Process::result(
+            exitCode: 1,
+            errorOutput: '#0 building with "default" instance using docker driver',
+        ),
+        "incus exec 'deploy-fail' -- sudo -u yak -H bash -c *" => Process::result(exitCode: 0),
+        '*test -f*' => Process::result(exitCode: 1),
+    ]);
+
+    $repo = Repository::factory()->create([
+        'preview_manifest' => ['checkout_refresh' => 'docker build .'],
+    ]);
+    $deployment = BranchDeployment::factory()->for($repo)->running()->create(['container_name' => 'deploy-fail']);
+
+    expect(fn () => app(DeploymentContainerManager::class)->applyCheckoutRefresh($deployment, 'new-sha'))
+        ->toThrow(PreviewCommandFailed::class, '(phase=refresh)');
+    expect(new PreviewCommandFailed)->toBeInstanceOf(ShouldntReport::class);
 });
 
 it('reclaims only what git manages, leaving ignored service data alone', function () {

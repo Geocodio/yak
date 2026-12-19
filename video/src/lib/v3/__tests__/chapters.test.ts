@@ -6,7 +6,6 @@ import type { Manifest, Script } from '../types';
 const script: Script = {
   version: 3,
   title: 'T',
-  intro: 'I.',
   summary: ['a'],
   outro: 'O.',
   shots: [
@@ -38,16 +37,21 @@ describe('buildChapters', () => {
     expect(chapters[0].shots[0].say).toBe('Shot a.');
   });
 
-  it('uses the chapter card start and each shot block start, in order', () => {
+  it('starts each chapter where its first shot starts', () => {
     const timeline = buildBlocks({ script, manifest, voiceover: null, fps: 30 });
     const chapters = buildChapters(timeline);
     const blockStart = (id: string) => timeline.blocks.find((b) => b.id === id)!.startSeconds;
 
-    expect(chapters[0].startSeconds).toBeCloseTo(blockStart('chapter-1'), 3);
-    expect(chapters[1].startSeconds).toBeCloseTo(blockStart('chapter-2'), 3);
+    expect(chapters[0].startSeconds).toBe(0);
+    expect(chapters[1].startSeconds).toBeCloseTo(blockStart('c'), 3);
     expect(chapters[0].shots[0].startSeconds).toBeCloseTo(blockStart('a'), 3);
-    expect(chapters[0].startSeconds).toBeLessThan(chapters[0].shots[0].startSeconds);
     expect(chapters[0].shots[1].startSeconds).toBeLessThan(chapters[1].startSeconds);
+  });
+
+  it('starts a new marker when a chapter name comes back after another', () => {
+    const shots = [script.shots[0], script.shots[2], { ...script.shots[1], id: 'b' }];
+    const timeline = buildBlocks({ script: { ...script, shots }, manifest, voiceover: null, fps: 30 });
+    expect(buildChapters(timeline).map((c) => c.title)).toEqual(['First', 'Second', 'First']);
   });
 
   it('returns an empty list when there are no shots', () => {

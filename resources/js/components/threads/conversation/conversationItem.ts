@@ -4,7 +4,7 @@ import type { ArmedMerge } from '@/types/thread-pull-requests';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -66,6 +66,8 @@ export type ConversationItem = {
     isWriting?: boolean;
     /** How a long reply the person has read is folded: to its conclusion. */
     fold?: 'conclusion';
+    /** What a `compaction` item left: who started it and the tokens before and after. */
+    compaction?: { trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null };
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

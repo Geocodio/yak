@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,11 +156,8 @@ func TestUpResumesAfterConnectionDrop(t *testing.T) {
 	appended := map[string]int{}
 	for _, r := range h.requests("POST /api/cli/v1/threads/") {
 		if strings.HasSuffix(r.Path, "/append") {
-			var b struct {
-				RelPath string `json:"rel_path"`
-			}
-			_ = json.Unmarshal(r.Body, &b)
-			appended[b.RelPath]++
+			q, _ := url.ParseQuery(r.Query)
+			appended[q.Get("rel_path")]++
 		}
 	}
 	if appended[testSession+".jsonl"] != 1 {

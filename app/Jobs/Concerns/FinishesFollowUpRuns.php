@@ -360,7 +360,7 @@ trait FinishesFollowUpRuns
             ]);
         }
 
-        TaskLogger::error($this->task, 'Follow-up failed', ['error' => $errorMessage]);
+        TaskLogger::log($this->task, 'Follow-up failed', TaskStop::failureLogLevel($stop), ['error' => $errorMessage]);
 
         // The failure reply goes to the summoning thread for an external PR;
         // a second error notification would comment on the PR again.

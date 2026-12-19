@@ -180,3 +180,8 @@ export function defaultCommonMethod(rows: Pick<PullRequestRow, 'merge'>[]): Merg
 
     return allowed.find((method) => method.method === rows[0]?.merge.defaultMethod)?.method ?? allowed[0]?.method ?? null;
 }
+
+/** The pull requests that turned merged since the page last saw them; one the page never saw open is left out. */
+export function newlyMerged(before: { url: string; state: string }[], now: { url: string; state: string }[]): string[] {
+    return now.filter((link) => link.state === 'merged' && before.some((earlier) => earlier.url === link.url && earlier.state !== 'merged')).map((link) => link.url);
+}

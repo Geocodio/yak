@@ -1,7 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { GitBranch } from 'lucide-react';
 import { Link } from '@inertiajs/react';
-import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { show } from '@/routes/threads';
 import { isWithoutRepository, shownRepository } from '@/threads/workspaceRepository';
@@ -59,7 +59,7 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
             ) : (
                 <span className={cn('min-w-0 shrink truncate font-mono text-[12px]', parent !== null && (isShort ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden'))}>{repository}</span>
             )}
-            {isPublicRepo && <PublicRepoBadge />}
+            {isPublicRepo && <PublicRepoHeaderBadge />}
             {!hasSeveral && parent === null && thread.branch !== null && (
                 <span className="hidden min-w-0 shrink-[2] items-center gap-1.5 md:flex">
                     <GitBranch size={12} className="shrink-0" aria-hidden />

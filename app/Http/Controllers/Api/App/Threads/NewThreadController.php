@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\App\Threads;
 
 use App\DataTransferObjects\PendingExistingWork;
 use App\Enums\TaskMode;
+use App\Enums\ThreadVisibility;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\App\StoreAppThreadRequest;
 use App\Http\Resources\NewThreadData;
@@ -70,6 +71,8 @@ class NewThreadController extends Controller
                     $sendKey,
                     $validated['effort'] ?? null,
                     pendingExistingWork: $continues,
+                    visibility: $user->default_thread_visibility,
+                    isPublishConfirmed: $user->default_thread_visibility === ThreadVisibility::Private,
                 );
             } catch (Throwable $exception) {
                 TaskAttachment::discard($attachments);

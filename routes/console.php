@@ -16,6 +16,7 @@ use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\DeviceAuthorization;
 use App\Models\DevicePairingCode;
+use App\Models\TaskAttachment;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\PairingCodes;
 use Illuminate\Foundation\Inspiring;
@@ -50,10 +51,12 @@ Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOv
 // scheduler report every failing run, even a single blip, as an exception.
 Schedule::command('yak:healthcheck --exit-zero')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
+Schedule::command('yak:tune-pr-reviews')->weeklyOn(1, '08:00')->withoutOverlapping(120);
 Schedule::command('yak:observations:prune')->daily();
 Schedule::command('yak:telemetry:prune')->daily();
 Schedule::command('telemetry:flush')->everyMinute()->withoutOverlapping(5);
 Schedule::command('yak:reconcile-pr-state')->hourly()->withoutOverlapping(120);
+Schedule::command('yak:resend-failed-github-webhooks')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:poll-drone-ci')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:armed-merges:check')->everyMinute()->withoutOverlapping(15);
 Schedule::job(PollPullRequestReactionsJob::class)->hourly()->name('poll-pr-reactions');
@@ -75,7 +78,7 @@ Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
-Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class, TaskAttachment::class]])->daily();
 Schedule::call(function (): void {
     app(DeviceFlow::class)->clearRepeatableTokens();
     app(PairingCodes::class)->clearRepeatableTokens();

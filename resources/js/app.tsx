@@ -1,5 +1,6 @@
 import '@/lib/initialFragment';
 import { createInertiaApp, router } from '@inertiajs/react';
+import { pageAfterProxyBounce } from '@/lib/proxyBounce';
 import { toast } from '@geocodio/console-ui';
 import { createRoot } from 'react-dom/client';
 import { ComponentType, StrictMode } from 'react';
@@ -58,7 +59,25 @@ router.on('httpException', (event) => {
 // Inertia drops a reload in the background that meets a new version of Yak, so the page would stop updating live.
 // The new version card asks the person to reload instead. The side panel's frame leaves it to the page around it.
 takeReloadedForVersion();
+// The page a person last asked for (a background reload asks for none), for a reload that a preview proxy bent to an internal endpoint.
+let requestedPage: URL | null = null;
+router.on('start', (event) => {
+    requestedPage = event.detail.visit.async ? null : event.detail.visit.url;
+});
+
 router.on('location', (event) => {
+    const bounce = pageAfterProxyBounce(event.detail.url, requestedPage, new URL(window.location.href));
+
+    if (bounce !== 'leave') {
+        event.preventDefault();
+
+        if (bounce !== 'skip') {
+            window.location.href = bounce.href;
+        }
+
+        return;
+    }
+
     if (event.detail.versionChange && !isPanelFrameUrl(window.location.href)) {
         noteNewVersion();
     }

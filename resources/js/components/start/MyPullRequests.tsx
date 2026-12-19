@@ -1,10 +1,11 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Button, cn } from '@geocodio/console-ui';
+import { Badge, Button, cn } from '@geocodio/console-ui';
 import { GitPullRequest, GitPullRequestDraft, RefreshCw, Unplug, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { formatAgo } from '@/lib/format';
 import { myPullRequests as myPullRequestsRoute, show } from '@/routes/threads';
+import { reviewStateOf } from '@/components/threads/reviews/reviewAddress';
 import { ownPullRequestLine, workOfPullRequest } from '@/threads/existingWork';
 import type { Fetched } from '@/types/async';
 import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
@@ -164,6 +165,7 @@ export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenP
                 <ul className={cn(CARD, 'divide-y divide-hair')}>
                     {pullRequests.slice(0, HOME_PULL_REQUESTS).map((pullRequest, index) => {
                         const Icon = pullRequest.isDraft ? GitPullRequestDraft : GitPullRequest;
+                        const reviewState = reviewStateOf(pullRequest.review);
 
                         return (
                             <li key={pullRequest.url} className={cn('flex items-center gap-3 py-2.5 pl-3.5 pr-3', isEntering && 'row-enter')} style={isEntering ? { animationDelay: `${index * 45}ms` } : undefined}>
@@ -172,6 +174,7 @@ export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenP
                                     <a href={pullRequest.url} target="_blank" rel="noreferrer" className="block truncate font-medium text-body hover:underline" title={pullRequest.title}>{pullRequest.title}</a>
                                     <p className="truncate text-[12px] text-muted">{ownPullRequestLine(pullRequest)}</p>
                                 </div>
+                                {reviewState !== null && <Badge tone={reviewState.tone} data-testid={`my-pull-request-review-${pullRequest.number}`}>{reviewState.label}</Badge>}
                                 {pullRequest.thread?.isVisible ? (
                                     <Link href={show.url(pullRequest.thread.id)} aria-label={`Open thread of #${pullRequest.number}`}><Button variant="secondary" tabIndex={-1}>Open thread</Button></Link>
                                 ) : (

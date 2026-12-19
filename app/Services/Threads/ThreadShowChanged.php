@@ -104,7 +104,8 @@ class ThreadShowChanged
     {
         $children = DB::table('threads')->where('root_thread_id', $threadId)->orderBy('id')->get(['id', 'status', 'blocked_reason', 'open_questions', 'taken_over_at', 'unpushed_commits_error'])->keyBy('id');
         $ids = $children->keys();
-        $facts = ['pullRequests' => DB::table('thread_repositories')->whereIn('thread_id', [$threadId, ...$ids])->whereNotNull('pull_request_number')->orderBy('id')->get(['id', 'pull_request_number', 'pull_request_state', 'pull_request_is_draft', 'ci_status'])];
+        $facts = ['pullRequests' => DB::table('thread_repositories')->whereIn('thread_id', [$threadId, ...$ids])->whereNotNull('pull_request_number')->orderBy('id')->get(['id', 'pull_request_number', 'pull_request_state', 'pull_request_is_draft', 'ci_status', 'pull_request_mergeable_state', 'conflict_fix_state'])
+            ->each(fn (object $row) => $row->pull_request_mergeable_state = $row->pull_request_mergeable_state === 'dirty')];
 
         if ($ids->isEmpty()) {
             return $facts;

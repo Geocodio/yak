@@ -1,6 +1,6 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People. The only admin-only controls are the Yak accounts, a repository's unattended account and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People. The only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
 The icon rail on the left has four sections: Threads, Operations, Insights and Settings.
 
@@ -184,7 +184,7 @@ Settings has three groups: Account, Agent and Workspace.
 ### Workspace
 
 - **Linear**: connect Yak to your Linear workspace so comments and issue updates post as the Yak app. Shows the workspace and when the access token expires, and lets you connect, reconnect or disconnect. See [Channels](channels.md).
-- **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, chapter card and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
+- **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 - **People** (admins only): everyone who has signed in, with a role of Admin or Member. Admins change roles here. Nobody changes their own role, and an admin set in the server config is locked. See [Claude accounts](claude-accounts.md#admins).
 - **Channels**: Slack, Linear, Sentry, email, GitHub and Drone CI with their status, a Required badge on GitHub and a link to the setup docs. The email row shows the address to forward mail to. See [Channels](channels.md).
 - **System**: host resources, queues, requests, traces, logs and errors for the Yak installation, with navigation between them. Yak admins also see which sandboxes are awake.

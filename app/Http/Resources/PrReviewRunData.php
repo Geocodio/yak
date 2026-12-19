@@ -6,6 +6,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -62,7 +63,13 @@ final class PrReviewRunData
 
         $usages = TaskRun::query()->whereIn('yak_task_id', $tasks->pluck('id'))->whereNotNull('model_usage')->orderBy('id')->get(['yak_task_id', 'model_usage'])->pluck('model_usage', 'yak_task_id');
 
-        $runs = array_values($tasks->map(fn (YakTask $task): array => self::run($task, $reviews->get($task->id), $usages->get($task->id), $repoSlug, $prNumber))->all());
+        $commentIds = $reviews->flatMap(fn (PrReview $review) => $review->comments->pluck('id'))->all();
+        $findings = $commentIds === [] ? new Collection : PrReviewFinding::query()->whereIn('pr_review_comment_id', $commentIds)->get()->keyBy('pr_review_comment_id');
+        $viewer = auth()->user();
+        $ratings = FindingRatingData::ratingsOf($viewer, $findings->map(fn (PrReviewFinding $finding): int => $finding->id)->values()->all());
+        $rate = fn (PrReviewComment $comment): ?array => ($finding = $findings->get($comment->id)) === null ? null : ['id' => $finding->id, ...FindingRatingData::for($finding, $viewer, $ratings)];
+
+        $runs = array_values($tasks->map(fn (YakTask $task): array => self::run($task, $reviews->get($task->id), $usages->get($task->id), $repoSlug, $prNumber, $rate))->all());
 
         return ['runs' => $runs, 'panel' => self::panel($tasks, $reviews, $runs, $repoSlug, $prNumber), 'description' => self::description($tasks)];
     }
@@ -88,7 +95,7 @@ final class PrReviewRunData
     /**
      * @return Run
      */
-    private static function run(YakTask $task, ?PrReview $review, mixed $modelUsage, string $repoSlug, int $prNumber): array
+    private static function run(YakTask $task, ?PrReview $review, mixed $modelUsage, string $repoSlug, int $prNumber, \Closure $rate): array
     {
         /** @var TaskStatus $taskStatus */
         $taskStatus = $task->status;
@@ -111,7 +118,7 @@ final class PrReviewRunData
             'verdict' => filled($summary) ? Markdown::toHtml((string) $summary) : null,
             'counts' => self::counts($comments),
             'resolvedCount' => $comments->where('resolution_status', 'fixed')->count(),
-            'findings' => $review === null ? null : self::findings($review, $comments),
+            'findings' => $review === null ? null : self::findings($review, $comments, $rate),
             ...self::error($task, $taskStatus),
             'canRerun' => ! in_array($taskStatus, [TaskStatus::Pending, TaskStatus::Running], true),
             'logUrl' => route('pr-reviews.for-pr.runs.log', ['repoSlug' => $repoSlug, 'prNumber' => $prNumber, 'task' => $task->public_id]),
@@ -187,9 +194,10 @@ final class PrReviewRunData
 
     /**
      * @param  Collection<int, PrReviewComment>  $comments
+     * @param  \Closure(PrReviewComment): ?array<string, mixed>  $rate
      * @return array<string, mixed>
      */
-    private static function findings(PrReview $review, Collection $comments): array
+    private static function findings(PrReview $review, Collection $comments, \Closure $rate): array
     {
         return [
             'verdict' => (string) $review->verdict,
@@ -197,6 +205,7 @@ final class PrReviewRunData
             'counts' => self::counts($comments),
             'summaryHtml' => Markdown::toHtml($review->summary),
             'comments' => $comments->map(fn (PrReviewComment $comment): array => [
+                'finding' => $rate($comment),
                 'severity' => $comment->severity,
                 'path' => $comment->file_path,
                 'line' => $comment->line_number,

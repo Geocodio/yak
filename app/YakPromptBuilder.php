@@ -12,8 +12,10 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\YakTask;
+use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
+use App\Prompts\ReviewAddressRules;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
@@ -51,7 +53,7 @@ class YakPromptBuilder
         ]);
 
         // Appended in code so a customised system prompt carries the sections too.
-        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread)] as $section) {
+        foreach ($thread === null ? [] : [Prompts::render('partials-several-people'), PlanningRules::text($thread), ApiRequestRules::text($thread), ReviewAddressRules::text($thread)] as $section) {
             if ($section === null) {
                 continue;
             }
@@ -136,6 +138,10 @@ class YakPromptBuilder
         $pushable = $pushableRepositories ?? self::pushableRepositories($task, $thread);
         $thread->forceFill(['prompt_pushable_repositories' => $pushable]);
         $prompt = self::systemPrompt($task, thread: $thread, pushableRepositories: $pushable) . "\n\n" . ThreadRepositoryPrompt::section($thread);
+
+        // Before the sections about sensitive connections and public repositories, which have the last word.
+        $agentsMd = AgentsMdRules::text($thread);
+        $prompt .= $agentsMd === null ? '' : "\n\n" . $agentsMd;
 
         if (ThreadConnectionUse::query()->where('root_thread_id', $thread->root_thread_id ?? $thread->id)->whereHas('connection', fn ($connections) => $connections->where('is_sensitive', true))->exists()) {
             $prompt .= "\n\n" . Prompts::render('partials-sensitive-connections');
@@ -682,6 +688,7 @@ class YakPromptBuilder
             'linearTicket' => $metadata['linearTicket'] ?? null,
             'priorFindings' => (array) ($metadata['priorFindings'] ?? []),
             'deepReviewAvailable' => (bool) ($metadata['deepReviewAvailable'] ?? false),
+            'deepReviewHints' => (array) ($metadata['deepReviewHints'] ?? []),
         ]);
     }
 

@@ -92,6 +92,19 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	return json.Unmarshal(data, out)
 }
 
+// Upload sends payload as a raw octet-stream body, with the other fields in query, and decodes the JSON answer
+// into out. Bytes travel as they are, a third smaller than base64 in JSON.
+func (c *Client) Upload(ctx context.Context, method, path string, query url.Values, payload []byte, out any) error {
+	if payload == nil {
+		payload = []byte{}
+	}
+	data, _, err := c.send(ctx, method, path, query, payload, http.Header{"Content-Type": {"application/octet-stream"}})
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
+}
+
 // Raw returns the response body untouched, for octet-stream reads.
 func (c *Client) Raw(ctx context.Context, method, path string, query url.Values) ([]byte, http.Header, error) {
 	return c.send(ctx, method, path, query, nil, nil)

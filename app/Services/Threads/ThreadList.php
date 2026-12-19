@@ -21,6 +21,7 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
+use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\RenderWalkthroughJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -39,8 +40,10 @@ use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
+use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -58,8 +61,10 @@ use Illuminate\Support\Str;
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
  * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
+ * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show.
+ *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
- * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPrivate: bool, isShared: bool,
+ * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPausedForUpdate: bool, isPrivate: bool, isShared: bool,
  * isUnattended: bool, isStarred: bool, canDelete: bool, isUnread: bool, ownerInitials: ?string,
  * source: array{key: string, label: string, reference: ?string, url: ?string}, starter: array{key: string, name: string, avatarUrl: ?string}, lastActivityAt: ?string, group: 'today'|'this_week'|'older',
  * children: list<array<string, mixed>>, review?: array{state: string, pullRequests: list<array{repo: string, number: int, url: string, isDraft: bool, mergeableState: string|null, ciStatus: string|null, approvedByViewer: bool}>, blockedLabel: 'Conflicts'|'CI failing'|'No answer from CI'|null, isCiPassing: bool, hasNewCommitsSinceApproval: bool, otherApprovals: int}}` (`review` only on the Review tab).
@@ -81,7 +86,7 @@ class ThreadList
     /** How long a walkthrough recording may wait for its video before the thread goes to review without it. A render takes two tries of up to 15 minutes. */
     public const RENDER_GRACE_MINUTES = 60;
 
-    private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files';
+    private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
     /** The columns a row needs for its pull request numbers, without the review data. */
     private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks';
@@ -119,7 +124,7 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user);
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withReviewGlyphs: $withSidebarExtras);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
@@ -431,9 +436,10 @@ class ThreadList
      * The rows of the given roots, each with its visible sub-thread rows.
      *
      * @param  Collection<int, Thread>  $roots
+     * @param  bool  $withReviewGlyphs  whether each open pull request also carries the glyph of its review
      * @return list<array<string, mixed>>
      */
-    private static function rows(Collection $roots, User $user): array
+    private static function rows(Collection $roots, User $user, bool $withReviewGlyphs = false): array
     {
         if ($roots->isEmpty()) {
             return [];
@@ -518,7 +524,51 @@ class ThreadList
             $rows[] = $row;
         }
 
-        return $rows;
+        return $withReviewGlyphs ? self::withReviewGlyphs($rows) : $rows;
+    }
+
+    /**
+     * Gives each open pull request of the rows its review glyph, read for all of them at once from the database.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<array<string, mixed>>
+     */
+    private static function withReviewGlyphs(array $rows): array
+    {
+        $urls = [];
+
+        foreach ($rows as $row) {
+            foreach ([$row, ...$row['children']] as $listed) {
+                foreach ($listed['pullRequests'] as $pullRequest) {
+                    if (in_array($pullRequest['state'], ['open', 'draft'], true)) {
+                        $urls[$pullRequest['url']] = true;
+                    }
+                }
+            }
+        }
+
+        if ($urls === []) {
+            return $rows;
+        }
+
+        $held = ThreadRepository::query()
+            ->whereIn('pull_request_url', array_keys($urls))
+            ->where('role', '!=', RepositoryRole::Context->value)
+            ->orderBy('id')
+            ->get()
+            ->unique('pull_request_url');
+        $glyphs = [];
+
+        foreach (app(ThreadReviews::class)->forPullRequestRows($held) as $reviewRow) {
+            $glyphs[$reviewRow['pullRequest']['url']] = ThreadReviewsData::glyph($reviewRow);
+        }
+
+        $withGlyphs = fn (array $listed): array => [
+            ...$listed,
+            'pullRequests' => array_map(fn (array $pullRequest): array => [...$pullRequest, 'review' => $glyphs[$pullRequest['url']] ?? null], $listed['pullRequests']),
+        ];
+
+        return array_map(fn (array $row): array => [...$withGlyphs($row), 'children' => array_map($withGlyphs, $row['children'])], $rows);
     }
 
     /**
@@ -767,7 +817,8 @@ class ThreadList
     }
 
     /**
-     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search.
+     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search. A search that
+     * is a pull request number, such as `695` or `#695`, also keeps the threads with a pull request of that number.
      *
      * @param  Builder<Thread>  $query
      */
@@ -775,14 +826,20 @@ class ThreadList
     {
         $pattern = self::likePattern($search);
         $like = 'lower(threads.title) like ? escape \'' . self::LIKE_ESCAPE . '\'';
+        $number = preg_match('/^#?(\d{1,9})$/', $search, $matches) === 1 ? (int) $matches[1] : null;
+        $numberedThreads = ThreadRepository::query()
+            ->where('pull_request_number', $number)
+            ->where('role', '!=', RepositoryRole::Context->value)
+            ->select('thread_id');
 
-        $query->where(function (Builder $query) use ($user, $status, $pattern, $like): void {
+        $query->where(function (Builder $query) use ($user, $status, $pattern, $like, $number, $numberedThreads): void {
             $query->whereRaw($like, [$pattern])
+                ->when($number !== null, fn (Builder $roots) => $roots->orWhereIn('threads.id', $numberedThreads))
                 ->orWhereIn('threads.id', app(ThreadAccess::class)
                     ->scopeVisibleTo(Thread::query()->withoutGlobalScope(VisibleThreadScope::class), $user)
                     ->whereNotNull('threads.parent_thread_id')
                     ->when($status !== null, fn (Builder $children) => $children->where('threads.status', $status))
-                    ->whereRaw($like, [$pattern])
+                    ->where(fn (Builder $children) => $children->whereRaw($like, [$pattern])->when($number !== null, fn (Builder $numbered) => $numbered->orWhereIn('threads.id', $numberedThreads)))
                     ->select('threads.parent_thread_id'));
         });
     }
@@ -1033,6 +1090,7 @@ class ThreadList
             'needsYouLabel' => $label,
             'needsYouDetail' => $label === self::FAILED_LABEL ? Str::limit((string) $thread->tasks->last()?->error_log, 200) : null,
             'isFailed' => $thread->isOpen() && self::hasFailed($thread, $run),
+            'isPausedForUpdate' => $status === ThreadListStatus::Running->value && DeployDrain::holdsEverything(),
             'failureCount' => 1,
             'pullRequests' => self::pullRequestsOf($thread),
             'isPrivate' => $isPrivate,
@@ -1094,6 +1152,7 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $row['status'] === ThreadListStatus::Running->value,
             'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             'isWalkthroughRendering' => isset($rendering[$thread->id]),
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,

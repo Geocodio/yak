@@ -13,6 +13,7 @@ use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
+use App\Models\TaskLog;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -1141,5 +1142,6 @@ test('a setup stopped by the usage limit keeps the stop with its reset time', fu
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and(TaskStop::usageLimitResetTime($task->fresh()->stop_summary))->toBe('13:00')
-        ->and($task->fresh()->error_log)->toBe('The Claude account has reached its usage limit');
+        ->and($task->fresh()->error_log)->toBe('The Claude account has reached its usage limit')
+        ->and(TaskLog::where('yak_task_id', $task->id)->where('message', 'Task failed')->value('level'))->toBe('info');
 });

@@ -145,12 +145,14 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     };
 
     /** Expands a file, scrolls its card to the top of the pane and marks it. */
-    const reveal = useCallback((key: string) => {
+    const reveal = useCallback((key: string, shouldScroll = true) => {
         setExpanded((current) => ({ ...current, [key]: true }));
         setActiveKey(key);
-        window.requestAnimationFrame(() => {
-            pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        });
+        if (shouldScroll) {
+            window.requestAnimationFrame(() => {
+                pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+        }
     }, []);
 
     useEffect(() => {
@@ -370,7 +372,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
 
                 <div ref={pane} className="min-w-0 flex-1 overflow-auto bg-app" data-testid="changes-pane">
                     <div className="flex flex-col gap-3.5 p-3.5 max-lg:p-2.5">
-                        {visibleFiles.length === 0 && <p className="text-[13px] text-muted">No files match the filter.</p>}
+                                {visibleFiles.length === 0 && <p className="text-[13px] text-muted">No files match the filter.</p>}
                         {visibleFiles.map((file, index) => {
                             const key = keyOf(file);
 

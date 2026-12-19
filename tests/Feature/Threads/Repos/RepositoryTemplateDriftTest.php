@@ -334,3 +334,11 @@ it('names another setup failure and points to the failed run', function () {
         ->toBe("Yak can't set up a sandbox for this thread yet. The repository's sandbox needs a fresh setup, and the last setup failed: .yak/setup.sh failed (exit 1): composer install. Open the failed setup run to see why. Yak continues when the setup has run.")
         ->and(RepositorySetupProgress::usageLimitResetsAt($this->repository->fresh()))->toBeNull();
 });
+
+it('names the day when the limit that stopped the setup resets on another one', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 12:49:00', 'UTC'));
+    $setup = failSetupOnUsageLimit($this->repository);
+    $setup->update(['stop_summary' => TaskStop::claudeAccountUnavailable(false, '', CarbonImmutable::parse('2026-12-23 13:00:00', 'UTC'))->summary]);
+
+    expect(RepositorySetupProgress::failureReason($this->repository->fresh()))->toEndWith('(resets 13:00 UTC on 23 December 2026)');
+});

@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ComponentProps } from 'react';
 import { YakMark } from '@/components/brand/YakMark';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
 import type { Fetched } from '@/types/async';
-import type { OpenPullRequest } from '@/types/existing-work';
+import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
 import { ContourField } from './ContourField';
 import { MyPullRequests } from './MyPullRequests';
 import { PromptExamples } from './PromptParts';
@@ -15,7 +15,7 @@ const EXAMPLES: { icon: LucideIcon; text: string; mode: StartExample['mode'] }[]
     { icon: Search, text: 'Find out why docs search feels slow', mode: 'research' },
 ];
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: Fetched<OpenPullRequest[]> };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork'> & { testId: string; myPullRequests: Fetched<OpenPullRequest[]>; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
 
 /**
  * The start screen: contour terrain behind a centred column with the mark, the
@@ -24,12 +24,12 @@ type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWor
  *
  * The column starts at a fixed height and the pull requests come last, so nothing moves when GitHub answers.
  */
-export function StartScreen({ testId, myPullRequests, ...panelProps }: Props) {
+export function StartScreen({ testId, myPullRequests, addressStart, ...panelProps }: Props) {
     const composerRef = useRef<HTMLDivElement>(null);
     const handleRef = useRef<StartFieldHandle | null>(null);
-    const [example, setExample] = useState<StartExample | undefined>(undefined);
-    const [startWork, setStartWork] = useState<StartWork | undefined>(undefined);
-    const pickCount = useRef(0);
+    const [example, setExample] = useState<StartExample | undefined>(addressStart === undefined ? undefined : { id: 1, text: addressStart.text, mode: 'fix' });
+    const [startWork, setStartWork] = useState<StartWork | undefined>(addressStart === undefined ? undefined : { id: 2, work: addressStart.work });
+    const pickCount = useRef(2);
 
     // A stable proxy, so the composer never re-renders when the field mounts.
     const field = useMemo<StartFieldHandle>(

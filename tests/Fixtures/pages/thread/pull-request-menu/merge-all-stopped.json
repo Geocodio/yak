@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -46,7 +47,8 @@
                             "repo": "acme/api",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         },
                         {
                             "number": 419,
@@ -56,7 +58,8 @@
                             "repo": "acme/web",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -219,6 +222,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -464,6 +468,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -476,6 +481,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -677,6 +683,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -710,6 +717,151 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 418,
+                        "repo": "acme/api",
+                        "url": "https://github.com/acme/widgets/pull/418",
+                        "headSha": "418418418418418418418418abcdef01",
+                        "title": "Change number 418",
+                        "state": "merged",
+                        "isDraft": false,
+                        "closedAt": "2026-03-02T09:30:00+00:00"
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/api/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/api/418",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                },
+                {
+                    "pullRequest": {
+                        "number": 419,
+                        "repo": "acme/web",
+                        "url": "https://github.com/acme/widgets/pull/419",
+                        "headSha": "419419419419419419419419abcdef01",
+                        "title": "Change number 419",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/web/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/web/419",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/widgets/pull/418",
+                        "number": 418,
+                        "repo": "acme/api",
+                        "openItems": 0,
+                        "canAddress": true
+                    },
+                    {
+                        "url": "https://github.com/acme/widgets/pull/419",
+                        "number": 419,
+                        "repo": "acme/web",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/widgets/pull/418",
+                    "number": 418,
+                    "repo": "acme/api",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 2,
+                        "total": 2
+                    }
+                },
+                {
+                    "url": "https://github.com/acme/widgets/pull/419",
+                    "number": 419,
+                    "repo": "acme/web",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "passed",
+                        "passed": 2,
+                        "total": 2
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -720,7 +872,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "518288e6b8124fcf8b7cf2f25aae803c",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -733,6 +885,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -823,9 +976,23 @@
                         "showKey": "0217d42d01e5"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 7,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "b415cdd57167"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 6,
+            "latestSequence": 7,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -1060,6 +1227,7 @@
                     "number": 418,
                     "url": "https://github.com/acme/widgets/pull/418",
                     "title": "Change number 418",
+                    "titleHtml": "Change number 418",
                     "state": "merged",
                     "closedAt": "2026-03-02T09:30:00+00:00",
                     "ci": {
@@ -1085,12 +1253,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (this pull request) (merged)\n2. acme/web#419 Change number 419\n   Merge after acme/api#418\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (this pull request) (merged)</li>\n<li>acme/web#419 Change number 419<br>\nMerge after acme/api#418</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 418",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-418",
                     "isDraft": false,
                     "headSha": "418418418418418418418418abcdef01",
@@ -1115,7 +1281,8 @@
                         "defaultMethod": null,
                         "deletesBranchOnMerge": false
                     },
-                    "actionRuns": []
+                    "actionRuns": [],
+                    "armedMerge": null
                 },
                 {
                     "rowId": 2,
@@ -1125,6 +1292,7 @@
                     "number": 419,
                     "url": "https://github.com/acme/widgets/pull/419",
                     "title": "Change number 419",
+                    "titleHtml": "Change number 419",
                     "state": "open",
                     "closedAt": null,
                     "ci": {
@@ -1150,12 +1318,10 @@
                     "mergeAfter": null,
                     "siblingBlock": "### Related pull requests\n\nThis change spans 2 repositories. Merge in this order:\n\n1. acme/api#418 Change number 418 (merged)\n2. acme/web#419 Change number 419 (this pull request)\n   Merge after acme/api#418\n\nMerge order is a suggestion. Yak does not merge pull requests.",
                     "siblingBlockHtml": "<p>This change spans 2 repositories. Merge in this order:</p>\n<ol>\n<li>acme/api#418 Change number 418 (merged)</li>\n<li>acme/web#419 Change number 419 (this pull request)<br>\nMerge after acme/api#418</li>\n</ol>\n<p>Merge order is a suggestion. Yak does not merge pull requests.</p>\n",
-                    "titleHtml": "Change number 419",
                     "canAskToFix": false,
                     "authorLogin": "jane",
                     "authorIsYak": false,
                     "canConnectGitHub": false,
-                    "armedMerge": null,
                     "branch": "yak/change-419",
                     "isDraft": false,
                     "headSha": "419419419419419419419419abcdef01",
@@ -1216,7 +1382,8 @@
                                 "isYou": true
                             }
                         }
-                    }
+                    },
+                    "armedMerge": null
                 }
             ],
             "withoutPullRequest": [],

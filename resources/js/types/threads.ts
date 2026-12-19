@@ -18,6 +18,8 @@ import type {
     ThreadBoard,
     WaitingForPlace,
 } from '@/types/redesign';
+import type { ThreadReviews } from '@/types/reviews';
+import type { PickedWork } from '@/types/existing-work';
 import type { ThreadNoteSet } from '@/types/thread-notes';
 import type { SlashCommandsData } from '@/components/threads/composer/slashCommands';
 export type ThreadRepositoryData = {
@@ -184,7 +186,7 @@ export type ThreadWalkthrough = {
 export type SharedFile = {
     id: string;
     name: string;
-    kind: 'report' | 'image' | 'csv' | 'pdf' | 'text' | 'file';
+    kind: 'report' | 'image' | 'video' | 'csv' | 'pdf' | 'text' | 'file';
     sizeBytes: number;
     url: string;
     sharedWithTeam: boolean;
@@ -264,9 +266,9 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
 };
 
 export type ThreadMilestone = {
-    key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report';
+    key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report' | 'conflicts_resolved' | 'pushing' | 'checks_running' | 'conflicts';
     label: string;
-    tone: 'ok' | 'warn' | 'bad' | 'neutral';
+    tone: 'ok' | 'warn' | 'bad' | 'neutral' | 'running';
     url: string | null;
     /** The run that reached it; the task id for a thread made from an old task. */
     runId: string;
@@ -275,7 +277,7 @@ export type ThreadMilestone = {
 };
 
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
-export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean };
+export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean; isRestartedForUpdate: boolean; stoppedAt: string | null };
 
 /** One GitHub check of the head commit; mirrors `App\Services\Threads\ThreadCiChecks`. */
 export type ThreadCiCheck = { name: string; status: 'failed' | 'running' | 'passed' | 'skipped'; url: string | null; startedAt: string | null; durationSeconds: number | null; title: string | null; alsoFailsOnDefaultBranch: boolean | null };
@@ -412,12 +414,15 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the review state of each pull request of the thread and its sub-threads, and the review events of the conversation. */
+    reviews: ThreadReviews;
     /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
     familyLinearIssues: LinearIssueLinks;
     /** Web only: the linked ticket Yak holds for an answer, or null. */
     linearIssueCheck: LinearIssueCheck | null;
     /** The last request failed, as the thread list says it; cancelled or held work only stopped. */
     hasFailed: boolean;
+    isPausedForUpdate: boolean;
     /** Web only: true while the thread works in the workspace without a repository. */
     isWithoutRepository: boolean;
     /** Web only: the run and entry a `?log=` link names, or null. */
@@ -556,7 +561,7 @@ export type ThreadMessage = {
     effort: string | null;
     state: 'pending' | 'read' | 'cancelled';
     canEditText: boolean;
-    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | null;
+    intent: 'add_preview_manifest' | 'fix_preview' | 'record_walkthrough' | 'record_walkthrough_and_open_pr' | 'address_review' | 'apply_review_fixes' | null;
     sendKey: string | null;
     mode: 'steer' | 'queue' | null;
     sentAt: string;
@@ -585,10 +590,14 @@ export type ThreadComposer = {
     draft: string;
     /** What the current session holds as of its latest assistant message; null until measured. */
     context: { tokens: number; input: number; cacheRead: number; cacheCreation: number } | null;
+    /** When Claude Code compacts the session on its own, as the runner last read it; null until read. */
+    autoCompact: { threshold: number | null; enabled: boolean; model: string | null } | null;
     /** Window size by model id and family alias, plus `default`. */
     contextWindows: Record<string, number> & { default: number };
     /** The turn running now: steps so far, its step limit (null when a person started it) and whether "Add steps" applies. Null otherwise. */
     turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string; isRunning: boolean } | null;
+    /** The merge conflicts of the pull request and how far their fix is: `none` when nobody works on them. `since` is when the push began. */
+    conflicts?: { rowId: number; number: number; base: string; state: 'none' | 'waiting' | 'fixing' | 'pushing'; since: string | null; canFix: boolean } | null;
 };
 
 export type ThreadNoticeKind =
@@ -677,9 +686,13 @@ export type NewThreadPageData = {
         models: ModelFamily[];
     };
     defaultRepo: string | null;
+    /** Where the composer's Team / Only me switch starts: the person's setting. */
+    defaultVisibility: ThreadData['visibility'];
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;
+    /** A reviewed pull request to address, from `?address=owner/repo#N`, with the request filled in. */
+    addressStart?: { work: PickedWork; text: string };
 };
 
 export type StartRepositoryRole = 'changes' | 'context';

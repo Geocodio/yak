@@ -12,9 +12,12 @@ import { StopCard } from '@/components/threads/cards/StopCard';
 import { edit as editRepository } from '@/routes/repos';
 import type { ConnectionRequest } from '@/types/redesign';
 import type { ThreadPageData } from '@/types/threads';
+import type { ReactNode } from 'react';
 
 type Props = {
     page: Pick<ThreadPageData, 'thread' | 'card' | 'repositoryQuestion' | 'earlyWarning' | 'coOwner' | 'stopped' | 'actions' | 'isExpiredCoOwnerStop' | 'ciChecks'> & { linearIssueCheck?: ThreadPageData['linearIssueCheck'] } & { existingWorkRun?: ThreadPageData['existingWorkRun']; request?: ThreadPageData['request']; automationCard?: ThreadPageData['automationCard']; question?: ThreadPageData['question']; composer?: Pick<ThreadPageData['composer'], 'state'> };
+    /** The review bar of the thread's pull requests; it does not pause the turn, so it stands beside whatever other card there is. */
+    reviewBar?: ReactNode;
     /** Sign-in and sensitive-connection cards; they sit above the one card. */
     connectionRequests?: ConnectionRequest[];
     onOpenChanges: () => void;
@@ -26,10 +29,11 @@ type Props = {
 };
 
 /** The one card above the composer: the questions Yak waits on, the repository question, the early warning, the co-owner decision or the stop. Outside the conversation the card scrolls on its own, so a long card (many repositories) never pushes its buttons below the window. */
-export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
+export function ThreadCards({ page, reviewBar = null, connectionRequests = [], onOpenChanges, onMove, onShowLog, isInline = false }: Props) {
     const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, automationCard, existingWorkRun = null, question = null, composer, linearIssueCheck = null } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const proposal = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? <div id="card-automation"><AutomationCard card={automationCard} /></div> : null;
+    const reviewCard = reviewBar;
     let content = null;
     let anchor = '';
 
@@ -56,7 +60,7 @@ export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMo
         content = <StopCard threadId={thread.id} stopped={stopped} actions={actions} onMove={onMove} onShowLog={onShowLog} title={isExpiredCoOwnerStop ? 'The co-owner request expired' : undefined} />;
     }
 
-    if (content === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
+    if (content === null && reviewCard === null && proposal === null && linearCheck === null && connectionRequests.length === 0) {
         return null;
     }
 
@@ -66,6 +70,7 @@ export function ThreadCards({ page, connectionRequests = [], onOpenChanges, onMo
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
                 {proposal}
                 {linearCheck}
+                {reviewCard}
                 {content !== null && <div id={anchor === '' ? undefined : anchor}>{content}</div>}
             </div>
         </div>

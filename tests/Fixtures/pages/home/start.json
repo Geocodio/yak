@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -251,6 +252,8 @@
             ]
         },
         "defaultRepo": "acme/app",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,
@@ -272,6 +275,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

@@ -1,4 +1,4 @@
-import { Check, Image, Minus } from 'lucide-react';
+import { Check, Image, Minus, Paperclip } from 'lucide-react';
 import { useState } from 'react';
 import { clockTime } from '@/lib/format';
 import { FloatingBox } from './FloatingBox';
@@ -20,6 +20,30 @@ export function outcomeLines(note: ThreadNote): string[] {
     }
 
     return [`${note.outcome === 'done' ? 'Done' : 'Not done'} by Yak · ${timeOf(note.answeredAt)}`, ...(note.outcomeSummary === null || note.outcomeSummary === '' ? [] : [note.outcomeSummary])];
+}
+
+/** The files attached to a note: images as small pictures, other files by name. Each opens in a new tab. */
+function NoteFiles({ note }: { note: ThreadNote }) {
+    if (note.attachments.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="flex flex-wrap items-center gap-1.5" data-testid="note-files">
+            {note.attachments.map((attachment) =>
+                attachment.isImage ? (
+                    <a key={attachment.id} href={attachment.url} target="_blank" rel="noopener noreferrer" title={attachment.name} className="block overflow-hidden rounded-control border border-hair">
+                        <img src={attachment.url} alt={attachment.name} className="h-12 max-w-[120px] object-cover" />
+                    </a>
+                ) : (
+                    <a key={attachment.id} href={attachment.downloadUrl} className="inline-flex max-w-full items-center gap-1 text-[12px] text-accent-text hover:underline">
+                        <Paperclip size={12} aria-hidden />
+                        <span className="truncate">{attachment.name}</span>
+                    </a>
+                ),
+            )}
+        </div>
+    );
 }
 
 type BubbleProps = {
@@ -56,6 +80,7 @@ export function NoteBubble({ note, isLayerOn, onEdit, onRemove }: BubbleProps) {
                 {note.state === 'outdated' && <span className="rounded-pill bg-panel-2 px-1.5 py-px text-[11px] font-medium text-muted">Outdated</span>}
             </div>
             <p className="whitespace-pre-wrap break-words">{note.body}</p>
+            <NoteFiles note={note} />
             {note.state === 'outdated' && (
                 <>
                     <p className="text-muted">{isCodeNote(note) ? 'The lines changed. This note keeps a copy of what it pointed at.' : 'The element is gone from the latest version. This note keeps a copy of what it pointed at.'}</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_THEME, resolveTheme } from '../theme';
+import { DEFAULT_THEME, resolveTheme, isDarkColor } from '../theme';
 import { voiceoverSeconds } from '../types';
 
 describe('resolveTheme', () => {
@@ -32,5 +32,14 @@ describe('voiceoverSeconds', () => {
     expect(voiceoverSeconds(null, 'intro')).toBeNull();
     expect(voiceoverSeconds({}, 'intro')).toBeNull();
     expect(voiceoverSeconds({ intro: { file: 'vo/intro.mp3', durationSeconds: 0 } }, 'intro')).toBeNull();
+  });
+});
+
+describe('isDarkColor', () => {
+  it('tells a dark page from a light one', () => {
+    expect(isDarkColor('#1f2428')).toBe(true);
+    expect(isDarkColor('#000')).toBe(true);
+    expect(isDarkColor('#f5f0e8')).toBe(false);
+    expect(isDarkColor('rebeccapurple')).toBe(false);
   });
 });

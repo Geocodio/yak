@@ -1,8 +1,10 @@
 <?php
 
+use App\Actions\EnqueuePrReview;
 use App\Actions\StartSecondRound;
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Jobs\AnswerReviewRequestJob;
 use App\Jobs\QuietPeriodReviewJob;
@@ -11,6 +13,9 @@ use App\Jobs\WithdrawApprovalsOnPushJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Http\Client\RequestException;
@@ -311,6 +316,17 @@ it('reviews a new commit on /yak review after a clean review, at any level', fun
         ->and(answersOnPullRequest())->toBe([]);
 });
 
+it('runs the review of a commit again on /yak review when its Claude account stopped the deep review', function (?string $stoppedBy, int $expected) {
+    TaskRun::factory()->create(['yak_task_id' => $this->review->yak_task_id, 'kind' => TaskRunKind::Review]);
+    TaskRun::factory()->create(['yak_task_id' => $this->review->yak_task_id, 'kind' => TaskRunKind::ReviewDeep, 'error_subtype' => $stoppedBy]);
+    YakTask::query()->whereKey($this->review->yak_task_id)->update(['pr_url' => ROUND_PR_URL, 'status' => TaskStatus::Success]);
+    fakeRoundGitHub(headSha: 'sha-old');
+
+    requestReview();
+
+    expect(roundReviews())->toBe($expected);
+})->with(['usage limit' => ['usage_limit', 1], 'broken secret' => ['auth_failed', 1], 'finished' => [null, 0]]);
+
 it('answers /yak review when no review starts', function (string $case, string $answer) {
     $pullRequest = roundPullRequest($case === 'head reviewed' ? 'sha-old' : 'sha-new');
     if ($case === 'closed') {
@@ -355,4 +371,78 @@ it('retries a /yak review when GitHub fails, and says so when it never answers',
     $job->failed(new RuntimeException('GitHub returned 502'));
 
     expect(answersOnPullRequest())->toBe(['No review started: GitHub did not answer. Try `/yak review` again in a few minutes.']);
+});
+
+function threadHoldsRoundPullRequest(): void
+{
+    ThreadRepository::factory()->for(Thread::factory())->create(['repo' => 'acme/app', 'pull_request_number' => 7, 'pull_request_url' => ROUND_PR_URL]);
+}
+
+function stoppedRoundReview(): void
+{
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'app', 'pr_url' => ROUND_PR_URL, 'external_id' => ROUND_PR_URL, 'status' => TaskStatus::Failed]);
+}
+
+it('schedules no quiet period review on a pull request a thread holds', function (bool $isHeld, bool $isScheduled) {
+    fakeRoundGitHub();
+    if ($isHeld) {
+        threadHoldsRoundPullRequest();
+    }
+
+    postRoundEvent('pull_request', ['action' => 'synchronize', 'pull_request' => roundPullRequest()]);
+
+    $isScheduled ? Queue::assertPushed(QuietPeriodReviewJob::class) : Queue::assertNotPushed(QuietPeriodReviewJob::class);
+})->with([
+    'not held' => [false, true],
+    'held' => [true, false],
+]);
+
+it('starts no quiet period review on a held pull request when the job was queued before', function () {
+    fakeRoundGitHub([], 'sha-new', [['status' => 'completed']]);
+    threadHoldsRoundPullRequest();
+
+    app()->call([new QuietPeriodReviewJob($this->repository->id, 7, 'sha-new'), 'handle']);
+
+    expect(roundReviews())->toBe(0);
+});
+
+it('retries a stopped review on no automatic trigger', function (string $trigger) {
+    stoppedRoundReview();
+    fakeRoundGitHub([thread(true, 900)]);
+
+    if ($trigger === 'threads_resolved') {
+        resolveThread();
+    } elseif ($trigger === 'quiet_period') {
+        app(StartSecondRound::class)->handle($this->repository->fresh(), roundPullRequest(), 'quiet_period');
+    } else {
+        postRoundEvent('pull_request', [
+            'action' => 'review_requested',
+            'pull_request' => roundPullRequest(),
+            'requested_reviewer' => ['login' => app(AppService::class)->appBotLogin()],
+        ]);
+    }
+
+    expect(roundReviews())->toBe(0);
+})->with(['threads_resolved', 'quiet_period', 'review_requested']);
+
+it('still runs a person\'s /yak review after a stopped review', function () {
+    stoppedRoundReview();
+    fakeRoundGitHub();
+
+    requestReview();
+
+    expect(roundReviews())->toBe(1);
+});
+
+it('runs a full round for a pull request a thread holds after an address turn, with no deep review forced', function () {
+    Queue::fake();
+    threadHoldsRoundPullRequest();
+    Http::fake();
+
+    $task = app(EnqueuePrReview::class)->dispatchReReview($this->repository->fresh(), roundPullRequest('sha-after-turn'));
+
+    $context = json_decode((string) $task->context, true);
+    expect($context['review_scope'])->toBe('full')
+        ->and($context['incremental_base_sha'])->toBeNull()
+        ->and($context)->not->toHaveKey('deep_review');
 });

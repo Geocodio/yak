@@ -43,14 +43,11 @@
 
 # Docker sets the iptables FORWARD policy to DROP every time it starts, which
 # cuts the Incus sandboxes off the internet until ufw reloads. UFW owns the
-# forward policy on this host.
-- name: Keep Docker from changing the FORWARD policy
+# forward policy on this host. Containers resolve through yak_dns_servers.
+- name: Configure the Docker daemon
   ansible.builtin.copy:
     dest: /etc/docker/daemon.json
-    content: |
-      {
-        "ip-forward-no-drop": true
-      }
+    content: "{{ {'ip-forward-no-drop': true, 'dns': yak_dns_servers} | to_nice_json }}\n"
     mode: "0644"
   register: docker_daemon_config
 

@@ -122,7 +122,7 @@ test('--review prints the script and the three-question checklist', async () => 
   }
   const printed = out.lines();
   assert.match(printed, /Geography levels/);
-  assert.match(printed, /does the intro say what changed/i);
+  assert.match(printed, /does the first shot show the change itself/i);
   assert.match(printed, /does every shot show something the diff touched/i);
   assert.match(printed, /would a reviewer know where to look/i);
 });
@@ -188,28 +188,9 @@ test('with --base an asset preflight failure exits 4, not 2', { skip: skipWithou
 // Finding 1: script command must exit 2 (not throw / exit 1) when intro,
 // outro or summary is missing or malformed while shots are otherwise fine.
 
-test('a script with a missing intro exits 2, not throws', async () => {
+test('a script with a malformed outro exits 2, not throws', async () => {
   const broken = validScript();
-  delete (broken as any).intro;
-  const path = writeScript(broken);
-  const err = captureStderr();
-  let code: number | undefined;
-  let threw: unknown;
-  try {
-    code = await runScript({ scriptPath: path });
-  } catch (error) {
-    threw = error;
-  } finally {
-    err.restore();
-  }
-  assert.strictEqual(threw, undefined, `runScript threw: ${String(threw)}`);
-  assert.strictEqual(code, 2);
-  assert.match(err.lines(), /intro/);
-});
-
-test('a script with a missing outro exits 2, not throws', async () => {
-  const broken = validScript();
-  delete (broken as any).outro;
+  (broken as any).outro = 42;
   const path = writeScript(broken);
   const err = captureStderr();
   let code: number | undefined;
@@ -224,6 +205,20 @@ test('a script with a missing outro exits 2, not throws', async () => {
   assert.strictEqual(threw, undefined, `runScript threw: ${String(threw)}`);
   assert.strictEqual(code, 2);
   assert.match(err.lines(), /outro/);
+});
+
+test('a script with no outro is clean: every goal is shown', async () => {
+  const clean = validScript();
+  delete (clean as any).outro;
+  const path = writeScript(clean);
+  const err = captureStderr();
+  let code: number | undefined;
+  try {
+    code = await runScript({ scriptPath: path });
+  } finally {
+    err.restore();
+  }
+  assert.strictEqual(code, 0, err.lines());
 });
 
 test('a script with a missing/non-array summary exits 2, not throws', async () => {

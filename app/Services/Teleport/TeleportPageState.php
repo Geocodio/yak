@@ -87,7 +87,7 @@ class TeleportPageState
             'environmentSwitches' => $switches = $this->environmentSwitches($thread),
             // The latest move alone, kept for app API protocol 1 clients.
             'environmentSwitch' => $switches === [] ? null : $switches[array_key_last($switches)],
-            'accountName' => $thread->claudeAccount?->name,
+            'accountName' => $thread->claudeAccount?->nameFor($viewer),
             'continuedFromThreadId' => $thread->continued_from_thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($thread->continued_from_thread_id, ['id', 'public_id'])?->public_id,
             'continuedFromTitle' => $thread->continued_from_thread_id === null ? null : Thread::query()->whereKey($thread->continued_from_thread_id)->value('title'),
             // A thread without a repository has no checkout to move to.

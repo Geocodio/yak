@@ -14,6 +14,7 @@ use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Writes runner commands to a thread's broker channel. The channel carries the
@@ -254,7 +255,8 @@ class ThreadCommands
             $thread->forceFill(['runner_generation' => 0, 'applied_generation' => 0, 'applied_sequence' => 0])->save();
         }
 
-        $this->streams->command($channel, $command);
+        // The runner's first request redeems the placeholder over another connection, which sees only committed rows.
+        DB::afterCommit(fn () => $this->streams->command($channel, $command));
     }
 
     /**

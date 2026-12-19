@@ -7,6 +7,7 @@ use App\Enums\ClaudeAccountIcon;
 use App\Enums\ClaudeAccountKind;
 use App\Enums\ClaudeAccountStatus;
 use App\Services\ClaudeAccounts\AccountNotifier;
+use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\Push\AccountProblemPush;
 use Carbon\CarbonImmutable;
 use Database\Factories\ClaudeAccountFactory;
@@ -17,6 +18,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -30,6 +32,7 @@ use Throwable;
  * @property string $secret
  * @property bool $is_default
  * @property int $max_concurrent_turns
+ * @property int $max_concurrent_deep_reviews
  * @property int|null $owner_user_id
  * @property string|null $default_model
  * @property string|null $default_effort
@@ -58,6 +61,7 @@ class ClaudeAccount extends Model
         'icon' => 'briefcase',
         'color' => 'violet',
         'max_concurrent_turns' => 16,
+        'max_concurrent_deep_reviews' => 2,
     ];
 
     /**
@@ -73,6 +77,7 @@ class ClaudeAccount extends Model
             'secret' => 'encrypted',
             'is_default' => 'boolean',
             'max_concurrent_turns' => 'integer',
+            'max_concurrent_deep_reviews' => 'integer',
             'validated_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'last_used_at' => 'immutable_datetime',
@@ -91,7 +96,7 @@ class ClaudeAccount extends Model
     }
 
     /**
-     * The person's own account that stands in for this shared account while it waits for its usage limit.
+     * The account that stands in for this one while it waits for its usage limit.
      *
      * @return BelongsTo<ClaudeAccount, $this>
      */
@@ -101,8 +106,8 @@ class ClaudeAccount extends Model
     }
 
     /**
-     * The account that runs reviews and other unattended work in this one's place: its cover until the cover ends,
-     * else itself. Threads never use a cover.
+     * The account that runs the team work routed to this one: its cover until the cover ends, else itself. Threads
+     * that run already never use a cover.
      */
     public function standIn(): self
     {
@@ -114,6 +119,23 @@ class ClaudeAccount extends Model
     public function isSystem(): bool
     {
         return $this->owner_user_id === null;
+    }
+
+    /** A shared account and a person's own are open to them; of somebody else's account they see only whose it is. */
+    public function isVisibleTo(?User $viewer): bool
+    {
+        return $this->isSystem() || ($viewer !== null && $this->owner_user_id === $viewer->id);
+    }
+
+    public function nameFor(?User $viewer): string
+    {
+        return $this->isVisibleTo($viewer) ? $this->name : $this->teamName();
+    }
+
+    /** What everyone may read: the name of a shared account, and only whose account a person's own is. */
+    public function teamName(): string
+    {
+        return $this->isSystem() ? $this->name : Str::before((string) $this->owner?->name, ' ') . "'s account";
     }
 
     public function isUsable(): bool
@@ -175,6 +197,32 @@ class ClaudeAccount extends Model
     public function markExpired(): void
     {
         $this->forceFill(['status' => ClaudeAccountStatus::Expired])->save();
+    }
+
+    /**
+     * The longest limit is the weekly one. A reset time comes out of a sandbox, so a later one is never believed.
+     */
+    public static function latestReset(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->addDays(8);
+    }
+
+    /**
+     * Remembers when the limit resets. Without a believable time it keeps the one already known, else it takes the fallback.
+     */
+    public function recordUsageLimit(?CarbonImmutable $resetsAt): void
+    {
+        $latest = self::latestReset();
+        $known = $this->usage_limit_resets_at;
+        $reading = app(UsageReadings::class)->limitResetsAt($this);
+
+        $this->forceFill(['usage_limit_resets_at' => match (true) {
+            $resetsAt !== null && $resetsAt->isFuture() && $resetsAt->lte($latest) => $resetsAt,
+            // Claude sends the reset time when a limit's state changes, so a later stop can come without one.
+            $reading !== null => $reading,
+            $known !== null && $known->isFuture() && $known->lte($latest) => $known,
+            default => now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
+        }])->save();
     }
 
     public function markUsed(): void
