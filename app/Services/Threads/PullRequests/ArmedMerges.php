@@ -39,7 +39,11 @@ class ArmedMerges
     {
         $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
 
+        $waitsForReview = false;
+
         foreach (ArmedMerge::query()->open()->where('thread_repository_id', $row->id)->get() as $previous) {
+            // A merge that goes on with the next push keeps waiting for the review it waited for.
+            $waitsForReview = $waitsForReview || ($headSha === null && $previous->waits_for_review);
             $this->move($previous, 'cancelled', 'replaced', null, $user, notify: false);
         }
 
@@ -52,6 +56,7 @@ class ArmedMerges
             'waits_for_push_from' => $headSha === null ? $row->pull_request_head_sha : null,
             'method' => $method,
             'tells_only' => $tellsOnly,
+            'waits_for_review' => $waitsForReview,
             'state' => 'armed',
             'armed_at' => now(),
         ]);

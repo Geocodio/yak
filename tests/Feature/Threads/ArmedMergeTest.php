@@ -7,6 +7,7 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\ToolSource;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
+use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Jobs\ProcessWebhookJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\CheckArmedMergeJob;
@@ -528,3 +529,13 @@ it('keeps waiting when the fix turn it waited for stopped or failed', function (
     expect(runArmedCheck($armed)->state)->toBe('armed');
     Http::assertNotSent(isMergeCall(...));
 })->with(['failed', 'no_push', 'person', 'rounds']);
+
+it('keeps waiting for the review, and never tells the agent to merge, when Yak addresses what stopped it', function () {
+    [$world, $armed] = armedMergeWithFixes('abc123def');
+    $armed->update(['state' => 'paused', 'reason' => 'comment', 'waits_for_review' => true, 'tells_only' => true, 'detail' => ['author' => 'priya']]);
+
+    expect(ArmedMergeController::addressText($armed, $world['row']))->toContain('Do not merge it')->not->toContain('Yak merges');
+
+    $rearmed = app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], null, null, 'menu');
+    expect($rearmed->waits_for_review)->toBeTrue();
+});

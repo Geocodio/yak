@@ -104,6 +104,8 @@ class VisibilityRoutes
         'threads.reviews.once' => ['POST', '/threads/{thread}/reviews/12/once', ['repo' => 'example/web'], 404],
         'threads.review-questions.draft' => ['PUT', '/threads/{thread}/review-questions/999999/draft', ['step' => 's1', 'choices' => []], 404],
         'threads.review-questions.send' => ['POST', '/threads/{thread}/review-questions/999999/send', ['version' => 1], 404],
+        'threads.review-items' => ['POST', '/threads/{thread}/review-items', ['repo' => 'example/web', 'number' => 12, 'key' => 'finding:1', 'action' => 'fix'], 404],
+        'threads.review-loop' => ['POST', '/threads/{thread}/review-loop', ['repo' => 'example/web', 'number' => 12, 'action' => 'fix_all'], 404],
         'threads.review-items.take-off' => ['POST', '/threads/{thread}/review-items/999999/take-off', [], 404],
         'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
         'threads.review-items.reply.post' => ['POST', '/threads/{thread}/review-items/999999/reply', [], 404],

@@ -84,6 +84,10 @@ class ArmedMergeController extends Controller
             default => "Make {$pullRequest} ready to merge.",
         };
 
+        if ($armed->tells_only) {
+            return "{$ask} Do not merge it: I asked to be told when it is ready.";
+        }
+
         return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }
 
