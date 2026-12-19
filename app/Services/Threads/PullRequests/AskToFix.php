@@ -7,20 +7,23 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\Threads\ThreadActions;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 
 /**
- * A person's request to have Yak fix one repository's failing CI, or its merge conflicts. It does not
- * spend the repository's automatic retry budget, and the job's uniqueness makes
- * a repeat a no-op.
+ * A person's request to have Yak fix one repository's failing CI, or its merge conflicts. It leaves a line in the
+ * thread. It does not spend the repository's automatic retry budget, and the job's uniqueness makes a repeat a no-op.
  */
 class AskToFix
 {
+    public function __construct(private readonly ThreadActions $actions, private readonly ConflictFixes $conflictFixes) {}
+
     /**
      * @throws ModelNotFoundException when the row is not a changes repository of this thread with an open pull request
      * @throws ThreadActionRefused
      */
-    public function request(Thread $thread, int $rowId): void
+    public function request(Thread $thread, int $rowId, ?User $person): void
     {
         $row = ThreadRepository::query()->where('thread_id', $thread->id)->whereKey($rowId)->first();
 
@@ -36,20 +39,24 @@ class AskToFix
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, 'This thread is closed.');
         }
 
-        $hasConflicts = $row->pull_request_mergeable_state === 'dirty';
+        // GitHub runs no checks on a pull request with conflicts, so those come first.
+        if ($row->pull_request_mergeable_state === 'dirty') {
+            $this->conflictFixes->ask($row, $thread, $person);
 
-        if ($row->ci_status !== 'failing' && ! $hasConflicts) {
+            return;
+        }
+
+        if ($row->ci_status !== 'failing') {
             throw ThreadActionRefused::because(ThreadActionRefused::CI_NOT_FAILING, 'CI is not failing on this pull request.');
         }
 
+        $this->actions->record($thread, 'ci.fix_requested', $person, ['isAlwaysShown' => true]);
         RetryRepositoryCiJob::dispatch($row->id, $this->failureOutput($row));
     }
 
     private function failureOutput(ThreadRepository $row): ?string
     {
-        $sections = $row->pull_request_mergeable_state === 'dirty'
-            ? ["## Merge conflicts\nThis pull request conflicts with its base branch. Merge the base branch in and resolve the conflicts."]
-            : [];
+        $sections = [];
 
         foreach ($row->ci_checks ?? [] as $check) {
             if ($check['state'] === 'failing') {

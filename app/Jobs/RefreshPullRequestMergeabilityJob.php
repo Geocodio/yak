@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -12,7 +13,7 @@ use Throwable;
 /**
  * Copies GitHub's mergeable_state for one pull request onto its thread
  * repository rows, with whether the base branch requires status checks. GitHub computes the state lazily, so a null
- * answer is retried. A burst of check events for one pull request collapses into one run.
+ * answer is retried, and a conflict with the base branch has Yak fix it. A burst of check events for one pull request collapses into one run.
  */
 class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
@@ -59,6 +60,10 @@ class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing
         foreach ($facts->rowsFor($this->repoFullName, $this->prNumber) as $row) {
             $row->pull_request_mergeable_state = (string) ($pullRequest['mergeable_state'] ?? 'unknown');
             $row->save();
+
+            if ($row->pull_request_mergeable_state === 'dirty') {
+                app(ConflictFixes::class)->notice($row);
+            }
         }
     }
 
