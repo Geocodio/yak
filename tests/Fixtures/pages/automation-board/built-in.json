@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "v9q1j52p",
-            "revision": "0abf09c3430ef1764ec9fd7d1651c2c430f7c770",
+            "id": "32e89d4w",
+            "revision": "8316569cb8e3f90437998948b97b8e2d58434bc8",
             "name": "Fix flaky tests",
             "prompt": "Find tests that failed on the default branch in the last two days and open a pull request with the fix.",
             "builtIn": {
@@ -308,8 +308,8 @@
         },
         "cost": null
     },
-    "url": "/automations/v9q1j52p",
-    "version": "fb20dfae22d172f78d56e359dc2dee60",
+    "url": "/automations/32e89d4w",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",

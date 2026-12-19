@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "q79tyzq1",
-            "revision": "334bab4319782e5cddf064c3b18b5760c05d152b",
+            "id": "b110b3sf",
+            "revision": "cd95279e6653367b8ed80d9f33c7957abf1ba20c",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
             "builtIn": null,
@@ -296,7 +296,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "0tspb80y",
+                        "id": "69n4x6ws",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -316,7 +316,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "1stm4h0a",
+                        "id": "6et8xj0m",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -328,7 +328,7 @@
                         }
                     },
                     {
-                        "id": "rtw0bg96",
+                        "id": "971xje74",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -338,7 +338,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "rgpwkm8h",
+                        "id": "sxac9mfc",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -397,7 +397,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "2spw396h",
+                        "id": "6qaattpq",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -436,7 +436,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "1xp3ymd3",
+                        "id": "5nxhmdht",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -462,7 +462,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "n6w4bmn1",
+                        "id": "1nyfk6g9",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -513,7 +513,7 @@
         ],
         "drafts": [
             {
-                "id": "0tspb80y",
+                "id": "69n4x6ws",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -524,7 +524,7 @@
         ],
         "suggestions": [
             {
-                "id": "t92tws6b",
+                "id": "vqdwvpe6",
                 "setting": "runs_per_day",
                 "from": [
                     4
@@ -543,7 +543,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "n6w4bmn1",
+                "subject": "1nyfk6g9",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -756,8 +756,8 @@
             }
         }
     },
-    "url": "/automations/q79tyzq1",
-    "version": "fb20dfae22d172f78d56e359dc2dee60",
+    "url": "/automations/b110b3sf",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",

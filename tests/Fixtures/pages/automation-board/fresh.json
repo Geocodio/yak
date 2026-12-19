@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "ewdqa5ca",
-            "revision": "7067ced5082829b5726f907bf1505bfd7e782e61",
+            "id": "0s72d2a3",
+            "revision": "28b57d150708ae49a37fa0cfa63b836860d178c0",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread.",
             "builtIn": null,
@@ -300,8 +300,8 @@
             "byRun": []
         }
     },
-    "url": "/automations/ewdqa5ca",
-    "version": "fb20dfae22d172f78d56e359dc2dee60",
+    "url": "/automations/0s72d2a3",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",

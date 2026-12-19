@@ -26,7 +26,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "08h6g8mk",
+                    "id": "gdxd0mpn",
                     "title": "Vitae alias laudantium et consequatur.",
                     "repo": "acme/widgets",
                     "step": "Reading .github/workflows/ci.yml in acme/app",
@@ -67,7 +67,7 @@
                     "stateLine": null
                 },
                 {
-                    "id": "trnqrmv8",
+                    "id": "mfjfgz20",
                     "title": "Laravel 14 upgrade",
                     "repo": "acme/widgets",
                     "step": null,
@@ -257,8 +257,8 @@
         },
         "automations": [
             {
-                "id": "nfk6k2hk",
-                "revision": "590c13148ca657b798a79b2f60ef635227ad9d3a",
+                "id": "ah564jz8",
+                "revision": "63ad8fdd7e3326dd2a4586bb7ef5a7d6835a15da",
                 "name": "Dependency upgrades",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -305,56 +305,15 @@
                         "state": "quiet",
                         "headline": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
                         "at": "2026-03-02T08:30:00+00:00",
-                        "threadId": "trnqrmv8"
+                        "threadId": "mfjfgz20"
                     }
                 ],
                 "readings": [],
                 "canEdit": true
             },
             {
-                "id": "e7hc5jeb",
-                "revision": "474e862390027d13ead34b8b1879aaf796c1d19e",
-                "name": "Fix flaky tests",
-                "prompt": "Look at the weekly report and tell me what changed.",
-                "trigger": "time",
-                "schedule": {
-                    "every": "hour"
-                },
-                "timezone": "UTC",
-                "check": null,
-                "repository": null,
-                "repositories": [],
-                "repositoryMode": "one",
-                "builtIn": "flaky-test",
-                "claudeAccountId": null,
-                "runsOn": {
-                    "account": null,
-                    "model": "opus",
-                    "effort": null
-                },
-                "model": null,
-                "effort": null,
-                "tell": [],
-                "allowedWrites": [],
-                "dailyLimit": 4,
-                "isActive": true,
-                "isDraft": false,
-                "isPrivate": false,
-                "isMine": false,
-                "canMakePrivate": true,
-                "pausedReason": null,
-                "nextRunAt": "2026-03-02T10:30:00+00:00",
-                "triggerText": null,
-                "hasCallAddress": false,
-                "createdBy": null,
-                "lastResult": null,
-                "runs": [],
-                "readings": [],
-                "canEdit": true
-            },
-            {
-                "id": "qkh5tere",
-                "revision": "eb1ebba72c23254c68fca9f278f489a83d480802",
+                "id": "2qm1ypdq",
+                "revision": "a678203123878dfa7c0f308eacf2dedc0b249875",
                 "name": "Learn from closed pull requests",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "event",
@@ -392,15 +351,15 @@
                 "canEdit": true
             },
             {
-                "id": "ccgdgc4y",
+                "id": "x5krqy62",
                 "name": "My review list",
                 "isActive": true,
                 "createdBy": "Priya Shah",
                 "isNameOnly": true
             },
             {
-                "id": "cwwcm37v",
-                "revision": "3d6aef13b3d44ae1dcd6ee5fc2c8a255ea87a9c5",
+                "id": "1vqx4e4f",
+                "revision": "ef0c8b0c76d4f478a136cc925d18c4b83596d579",
                 "name": "Pest migration",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -441,8 +400,8 @@
                 "canEdit": true
             },
             {
-                "id": "rcsrrzzd",
-                "revision": "bc77b8734a4c0c2451c207f693a9738cf7787c9e",
+                "id": "2qv1q3em",
+                "revision": "67e5e33d753db01c3e905c247c0f24431e000e70",
                 "name": "Release checklist",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "call",
@@ -480,8 +439,8 @@
                 "canEdit": true
             },
             {
-                "id": "pa6mczyw",
-                "revision": "c4281c3338eb69713c7315007c2b309177c5989f",
+                "id": "f4zeb9mj",
+                "revision": "0f7f5c1aa0044392e6a16505c9989d2b75adc50f",
                 "name": "Security advisories",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -530,8 +489,8 @@
                 "canEdit": true
             },
             {
-                "id": "er6vntz3",
-                "revision": "4c98a21c3c04daf4c824350acd715f678c0479f7",
+                "id": "525bmyfc",
+                "revision": "565ae74f53eea9a15bb59920485617b722a6dcd2",
                 "name": "Stale flags",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -575,8 +534,8 @@
                 "canEdit": true
             },
             {
-                "id": "q2swn660",
-                "revision": "a20a90cd96feed787a9bfda2b7658fcbe8817043",
+                "id": "1epcjzza",
+                "revision": "bd88f83a97c7ae40ba58f18509ef19e1dcb6c9af",
                 "name": "Trim CI run-time",
                 "prompt": "Look at the weekly report and tell me what changed.",
                 "trigger": "time",
@@ -629,6 +588,88 @@
                         "threadId": null
                     }
                 ],
+                "readings": [],
+                "canEdit": true
+            }
+        ],
+        "builtInRows": [
+            {
+                "id": "8k98ef3g",
+                "revision": "e4f9156f9fa0406b94c0ee0088f53445e8bb539d",
+                "name": "Fix flaky tests",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "hour"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": "flaky-test",
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": false,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": null,
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "qs5facgn",
+                "revision": "29b1690e6f94b484f4fb70a5916d0049d81cbab3",
+                "name": "Repair broken previews",
+                "prompt": "A preview did not start. Find out why from the output of the preview. Open a PR only when the shared preview setup of the repository is broken.",
+                "trigger": "call",
+                "schedule": null,
+                "timezone": null,
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "all",
+                "builtIn": "preview-repair",
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": null,
+                "dailyLimit": 4,
+                "isActive": false,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": false,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": null,
+                "triggerText": "When another tool calls",
+                "hasCallAddress": false,
+                "createdBy": null,
+                "lastResult": null,
+                "runs": [],
                 "readings": [],
                 "canEdit": true
             }
@@ -695,26 +736,6 @@
                 }
             },
             {
-                "id": "preview-repair",
-                "name": "Repair broken previews",
-                "description": "Finds out why a preview failed. It opens a PR only when the shared preview setup of the repository is broken.",
-                "trigger": "call",
-                "triggerText": "When a preview does not start",
-                "may": [
-                    "Read the code and the output of the preview",
-                    "Open one PR for each cause, at most 3 investigations a day in a repository",
-                    "Tell the author of the PR whose preview failed"
-                ],
-                "isActive": false,
-                "setUpUrl": null,
-                "repositories": [],
-                "runs": [],
-                "lastResult": null,
-                "canEdit": true,
-                "sentryPolicy": null,
-                "sentryAlertSummary": null
-            },
-            {
                 "id": "tune-pr-reviews",
                 "name": "Tune PR reviews",
                 "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
@@ -737,19 +758,19 @@
         ],
         "needsYou": [
             {
-                "id": "question-nfk6k2hk",
+                "id": "question-ah564jz8",
                 "kind": "question",
-                "automationId": "nfk6k2hk",
+                "automationId": "ah564jz8",
                 "automationName": "Dependency upgrades",
                 "text": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
                 "count": 1,
                 "at": "2026-03-02T08:30:00+00:00",
-                "threadId": "trnqrmv8"
+                "threadId": "mfjfgz20"
             },
             {
-                "id": "drafts-er6vntz3",
+                "id": "drafts-525bmyfc",
                 "kind": "drafts",
-                "automationId": "er6vntz3",
+                "automationId": "525bmyfc",
                 "automationName": "Stale flags",
                 "text": "drafted 2 threads for you to start: Remove the beta-export flag, Remove the new-billing flag",
                 "count": 2,
@@ -757,9 +778,9 @@
                 "threadId": null
             },
             {
-                "id": "suggestions-q2swn660",
+                "id": "suggestions-1epcjzza",
                 "kind": "suggestions",
-                "automationId": "q2swn660",
+                "automationId": "1epcjzza",
                 "automationName": "Trim CI run-time",
                 "text": "suggests a change: It hit the limit three days in a row.",
                 "count": 1,
@@ -767,9 +788,9 @@
                 "threadId": null
             },
             {
-                "id": "paused-cwwcm37v",
+                "id": "paused-1vqx4e4f",
                 "kind": "paused",
-                "automationId": "cwwcm37v",
+                "automationId": "1vqx4e4f",
                 "automationName": "Pest migration",
                 "text": "Nobody looked at its work for 14 days.",
                 "count": 1,
@@ -779,7 +800,7 @@
         ],
         "settingUp": [
             {
-                "threadId": "08h6g8mk",
+                "threadId": "gdxd0mpn",
                 "state": "drawing",
                 "startedAt": "2026-03-02T09:30:00+00:00",
                 "step": "Reading .github/workflows/ci.yml in acme/app"

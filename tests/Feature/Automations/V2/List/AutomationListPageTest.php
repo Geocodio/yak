@@ -38,7 +38,8 @@ it('lists a built-in job once, from its automation when it has one', function ()
 
     $this->actingAs($this->person)->get(route('automations.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('automations', 1, fn (Assert $row) => $row->where('builtIn', 'flaky-test')->etc())
+            ->has('automations', 0)
+            ->has('builtInRows', 1, fn (Assert $row) => $row->where('builtIn', 'flaky-test')->etc())
             ->has('builtIns', 4)
             ->where('builtIns', fn ($rows): bool => ! collect($rows)->contains('id', 'flaky-test')));
 });
