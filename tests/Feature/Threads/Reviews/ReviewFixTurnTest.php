@@ -544,3 +544,15 @@ it('keeps the other options of a choice a person switched', function (): void {
 
     expect($item->choice['label'])->toBe('Chunk')->and(array_column($item->choice['options'], 'label'))->toBe(['Stream', 'Queue']);
 });
+
+it('never approves a push of a turn that ended early on a fix the author asked for, and gives the press back', function (): void {
+    fakeGitHubAfterFixTurn();
+    ($this->row)()->update(['pull_request_author_login' => 'priya', 'pull_request_opened_by_yak' => false, 'review_fix_is_clean' => true]);
+    $pressed = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'thread:77', 'source' => 'teammate', 'comment_authors' => ['Priya'], 'request' => 'fix', 'status' => 'fixing']);
+    app(ReviewFixTurn::class)->askToFinish($this->thread->refresh(), $this->run);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->where('task_run_id', $this->run->id)->sole()->pushed_shas)->toBeNull()
+        ->and($pressed->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+});

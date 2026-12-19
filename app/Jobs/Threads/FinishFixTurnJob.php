@@ -23,6 +23,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The end of a fix turn, read by the server and not trusted to the agent: the commits the turn pushed (from GitHub,
@@ -58,9 +59,12 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         foreach (ThreadRepository::query()->where('thread_id', $thread->id)->where('review_fix_run_id', $run->id)->get() as $row) {
-            $this->releasePresses($run, $row);
             $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row);
-            ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
+            // Last and together: who asked for the fixes is read from the items of the run, also when the job is tried again.
+            DB::transaction(function () use ($run, $row): void {
+                $this->releasePresses($run, $row);
+                ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
+            });
             AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
         }
     }
