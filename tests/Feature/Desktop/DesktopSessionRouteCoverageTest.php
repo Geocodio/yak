@@ -198,6 +198,8 @@ function desktopCoverageAllowed(): array
             'threads.reviews.resume-deep',
             'threads.review-questions.draft',
             'threads.review-questions.send',
+            'threads.review-items',
+            'threads.review-loop',
             'threads.review-items.take-off',
             'threads.review-items.reply.update',
             'threads.review-items.reply.post',
