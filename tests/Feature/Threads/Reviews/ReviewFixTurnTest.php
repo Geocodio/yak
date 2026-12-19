@@ -243,6 +243,11 @@ it('stores no pushed commits when another turn started since, or the sandbox hel
     expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
 })->with([
     'another turn' => [fn ($test) => TaskRun::factory()->create(['thread_id' => $test->thread->id])],
+    'a turn of another thread on the pull request' => [function ($test): void {
+        $other = Thread::factory()->create(['repo' => 'acme/app']);
+        addressPullRequest($other, 214);
+        TaskRun::factory()->create(['thread_id' => $other->id, 'finished_at' => null]);
+    }],
     'other work' => [fn ($test) => ($test->row)()->update(['review_fix_is_clean' => false])],
 ]);
 

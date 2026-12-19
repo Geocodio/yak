@@ -112,7 +112,7 @@ class ReviewFixTurn
                 return false;
             }
 
-            $result = $this->sandboxes->exec($thread->refresh(), ['bash', '-lc', 'cd ' . escapeshellarg((string) $row->sandbox_path) . ' && git rev-parse HEAD && git status --porcelain'], timeout: 60);
+            $result = $this->sandboxes->exec($thread->refresh(), ['bash', '-c', 'cd ' . escapeshellarg((string) $row->sandbox_path) . ' && git rev-parse HEAD && git -c core.fsmonitor=false status --porcelain --untracked-files=all --ignore-submodules=none'], timeout: 60);
 
             return $result->successful() && trim($result->output()) === $headSha;
         } catch (Throwable $exception) {

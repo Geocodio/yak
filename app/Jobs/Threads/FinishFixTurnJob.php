@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Models\Repository;
@@ -13,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
+use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\ThreadReviews;
 use Carbon\CarbonImmutable;
@@ -128,8 +130,17 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
         // The head was read before this, so another turn that pushed into the range exists by now.
         $hasLaterTurn = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();
+        // Another thread, or a request on GitHub, can push to the same pull request at the same time.
+        $hasOtherTurn = TaskRun::query()
+            ->whereKeyNot($run->id)
+            ->where(fn ($runs) => $runs->whereNull('mode')->orWhere('mode', '!=', TaskMode::Review))
+            ->where(fn ($runs) => $runs
+                ->whereIn('thread_id', ThreadRepository::query()->where('pull_request_url', $row->pull_request_url)->where('thread_id', '!=', $run->thread_id)->select('thread_id'))
+                ->orWhereIn('yak_task_id', YakTask::query()->withoutGlobalScopes()->where('pr_url', $row->pull_request_url)->select('id')))
+            ->where(fn ($runs) => $runs->whereNull('finished_at')->orWhere('finished_at', '>=', $run->started_at))
+            ->exists();
 
-        if ($base === null || $didPersonSpeak || $hasLaterTurn || $run->finished_at === null || $row->review_fix_is_clean !== true) {
+        if ($base === null || $didPersonSpeak || $hasLaterTurn || $hasOtherTurn || $run->finished_at === null || $row->review_fix_is_clean !== true) {
             return null;
         }
 
