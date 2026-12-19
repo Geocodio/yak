@@ -72,7 +72,7 @@ class TerminalSessions
             return TerminalSessionResult::waiting($isWaitingForSlot ? $this->capacity->needsEviction($thread)?->value : null, restoring: $needsRestore);
         }
 
-        // A sandbox that was running before shells moved to `dev` is prepared by a job, and the page's 202 loop asks again.
+        // A sandbox that was running before shells moved to a user per person is prepared by a job, and the page's 202 loop asks again.
         if (! Cache::get(SandboxShellUser::readyCacheKey($thread), false)) {
             PrepareShellUserJob::dispatch($thread->id);
 

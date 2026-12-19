@@ -1,9 +1,10 @@
 import type { StepView } from '@/components/activity/types';
 import type { ThreadDecision } from '@/types/thread-decisions';
+import type { ArmedMerge } from '@/types/thread-pull-requests';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -47,6 +48,8 @@ export type ConversationItem = {
     comment?: ThreadEventDataMap['comment'];
     /** The decision of a `decision`, `decisionVariants` or `decisionOutcome` item. */
     decision?: ThreadDecision;
+    /** The merge of an `armedMerge` item, in its latest state. */
+    armedMerge?: ArmedMerge;
     /** What Yak asked for in a `publicLimit` item. */
     publicLimit?: ThreadEventDataMap['public_limit'];
     /** True on the newest `publicLimit` item of the thread; only that one offers Add details. */
@@ -63,6 +66,8 @@ export type ConversationItem = {
     isWriting?: boolean;
     /** How a long reply the person has read is folded: to its conclusion. */
     fold?: 'conclusion';
+    /** What a `compaction` item left: who started it and the tokens before and after. */
+    compaction?: { trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null };
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

@@ -12,12 +12,15 @@ use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\PublicRepos\RepositoryReach;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\ProcessResult as ProcessResultOf;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use RuntimeException;
+use Symfony\Component\Process\Exception\ProcessSignaledException;
 
 /**
  * Manages Incus system containers for sandboxed task execution.
@@ -114,6 +117,7 @@ class IncusSandboxManager implements SandboxShell
             // Hot-push the host's current yak-browser bundle so walkthrough
             // tasks pick up new builds without rebuilding the Incus base image.
             $this->pushYakBrowser($containerName);
+            $this->pushPlugins($containerName);
 
             if (! $isLimited) {
                 // Push MCP config if configured
@@ -177,9 +181,15 @@ class IncusSandboxManager implements SandboxShell
         // for each stdout/stderr buffer flush — used by deployment refresh
         // to stream live progress into deployment_logs while long-running
         // builds (docker build, composer install, etc.) are still running.
-        return $output !== null
-            ? $process->run($cmd, $output)
-            : $process->run($cmd);
+        // A signal from outside (a stop of the host or the container) ends the client like any failed command,
+        // with exit code 128 + signal, so callers mark the step failed instead of losing it to an exception.
+        try {
+            return $output !== null
+                ? $process->run($cmd, $output)
+                : $process->run($cmd);
+        } catch (ProcessSignaledException $e) {
+            return new ProcessResultOf($e->getProcess());
+        }
     }
 
     /**
@@ -335,14 +345,20 @@ class IncusSandboxManager implements SandboxShell
 
     /**
      * The `gh` wrapper: runs the real CLI with the token file's token and refuses merges, approvals and
-     * deletes. The refusal only guards against honest mistakes, because the token file is readable.
+     * deletes. The refusal only guards against honest mistakes, because the token file is readable. A person's own
+     * shell user gets the token Yak placed in their home (see ShellGitHubCredentials) and no refusal: they act as themselves.
      */
     public static function ghWrapperScript(): string
     {
         return <<<'SH'
 #!/bin/sh
+if id -nG 2>/dev/null | tr ' ' '\n' | grep -qx yakshell; then
+    token="$(cat "$HOME/.config/yak/gh-token" 2>/dev/null)"
+    [ -z "$token" ] || export GH_TOKEN="$token"
+    exec "${YAK_REAL_GH:-/usr/bin/gh}" "$@"
+fi
 refuse() {
-    echo "Yak does not merge or delete on GitHub. A person merges from the pull request menu." >&2
+    echo "Yak does not merge or delete with gh. When a person asked for a merge, call the merge_pull_request tool; otherwise a person merges from the pull request menu." >&2
     exit 2
 }
 case "$1 $2" in
@@ -1006,6 +1022,67 @@ SH;
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+        }
+    }
+
+    /**
+     * Put the app's enabled plugins into /opt/yak-plugins, root-owned and read-only so the agent cannot change plugin
+     * code, unless the sandbox already holds the current bundle. Plugin files hold no secrets, so limited sandboxes get
+     * them too. A failure is logged and never thrown.
+     *
+     * @return bool whether the sandbox holds the current bundle afterwards
+     */
+    public function pushPlugins(string $containerName): bool
+    {
+        $bundle = app(SandboxPluginBundle::class);
+
+        try {
+            $hash = $bundle->hash();
+
+            if ($hash === null) {
+                return false;
+            }
+
+            $installed = $this->run($containerName, 'cat ' . SandboxPluginBundle::SANDBOX_DIRECTORY . '/.hash 2>/dev/null', timeout: 10, asRoot: true);
+
+            if ($installed->successful() && trim($installed->output()) === $hash) {
+                return true;
+            }
+
+            $archive = $bundle->archivePath();
+            $directory = SandboxPluginBundle::SANDBOX_DIRECTORY;
+            // Research children share a sandbox and may push at once: each push stages under its own names, and the
+            // swap never moves a folder into another; a push that loses the race keeps the winner's identical bundle.
+            $suffix = uniqid();
+            $temporary = "/tmp/yak-plugins-{$suffix}.tar.gz";
+            $staging = "{$directory}.new-{$suffix}";
+            $quotedHash = escapeshellarg($hash);
+
+            $this->pushFile($containerName, (string) $archive, $temporary);
+
+            $result = $this->run($containerName, implode(' && ', [
+                "mkdir -p {$staging}",
+                "tar -xzf {$temporary} -C {$staging}",
+                "echo {$quotedHash} > {$staging}/.hash",
+                "chown -R root:root {$staging}",
+                "chmod -R u=rwX,go=rX {$staging}",
+                "rm -f {$temporary}",
+                "{ [ \"\$(cat {$directory}/.hash 2>/dev/null)\" = {$quotedHash} ] && rm -rf {$staging} || { rm -rf {$directory}; mv -T {$staging} {$directory} 2>/dev/null || rm -rf {$staging}; }; }",
+                "[ \"\$(cat {$directory}/.hash)\" = {$quotedHash} ]",
+            ]), timeout: 120, asRoot: true);
+
+            if ($result->failed()) {
+                throw new RuntimeException(trim($result->errorOutput()));
+            }
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::channel('yak')->warning('Pushing plugins into the sandbox failed; it starts without them', [
+                'container' => $containerName,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
         }
     }
 

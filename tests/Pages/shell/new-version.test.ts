@@ -17,6 +17,8 @@ async function deployUnderTheOpenPage(yak: Yak, latestAnswer: Parameters<Yak['an
 
             return { status: 409, headers: { 'x-inertia-location': 'http://yak.test/threads/thread01', 'x-inertia-version': 'new-version' } };
         }
+
+        return undefined;
     });
     yak.answer('GET', '/changelog/latest', latestAnswer);
     yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'after-deploy' });

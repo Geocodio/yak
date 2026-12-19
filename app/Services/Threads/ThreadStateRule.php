@@ -28,6 +28,8 @@ use Carbon\CarbonInterface;
  *     needsYouLabel: string|null,
  *     isWorking: bool,
  *     isQueued: bool,
+ *     isFixingConflicts: bool,
+ *     isWalkthroughRendering: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
@@ -120,15 +122,20 @@ class ThreadStateRule
             return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : null];
         }
 
-        $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending') !== [];
-        $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
+        if ($facts['isFixingConflicts']) {
+            return [ThreadState::Working, 'Fixing merge conflicts'];
+        }
 
-        if ($isCiPending || $isYakReviewing) {
-            return [ThreadState::ChecksRunning, match (true) {
-                $isCiPending && $isYakReviewing => 'Checks running · Yak reviewing',
-                $isCiPending => 'Checks running',
-                default => 'Yak reviewing',
-            }];
+        // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
+        $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
+        $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
+        // The walkthrough is part of what the reviewer looks at, so a pull request is not ready for review while it renders.
+        $isRendering = $live !== [] && $facts['isWalkthroughRendering'];
+
+        if ($isCiPending || $isYakReviewing || $isRendering) {
+            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing, 'rendering walkthrough' => $isRendering]));
+
+            return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }
 
         $requested = array_filter($ready, fn (array $pr): bool => $pr['isReviewRequestedFromViewer'] && ! $pr['isReviewedByViewer']);
@@ -173,14 +180,14 @@ class ThreadStateRule
         $hasChangesRequested = array_filter($live, fn (array $pr): bool => $pr['hasChangesRequested']) !== [];
         $hasFailingChecks = array_filter($live, fn (array $pr): bool => ! self::hasPassedRequiredChecks($pr)) !== [];
         $hasDraft = count($ready) < count($live);
-        $hasConflicts = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'dirty') !== [];
+        $hasConflicts = array_filter($live, fn (array $pr): bool => $pr['mergeableState'] === 'dirty') !== [];
         $isBehind = array_filter($ready, fn (array $pr): bool => $pr['mergeableState'] === 'behind') !== [];
         $isUnknownToGitHub = array_filter($ready, fn (array $pr): bool => in_array($pr['mergeableState'], [null, 'unknown'], true)) !== [];
 
         return match (true) {
             $hasChangesRequested => [ThreadState::YourTurn, 'Changes requested'],
-            $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
             $hasConflicts => [ThreadState::YourTurn, 'Conflicts'],
+            $hasFailingChecks => [ThreadState::YourTurn, 'Checks failed'],
             $isBehind => [ThreadState::YourTurn, 'Branch behind'],
             $hasDraft => [ThreadState::YourTurn, 'Draft · checks passed'],
             $isUnknownToGitHub => [ThreadState::ChecksRunning, 'Checking with GitHub'],

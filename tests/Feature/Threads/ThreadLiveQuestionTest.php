@@ -317,6 +317,18 @@ it('keeps the question open when its turn fails or the runner goes away', functi
         ->and(ThreadQuestionData::for($thread))->not->toBeNull();
 })->with(['runner closed', 'runner exit', 'turn failed']);
 
+it('steps the question aside when the runner exits while a newer task waits on the thread', function () {
+    [$thread, , $task] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $task->id, 'status' => TaskStatus::Pending]);
+
+    app()->instance(ThreadCommands::class, Mockery::mock(ThreadCommands::class)->shouldIgnoreMissing());
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 2, ['type' => 'broker', 'event' => 'runner_exited', 'generation' => 1, 'exit_code' => 1], fromBroker: true));
+
+    expect($task->refresh()->liveClarificationRound())->toBeNull()
+        ->and(ThreadLiveQuestions::isOpen($task))->toBeTrue();
+});
+
 it('leaves the text-fence contract out of thread prompts and keeps it when the tool is off', function () {
     config(['yak.threads.ask_user_question' => true]);
     $withTool = YakPromptBuilder::followUpPrompt('Please add a test.');

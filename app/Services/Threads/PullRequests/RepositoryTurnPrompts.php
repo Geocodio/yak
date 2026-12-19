@@ -17,6 +17,8 @@ final class RepositoryTurnPrompts
 
     private const CI_FAILED = 'CI failed on this pull request.';
 
+    private const HAS_CONFLICTS = 'This pull request has merge conflicts.';
+
     public static function ciFailure(ThreadRepository $row, ?string $output, ?string $conflictingDefaultBranch = null): string
     {
         $prompt = self::header($row) . "\n\n" . self::CI_FAILED . " Fix the failure in {$row->sandbox_path} only and commit it. Yak pushes the branch.";
@@ -38,6 +40,18 @@ final class RepositoryTurnPrompts
     public static function isCiFailure(?string $prompt): bool
     {
         return str_contains((string) $prompt, self::CI_FAILED);
+    }
+
+    public static function mergeConflicts(ThreadRepository $row, string $baseBranch): string
+    {
+        return self::header($row) . "\n\n" . self::HAS_CONFLICTS . " In {$row->sandbox_path}, fetch origin and merge origin/{$baseBranch} into the branch, resolve the conflicts so that both sides keep working,"
+            . ' run the tests of what you touched, and commit the merge. Change nothing else. Yak pushes the branch.';
+    }
+
+    /** Whether a turn had to resolve the merge conflicts of a pull request. */
+    public static function isMergeConflicts(?string $prompt): bool
+    {
+        return str_contains((string) $prompt, self::HAS_CONFLICTS);
     }
 
     public static function comment(ThreadRepository $row, string $instructions, ?string $author, ?string $file = null, ?int $line = null): string

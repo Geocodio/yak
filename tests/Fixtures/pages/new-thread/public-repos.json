@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -147,6 +148,7 @@
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -155,6 +157,7 @@
                 "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": true,
                 "isVisibilityUnknown": false
             },
@@ -163,6 +166,7 @@
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": true,
                 "isVisibilityUnknown": true
             }
@@ -271,6 +275,8 @@
             ]
         },
         "defaultRepo": "acme/app",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,
@@ -293,6 +299,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

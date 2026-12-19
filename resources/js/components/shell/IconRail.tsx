@@ -1,11 +1,11 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { BrandMarkIcon, Menu, Tooltip, cn } from '@geocodio/console-ui';
-import { BookOpen, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Sparkles, Zap } from 'lucide-react';
+import { BookOpen, Eye, Layers, PanelLeftOpen, LayoutList, LogOut, Settings as SettingsIcon, Gauge, Sparkles, Zap } from 'lucide-react';
 import type { ComponentType } from 'react';
-import type { RailSection } from '@/components/shell/sections';
+import type { RailPage, RailSection } from '@/components/shell/sections';
 import { isChangelogUnread } from '@/lib/changelogSeen';
 import { YAK_MARK } from '@/lib/brand';
-import { changelog, home, logout } from '@/routes';
+import { changelog, home, logout, observations } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
 import type { SharedProps } from '@/types/shared';
 import { useBadgeCount } from '@/components/shell/useThreadList';
@@ -49,8 +49,18 @@ function RailButton({ section, active, badge, onSelect }: { section: RailSection
     );
 }
 
-/** `active` is null on a page that has no section panel, such as Automations. */
-export function IconRail({ active, isAutomations = false, onSelect, onShowThreads }: { active: RailSection | null; isAutomations?: boolean; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
+function RailLink({ href, label, icon: Icon, active, testId }: { href: string; label: string; icon: ComponentType<{ size?: number }>; active: boolean; testId: string }) {
+    return (
+        <Tooltip label={label} side="right">
+            <Link href={href} aria-label={label} aria-current={active ? 'page' : undefined} className={railControl(active)} data-testid={testId}>
+                <Icon size={18} />
+            </Link>
+        </Tooltip>
+    );
+}
+
+/** `active` is null on a page that has no section panel, such as Automations or Observations; `railPage` names that page. */
+export function IconRail({ active, railPage = null, onSelect, onShowThreads }: { active: RailSection | null; railPage?: RailPage | null; onSelect: (section: RailSection) => void; onShowThreads?: () => void }) {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
     const user = props.auth.user;
@@ -75,13 +85,10 @@ export function IconRail({ active, isAutomations = false, onSelect, onShowThread
                 </Tooltip>
             ) : null}
             <RailButton section="threads" active={active === 'threads'} badge={badge} onSelect={onSelect} />
-            <RailButton section="operations" active={active === 'operations'} onSelect={onSelect} />
-            <Tooltip label="Automations" side="right">
-                <Link href={automationsIndex.url()} aria-label="Automations" aria-current={isAutomations ? 'page' : undefined} className={railControl(isAutomations)} data-testid="rail-automations">
-                    <Zap size={18} />
-                </Link>
-            </Tooltip>
+            <RailLink href={automationsIndex.url()} label="Automations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
+            <RailLink href={observations.url()} label="Observations" icon={Eye} active={railPage === 'observations'} testId="rail-observations" />
             <RailButton section="insights" active={active === 'insights'} onSelect={onSelect} />
+            <RailButton section="operations" active={active === 'operations'} onSelect={onSelect} />
             <div className="mt-auto flex flex-col items-center gap-2">
                 <Tooltip label="What's new" side="right">
                     <Link href={changelog.url()} aria-label="What's new" aria-current={isChangelog ? 'page' : undefined} className={railControl(isChangelog)} data-testid="rail-changelog">

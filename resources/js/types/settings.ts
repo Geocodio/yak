@@ -3,6 +3,7 @@ export type ProfileData = {
     email: string;
     hasUnverifiedEmail: boolean;
     directMessagesEnabled: boolean;
+    defaultThreadVisibility: 'team' | 'private';
     github: { login: string; linkedAt: string; opensPullRequestsAsYou: boolean } | null;
     emailToYak: EmailToYakData | null;
 };
@@ -53,7 +54,7 @@ export type VideoThemeData = {
     fontPickerHref: string;
 };
 
-export type BlockKind = 'title' | 'chapter' | 'shot' | 'summary';
+export type BlockKind = 'shot' | 'focus' | 'summary';
 
 export type McpServerRow = {
     name: string; // e.g. "linear", "plugin:figma:figma"

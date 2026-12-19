@@ -357,6 +357,7 @@ class WarmSandboxes
         return $repository->is_active
             && ! $repository->is_workspace
             && $repository->setup_status === RepositorySetupStatus::Ready->value
+            && ! empty($repository->sandbox_snapshot)
             && $this->taskSandboxes->isTemplateUpToDate($repository)
             // A data copy is attached before a sandbox starts, so a repository with data starts its own.
             && ! Dataset::query()->where('repository_id', $repository->id)->whereNotNull('current_version_id')->exists();

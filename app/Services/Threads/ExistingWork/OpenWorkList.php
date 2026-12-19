@@ -3,6 +3,7 @@
 namespace App\Services\Threads\ExistingWork;
 
 use App\Channels\GitHub\AppService;
+use App\Http\Resources\PullRequestThreadHoldData;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Remote\RemoteAudience;
@@ -15,8 +16,9 @@ use RuntimeException;
  * already works on each of them.
  *
  * @phpstan-import-type ExistingThread from ExistingWorkThreads
+ * @phpstan-import-type FetchedData from RemoteRead
  *
- * @phpstan-type OpenPullRequest array{repo: string, number: int, title: string, url: string, branch: string, isDraft: bool, isMine: bool, isFork: bool, author: ?string, failedChecks: int, thread: ?ExistingThread}
+ * @phpstan-type OpenPullRequest array{repo: string, number: int, title: string, url: string, branch: string, isDraft: bool, isMine: bool, isFork: bool, author: ?string, failedChecks: int, thread: ?ExistingThread, review?: array{isReviewed: bool, openFindings: int, mustFix: int}}
  * @phpstan-type OpenBranch array{name: string, thread: ?ExistingThread}
  */
 class OpenWorkList
@@ -27,6 +29,8 @@ class OpenWorkList
     private const MY_PULL_REQUESTS = 30;
 
     private const MY_PULL_REQUESTS_FRESH_SECONDS = 120;
+
+    private const BY_NUMBER_FRESH_SECONDS = 300;
 
     private const TIMEOUT_SECONDS = 8;
 
@@ -180,6 +184,61 @@ class OpenWorkList
     }
 
     /**
+     * The open pull requests numbered `$number` in every active repository, in one GraphQL call, so the palette can
+     * offer a thread for a pull request Yak has never worked on. Forks are left out: a thread cannot continue one.
+     * Runs in a queued job.
+     *
+     * @return list<OpenPullRequest>
+     */
+    public function fetchByNumber(int $number): array
+    {
+        $repositories = $this->repositories()->values();
+
+        if ($repositories->isEmpty()) {
+            return [];
+        }
+
+        $declarations = [];
+        $fields = [];
+        $variables = ['number' => $number];
+
+        foreach ($repositories as $index => $repository) {
+            [$variables["owner{$index}"], $variables["name{$index}"]] = explode('/', $repository->github_full_name, 2);
+            $declarations[] = "\$owner{$index}: String!, \$name{$index}: String!";
+            $fields[] = "r{$index}: repository(owner: \$owner{$index}, name: \$name{$index}) { pullRequest(number: \$number) { " . self::PULL_REQUEST_FIELDS . ' } }';
+        }
+
+        $data = $this->query('query($number: Int!, ' . implode(', ', $declarations) . ') { ' . implode(' ', $fields) . ' }', $variables);
+        $noThreads = ['pullRequests' => [], 'branches' => []];
+        $found = [];
+
+        foreach ($repositories as $index => $repository) {
+            $node = $data["r{$index}"]['pullRequest'] ?? null;
+
+            if (is_array($node) && $node['state'] === 'OPEN' && ! $node['isCrossRepository']) {
+                $found[] = $this->pullRequest(null, $repository->slug, $node, $noThreads);
+            }
+        }
+
+        return $found;
+    }
+
+    /**
+     * {@see self::fetchByNumber()} from the cache; a queued job asks GitHub when it is missing or old.
+     *
+     * @return FetchedData
+     */
+    public function readByNumber(User $viewer, int $number): array
+    {
+        return RemoteRead::read(
+            "open-pull-requests-numbered:{$number}",
+            self::BY_NUMBER_FRESH_SECONDS,
+            static fn (): array => app(self::class)->fetchByNumber($number),
+            RemoteAudience::forUser($viewer, ['paletteSearch']),
+        );
+    }
+
+    /**
      * What {@see self::fetchMine()} read, limited to the repositories Yak has now and with the threads of now, because
      * they decide what the person may see.
      *
@@ -220,7 +279,9 @@ class OpenWorkList
         return array_map(function (array $pullRequest) use ($viewer): array {
             $threads = $this->threads->find($viewer, $pullRequest['repo'], [$pullRequest['number']], [$pullRequest['branch']]);
 
-            return [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
+            $attached = [...$pullRequest, 'thread' => $threads['pullRequests'][$pullRequest['number']] ?? $threads['branches'][$pullRequest['branch']] ?? null];
+
+            return [...$attached, 'review' => PullRequestThreadHoldData::reviewOf($pullRequest['url'])];
         }, $pullRequests);
     }
 

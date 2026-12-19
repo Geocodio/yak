@@ -6,6 +6,7 @@ use App\Channels\ChannelRegistry;
 use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\NewThreadData;
+use App\Http\Resources\PullRequestThreadHoldData;
 use App\Models\Thread;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use Illuminate\Http\Request;
@@ -20,6 +21,7 @@ class NewThreadController extends Controller
             ...NewThreadData::for($request->user()),
             'myPullRequests' => fn (): array => $work->readMine($request->user() ?? abort(403)),
             'follows' => $this->follows($request),
+            ...(($addressStart = PullRequestThreadHoldData::start(is_string($request->query('address')) ? $request->query('address') : null)) === null ? [] : ['addressStart' => $addressStart]),
             'emailToYakAddress' => app(ChannelRegistry::class)->for('email')?->enabled() === true
                 ? (string) config('yak.channels.email.inbound_address')
                 : null,

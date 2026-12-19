@@ -121,7 +121,7 @@ class HealthCheckCommand extends Command
 
         // The alert must still go out when the queue's own backend is the
         // failure, so an unreadable count is reported, not thrown.
-        $held = rescue(fn (): int => Queue::size('yak-claude'), 'unknown', report: false);
+        $held = rescue(fn (): int => Queue::size('yak-claude') + Queue::size('yak-one-shots'), 'unknown', report: false);
 
         $text = ":warning: *Yak Health Check Failed*\n" . implode("\n", $lines)
             . "\n\n*Agent jobs queued:* {$held}";

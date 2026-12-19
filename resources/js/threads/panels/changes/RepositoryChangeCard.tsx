@@ -3,6 +3,7 @@ import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import type { ThreadDiffFile, ThreadDiffRepository } from '@/types/thread-changes';
 import { FileTree } from './FileTree';
 import { buildFileTree } from './buildFileTree';
+import { formatCount } from '@/lib/format';
 
 const ROLE_LABEL: Record<ThreadDiffRepository['role'], string> = { primary: 'Primary', changes: 'Changes', context: 'Context' };
 
@@ -26,7 +27,7 @@ export function RepositoryChangeCard({ repository, files, primaryRepo, viewed, o
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-body">{repository.repo}</span>
                 <Badge tone={repository.role === 'primary' ? 'accent' : 'neutral'}>{ROLE_LABEL[repository.role]}</Badge>
                 <span className="shrink-0 text-[11.5px] tabular-nums">
-                    <span className="text-ok">+{repository.additions}</span> <span className="text-fail">-{repository.deletions}</span>
+                    <span className="text-ok">+{formatCount(repository.additions)}</span> <span className="text-fail">-{formatCount(repository.deletions)}</span>
                 </span>
             </header>
             <div className="px-3 py-1">

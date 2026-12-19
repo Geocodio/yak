@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\TaskStop;
 
 /**
  * The words of the `plain` comment style: how serious a comment is, in
@@ -25,7 +26,25 @@ final class ReviewWording
 
     public const CHECK_REVIEW_FAILED = ['The review did not finish.', 'Yak could not finish this review. Open the details to see what happened.'];
 
+    public const CHECK_SUPERSEDED = ['Superseded by a newer review', 'A newer review of this pull request replaced this one before its deep review started.'];
+
     public const CHECK_DONE_SUMMARY = 'Yak reviewed this pull request. Its findings are in the review comments.';
+
+    /**
+     * The check of a review that its Claude account stopped. It names no account: the pull request can be public.
+     *
+     * @param  string  $title  what is on the pull request already
+     * @return array{string, string}
+     */
+    public static function checkAccountStopped(string $title, TaskStop $stop): array
+    {
+        $reason = TaskStop::isUsageLimitStop($stop) ? 'Stopped at a usage limit' : 'Stopped: the Claude account needs a new secret';
+        $day = TaskStop::usageLimitResetDay($stop->summary);
+        $time = TaskStop::usageLimitResetTime($stop->summary);
+        $resets = $time === null ? '' : ", resets {$time} UTC" . ($day === null ? '' : " on {$day}");
+
+        return ["{$reason}{$resets}", "{$title} {$stop->summary} Yak does not start it again by itself: comment `/yak review` to run the review again."];
+    }
 
     private const PROOF_LABELS = [
         'unproven' => 'What Yak checked',

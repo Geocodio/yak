@@ -19,6 +19,7 @@ use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\HeldWork;
+use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
@@ -42,7 +43,7 @@ final class ThreadNoticeData
     public static function for(Thread $thread, ?User $viewer = null): ?array
     {
         $account = $thread->claudeAccount;
-        $accountName = $account !== null ? $account->name : 'the account';
+        $accountName = $account !== null ? $account->nameFor($viewer) : 'the account';
         $sentenceAccountName = ucfirst($accountName);
         $isOwnerOfAccount = $viewer !== null && $account !== null && $account->owner_user_id === $viewer->id;
         $ownerName = $account?->owner?->name;
@@ -65,8 +66,7 @@ final class ThreadNoticeData
                 ThreadBlockReason::UsageLimit => ['Usage limit reached', "{$sentenceAccountName} has used its Claude limit for now. Messages you send now start when the limit resets."],
                 ThreadBlockReason::WaitingForAccount => ['Waiting for the account', "{$sentenceAccountName} is running its maximum number of turns. " . self::queuePositionSentence($thread) . 'Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.'],
                 ThreadBlockReason::WaitingForSandbox => ['Waiting for a free sandbox', 'All ' . (int) config('yak.threads.awake_cap') . ' thread sandboxes are in use. Yak stops a paused one after ' . (int) config('yak.threads.eviction_grace_minutes') . ' idle minutes and starts this one soon. Your message is saved and nothing needs doing.'],
-                ThreadBlockReason::WaitingForRepository => ['Waiting for repository setup', "Yak is still setting up {$thread->repo}. This thread starts by itself as soon as setup finishes, and your description is saved."],
-                ThreadBlockReason::RepositorySetupFailed => ["Setup failed for {$thread->repo}", 'Yak could not set the repository up, so this thread has not started. Open the repository to see why and re-run setup. This thread starts by itself once setup succeeds.'],
+                ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => ['Waiting for repository setup', RepositorySetupProgress::waitingNotice(Repository::query()->where('slug', $thread->repo)->first(), $thread->repo)],
                 ThreadBlockReason::RepositoryBecamePublic => RepositoryMix::isRefusedSubThread($thread)
                     ? ['This sub-thread cannot work here', RepositoryMix::SUB_THREADS_STAY]
                     : ['Stopped: the repository is public now', str_replace(':repo', $thread->repo, ThreadActionRefused::REPOSITORY_BECAME_PUBLIC_SENTENCE)],

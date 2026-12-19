@@ -3,12 +3,15 @@
 namespace App\Models;
 
 use App\Models\Scopes\VisibleTaskChildScope;
+use App\Services\Threads\Notes\ThreadNotes;
 use Database\Factories\TaskAttachmentFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Prunable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -25,7 +28,7 @@ use Illuminate\Support\Str;
 class TaskAttachment extends Model
 {
     /** @use HasFactory<TaskAttachmentFactory> */
-    use HasFactory;
+    use HasFactory, Prunable;
 
     public const string CONTEXT_REQUEST = 'request';
 
@@ -36,6 +39,9 @@ class TaskAttachment extends Model
 
     /** The picture of a page a note on the running app was pinned on; never a message attachment. */
     public const string CONTEXT_NOTE_SCREENSHOT = 'note_screenshot';
+
+    /** A file a person attached to a pinned note; it becomes a message attachment when the note is sent. */
+    public const string CONTEXT_NOTE = 'note';
 
     /**
      * Formats both a browser and Claude's Read tool render as an image.
@@ -84,15 +90,31 @@ class TaskAttachment extends Model
     protected $guarded = [];
 
     /**
-     * Every file a person or a channel attached to a message: not the pictures of notes on the running app, which hang
-     * off the task only so they go with it. Readers that list, count or number message attachments start here.
+     * Every file a person or a channel attached to a message: not the pictures of notes on the running app, nor the files
+     * of notes not sent yet, which hang off the task only so they go with it. Readers that list, count or number message
+     * attachments start here.
      *
      * @param  Builder<TaskAttachment>  $query
      * @return Builder<TaskAttachment>
      */
     public function scopeOfMessages(Builder $query): Builder
     {
-        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhere('context', '!=', self::CONTEXT_NOTE_SCREENSHOT));
+        return $query->where(fn (Builder $inner) => $inner->whereNull('context')->orWhereNotIn('context', [self::CONTEXT_NOTE_SCREENSHOT, self::CONTEXT_NOTE]));
+    }
+
+    /**
+     * The files of notes that were removed and can no longer be put back. Removing a note touches its files, so the
+     * undo window counts from the removal. Pruned one by one, so the `deleted` hook takes the file off the disk.
+     *
+     * @return Builder<TaskAttachment>
+     */
+    public function prunable(): Builder
+    {
+        return self::query()->withoutGlobalScopes()
+            ->where('context', self::CONTEXT_NOTE)
+            ->whereNotNull('thread_note_id')
+            ->whereNotExists(fn (QueryBuilder $notes) => $notes->selectRaw('1')->from('thread_notes')->whereColumn('thread_notes.id', 'task_attachments.thread_note_id'))
+            ->where('updated_at', '<', now()->subSeconds(ThreadNotes::UNDO_SECONDS));
     }
 
     protected static function booted(): void

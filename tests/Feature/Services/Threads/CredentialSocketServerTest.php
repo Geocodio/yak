@@ -246,8 +246,8 @@ it('lets the allowed uid connect and refuses another uid', function () {
     $server->close();
 })->skip(fn () => posix_geteuid() !== 0, 'needs root to chown and setuid');
 
-test('the production image installs the sockets extension the credential socket needs', function () {
+test('the production image will not build without the sockets extension the credential socket needs', function () {
     $dockerfile = file_get_contents(base_path('Dockerfile'));
 
-    expect($dockerfile)->toMatch('/docker-php-ext-install[^&]*\bsockets\b/');
+    expect($dockerfile)->toMatch('/for extension in [^;]*\bsockets\b[^;]*; do/');
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockOffsets, previewInitialFrame } from '../blockOffsets';
-import { buildBlocks } from '../../lib/v3/blocks';
+import { TIMING, buildBlocks } from '../../lib/v3/blocks';
 import { DEFAULT_FPS } from '../../lib/v3/types';
 import { SAMPLE_MANIFEST, SAMPLE_SCRIPT } from '../sample';
 import { createPreviewApi } from '../entry';
@@ -22,34 +22,31 @@ describe('preview entry', () => {
     expect(typeof api.mountCard).toBe('function');
   });
 
-  it('reports a frame for each of the four block kinds', () => {
+  it('reports a frame for the shot, its focus and the recap, in order', () => {
     const offsets = blockOffsets();
-    for (const kind of ['title', 'chapter', 'shot', 'summary'] as const) {
+    for (const kind of ['shot', 'focus', 'summary'] as const) {
       expect(Number.isInteger(offsets[kind])).toBe(true);
-      expect(offsets[kind]).toBeGreaterThanOrEqual(0);
     }
-    expect(offsets.summary).toBeGreaterThan(offsets.title);
+    expect(offsets.shot).toBeGreaterThan(0);
+    expect(offsets.focus).toBeGreaterThan(offsets.shot);
+    expect(offsets.summary).toBeGreaterThan(offsets.focus);
   });
 
-  it('lands past each block lead-in fade, so the card is fully opaque', () => {
+  it('lands inside each block, past its crossfade, with the camera settled for focus', () => {
     const offsets = blockOffsets();
     const { blocks } = timeline();
+    const [shot, recap] = blocks;
+    if (shot?.kind !== 'shot' || recap?.kind !== 'summary') throw new Error('sample cut is one shot and a recap');
 
-    for (const kind of ['title', 'chapter', 'shot', 'summary'] as const) {
-      const block = blocks.find((candidate) => candidate.kind === kind);
-      expect(block, `sample cut has a ${kind} block`).toBeDefined();
-
-      const lead = Math.round(block!.transitionInSeconds * DEFAULT_FPS);
-      // Fade() reaches opacity 1 at `inFrames`, so anything below that is
-      // partially transparent and frame 0 of a fade-in is pure backdrop.
-      expect(offsets[kind]).toBeGreaterThanOrEqual(block!.startFrame + lead);
-      // ...and still inside the block's own readable time.
-      expect(offsets[kind]).toBeLessThan(block!.startFrame + block!.durationInFrames);
-    }
+    expect(offsets.focus).toBeGreaterThanOrEqual(
+      shot.startFrame + Math.round((shot.transitionInSeconds + shot.playSeconds + TIMING.zoomSeconds) * DEFAULT_FPS),
+    );
+    expect(offsets.focus).toBeLessThan(shot.startFrame + shot.durationInFrames);
+    expect(offsets.summary).toBeGreaterThanOrEqual(recap.startFrame + Math.round(recap.transitionInSeconds * DEFAULT_FPS));
+    expect(offsets.summary).toBeLessThan(recap.startFrame + recap.durationInFrames);
   });
 
-  it('starts the player on the settled title card rather than frame 0', () => {
-    expect(previewInitialFrame()).toBe(blockOffsets().title);
-    expect(previewInitialFrame()).toBeGreaterThan(0);
+  it('starts the player on the opening shot with its caption in', () => {
+    expect(previewInitialFrame()).toBe(blockOffsets().shot);
   });
 });

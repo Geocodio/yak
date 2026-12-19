@@ -17,7 +17,6 @@ type Props = PageProps<{
 }>;
 
 export default function Accounts({ header, repository, claudeAccounts, yakConfig: fetchedYakConfig, actionRuns }: Props) {
-    const yakConfig = fetchedYakConfig.data ?? undefined;
     return (
         <RepositorySettingsLayout header={header} yakConfig={fetchedYakConfig} actionRuns={actionRuns} active="accounts">
             <SectionIntro title="Accounts" description="Which Claude account tasks here run on. Each choice saves at once." />

@@ -12,7 +12,7 @@ import { decideBeforeQuit, isUpdateInstallable, decideShowWindow, decideWindowVi
 import { LoadWatcher } from './connection/LoadWatcher';
 import { decideCrash } from './connection/retrySchedule';
 import { handleNoticeAction, Notices } from './notices/Notices';
-import { deepLinkTarget, decideFragmentMove, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
+import { deepLinkTarget, decideFragmentMove, findInstallationForLink, findTabForTarget, fragmentScript, parseDeepLink } from './links/deepLinks';
 import { installationPartition, routeLink, type TabKind } from './links/linkRules';
 import { isPermissionAllowed, isSafeExternalUrl } from './origin';
 import {
@@ -48,6 +48,8 @@ export type Shell = {
     /** Tells the pages that have the bridge, now and when they load later, that an update waits for a restart. */
     announceUpdateReady(version: string): void;
     announceUpdateStaged(): void;
+    /** "Restart to Update" from the update check dialog; does nothing unless an update is staged. */
+    restartToUpdate(): void;
 };
 
 export type NavState = { canGoBack: boolean; canGoForward: boolean };
@@ -565,15 +567,16 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         pushState(tabs.state);
     });
     ipcMain.handle('desktop:update-version', (event) => (isBridgeSender(senderOf(event)) ? updateReadyVersion : null));
-    ipcMain.on('desktop:restart-to-update', (event) => {
+    function restartToUpdateIfAllowed(isAllowed: boolean): void {
         void restartToUpdate({
-            isAllowed: isBridgeSender(senderOf(event)) && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
+            isAllowed: isAllowed && isUpdateInstallable({ readyVersion: updateReadyVersion, isUpdateStaged }),
             guard: quitGuard,
             prepareUpdateInstall: prepareForUpdate,
             recover: recoverFromInstall,
             restart: options.restartToUpdate,
         });
-    });
+    }
+    ipcMain.on('desktop:restart-to-update', (event) => restartToUpdateIfAllowed(isBridgeSender(senderOf(event))));
 
     function announceUpdateStaged(): void {
         isUpdateStaged = true;
@@ -632,10 +635,10 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         const link = parseDeepLink(url);
         if (link === null) return;
         if ((await installations.load()) !== 'ready') return;
-        if (installationSet.get(link.installation) === null) {
+        if (findInstallationForLink(installationSet.all, link) === null) {
             await installations.refresh();
         }
-        const installation = installationSet.get(link.installation);
+        const installation = findInstallationForLink(installationSet.all, link);
         if (installation === null) return;
         // An installation without tabs gets the linked page as its first tab instead of its home page.
         const hadTabs = tabs.state.tabs.some((tab) => tab.installationId === installation.id);
@@ -692,5 +695,6 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         navigateActiveTab,
         announceUpdateReady,
         announceUpdateStaged,
+        restartToUpdate: () => restartToUpdateIfAllowed(true),
     };
 }

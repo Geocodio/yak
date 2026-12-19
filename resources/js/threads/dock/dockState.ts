@@ -1,4 +1,4 @@
-export type PhoneTabId = 'chat' | 'preview' | 'files' | 'terminal' | 'agents' | 'overview';
+export type PhoneTabId = 'chat' | 'preview' | 'files' | 'terminal' | 'agents' | 'review' | 'overview';
 
 export type PhoneTab = { id: PhoneTabId; label: string };
 
@@ -7,9 +7,10 @@ const DOCK_TABS: PhoneTab[] = [
     { id: 'files', label: 'Files' },
     { id: 'terminal', label: 'Terminal' },
     { id: 'agents', label: 'Helpers' },
+    { id: 'review', label: 'Review' },
 ];
 
-/** Chat and Overview always show, first; Preview, Files and Terminal show only when a dock panel with that id is registered. */
+/** Chat and Overview always show, first; Preview, Files, Terminal, Helpers and Review show only when a dock panel with that id is registered. */
 export function phoneTabs(registeredDockIds: string[]): PhoneTab[] {
     return [{ id: 'chat', label: 'Chat' }, { id: 'overview', label: 'Overview' }, ...DOCK_TABS.filter((tab) => registeredDockIds.includes(tab.id))];
 }

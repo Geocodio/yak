@@ -28,6 +28,8 @@ export type SharedProps = {
     embed: { bridge: number } | null;
     /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
     isDesktopSession?: boolean;
+    /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
+    hasMacApp?: true;
     nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number } | null;
     threadList: ThreadListData | null;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'>;
@@ -39,6 +41,8 @@ export type SharedProps = {
     changelogUnread?: true;
     /** Present only while there is a feature this person has not seen, and has not dismissed. */
     changelogPopout?: ChangelogPopoutData;
+    /** Present while a Yak update holds new work back; null otherwise. */
+    yakUpdate: { startedAt: string } | null;
     docs: { baseUrl: string };
     emailToYakAddress: string | null;
     attachmentLimits: { maxFiles: number; maxFileBytes: number };

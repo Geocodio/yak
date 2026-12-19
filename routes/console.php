@@ -9,12 +9,14 @@ use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Jobs\RenewRunningSandboxTokensJob;
 use App\Jobs\SweepSentryBacklogJob;
+use App\Jobs\SweepShellGitHubTokensJob;
 use App\Jobs\SyncSentryAlertsJob;
 use App\Models\ActionRun;
 use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\DeviceAuthorization;
 use App\Models\DevicePairingCode;
+use App\Models\TaskAttachment;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\PairingCodes;
 use Illuminate\Foundation\Inspiring;
@@ -29,9 +31,11 @@ Artisan::command('inspire', function () {
 // holds the command back for minutes instead of the 24-hour default.
 Schedule::command('yak:cleanup')->hourly();
 Schedule::command('yak:video:prune')->daily();
+Schedule::command('yak:video:sweep-lost-renders')->everyTenMinutes()->withoutOverlapping(30);
 Schedule::command('yak:refresh-claude-models')->daily();
 Schedule::command('yak:update-plugins')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:cleanup-sandboxes')->hourly();
+Schedule::command('yak:rebuild-stale-templates')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('threads:record-dust')->hourly()->withoutOverlapping(30);
 Schedule::command('yak:record-capacity')->everyFiveMinutes()->withoutOverlapping(30);
 Schedule::command('yak:reap-orphaned-tasks')->everyFiveMinutes()->withoutOverlapping(30);
@@ -47,11 +51,14 @@ Schedule::command('yak:recover-stopped-tasks')->everyFifteenMinutes()->withoutOv
 // scheduler report every failing run, even a single blip, as an exception.
 Schedule::command('yak:healthcheck --exit-zero')->everyFifteenMinutes();
 Schedule::command('yak:scan-ci')->everyTwoHours()->withoutOverlapping(180);
+Schedule::command('yak:tune-pr-reviews')->weeklyOn(1, '08:00')->withoutOverlapping(120);
 Schedule::command('yak:observations:prune')->daily();
 Schedule::command('yak:telemetry:prune')->daily();
 Schedule::command('telemetry:flush')->everyMinute()->withoutOverlapping(5);
 Schedule::command('yak:reconcile-pr-state')->hourly()->withoutOverlapping(120);
+Schedule::command('yak:resend-failed-github-webhooks')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:poll-drone-ci')->everyMinute()->withoutOverlapping(15);
+Schedule::command('yak:armed-merges:check')->everyMinute()->withoutOverlapping(15);
 Schedule::job(PollPullRequestReactionsJob::class)->hourly()->name('poll-pr-reactions');
 Schedule::job(HibernateIdleDeploymentsJob::class)->everyMinute()->name('deployments:hibernate-idle')->withoutOverlapping(15);
 Schedule::job(SweepExpiredDeploymentsJob::class)->hourly()->name('deployments:sweep-expired')->withoutOverlapping(120);
@@ -71,7 +78,7 @@ Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
-Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class, TaskAttachment::class]])->daily();
 Schedule::call(function (): void {
     app(DeviceFlow::class)->clearRepeatableTokens();
     app(PairingCodes::class)->clearRepeatableTokens();
@@ -82,6 +89,7 @@ Schedule::command('yak:expire-teleports')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:dataset-updates')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:dataset-sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:ssh-sweep')->hourly()->withoutOverlapping(120);
+Schedule::job(new SweepShellGitHubTokensJob)->everyMinute()->name('ssh:sweep-shell-github-tokens')->withoutOverlapping(15);
 Schedule::command('yak:sync-repository-visibility')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:sync-repository-visibility --unknown')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => SyncSentryAlertsJob::dispatchForAll())->hourly()->name('sentry:sync-alerts')->withoutOverlapping(120);

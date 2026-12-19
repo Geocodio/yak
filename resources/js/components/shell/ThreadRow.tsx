@@ -7,9 +7,11 @@ import { YakAvatar } from '@/components/brand/YakAvatar';
 import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
+import { useArrival } from '@/components/shell/useListLayout';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
+import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PresenceStack } from '@/components/threads/people/PresenceStack';
@@ -40,13 +42,16 @@ function PullRequestNumber({ row }: { row: ThreadListRow }) {
     const { icon: Icon, tone, words } = pullRequestLook(pullRequest);
 
     return (
-        <span
-            className={cn('tnum ml-auto inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', tone)}
-            data-testid={`thread-pull-requests-${row.id}`}
-        >
-            <span className="sr-only">Pull request </span>
-            <Icon size={10} aria-hidden />#{pullRequest.number}
-            <span className="sr-only"> {words}</span>
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+            <span
+                className={cn('tnum inline-flex h-[18px] shrink-0 items-center gap-1 rounded-chip px-1.5 font-mono text-[11px] font-medium', tone)}
+                data-testid={`thread-pull-requests-${row.id}`}
+            >
+                <span className="sr-only">Pull request </span>
+                <Icon size={10} aria-hidden />#{pullRequest.number}
+                <span className="sr-only"> {words}</span>
+            </span>
+            <ReviewGlyphChip glyph={pullRequest.review} testId={`thread-review-glyph-${row.id}`} />
         </span>
     );
 }
@@ -123,6 +128,9 @@ function StatusLine({ row }: { row: ThreadListRow }) {
             </span>
         );
     }
+    if (row.isPausedForUpdate) {
+        return <span className="truncate text-warn" data-testid={`thread-paused-update-${row.id}`}>Paused for update</span>;
+    }
     if (row.status === 'waiting_for_repository') {
         return <span className="truncate" data-testid={`thread-waiting-repository-${row.id}`}>{STATUS_TEXT[row.status]}</span>;
     }
@@ -161,11 +169,12 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
     const hasState = row.viewerState !== undefined;
     const isDusty = row.isDusty === true;
     const [isNewlyNeeded, settleFlash] = useChange(`row:${row.id}`, row.viewerState ?? '');
+    const [isArriving, settleArrival] = useArrival(row.id);
     const hoverControl = 'absolute top-1.5 hidden size-5 items-center justify-center rounded-control text-faint hover:bg-panel hover:text-body focus-visible:flex group-hover/row:flex';
 
     return (
         // The name lets a row that changes group slide there; see `useListMotion`.
-        <div data-testid={`thread-row-${row.id}`} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
+        <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
                 <Link
                     href={show.url(row.id)}
@@ -175,8 +184,14 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
                         active && 'bg-brand-soft text-body hover:bg-brand-soft',
                         isClosed && 'opacity-70',
                         isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
+                        isArriving && 'thread-row-arrive',
                     )}
-                    onAnimationEnd={(event) => event.target === event.currentTarget && settleFlash()}
+                    onAnimationEnd={(event) => {
+                        if (event.target === event.currentTarget) {
+                            settleFlash();
+                            settleArrival();
+                        }
+                    }}
                     data-dusty={isDusty || undefined}
                 >
                     <span className="flex items-center gap-2">

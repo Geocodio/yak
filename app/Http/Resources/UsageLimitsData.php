@@ -9,8 +9,10 @@ use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\ClaudeAccounts\UsageBreakdown;
 use App\Services\ClaudeAccounts\UsageHistory;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The props of the usage limits page: each account a person can see, with its
@@ -21,6 +23,7 @@ use Carbon\CarbonImmutable;
  * @phpstan-import-type Week from UsageHistory
  * @phpstan-import-type FiveHourWindow from UsageHistory
  * @phpstan-import-type Pace from UsageHistory
+ * @phpstan-import-type Period from UsageBreakdown
  */
 final class UsageLimitsData
 {
@@ -50,19 +53,14 @@ final class UsageLimitsData
      *         cover: ?array{accountName: string, ownerName: string, isMine: bool, until: string, canStop: bool},
      *         covering: list<array{sharedName: string, until: string}>,
      *     }>,
+     *     breakdown: list<Period>,
      * }
      */
     public static function for(User $user, UsageHistory $history): array
     {
         $now = CarbonImmutable::now();
 
-        // A person sees their own accounts and the shared ones; API keys have no 5-hour or weekly limit.
-        $accounts = ClaudeAccount::query()
-            ->where('kind', '!=', ClaudeAccountKind::ApiKey)
-            ->where(fn ($query) => $query->whereNull('owner_user_id')->orWhere('owner_user_id', $user->id))
-            ->orderByRaw('owner_user_id is null desc')
-            ->orderBy('name')
-            ->get();
+        $accounts = self::accounts($user);
 
         $samples = ClaudeAccountUsageSample::query()
             ->whereIn('claude_account_id', $accounts->modelKeys())
@@ -130,7 +128,23 @@ final class UsageLimitsData
             'hasOwnAccount' => $accounts->contains(fn (ClaudeAccount $account): bool => ! $account->isSystem()),
             'coverAccountIds' => array_values($accounts->filter(fn (ClaudeAccount $account): bool => ! $account->isSystem() && $account->isUsable())->map(fn (ClaudeAccount $account): int => $account->id)->all()),
             'accounts' => $rows,
+            'breakdown' => app(UsageBreakdown::class)->periods(array_map(intval(...), $accounts->modelKeys()), $now),
         ];
+    }
+
+    /**
+     * A person sees their own accounts and the shared ones; API keys have no 5-hour or weekly limit.
+     *
+     * @return Collection<int, ClaudeAccount>
+     */
+    public static function accounts(User $user): Collection
+    {
+        return ClaudeAccount::query()
+            ->where('kind', '!=', ClaudeAccountKind::ApiKey)
+            ->where(fn ($query) => $query->whereNull('owner_user_id')->orWhere('owner_user_id', $user->id))
+            ->orderByRaw('owner_user_id is null desc')
+            ->orderBy('name')
+            ->get();
     }
 
     /**

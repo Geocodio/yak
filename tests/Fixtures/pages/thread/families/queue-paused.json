@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "47801b99-23d5-40b0-b373-2afc00479793"
+            "id": "feac75f6-343d-4ee1-9cad-2106f9dad980"
         },
         "embed": null,
         "threadList": {
@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -265,7 +266,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "1898bf84-80df-4d00-9593-f68c89149d3e",
+                "uuid": "0a35438e-e490-4dba-b064-45374daaa6e5",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -291,10 +292,10 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "ce98faf3-45ad-41a3-8b75-8d083162438b",
+                "sendKey": "3ac3381e-a1bc-4547-99b8-7528b43a72ec",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
-                "readAfterSequence": null,
+                "readAfterSequence": 12,
                 "bodyHtml": "<p>Add the export</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -304,7 +305,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "0dbf2d15-7229-408b-b1a2-e96fb663efc7",
+                "uuid": "677006bb-5417-4c8e-91b6-cdb865500853",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -325,7 +326,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "58fdffcf-5420-4fb5-8d8b-07c33cdf9b05",
+                "sendKey": "975528cc-3d87-41be-b500-ca5b1c0dda20",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -338,7 +339,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "8fbb53a0-fd84-482b-8b71-8216f26fd7ee",
+                "uuid": "17ba2c36-59b4-4780-bddb-f920d48650ab",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -359,7 +360,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a86770cd-36ce-4b47-ac88-75b1fe83fe90",
+                "sendKey": "05bc1bb2-7864-4221-9265-2d430bab152b",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -446,6 +447,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -458,6 +460,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -584,7 +587,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "kt6gqpe4": "message-1898bf84-80df-4d00-9593-f68c89149d3e"
+            "m57dw8cb": "message-0a35438e-e490-4dba-b064-45374daaa6e5"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -682,6 +685,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -694,6 +698,10 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -704,7 +712,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -717,6 +725,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -863,7 +872,7 @@
                     "sequence": 11,
                     "type": "message.state",
                     "data": {
-                        "uuid": "1898bf84-80df-4d00-9593-f68c89149d3e",
+                        "uuid": "0a35438e-e490-4dba-b064-45374daaa6e5",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"

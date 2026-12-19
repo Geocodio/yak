@@ -1,11 +1,12 @@
 import { cn } from '@geocodio/console-ui';
 import { GitBranch } from 'lucide-react';
 import { Link } from '@inertiajs/react';
-import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { SourceLink } from '@/components/threads/header/SourceLink';
 import { show } from '@/routes/threads';
 import { isWithoutRepository, shownRepository } from '@/threads/workspaceRepository';
 import type { ThreadPageData } from '@/types/threads';
+import { formatCount } from '@/lib/format';
 
 type Props = {
     /** The thread works in a public repo. */
@@ -58,7 +59,7 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
             ) : (
                 <span className={cn('min-w-0 shrink truncate font-mono text-[12px]', parent !== null && (isShort ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden'))}>{repository}</span>
             )}
-            {isPublicRepo && <PublicRepoBadge />}
+            {isPublicRepo && <PublicRepoHeaderBadge />}
             {!hasSeveral && parent === null && thread.branch !== null && (
                 <span className="hidden min-w-0 shrink-[2] items-center gap-1.5 md:flex">
                     <GitBranch size={12} className="shrink-0" aria-hidden />
@@ -67,8 +68,8 @@ export function ThreadHeaderMeta({ isPublicRepo = false, thread, diffTotals, req
             )}
             {diffTotals !== null && (
                 <button type="button" onClick={onOpenChanges} title="Review changes" aria-label={`Review changes, ${diffTotals.additions} lines added, ${diffTotals.deletions} removed`} className="inline-flex shrink-0 cursor-pointer gap-1.5 rounded-[5px] px-1.5 py-px font-mono text-[12px] font-medium tabular-nums hover:bg-panel-2" data-testid="thread-header-diff">
-                    <span className="text-ok">+{diffTotals.additions}</span>
-                    <span className="text-fail">−{diffTotals.deletions}</span>
+                    <span className="text-ok">+{formatCount(diffTotals.additions)}</span>
+                    <span className="text-fail">−{formatCount(diffTotals.deletions)}</span>
                 </button>
             )}
         </div>

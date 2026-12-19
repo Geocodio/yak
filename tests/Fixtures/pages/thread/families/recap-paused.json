@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -265,7 +266,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "bec95d0f-53bf-461b-828e-77feb77faa28",
+                "uuid": "e3f5d61c-a316-46b9-95a1-4ce1a905b4ca",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -306,7 +307,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "650fed96-f0c9-4bbf-98c6-be9501ae1a87",
+                "uuid": "b931bb9c-5e18-4371-b8e9-b6a3adde64c5",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -414,6 +415,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -426,6 +428,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -530,7 +533,9 @@
             "detail": "Repository 'enim-enim' not found or not configured in Yak.",
             "nextStep": "Press Retry and Yak will try again.",
             "isWaitingForSetup": false,
-            "isSandboxOutOfMemory": false
+            "isSandboxOutOfMemory": false,
+            "isRestartedForUpdate": false,
+            "stoppedAt": "2026-03-02T09:30:31+00:00"
         },
         "actions": {
             "canStop": false,
@@ -547,7 +552,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "30mm9bfx": "message-bec95d0f-53bf-461b-828e-77feb77faa28"
+            "pc33546h": "message-e3f5d61c-a316-46b9-95a1-4ce1a905b4ca"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -707,6 +712,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -719,6 +725,10 @@
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -729,7 +739,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -742,6 +752,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -776,7 +787,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "bec95d0f-53bf-461b-828e-77feb77faa28",
+                        "uuid": "e3f5d61c-a316-46b9-95a1-4ce1a905b4ca",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -798,6 +809,24 @@
                 },
                 {
                     "sequence": 5,
+                    "type": "turn",
+                    "data": {
+                        "turnId": 1,
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 6,
+                    "type": "message.state",
+                    "data": {
+                        "uuid": "e3f5d61c-a316-46b9-95a1-4ce1a905b4ca",
+                        "state": "completed"
+                    },
+                    "createdAt": "2026-03-02T09:30:31+00:00"
+                },
+                {
+                    "sequence": 7,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -811,7 +840,7 @@
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
                 {
-                    "sequence": 6,
+                    "sequence": 8,
                     "type": "thread",
                     "data": {
                         "status": "open",
@@ -821,24 +850,6 @@
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
                         "showKey": "e71e54c34797"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 7,
-                    "type": "turn",
-                    "data": {
-                        "turnId": 1,
-                        "state": "completed"
-                    },
-                    "createdAt": "2026-03-02T09:30:31+00:00"
-                },
-                {
-                    "sequence": 8,
-                    "type": "message.state",
-                    "data": {
-                        "uuid": "bec95d0f-53bf-461b-828e-77feb77faa28",
-                        "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
                 },
@@ -916,7 +927,7 @@
                     "sequence": 14,
                     "type": "message.state",
                     "data": {
-                        "uuid": "650fed96-f0c9-4bbf-98c6-be9501ae1a87",
+                        "uuid": "b931bb9c-5e18-4371-b8e9-b6a3adde64c5",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"
@@ -962,7 +973,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "650fed96-f0c9-4bbf-98c6-be9501ae1a87",
+                        "uuid": "b931bb9c-5e18-4371-b8e9-b6a3adde64c5",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:32:31+00:00"

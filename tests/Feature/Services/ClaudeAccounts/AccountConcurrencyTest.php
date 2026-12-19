@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnState;
 use App\Events\AccountSlotFreed;
@@ -207,4 +208,19 @@ it('still counts a thread-less one-shot waiter as healthy', function () {
 
     expect($this->queue->acquire($account, $run))->toBeFalse()
         ->and($this->queue->position($oneShot))->toBe(1);
+});
+
+it('limits deep reviews on their own and lets other work pass a waiting one', function () {
+    $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 16, 'max_concurrent_deep_reviews' => 1]);
+    [$first, $second] = TaskRun::factory()->count(2)->create(['kind' => TaskRunKind::ReviewDeep])->all();
+    $fastReview = TaskRun::factory()->create(['kind' => TaskRunKind::Review]);
+
+    expect($this->queue->acquire($account, $first))->toBeTrue()
+        ->and($this->queue->acquire($account, $second))->toBeFalse()
+        ->and($second->fresh()->turn_state)->not->toBe(TurnState::WaitingForAccount)
+        ->and($this->queue->acquire($account, $fastReview))->toBeTrue();
+
+    $this->queue->release($account, $first);
+
+    expect($this->queue->acquire($account, $second))->toBeTrue();
 });

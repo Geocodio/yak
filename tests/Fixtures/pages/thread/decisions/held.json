@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "2400947f-5bcc-413c-8f8f-5077f03d85c7"
+            "id": "5ba27f81-d75e-4fd1-8dac-5c9ee0173f07"
         },
         "embed": null,
         "threadList": {
@@ -56,8 +56,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -265,7 +266,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "dd3c9408-1459-4c3a-972e-3a19dc619c02",
+                "uuid": "7b9278c3-1fb1-4522-b3db-5840db72303d",
                 "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -306,7 +307,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "587954eb-2454-4906-8ab7-355185cb6334",
+                "uuid": "ced3423f-79e8-449e-92da-c34c0038c9d2",
                 "text": "Group the board by stage",
                 "authorName": "Priya Shah",
                 "authorInitials": "PS",
@@ -327,10 +328,10 @@
                 "state": "cancelled",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "50d9c88f-4214-49ed-b86d-44307ce216f7",
+                "sendKey": "8686f7b2-0683-4b85-9d88-afeebe6d1352",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:31+00:00",
-                "readAfterSequence": null,
+                "readAfterSequence": 19,
                 "bodyHtml": "<p>Group the board by stage</p>\n",
                 "attachments": [],
                 "attachmentIds": []
@@ -340,7 +341,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff521704-5698-4bcd-8b9b-1d1d5e9c4e10",
+                "uuid": "83d9168a-8bb6-406a-bb7f-a083cf4574f6",
                 "text": "Group the board by owner",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -361,7 +362,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "0d2d2fe0-54c0-40e8-bfae-b4c20703af91",
+                "sendKey": "3666532c-48ea-477d-80ce-ae4541e9becb",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:31+00:00",
                 "readAfterSequence": null,
@@ -448,6 +449,7 @@
             "accountName": "consequatur dolor",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -460,6 +462,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -541,7 +544,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-dd3c9408-1459-4c3a-972e-3a19dc619c02"
+            "task0001": "message-7b9278c3-1fb1-4522-b3db-5840db72303d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -658,6 +661,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -677,10 +681,14 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        }
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -693,6 +701,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -727,7 +736,7 @@
                     "sequence": 3,
                     "type": "message.state",
                     "data": {
-                        "uuid": "dd3c9408-1459-4c3a-972e-3a19dc619c02",
+                        "uuid": "7b9278c3-1fb1-4522-b3db-5840db72303d",
                         "state": "started"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -749,7 +758,7 @@
                 },
                 {
                     "sequence": 5,
-                    "type": "thread",
+                    "type": "turn",
                     "data": {
                         "status": "open",
                         "sandboxState": "none",
@@ -763,7 +772,7 @@
                 },
                 {
                     "sequence": 6,
-                    "type": "thread",
+                    "type": "message.state",
                     "data": {
                         "status": "open",
                         "sandboxState": "none",
@@ -777,7 +786,7 @@
                 },
                 {
                     "sequence": 7,
-                    "type": "turn",
+                    "type": "thread",
                     "data": {
                         "turnId": 1,
                         "state": "completed"
@@ -786,9 +795,9 @@
                 },
                 {
                     "sequence": 8,
-                    "type": "message.state",
+                    "type": "thread",
                     "data": {
-                        "uuid": "dd3c9408-1459-4c3a-972e-3a19dc619c02",
+                        "uuid": "a70e6e95-7699-4e97-858e-b346f87edf14",
                         "state": "completed"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"
@@ -918,7 +927,7 @@
                     "sequence": 18,
                     "type": "message.state",
                     "data": {
-                        "uuid": "587954eb-2454-4906-8ab7-355185cb6334",
+                        "uuid": "ced3423f-79e8-449e-92da-c34c0038c9d2",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:31+00:00"

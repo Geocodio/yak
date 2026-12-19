@@ -12,14 +12,14 @@ beforeEach(function () {
     $this->repository = Repository::factory()->create();
 });
 
-it('lets an admin change the unattended account and a member not', function () {
+it('lets an admin route team work and a member not', function () {
     $this->get(route('repos.settings.show', ['repository' => $this->repository, 'section' => 'accounts']))
-        ->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.canChangeUnattended', false));
+        ->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.routing.canRouteTeamWork', false));
 
     config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
 
     $this->get(route('repos.settings.show', ['repository' => $this->repository, 'section' => 'accounts']))
-        ->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.canChangeUnattended', true));
+        ->assertInertia(fn (Assert $page) => $page->where('claudeAccounts.routing.canRouteTeamWork', true));
 });
 
 it('flags a chosen account that is no longer active', function () {

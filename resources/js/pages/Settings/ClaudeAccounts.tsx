@@ -1,23 +1,30 @@
-import { Deferred, Head, router } from '@inertiajs/react';
-import { Badge, Button, EmptyState, Skeleton } from '@geocodio/console-ui';
-import { AlertTriangle, KeyRound, Lock, Plus, RefreshCw, Terminal } from 'lucide-react';
+import { Deferred, Head, Link, router } from '@inertiajs/react';
+import { Button, EmptyState, Skeleton } from '@geocodio/console-ui';
+import { AlertTriangle, KeyRound, Plus, RefreshCw, Terminal } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
+import { AccountCard } from '@/components/accounts/AccountCard';
 import { AccountDialog, type AccountDialogMode } from '@/components/accounts/AccountDialog';
-import { AccountsSection, Card } from '@/components/accounts/AccountsSection';
+import { Card } from '@/components/accounts/AccountsSection';
 import { AwakeShareCard, type AwakeShareRow } from '@/components/accounts/AwakeShareCard';
 import { EditAccountDialog } from '@/components/accounts/EditAccountDialog';
 import { RemoveAccountDialog } from '@/components/accounts/RemoveAccountDialog';
+import { RoutingGrid } from '@/components/accounts/routing/RoutingGrid';
+import { routeCount } from '@/components/accounts/routing/routes';
+import { StopBanners } from '@/components/accounts/routing/StopBanners';
+import { useRouting } from '@/components/accounts/routing/useRouting';
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
+import { usage } from '@/routes';
 import type { PageProps } from '@/types/shared';
-import type { ClaudeAccount, ModelFamily } from '@/types/claudeAccounts';
+import type { ClaudeAccount, ModelFamily, Routing } from '@/types/claudeAccounts';
 
 type Props = PageProps<{
     accounts?: ClaudeAccount[];
     yakAccounts?: ClaudeAccount[];
+    routing?: Routing;
     canManageYakAccounts: boolean;
     awakeShare: AwakeShareRow[] | null;
     models: ModelFamily[];
@@ -28,10 +35,6 @@ const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 function DocsLink({ href, children }: { href: string; children: ReactNode }) {
     return <a href={href} target="_blank" rel="noreferrer" className={`whitespace-nowrap rounded-[3px] text-accent-text underline ${FOCUS}`}>{children}</a>;
-}
-
-function Intro({ children }: { children: ReactNode }) {
-    return <p className="mt-0.5 max-w-[640px] text-[12px] leading-relaxed text-muted">{children}</p>;
 }
 
 function LoadingRows() {
@@ -76,13 +79,17 @@ function EmptyAccounts({ docsUrl, sharedName, onAdd }: { docsUrl: string; shared
     );
 }
 
-export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAccounts, awakeShare, models, docsUrl }: Props) {
+const ROUTING_PROPS = ['accounts', 'yakAccounts', 'routing'];
+
+export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRouting, canManageYakAccounts, awakeShare, models, docsUrl }: Props) {
+    const { routing, route } = useRouting(savedRouting, ROUTING_PROPS);
     const [dialog, setDialog] = useState<{ mode: AccountDialogMode; account?: ClaudeAccount } | null>(null);
     const [editing, setEditing] = useState<ClaudeAccount | null>(null);
     const [removing, setRemoving] = useState<ClaudeAccount | null>(null);
+    const [armedId, setArmedId] = useState<number | null>(null);
     const [isTeleportOpen, setIsTeleportOpen] = useState(false);
     const [didLoadFail, setDidLoadFail] = useState(false);
-    const { runs } = useUserActionRuns(['accounts', 'yakAccounts', 'setup'], [...(accounts ?? []), ...(yakAccounts ?? [])].some((account) => account.status === 'checking'));
+    const { runs } = useUserActionRuns(['accounts', 'yakAccounts', 'routing', 'setup'], [...(accounts ?? []), ...(yakAccounts ?? [])].some((account) => account.status === 'checking'));
 
     useEffect(() => {
         const fail = () => setDidLoadFail(true);
@@ -93,7 +100,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
 
     const retry = () => {
         setDidLoadFail(false);
-        router.reload({ only: ['accounts', 'yakAccounts'] });
+        router.reload({ only: ROUTING_PROPS });
     };
 
     const rowProps = {
@@ -104,7 +111,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
         onRemove: setRemoving,
     };
     const hasDefault = (accounts ?? []).some((account) => account.isDefault);
-    const isLoaded = accounts !== undefined && yakAccounts !== undefined;
+    const isLoaded = accounts !== undefined && yakAccounts !== undefined && routing !== undefined;
 
     const actions = useMemo<PaletteAction[]>(
         () => [
@@ -121,49 +128,56 @@ export default function ClaudeAccounts({ accounts, yakAccounts, canManageYakAcco
         </Card>
     );
 
+    const cards = (list: ClaudeAccount[], readOnly: boolean) => list.map((account) => (
+        <AccountCard
+            key={account.id}
+            account={account}
+            routed={routing?.accounts.find((routed) => routed.id === account.id)}
+            routeCount={routing ? routeCount(routing, account.id) : 0}
+            isArmed={armedId === account.id}
+            onArm={(routed) => setArmedId((current) => (current === routed.id ? null : routed.id))}
+            readOnly={readOnly}
+            {...rowProps}
+        />
+    ));
+
     return (
         <>
             <Head title="Claude accounts" />
 
-            <div className="flex flex-col gap-8">
-                <div>
-                    <p className="max-w-[620px] text-[13px] leading-relaxed text-muted">Secrets are stored encrypted and never shown again.</p>
-                </div>
+            <div className="flex flex-col gap-7 pt-4">
+                {isLoaded && <StopBanners routing={routing} only={ROUTING_PROPS} onRoute={route} onReplaceSecret={(id) => setDialog({ mode: 'rotate', account: [...accounts, ...yakAccounts].find((account) => account.id === id) })} />}
 
-                <section className="flex flex-col gap-3" aria-labelledby="mine-heading">
-                    <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                        <div>
-                            <h3 id="mine-heading" className="text-[14px] font-semibold">Your accounts</h3>
-                            <Intro>Tasks you start run on one of these. Your default is used wherever you have not picked an account for a repository. <DocsLink href={docsUrl}>How accounts work</DocsLink></Intro>
-                        </div>
-                        {isLoaded && accounts.length > 0 && <Button variant="primary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'add' })} data-testid="add-account">Add account</Button>}
+                <section className="flex flex-col gap-3" aria-labelledby="accounts-heading">
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <h3 id="accounts-heading" className="flex items-baseline gap-3 text-[14px] font-semibold">
+                            Accounts
+                            <span className="flex gap-3 text-[12px] font-normal"><Link href={usage.url()} className={`rounded-[3px] text-accent-text hover:underline ${FOCUS}`} data-testid="usage-link">Usage</Link><DocsLink href={docsUrl}>Docs</DocsLink></span>
+                        </h3>
+                        {isLoaded && (
+                            <div className="flex flex-wrap gap-2">
+                                {canManageYakAccounts && yakAccounts.length > 0 && <Button variant="secondary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'addSystem' })} data-testid="add-yak-account">Add shared account</Button>}
+                                {accounts.length > 0 && <Button variant="primary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'add' })} data-testid="add-account">Add account</Button>}
+                            </div>
+                        )}
                     </div>
                     {didLoadFail && !isLoaded ? failedCard : (
-                        <Deferred data={['accounts', 'yakAccounts']} fallback={<LoadingRows />}>
-                            {accounts && accounts.length > 0
-                                ? <AccountsSection accounts={accounts} {...rowProps} />
-                                : <EmptyAccounts docsUrl={docsUrl} sharedName={yakAccounts?.find((account) => account.status === 'active')?.name} onAdd={() => setDialog({ mode: 'add' })} />}
+                        <Deferred data={['accounts', 'yakAccounts', 'routing']} fallback={<LoadingRows />}>
+                            {isLoaded && (
+                                <>
+                                    {accounts.length === 0 && <EmptyAccounts docsUrl={docsUrl} sharedName={yakAccounts.find((account) => account.status === 'active')?.name} onAdd={() => setDialog({ mode: 'add' })} />}
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                                        {cards(accounts, false)}
+                                        <div className="contents" data-testid="system-accounts">{cards(yakAccounts, !canManageYakAccounts)}</div>
+                                    </div>
+                                    {yakAccounts.length === 0 && <Card className="p-4"><EmptyState title="No shared account yet" body="Work nobody started, like Sentry alerts, cannot run until an admin adds one." action={canManageYakAccounts ? <Button variant="primary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'addSystem' })} data-testid="add-yak-account">Add shared account</Button> : undefined} /></Card>}
+                                </>
+                            )}
                         </Deferred>
                     )}
                 </section>
 
-                {isLoaded && (
-                    <section className="flex flex-col gap-3" data-testid="system-accounts" aria-labelledby="system-heading">
-                        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-                            <div>
-                                <h3 id="system-heading" className="flex items-center gap-2 text-[14px] font-semibold">
-                                    Yak accounts
-                                    {!canManageYakAccounts && <Badge tone="neutral"><Lock size={10} className="mr-1 inline" aria-hidden="true" />Admins only</Badge>}
-                                </h3>
-                                <Intro>Shared accounts that Yak runs work on when nobody started it, like Sentry alerts and flaky tests. You can also pick one when you start a task. {canManageYakAccounts ? 'Pick each repository\'s account on its settings page.' : 'Only Yak admins can add, replace or remove them.'}</Intro>
-                            </div>
-                            {canManageYakAccounts && yakAccounts.length > 0 && <Button variant="secondary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'addSystem' })} data-testid="add-yak-account">Add Yak account</Button>}
-                        </div>
-                        {yakAccounts.length > 0
-                            ? <AccountsSection accounts={yakAccounts} readOnly={!canManageYakAccounts} {...rowProps} />
-                            : <Card className="p-4"><EmptyState title="No Yak account yet" body="Work nobody started, like Sentry alerts, cannot run until an admin adds one." action={canManageYakAccounts ? <Button variant="primary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'addSystem' })} data-testid="add-yak-account">Add Yak account</Button> : undefined} /></Card>}
-                    </section>
-                )}
+                {isLoaded && routing.accounts.length > 0 && <RoutingGrid routing={routing} armed={routing.accounts.find((account) => account.id === armedId) ?? null} onDisarm={() => setArmedId(null)} onRoute={route} />}
 
                 {awakeShare !== null && (
                     <section className="flex flex-col gap-3" aria-labelledby="awake-heading">

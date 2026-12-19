@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import type { ThreadPageData } from '@/types/threads';
 import { DiffSkeleton } from './DiffSkeleton';
 import { useDelayedFlag } from './useDelayedFlag';
+import { formatCount } from '@/lib/format';
 
 const CARDS = [
     { width: '58%', additions: 3, deletions: 1 },
@@ -27,7 +28,7 @@ export function ChangesSkeleton({ isNarrow, actions }: { isNarrow: boolean; acti
                 <Skeleton className="h-[9px] w-[92px] rounded-[4px]" />
                 {diffTotals !== null && (
                     <span className="font-mono text-[12px] font-medium tabular-nums">
-                        <span className="text-ok">+{diffTotals.additions}</span> <span className="text-fail">-{diffTotals.deletions}</span>
+                        <span className="text-ok">+{formatCount(diffTotals.additions)}</span> <span className="text-fail">-{formatCount(diffTotals.deletions)}</span>
                     </span>
                 )}
                 <span className="grow" />

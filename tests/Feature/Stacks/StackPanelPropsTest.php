@@ -75,7 +75,7 @@ it('stack show reports the changed file count of a child, or null without a diff
 });
 
 it('stack show gives the add sub-thread dialog its models, parent account and caps', function () {
-    $account = ClaudeAccount::factory()->create(['name' => 'Acme Max']);
+    $account = ClaudeAccount::factory()->system()->create(['name' => 'Acme Max']);
     $root = Thread::factory()->create(['claude_account_id' => $account->id]);
 
     $this->actingAs(User::factory()->create())->getJson(route('threads.stack.show', $root))

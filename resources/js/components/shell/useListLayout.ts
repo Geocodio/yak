@@ -1,7 +1,7 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { drawWithTransition } from '@/components/shell/listMotion';
-import { DEFAULT_COLLAPSED, movesRows, toggleCollapsed } from '@/components/shell/threadStates';
+import { DEFAULT_COLLAPSED, arrivedRows, movesRows, toggleCollapsed } from '@/components/shell/threadStates';
 import { csrfToken } from '@/lib/csrfToken';
 import { update as updatePreferences } from '@/routes/settings/thread-list';
 import type { ThreadListData, ThreadListGrouping } from '@/types/shell';
@@ -46,19 +46,47 @@ export function useListPreferences(data: ThreadListData | null) {
     };
 }
 
+/** Rows that just came onto the list and have not been drawn yet; see `useArrival`. */
+const arriving = new Set<string>();
+
+/** True once for a row a refresh just brought onto the list, so it draws its arrival; the next mount draws it plainly. */
+export function useArrival(id: string): [boolean, () => void] {
+    const [isArriving, setIsArriving] = useState(() => arriving.has(id));
+
+    useLayoutEffect(() => {
+        arriving.delete(id);
+    }, [id]);
+
+    return [isArriving, () => setIsArriving(false)];
+}
+
 /**
  * The list as drawn. A refresh that moves a row to another group slides it there with a view transition, each row
- * carrying its own `view-transition-name`; without support, with reduced motion or in a hidden tab, the rows swap at once.
+ * carrying its own `view-transition-name`; a refresh that adds a row opens its place the same way while the row fades
+ * in. Without support, with reduced motion or in a hidden tab, the rows swap at once. `listGeneration` grows with each answer for a
+ * newly picked tab or filter: that answer is a new list, not rows arriving.
  */
-export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping): ThreadListData | null {
+export function useListMotion(data: ThreadListData | null, grouping: ThreadListGrouping, listGeneration = 0): ThreadListData | null {
     const [shown, setShown] = useState(data);
+    const shownGeneration = useRef(listGeneration);
+
+    // The rows have read their arrival by now (child layout effects run first); a row drawn later, such as one in a
+    // group unfolded afterwards, shows plainly.
+    useLayoutEffect(() => {
+        arriving.clear();
+    }, [shown]);
 
     // Before paint, so a refresh that moves nothing never shows the old rows for a frame.
     useLayoutEffect(() => {
         if (data === shown) {
             return;
         }
-        if (movesRows(shown, data, grouping)) {
+        const isSameList = shownGeneration.current === listGeneration;
+        shownGeneration.current = listGeneration;
+        const arrived = isSameList ? arrivedRows(shown, data) : [];
+        arriving.clear();
+        arrived.forEach((id) => arriving.add(id));
+        if (arrived.length > 0 || movesRows(shown, data, grouping)) {
             const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
             drawWithTransition(document, prefersReducedMotion, () => flushSync(() => setShown(data)));
         } else {

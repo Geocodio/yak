@@ -13,6 +13,7 @@ use App\Http\Resources\VersionData;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\DeployDrain;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadList;
 use App\Support\Changelog\Changelog;
@@ -48,6 +49,12 @@ class HandleInertiaRequests extends Middleware
      */
     public function handle(Request $request, Closure $next)
     {
+        // The preview proxy's auth calls copy the visitor's headers; an Inertia visit to an app under preview must not
+        // turn Yak's internal answer into a "reload at /internal/…" that sends the visitor there.
+        if ($request->is('internal/*')) {
+            return $next($request);
+        }
+
         $response = parent::handle($request, $next);
 
         if (! $request->header('X-Inertia') && $request->header('Sec-Fetch-Mode') === 'cors' && $request->hasSession()) {
@@ -57,9 +64,18 @@ class HandleInertiaRequests extends Middleware
         return $response;
     }
 
+    /**
+     * A new release normally makes an open page reload. The visit that brings the result of a form back to the same page
+     * must not: the reload would lose the result, and a page with an unsaved draft blocks it. The page keeps its version
+     * for that one answer, so its next visit reloads.
+     */
     public function version(Request $request): ?string
     {
-        return parent::version($request);
+        $isFormResult = $request->hasSession()
+            && $request->session()->get('_flash.old', []) !== []
+            && $request->header('Referer') === $request->fullUrl();
+
+        return ($isFormResult ? $request->header('X-Inertia-Version') : null) ?? parent::version($request);
     }
 
     /**
@@ -108,6 +124,8 @@ class HandleInertiaRequests extends Middleware
             'embed' => $isEmbed ? ['bridge' => 1] : null,
             // Present, and true, only while the web view belongs to a Mac token: pages leave out the controls that add access.
             ...(EnsureNotDesktopSession::isDesktopSession($request) ? ['isDesktopSession' => true] : []),
+            // Present, and true, only on a full page load in a Mac browser of a person with the Mac app: the page offers to open there.
+            ...(! $isEmbed && $user instanceof User && self::mayOfferMacApp($request) && $user->hasMacDevice() ? ['hasMacApp' => true] : []),
             'threadList' => $isEmbed ? null : fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null,
             // Loaded by a partial reload when the new-thread dialog opens.
             'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
@@ -116,7 +134,7 @@ class HandleInertiaRequests extends Middleware
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
             ],
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*')
-                ? OperationsPanelData::for()
+                ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
@@ -124,6 +142,8 @@ class HandleInertiaRequests extends Middleware
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
                 : []),
+            // Set while a deploy drains the queues, so every page can say that new work waits.
+            'yakUpdate' => fn (): ?array => ! $isEmbed && $user instanceof User ? DeployDrain::forPage() : null,
             'docs' => ['baseUrl' => (string) config('docs.base_url')],
             // The address to forward email to, shown wherever tasks start; null while the email channel is off.
             'emailToYakAddress' => fn () => app(ChannelRegistry::class)->for('email')?->enabled() === true
@@ -146,6 +166,20 @@ class HandleInertiaRequests extends Middleware
         $features = rescue(fn () => Changelog::unseenFeatures(Changelog::baselineFor($user)), null, true);
 
         return $features === null || $features->isEmpty() ? [] : ['changelogPopout' => ChangelogPopoutData::from($features)];
+    }
+
+    /**
+     * A first load of a page in a browser on a Mac: an Inertia visit stays where it is, and the Mac app's own window never offers itself.
+     */
+    private static function mayOfferMacApp(Request $request): bool
+    {
+        $userAgent = (string) $request->userAgent();
+
+        return $request->isMethod('GET')
+            && ! $request->hasHeader('X-Inertia')
+            && str_contains($userAgent, 'Macintosh')
+            && ! str_contains($userAgent, ' YakDesktop/')
+            && ! EnsureNotDesktopSession::isDesktopSession($request);
     }
 
     private static function hasUnreadChangelog(User $user): bool

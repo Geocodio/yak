@@ -93,6 +93,20 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('automation-prompt-box')).toBeVisible();
     });
 
+    test('Observations has its own place in the rail below Automations and needs no section panel', async ({ yak, page }) => {
+        await yak.open('observations/timeline');
+
+        await expect(page.getByTestId('rail-observations')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+
+        const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
+        expect(order.slice(0, 5)).toEqual(['rail-threads', 'rail-automations', 'rail-observations', 'rail-insights', 'rail-operations']);
+
+        await page.getByTestId('rail-operations').click();
+        await expect(page.getByTestId('section-panel-operations')).toBeVisible();
+        await expect(page.getByTestId('section-panel-operations').locator('a[href="/observations"]')).toHaveCount(0);
+    });
+
     test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {
         await yak.open('home/start', dialogData);
 

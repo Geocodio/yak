@@ -5,6 +5,7 @@ namespace App\Services\DeepReview;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\TaskStop;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -95,17 +96,30 @@ class ReviewCheck
     /**
      * The review did not finish. The title tells whether the first review made it onto the pull request.
      */
-    public function failed(YakTask $task): void
+    public function failed(YakTask $task, ?TaskStop $stop = null): void
     {
         try {
             [$title, $summary] = PrReview::where('yak_task_id', $task->id)->exists()
                 ? ReviewWording::CHECK_DEEP_FAILED
                 : ReviewWording::CHECK_REVIEW_FAILED;
 
+            if ($stop !== null && TaskStop::isAccountStop($stop)) {
+                [$title, $summary] = ReviewWording::checkAccountStopped($title, $stop);
+            }
+
             $this->finish($task, $this->completed('neutral', $title, $summary));
         } catch (\Throwable $exception) {
             Log::warning('Could not complete the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
         }
+    }
+
+    /**
+     * A newer review round replaced this review's deep review before it started: the check completes as neutral.
+     */
+    public function superseded(YakTask $task): void
+    {
+        [$title, $summary] = ReviewWording::CHECK_SUPERSEDED;
+        $this->finish($task, $this->completed('neutral', $title, $summary));
     }
 
     /**

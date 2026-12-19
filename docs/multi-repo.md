@@ -49,7 +49,7 @@ Each extra repository runs the same setup as a primary one. The Environment pane
 
 ## Pull requests
 
-When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread pushes nothing until its owner publishes it. See [private threads](threads.md#sharing-and-private-threads). A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges: you review and merge each one yourself.
+When Claude finishes, Yak opens one pull request in each Changes repository that changed. The pull requests link to each other and list the order to merge them in. Context repositories never get a pull request. Every branch Yak starts is named `yak/...`, also the branch of a thread that made commits without one. A private thread pushes nothing until its owner publishes it. See [private threads](threads.md#sharing-and-private-threads). A sub-thread in another repository opens its pull request before its sandbox is removed, and a sub-thread stays open while the family has another open pull request. Yak never merges on its own: you review each one, then merge it yourself or ask Yak to merge it once its checks pass (see [Merge a pull request](threads.md#merge-a-pull-request)).
 
 The PRs panel appears when a thread has more than one repository or more than one pull request. For each pull request it shows:
 

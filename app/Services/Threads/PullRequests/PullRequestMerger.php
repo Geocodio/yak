@@ -8,15 +8,17 @@ use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\ThreadFamilyWork;
 use Illuminate\Support\Sleep;
 
 /**
  * Merges one pull request as a person, only the commit they saw. Asks GitHub for the merge state first, merges at
  * once when GitHub says it is clean (or unstable with only optional checks failing), and otherwise answers with
  * the blockers and the fix for each, never merging. A bypass merge needs the explicit flag and GitHub's word that
- * the person may skip the rules. On a base without required checks a failing check is a blocker of Yak's own (GitHub
+ * the person may skip the rules, and is never offered past conflicts or a draft. On a base without required checks a failing check is a blocker of Yak's own (GitHub
  * would merge); `force` merges past exactly that, and past nothing GitHub enforces.
  *
  * @phpstan-type Blocker array{kind: 'failing_check'|'conflicts'|'behind'|'missing_approval'|'draft'|'other', label: string, detail: string, fix: 'ask_yak'|'update_branch'|'request_review'|null}
@@ -33,12 +35,18 @@ use Illuminate\Support\Sleep;
  *     canMergeAnyway: bool,
  *     bypassRole: string|null,
  *     url: string|null,
+ *     closesThread: bool,
  * }
  */
 class PullRequestMerger
 {
     /** GitHub's verdicts that let a pull request merge. `unstable` is checked for required failures below. */
     private const MERGEABLE = ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'];
+
+    /** The labels of the blockers that pass by themselves. */
+    public const string STILL_WORKING_OUT = 'GitHub is still working out the merge state';
+
+    public const string CHECKS_RUNNING = 'Required checks are running';
 
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
@@ -47,6 +55,7 @@ class PullRequestMerger
         private readonly GitHubAsPerson $github,
         private readonly RepositoryMergeSettings $settings,
         private readonly RecordPullRequestOutcome $outcome,
+        private readonly ThreadFamilyWork $familyWork,
     ) {}
 
     /**
@@ -80,13 +89,13 @@ class PullRequestMerger
         }
 
         if ($state['mergeStateStatus'] === 'UNKNOWN') {
-            return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => 'GitHub is still working out the merge state', 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
+            return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => self::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
         $blockers = $this->blockers($state);
 
         if ($blockers !== []) {
-            $canBypass = $state['canBypass'];
+            $canBypass = $state['canBypass'] && ! $this->hasUnbypassableBlocker($blockers);
             $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
             if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
@@ -113,7 +122,18 @@ class PullRequestMerger
 
         RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
 
-        return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false)]);
+        return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * Whether the merge ends the thread: nothing keeps its family open, so the queued close goes through. A closed
+     * sub-thread whose main thread still has work does not count. The page then leaves the thread at once instead of waiting for the sandbox to stop.
+     */
+    private function closesThread(ThreadRepository $row): bool
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+
+        return $thread !== null && $this->familyWork->reasonToStayOpen($thread) === null;
     }
 
     /**
@@ -144,7 +164,7 @@ class PullRequestMerger
         }
 
         if ($running !== []) {
-            $blockers[] = ['kind' => 'other', 'label' => 'Required checks are running', 'detail' => implode(', ', array_column($running, 'name')), 'fix' => null];
+            $blockers[] = ['kind' => 'other', 'label' => self::CHECKS_RUNNING, 'detail' => implode(', ', array_column($running, 'name')), 'fix' => null];
         }
 
         if ($status === 'DIRTY') {
@@ -178,11 +198,22 @@ class PullRequestMerger
      * @param  array{checks: list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>}  $state
      * @return list<array{name: string, isFailing: bool, isRunning: bool, isRequired: bool, url: string|null}>
      */
-    private function failingChecks(array $state): array
+    public function failingChecks(array $state): array
     {
         $hasRequired = array_any($state['checks'], fn (array $check): bool => $check['isRequired']);
 
         return array_values(array_filter($state['checks'], fn (array $check): bool => $check['isFailing'] && ($check['isRequired'] || ! $hasRequired)));
+    }
+
+    /**
+     * Whether a blocker stands that no rule bypass gets past: GitHub cannot merge a branch with conflicts or a draft,
+     * whatever the person's role, so offering the bypass would only end in a refusal.
+     *
+     * @param  list<Blocker>  $blockers
+     */
+    private function hasUnbypassableBlocker(array $blockers): bool
+    {
+        return array_any($blockers, fn (array $blocker): bool => in_array($blocker['kind'], ['conflicts', 'draft'], true));
     }
 
     /**
@@ -221,7 +252,7 @@ class PullRequestMerger
 
     /**
      * @param  'merged'|'head_moved'|'blocked'|'refused'|'needs_token'  $outcome
-     * @param  array{method?: string|null, branchDeleted?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, canMergeAnyway?: bool, bypassRole?: string|null}  $fields
+     * @param  array{method?: string|null, branchDeleted?: bool, closesThread?: bool, headSha?: string|null, reason?: string|null, blockers?: list<Blocker>, canBypass?: bool, canMergeAnyway?: bool, bypassRole?: string|null}  $fields
      * @return MergeResult
      */
     private function result(ThreadRepository $row, string $outcome, array $fields = []): array
@@ -239,6 +270,7 @@ class PullRequestMerger
             'canMergeAnyway' => false,
             'bypassRole' => null,
             'url' => $row->pull_request_url,
+            'closesThread' => false,
             ...$fields,
         ];
     }

@@ -44,7 +44,7 @@ final class SshKeysPageData
             'config' => [
                 'snippet' => implode("\n", [
                     "Host *.{$host}",
-                    '  User ' . SandboxShellUser::NAME,
+                    '  User ' . SandboxShellUser::nameFor($user),
                     "  ProxyJump yak-jump@{$jumpHost}",
                     '  IdentityFile ~/.ssh/id_ed25519',
                 ]),

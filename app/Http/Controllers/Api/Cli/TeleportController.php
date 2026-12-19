@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Cli\Concerns\ResolvesCliThread;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Cli\BeginTeleportRequest;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Teleport\TeleportDownCompleter;
 use App\Services\Teleport\Teleports;
 use App\Services\Teleport\TeleportUpCompleter;
@@ -40,7 +41,7 @@ class TeleportController extends Controller
         return response()->json([
             'teleport_id' => $result['teleport']->id,
             'resumed' => $result['resumed'],
-            'thread' => $this->threadBody($thread, $result['isNew']),
+            'thread' => $this->threadBody($thread, $result['isNew'], $this->cliDevice($request)->user),
             'repos' => $result['repos'],
             'expires_at' => $result['teleport']->expires_at?->utc()->format('Y-m-d\TH:i:s\Z'),
         ]);
@@ -114,7 +115,7 @@ class TeleportController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function threadBody(Thread $thread, bool $isNew): array
+    private function threadBody(Thread $thread, bool $isNew, ?User $viewer): array
     {
         return [
             'id' => $thread->id,
@@ -124,7 +125,7 @@ class TeleportController extends Controller
             'slug' => $thread->name,
             'visibility' => $thread->visibility->value,
             'first_teleported_at' => $thread->first_teleported_at?->utc()->format('Y-m-d\TH:i:s\Z'),
-            'claude_account' => ['name' => $thread->claudeAccount?->name],
+            'claude_account' => ['name' => $thread->claudeAccount?->nameFor($viewer)],
             'url' => route('threads.show', $thread),
         ];
     }

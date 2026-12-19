@@ -55,27 +55,13 @@ it('rejects an unusable account', function () {
     $this->put(route('repos.claude-account.update', $this->repository), ['claude_account_id' => $expired->id])->assertSessionHasErrors('claude_account_id');
 });
 
-it('sets the unattended account for admins and system accounts only', function () {
-    $system = checkedAccount();
-    $mine = checkedAccount(owner: $this->user);
-
-    $this->put(route('repos.unattended-claude-account.update', $this->repository), ['claude_account_id' => $system->id])->assertForbidden();
-
-    config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
-    $this->put(route('repos.unattended-claude-account.update', $this->repository), ['claude_account_id' => $mine->id])->assertSessionHasErrors('claude_account_id');
-    $this->put(route('repos.unattended-claude-account.update', $this->repository), ['claude_account_id' => $system->id])->assertSessionHasNoErrors();
-
-    expect($this->repository->fresh()->unattended_claude_account_id)->toBe($system->id);
-});
-
 it('shares the repository section props on the edit page', function () {
-    $system = checkedAccount();
-    $this->repository->forceFill(['unattended_claude_account_id' => $system->id])->save();
+    $system = checkedAccount(['is_default' => true]);
 
     $this->get(route('repos.settings.show', ['repository' => $this->repository, 'section' => 'accounts']))->assertInertia(fn (Assert $page) => $page
         ->component('Repositories/Settings/Accounts')
-        ->where('claudeAccounts.unattendedAccountId', $system->id)
-        ->where('claudeAccounts.canChangeUnattended', false)
+        ->where('claudeAccounts.routing.repositories.0.cells.reviews', ['accountId' => $system->id, 'routeId' => null])
+        ->where('claudeAccounts.routing.canRouteTeamWork', false)
         ->has('claudeAccounts.accounts', 1)
         ->where('claudeAccounts.mySetting', ['accountId' => null, 'model' => null, 'effort' => null]));
 });

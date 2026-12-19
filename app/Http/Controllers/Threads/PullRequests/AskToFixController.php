@@ -8,22 +8,23 @@ use App\Models\Thread;
 use App\Services\Threads\PullRequests\AskToFix;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * A person's request to have Claude fix one repo's failing CI. It does not
- * spend the repo's automatic retry budget.
+ * A person's request to have Claude fix one repo's failing CI or merge conflicts.
+ * It does not spend the repo's automatic retry budget.
  */
 class AskToFixController extends Controller
 {
-    public function __invoke(Thread $thread, int $repository, AskToFix $askToFix): JsonResponse
+    public function __invoke(Request $request, Thread $thread, int $repository, AskToFix $askToFix): JsonResponse
     {
         // A hidden thread answers exactly like a missing one.
         abort_unless(Gate::allows('view', $thread), 404);
         Gate::authorize('drive', $thread);
 
         try {
-            $askToFix->request($thread, $repository);
+            $askToFix->request($thread, $repository, $request->user());
         } catch (ModelNotFoundException) {
             abort(404);
         } catch (ThreadActionRefused $refused) {

@@ -1,5 +1,6 @@
 {
     "defaultRepo": "example/api",
+    "defaultVisibility": "team",
     "models": [
         {
             "family": "opus",
@@ -162,6 +163,7 @@
             "isPublic": false,
             "isVisibilityUnknown": false,
             "name": "API",
+            "setupFailure": null,
             "setupStatus": "ready",
             "setupStep": null,
             "slug": "example/api"

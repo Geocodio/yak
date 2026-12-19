@@ -8,7 +8,7 @@ use App\Models\YakTask;
 use Closure;
 
 /**
- * Keeps a batch of new repositories from taking every `yak-claude` worker: while two other
+ * Keeps a batch of new repositories from taking every one-shot worker: while two other
  * repositories are being set up, a setup job goes back on the queue for a short while.
  *
  * Releasing costs nothing but a queue row (SetupYakJob::retryUntil governs how long a job may wait).

@@ -4,19 +4,67 @@ import { useEffect } from 'react';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { refreshThreadList } from '@/lib/threadStar';
-import { closeThread, deleteThread } from '@/lib/threadLifecycle';
+import { closeThread, deleteThread, giveBackClosingThread, releaseThreadRow } from '@/lib/threadLifecycle';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import { WAITING_POLL_MS } from '@/components/async/asyncState';
-import { RUN_KIND, deleteRunKind, useRunOutcome, useThreadRun } from './threadActionRuns';
+import { blackHoleOf, openBlackHole } from './threadBlackHole';
+import { RUN_KIND, deleteRunKind, useRunFailure, useRunOutcome, useThreadRun } from './threadActionRuns';
 
 /** Where a finished close or delete sends the person: the run's own target, or nowhere when they were reading something else. */
-function goTo(result: Record<string, unknown> | null): void {
+function redirectOf(result: Record<string, unknown> | null): string | null {
     const redirectTo = result?.redirectTo;
 
-    if (typeof redirectTo === 'string' && redirectTo !== '') {
+    return typeof redirectTo === 'string' && redirectTo !== '' ? redirectTo : null;
+}
+
+function goTo(result: Record<string, unknown> | null): void {
+    const redirectTo = redirectOf(result);
+
+    if (redirectTo !== null) {
         router.visit(redirectTo);
     }
+}
+
+/**
+ * A close the person confirmed on the thread's own page leaves by itself once its black hole has played
+ * ({@see closeThread}), whether or not the close is done. A close that finished while the page was loaded again plays
+ * the black hole whole and goes on to the parent or home. A close that stays on the page (the thread was closed from
+ * elsewhere) just says so. A person who went to another page meanwhile is not pulled back.
+ */
+async function leaveClosedThread(threadId: string, result: Record<string, unknown> | null): Promise<void> {
+    const redirectTo = redirectOf(result);
+
+    if (redirectTo === null) {
+        blackHoleOf(threadId)?.restore();
+        toast.success('Thread closed.');
+        releaseThreadRow(threadId);
+        refreshThreadList();
+
+        return;
+    }
+
+    if (blackHoleOf(threadId) !== null) {
+        return;
+    }
+
+    const blackHole = openBlackHole(threadId);
+    const hasFallenIn = await blackHole.finish();
+    toast.success('Thread closed.');
+
+    if (!hasFallenIn || blackHole.hasLeft()) {
+        releaseThreadRow(threadId);
+
+        return;
+    }
+
+    // The row was held in the sidebar for the animation; once the next page is on screen the list may drop it.
+    router.visit(redirectTo, {
+        onFinish: () => {
+            releaseThreadRow(threadId);
+            blackHole.release();
+        },
+    });
 }
 
 /**
@@ -53,15 +101,17 @@ function useDeleteWatcher(isPending: boolean): void {
 }
 
 /** The strip under the thread header while the thread closes or deletes in the background, and the reason when either fails. */
-export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
+export function ThreadLifecycleStrip({ threadId, parentThreadId = null }: { threadId: string; parentThreadId?: string | null }) {
     const closeRun = useThreadRun(RUN_KIND.close);
     const deleteRun = useThreadRun(deleteRunKind(threadId));
 
-    useRunOutcome(closeRun, (run) => {
-        toast.success('Thread closed.');
-        refreshThreadList();
-        goTo(run.result);
-    });
+    useRunOutcome(closeRun, (run) => void leaveClosedThread(threadId, run.result));
+    useRunFailure(closeRun, () => giveBackClosingThread(threadId));
+    // A black hole or a held row of this thread never outlives its page.
+    useEffect(() => () => {
+        blackHoleOf(threadId)?.release();
+        releaseThreadRow(threadId);
+    }, [threadId]);
     useRunOutcome(deleteRun, (run) => goTo(run.result));
     useDeleteWatcher(deleteRun?.status === 'pending');
 
@@ -94,7 +144,7 @@ export function ThreadLifecycleStrip({ threadId }: { threadId: string }) {
     if (closeRun?.status === 'failed') {
         return (
             <div className="mt-2">
-                <JobFailure title="Could not close the thread" message={closeRun.message ?? 'The thread is still open.'} onRetry={() => closeThread(threadId)} />
+                <JobFailure title="Could not close the thread" message={closeRun.message ?? 'The thread is still open.'} onRetry={() => closeThread(threadId, parentThreadId)} />
             </div>
         );
     }

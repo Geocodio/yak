@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BumpsPullRequestThreads;
 use App\Models\Scopes\VisibleTaskChildScope;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrReviewFactory;
@@ -28,6 +29,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[ScopedBy(VisibleTaskChildScope::class)]
 class PrReview extends Model
 {
+    use BumpsPullRequestThreads;
+
     /** @use HasFactory<PrReviewFactory> */
     use HasFactory;
 
@@ -64,6 +67,14 @@ class PrReview extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(PrReviewComment::class);
+    }
+
+    /**
+     * @return HasMany<PrReviewFinding, $this>
+     */
+    public function findings(): HasMany
+    {
+        return $this->hasMany(PrReviewFinding::class);
     }
 
     /**

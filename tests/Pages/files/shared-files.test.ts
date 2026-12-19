@@ -15,6 +15,18 @@ test('shows the card with an action for each type of file', async ({ yak, page }
     await expect(page.getByTestId('thread-shared-files').getByTestId('shared-file-team-badge')).toHaveCount(0);
 });
 
+test('plays a video in place and keeps the download beside it', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', (props) => {
+        const csv = props.sharedFiles.find((file) => file.name === 'results.csv')!;
+        Object.assign(csv, { name: 'demo.mp4', kind: 'video' });
+    });
+    const video = page.locator(row('demo.mp4')).first();
+
+    await expect(video.getByTestId('shared-file-download')).toHaveAttribute('download', 'demo.mp4');
+    await video.getByTestId('shared-file-open').click();
+    await expect(page.locator('video')).toBeVisible();
+});
+
 test('lists the files in the Overview rail, newest first, with the Team badge, and no versions for one person', async ({ yak, page }) => {
     await yak.open('thread/files/shared-files', (props) => {
         props.sharedFiles[0].sharedWithTeam = true;
@@ -85,6 +97,16 @@ test.describe('sharing a file with the team', () => {
         await expect(page.getByTestId('shared-file-confirm')).toHaveCount(0);
         expect((await yak.waitForSent('PUT', '/threads/thread01/files/board01/team-share')).body).toEqual({ shared: true });
     });
+});
+
+test('shows a page that a message writes as an image as a link, and an image as an image', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files');
+    yak.append('entry', { role: 'assistant', messageId: 'm9', blocks: [{ type: 'text', text: 'Ready.', html: '<p>Ready. <img src="board.html" alt="Wait time board"> <img src="latency.png" alt="Latency chart"></p>' }] });
+
+    const link = page.getByRole('link', { name: 'Wait time board' });
+    await expect(link).toHaveAttribute('href', '/files/board01');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('img', { name: 'Latency chart' })).toHaveAttribute('src', '/files/chart01');
 });
 
 test.describe('in the web view of the phone app', () => {

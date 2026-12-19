@@ -27,7 +27,7 @@ it('shows every job on until an admin turns it off', function () {
 
     $this->actingAs($this->member)->get(route('automations.index'))
         ->assertInertia(fn (Assert $page) => $page
-            ->has('builtIns', 4)
+            ->has('builtIns', 5)
             ->where('builtIns.0.id', 'ci-failure')
             ->where('builtIns.0.isActive', true)
             ->where('builtIns.0.canEdit', false)

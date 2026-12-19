@@ -42,6 +42,30 @@ export function contextMeter(context: ThreadComposer['context'], window: number)
     return { tokens: context.tokens, window, percent, label: `${formatTokens(context.tokens)} / ${formatTokens(window)}`, tone };
 }
 
+/** Amber once the session holds 90% of what triggers an automatic compaction. */
+export const NEAR_COMPACT_PERCENT = 90;
+
+export type CompactMeter = { threshold: number; tokens: number; left: number; percentOfWindow: number; percentOfThreshold: number; tone: 'normal' | 'near' };
+
+/** Where Claude Code compacts on its own, measured against the meter's window. Null when it is off or not read yet. */
+export function compactMeter(autoCompact: ThreadComposer['autoCompact'], meter: ContextMeter | null): CompactMeter | null {
+    if (autoCompact === null || !autoCompact.enabled || autoCompact.threshold === null || autoCompact.threshold <= 0 || meter === null) {
+        return null;
+    }
+
+    const { threshold } = autoCompact;
+    const percentOfThreshold = Math.min(100, Math.round((meter.tokens / threshold) * 100));
+
+    return {
+        threshold,
+        tokens: meter.tokens,
+        left: Math.max(0, threshold - meter.tokens),
+        percentOfWindow: Math.min(100, Math.round((threshold / meter.window) * 100)),
+        percentOfThreshold,
+        tone: meter.tokens / threshold >= NEAR_COMPACT_PERCENT / 100 ? 'near' : 'normal',
+    };
+}
+
 /** Amber from 80% of the step limit. */
 export const NEAR_STEP_PERCENT = 80;
 

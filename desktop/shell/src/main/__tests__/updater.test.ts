@@ -107,6 +107,89 @@ describe('startAutoUpdates', () => {
     });
 });
 
+describe('checkNow', () => {
+    let fake: FakeUpdater;
+    let native: EventEmitter;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        fake = new FakeUpdater();
+        native = new EventEmitter();
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const start = () => startAutoUpdates('http://127.0.0.1:8765', () => {}, fake as unknown as UpdaterLike, { onStaged: () => {}, native });
+
+    it('noNewerVersionIsUpToDate', async () => {
+        const handle = start();
+        fake.checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: false, updateInfo: { version: '0.1.1' } } as never);
+
+        expect(await handle.checkNow()).toEqual({ kind: 'upToDate' });
+        expect(fake.checkForUpdates).toHaveBeenCalledTimes(2);
+    });
+
+    it('aNewerVersionIsDownloading', async () => {
+        const handle = start();
+        fake.checkForUpdates.mockResolvedValueOnce({ isUpdateAvailable: true, updateInfo: { version: '0.2.0' } } as never);
+
+        expect(await handle.checkNow()).toEqual({ kind: 'downloading', version: '0.2.0' });
+    });
+
+    it('aFailedOrInactiveCheckFails', async () => {
+        const handle = start();
+        fake.checkForUpdates.mockRejectedValueOnce(new Error('offline'));
+        expect(await handle.checkNow()).toEqual({ kind: 'failed' });
+
+        fake.checkForUpdates.mockResolvedValueOnce(null);
+        expect(await handle.checkNow()).toEqual({ kind: 'failed' });
+    });
+
+    it('aStagedUpdateIsReadyWithoutANewCheck', async () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.2.0' });
+        expect(await handle.checkNow()).toEqual({ kind: 'downloading', version: '0.2.0' });
+
+        native.emit('update-downloaded');
+        expect(await handle.checkNow()).toEqual({ kind: 'ready', version: '0.2.0' });
+        expect(fake.checkForUpdates).toHaveBeenCalledTimes(1);
+    });
+
+    it('aDownloadThatSquirrelRefusesCannotInstall', async () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.2.0' });
+        native.emit('error', new Error('Cannot update while running on a read-only volume'));
+
+        expect(await handle.checkNow()).toEqual({ kind: 'cannotInstall', version: '0.2.0' });
+    });
+
+    it('aDownloadNeverStagedCannotInstallAfterFiveMinutes', async () => {
+        const handle = start();
+        fake.emit('update-downloaded', { version: '0.2.0' });
+
+        await vi.advanceTimersByTimeAsync(5 * 60 * 1000 - 1);
+        expect(await handle.checkNow()).toEqual({ kind: 'downloading', version: '0.2.0' });
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await handle.checkNow()).toEqual({ kind: 'cannotInstall', version: '0.2.0' });
+
+        native.emit('update-downloaded');
+        expect(await handle.checkNow()).toEqual({ kind: 'ready', version: '0.2.0' });
+    });
+
+    it('aSecondClickWaitsForTheSameCheck', async () => {
+        const handle = start();
+        let answer: (value: unknown) => void = () => {};
+        fake.checkForUpdates.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)) as never);
+
+        const first = handle.checkNow();
+        const second = handle.checkNow();
+        answer({ isUpdateAvailable: false, updateInfo: { version: '0.1.1' } });
+
+        expect(await first).toEqual({ kind: 'upToDate' });
+        expect(await second).toEqual({ kind: 'upToDate' });
+        expect(fake.checkForUpdates).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe('shouldCheckForUpdates', () => {
     const settings = { updateFeedUrl: 'http://127.0.0.1:8765', quickBundleIdentifier: 'x', teamIdentifier: null };
 

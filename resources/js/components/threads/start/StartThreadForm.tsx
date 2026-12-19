@@ -19,7 +19,8 @@ import { RepositoryProgress } from './RepositoryProgress';
 import { repositoryMix } from './repositoryMix';
 import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
-import { readPromptDraft, savePromptDraft } from './promptDraft';
+import { VisibilitySwitch } from './VisibilitySwitch';
+import { EMPTY_DRAFT, draftOfForm, readStartDraft, restoreStartDraft, saveStartDraft } from './startDraft';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, show, store } from '@/routes/threads';
@@ -49,11 +50,12 @@ export function StartThreadForm({
     repos,
     picker,
     defaultRepo,
+    defaultVisibility,
+    initialRepository,
     onStarted,
     autoFocus,
     onRepoChange,
     isQueueing = false,
-    isRepoBlocked = false,
     example,
     startWork,
     initialDescription = '',
@@ -64,12 +66,12 @@ export function StartThreadForm({
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
     isEmbedded?: boolean;
+    /** The repository the form was opened for, e.g. from a pull request link; it wins over the saved draft's repository. */
+    initialRepository?: string;
     /** Called with the selected repository, so a wrapper can show that repository's setup state. */
     onRepoChange?: (slug: string) => void;
-    /** The selected repository is still being set up: the thread is created now and starts when setup is done. */
+    /** The selected repository's setup is running or has to run again: the thread is created now and starts when setup is done. */
     isQueueing?: boolean;
-    /** The selected repository cannot take a thread, so Start stays disabled. */
-    isRepoBlocked?: boolean;
     /** A request an example chip dropped in: it replaces the description and mode, and the composer takes focus. */
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
@@ -81,18 +83,46 @@ export function StartThreadForm({
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
+    const [savedDraft] = useState(readStartDraft);
     const form = useForm<{ repo: string; mode: Mode; description: string; claude_account_id: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[]; repositories: PickerRepository[] }>({
-        repo: defaultRepo ?? '',
-        mode: 'fix',
-        description: initialDescription || readPromptDraft(),
-        claude_account_id: '',
-        model: null,
-        effort: null,
+        ...restoreStartDraft(savedDraft, {
+            repos: repos.map((repo) => repo.slug),
+            accountIds: picker.accounts.filter((account) => account.usable !== false).map((account) => String(account.id)),
+            defaultRepo,
+            initialRepository,
+            noRepository: NO_REPOSITORY,
+        }),
+        description: initialDescription || savedDraft.description,
         attachments: [],
         attachment_refs: [],
-        repositories: [],
     });
+    const [pickedVisibility, setPickedVisibility] = useState(defaultVisibility);
+    const visibility = follows?.isPrivate === true ? 'private' : pickedVisibility;
     const [isBlocked, setIsBlocked] = useState(false);
+    /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
+    const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
+    useEffect(() => {
+        const restored = form.data.repositories;
+        if (restored.length === 0) {
+            return;
+        }
+        let isCurrent = true;
+        void Promise.all(restored.map((extra) => checkRepositoryAccess(extra.repo).catch(() => ({ ...extra, blocked: `Could not check access to ${extra.repo}.` }))))
+            .then((checked) => {
+                if (!isCurrent) {
+                    return;
+                }
+                const blockedBy = new Map(checked.flatMap((extra) => (extra.blocked === undefined ? [] : [[extra.repo, extra.blocked] as const])));
+                form.setData((data) => ({ ...data, repositories: data.repositories.map((extra) => (blockedBy.has(extra.repo) ? { ...extra, blocked: blockedBy.get(extra.repo) } : extra)) }));
+            })
+            .finally(() => isCurrent && setIsCheckingRestored(false));
+
+        return () => {
+            isCurrent = false;
+        };
+        // Only the repositories the form started with are checked again; later picks are checked when they are added.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [pickedWork, setPickedWork] = useState<PickedWork | null>(null);
     /** The person saw that the picked work has a thread, and starts another one. */
     const [isStartingAnyway, setIsStartingAnyway] = useState(false);
@@ -128,7 +158,7 @@ export function StartThreadForm({
     const badgedSlugs = repos.filter((repo) => repo.isPublic && !repo.isVisibilityUnknown).map((repo) => repo.slug);
     const mix = repositoryMix([form.data.repo, ...form.data.repositories.map((extra) => extra.repo)].filter((repo) => isPublicByRepo.has(repo)).map((repo) => ({ repo, isPublic: isPublicByRepo.get(repo) === true })));
     const hasSeveralPublic = mix.kind === 'several_public';
-    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isRepoBlocked && !hasSeveralPublic;
+    const canSubmit = existingThread === null && findingNumber === null && !noAccounts && !noRepos && form.data.repo !== '' && form.data.description.trim().length >= 3 && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
 
     const extras = form.data.repositories;
     const isResearch = form.data.mode === 'research';
@@ -137,11 +167,12 @@ export function StartThreadForm({
     const isStarting = form.processing || startedThreadId !== null;
     /** The started thread took the warm sandbox; set on success because the page can leave before `startedThreadId` is shown. */
     const [hasSent, setHasSent] = useState(false);
+    const { description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort } = form.data;
     useEffect(() => {
         if (!hasSent) {
-            savePromptDraft(form.data.description);
+            saveStartDraft(draftOfForm({ description, repo, mode, repositories, claude_account_id: claudeAccountId, model, effort }, { defaultRepo, initialRepository, saved: savedDraft }));
         }
-    }, [form.data.description, hasSent]);
+    }, [description, repo, mode, repositories, claudeAccountId, model, effort, defaultRepo, initialRepository, savedDraft, hasSent]);
     useWarmSandbox({ repo: form.data.repo === '' || form.data.repo === NO_REPOSITORY ? null : form.data.repo, description: form.data.description, isSent: isStarting || hasSent });
     // The start screen lets the eruption finish before it leaves the page.
     const openThread = useCallback(() => {
@@ -312,13 +343,14 @@ export function StartThreadForm({
             claude_account_id: data.claude_account_id === '' ? null : data.claude_account_id,
             attachments: draft.files,
             attachment_refs: draft.refs,
+            visibility,
             ...(follows === null ? {} : { follows: follows.id }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
         form.post(store.url(), {
             onSuccess: (page) => {
                 setHasSent(true);
-                savePromptDraft('');
+                saveStartDraft(EMPTY_DRAFT);
                 field?.erupt();
                 const startedId = (page.props as unknown as SharedProps).flash.startedThreadId;
                 if (startedId) {
@@ -368,7 +400,6 @@ export function StartThreadForm({
                     <CornerDownRight className="size-3.5 shrink-0" aria-hidden />
                     <span className="shrink-0">Follows</span>
                     <span className="truncate text-body" title={follows.title}>{follows.title}</span>
-                    {follows.isPrivate && <span className="shrink-0">· starts private</span>}
                 </p>
             )}
             <div
@@ -422,6 +453,7 @@ export function StartThreadForm({
                             );
                         })}
                     </div>
+                    <VisibilitySwitch value={visibility} onChange={setPickedVisibility} isLocked={follows?.isPrivate === true} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && (
@@ -488,6 +520,11 @@ export function StartThreadForm({
                 )}
                 {startedThreadId === null && !noRepos && mix.kind === 'public' && <PublicRepoStrip>Yak can only use {mix.publicRepo} in this thread. Private repos and connections are off. The pull request is public.</PublicRepoStrip>}
                 {startedThreadId === null && !noRepos && mix.kind === 'mixed' && <PublicRepoStrip>The {mix.publicRepo} part runs in its own sub-thread with limited access. The rest of this thread works as usual.</PublicRepoStrip>}
+                {startedThreadId === null && visibility === 'private' && (
+                    <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" data-testid="start-private-note">
+                        {follows?.isPrivate === true ? 'It follows a private thread, so it stays private. Share it whenever you want teammates to join.' : 'Only you can see this thread. Share it whenever you want teammates to join. Pull requests open as usual.'}
+                    </p>
+                )}
                 {linkProblem !== null && work === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted" role="status" data-testid="work-link-problem">{linkProblem}</p>}
                 {startedThreadId === null && work !== null && existingThread === null && <p className="border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-normal text-muted [overflow-wrap:anywhere]" data-testid="work-note">{workNote(work, isResearch)}</p>}
                 {startedThreadId === null && work !== null && existingThread !== null && (

@@ -48,6 +48,29 @@ test.describe('on a desktop', () => {
         expect(yak.sentTo('POST', '/threads/thread01/terminal-sessions')).toHaveLength(1);
     });
 
+    test('keeps the shell and its history across a switch to another view and a closed dock', async ({ yak, page }) => {
+        const record = await bridge(yak, page);
+        await yak.open('thread/changes/terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await expect(status(page)).toHaveAttribute('data-state', 'connected');
+        record.sockets[0].send(Buffer.from('kept-history-line\r\n'));
+        await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
+
+        await page.getByTestId('thread-dock-toggle-files').click();
+        await expect(page.getByTestId('terminal-panel')).toHaveCount(0);
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
+
+        await page.getByTestId('thread-dock-close').click();
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+
+        await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
+        await expect(status(page)).toHaveAttribute('data-state', 'connected');
+        expect(yak.sentTo('POST', '/threads/thread01/terminal-sessions')).toHaveLength(1);
+        expect(record.sockets).toHaveLength(1);
+    });
+
     test('opens the first extra tab as the dev server when the preview has a port, and later ones as shells', async ({ yak, page }) => {
         await bridge(yak, page);
         await yak.open('thread/changes/terminal', (props) => {

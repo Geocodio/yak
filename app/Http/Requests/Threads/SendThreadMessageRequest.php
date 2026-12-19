@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Threads;
 
 use App\Enums\EffortLevel;
+use App\Enums\MessageDelivery;
 use App\Http\Requests\Concerns\AcknowledgesPrivatePublish;
 use App\Http\Requests\Concerns\AuthorizesThreadDriving;
 use App\Models\TaskAttachment;
@@ -26,8 +27,17 @@ class SendThreadMessageRequest extends FormRequest
             'intent' => ['nullable', 'string', 'in:add_preview_manifest,fix_preview,record_walkthrough,record_walkthrough_and_open_pr'],
             ThreadPublishGuard::ACKNOWLEDGEMENT_KEY => ['sometimes', 'boolean'],
             'send_key' => ['nullable', 'uuid'],
+            'delivery' => ['nullable', Rule::enum(MessageDelivery::class)],
             ...TaskAttachment::rules(),
         ];
+    }
+
+    /**
+     * Steer reaches the running turn; AfterTurn waits for it to finish and starts its own.
+     */
+    public function delivery(): MessageDelivery
+    {
+        return MessageDelivery::tryFrom((string) $this->validated('delivery')) ?? MessageDelivery::Steer;
     }
 
     /** @return array<string, string> */

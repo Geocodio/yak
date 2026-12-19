@@ -179,7 +179,7 @@ private final class OverviewTransport: HTTPTransport, @unchecked Sendable {
     await fixture.model.start()
     await fixture.model.start()
     #expect(await fixture.eventually { fixture.transport.requestCount(for: "threads/s7ackr00/stack") == 1 })
-    #expect(fixture.transport.requestCount(for: "threads/s7ackr00/environment") == 1)
+    #expect(await fixture.eventually { fixture.transport.requestCount(for: "threads/s7ackr00/environment") == 1 })
     await fixture.model.stop()
     // The feed is closed, so a new caller gets a fresh one that asks again.
     let again = try #require(await fixture.session.openOverview("s7ackr00"))

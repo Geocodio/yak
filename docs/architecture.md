@@ -11,9 +11,9 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Component | Where it runs | What it does |
 |---|---|---|
 | Yak app | Docker container `yak` (nginx, php-fpm, queue workers, scheduler) | Dashboard, webhooks, jobs, thread state, PR creation |
-| `yak:thread-drivers` | Supervisor program in the `yak` container | Reads runner output from Redis, advances turns, publishes events |
-| `yak:credential-socket` | Supervisor program in the `yak` container | Hands the real credential for a placeholder to the broker |
-| Reverb | Supervisor program `reverb` in the `yak` container, port 8080 | Websocket updates for the thread page |
+| `yak:thread-drivers` | cbox-init process in the `yak` container | Reads runner output from Redis, advances turns, publishes events |
+| `yak:credential-socket` | cbox-init process in the `yak` container | Hands the real credential for a placeholder to the broker |
+| Reverb | cbox-init process `reverb` in the `yak` container, port 8080 | Websocket updates for the thread page |
 | `yak-broker` | systemd unit on the host (Go, `broker/`) | Runs runners in sandboxes with `incus exec`, runs the auth proxy |
 | Runner | Node process inside each thread sandbox (`runner/`) | Drives the Claude Agent SDK, exposes the Yak tools |
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |
@@ -60,7 +60,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 9. **CI result.** A CI webhook, `yak:poll-drone-ci` (Drone) or `yak:scan-ci` delivers the result to `ProcessCIResultJob`. `yak:timeout-ci` fails a task that waits longer than `YAK_CI_TIMEOUT_MINUTES` (default 30); for GitHub Actions it first checks whether the newest commit still has a queued or running workflow and keeps waiting up to `YAK_CI_MAX_WAIT_MINUTES` (default 180). What is known about the checks belongs to the commit that GitHub has on the branch (`HasCommitChecks` on `thread_repositories`): another commit makes the answer unknown, and a result for a replaced commit is ignored (`CommitChecks`). For a commit that no task waits for, `yak:timeout-ci` reads the result from GitHub, and a commit that no workflow checks counts as green. Green hands off to `CreatePullRequestJob`. Red starts a retry turn (`RetryYakJob`), up to `YAK_MAX_ATTEMPTS` corrections (default 2) after the first pass, on a task and on a repository row alike. In a multi-repo thread `OpenRepositoryPullRequestJob`, `RetryRepositoryCiJob` and `RefreshSiblingBlocksJob` (`app/Jobs/Threads/`) do the per-repository work.
 10. **PR.** `CreatePullRequestJob` opens the PR through the GitHub App, with a body that `PullRequestBodyBuilder` assembles from marked sections. In order: the header sentence (the thread, who started it and from what, who is responsible, the branch preview), the agent's summary, the walkthrough, the screenshots, where the risk is, what to check, what changed, related pull requests and a closing line that says how to ask for a change. Yak replaces only the sections whose `<!-- yak:name -->` markers are in the body, so edits outside them stay. GitHub strips `style` and `class`, so the layout uses only `width`, `align`, `<picture>` sources and an em space. The header image is one slim 974 pixel banner, with the taller header card as its source on narrow screens. The screenshots block holds the media rows: the walkthrough poster first, then every screenshot, two per row at 480 pixels wide, each row one paragraph so GitHub keeps its two tiles side by side. A caption is the image's `alt` and `title`. The walkthrough block then holds text only, such as the "rendering" line. The risk block holds the files changed map and, under it, the concerns the change touches with a risk label (see [Repository config](repo-config.md#risk-profileyml)), and the changes block holds only the collapsed "Changes in detail" element. `PullRequestBodyBuilder::mediaBlocks` builds the walkthrough and screenshots blocks together, and every writer of either block writes both in one update. A body opened before this layout keeps its old shape and gets no rows. Screenshots in the body link to a permanent, unguessable URL while the pull request is open, and Yak revokes those links when the pull request is merged or closed. GitHub and Linear keep their own copies of an image, so revoking the link stops new requests and does not remove those copies. Humans review and merge it.
 
-**One-shot runs.** PR review and repository setup have no thread. `BrokerAgentRunner` (bound to `AgentRunner`) runs them through `OneShotRuns` on the stream channel `runs:{taskRunId}`, in the job's own sandbox, on an unattended account (the request's, else the repository's, else the global system account). The run holds one account slot while it runs. Neither has a finisher.
+**One-shot runs.** PR review and repository setup have no thread. `BrokerAgentRunner` (bound to `AgentRunner`) runs them through `OneShotRuns` on the stream channel `runs:{taskRunId}`, in the job's own sandbox, on the request's account, else the routed one (`ClaudeAccountResolver::routedAccountFor`: the repository's route, the one of all repositories, the default system account). The run holds one account slot while it runs. Neither has a finisher.
 
 **Queues.** Workers run `queue:work redis`:
 
@@ -96,7 +96,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 **One catalog, two ways in.** The tools are classes in `app/Mcp/Tools`, listed in `YakToolCatalog`. A thread gets them through the runner (the list arrives in `start.yakTools`, and `YakToolRouter` runs the call). Claude Code on a computer gets the same tools from `yak mcp`, which relays JSON-RPC to `/api/cli/v1/mcp` (`YakServer`) with the device token. Threads of a public repository do not get the cross-thread tools.
 
-**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool merges, pushes the default branch or deploys, and none waits on an outside API. Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
+**Who a tool acts as.** A tool does what the person behind the call could do in the dashboard, with the same service and the same checks. From a thread that person is the active requester of the thread. From a computer it is the person who signed in. With no person, the tools that steer a thread or work on its PR refuse, and the read tools show only threads that are not private. Text of another thread passes only through `ThreadReadAccess`, and a thread the caller may not read is refused whole. A tool that starts work returns the item already pending when the same work is pending. No tool pushes the default branch or deploys, and none waits on an outside API. The one tool that leads to a merge, `merge_pull_request`, only arms it: a queued job merges with the asking person's own GitHub token once the checks pass (see [Armed merges](#armed-merges)). Work on another thread never waits on a sandbox start either: the tool answers from cache or queues the work and says so. Only a refresh of the calling thread itself still runs inline.
 
 **Waiting.** `wait_for_thread` holds a call for up to 90 seconds in a thread, because the runner keeps the call open through a pending answer. From a computer a call lasts at most 10 seconds and then answers "Still running. Call wait_for_thread again", so no web worker is held for long.
 
@@ -176,13 +176,19 @@ There are two preview mechanisms.
 
 Both serve previews only. Merging a PR deploys nothing. See [Previews](previews.md).
 
+## Armed merges
+
+A merge that waits for checks is one `armed_merges` row: the thread, the pull request row, the person who armed it, the pinned head commit (or, with `after_push`, the head it waits to move from), the method and the state. `ArmedMerges` arms, cancels and moves it, and publishes the whole record to the thread as an `armed_merge` event on every change, so the conversation card and the pull request menu show the same state. A stop goes to the person who armed it through `ArmedMergeNotice`.
+
+`CheckArmedMergeJob` makes every decision. It reads the pull request with the person's own token (`GitHubAsPerson`, which also returns the latest comments and reviews), then in order: cancels a closed or merged pull request and a merge older than 24 hours; pins a merge that waits for a push once the head moved, or on the same head 5 minutes after a turn that ended without a push; pauses on a comment or review newer than the arming, or on a head other than the pinned one; holds on a failing check, requested changes, conflicts, a branch behind its base or a draft; waits while checks run; holds once the checks are done when an approval is still required or GitHub keeps another block; and otherwise merges through `PullRequestMerger`, the code behind the Merge button, with the pinned commit. The GitHub webhook queues the job for every comment, review, check result and push on the pull request, and `yak:armed-merges:check` queues it every minute for a merge not checked in the last two minutes. The `gh` wrapper in the sandbox still refuses `gh pr merge`: Claude merges only through `merge_pull_request`. See [Merge a pull request](threads.md#merge-a-pull-request).
+
 ## PR review engine
 
 `RunYakReviewJob` runs a read-only review prompt scoped to a PR's diff as a one-shot run, parses the output (`ReviewOutputParser`) and posts the findings as a GitHub review through the installation token. It has its own state in `pr_reviews`, `pr_review_comments` and `pr_review_comment_reactions`, separate from the task state machine. `PollPullRequestReactionsJob` reads thumbs reactions hourly. See [PR review](pr-review.md).
 
 ## Walkthrough videos
 
-The agent can record a walkthrough of its change. It writes a `script.json` describing shots, captions and pauses, and two sandbox-side `yak-browser` commands turn it into footage:
+The agent can record a walkthrough of its change. It writes a `script.json` describing shots, captions and the element each shot focuses on, and two sandbox-side `yak-browser` commands turn it into footage:
 
 - `yak-browser script` lints the script with a headless dry run and an asset preflight, so a bad script fails before any capture.
 - `yak-browser shoot` drives a real browser through the script and writes `shots/*.webm`, `stills/*.png`, `screenshots/*.png` and a `manifest.json`.
@@ -242,7 +248,7 @@ Per-account usage limits are Claude's own and are covered in [Claude accounts](c
 
 ## What Yak is not
 
-- **Not a merge bot.** It opens PRs for review and has no merge authority.
+- **Not a merge bot.** It opens PRs for review and never merges on its own. It merges only when a person asks, with that person's GitHub account, once the checks pass.
 - **Not a production deploy tool.** It serves previews. Your own pipeline deploys.
 - **Not a monitoring tool.** It reacts to Sentry alerts by opening PRs.
 - **Not multi-host.** One server runs the app, broker and sandboxes. The pieces talk over Redis and the Incus socket, but Yak does not scale across hosts.

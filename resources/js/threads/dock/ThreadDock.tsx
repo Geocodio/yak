@@ -1,6 +1,7 @@
 import { Tooltip, cn } from '@geocodio/console-ui';
-import { AppWindow, Bot, ChevronRight, Files, Terminal, type LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { AppWindow, Bot, ChevronRight, Files, ScanSearch, Terminal, type LucideIcon } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { Panel, PanelProps } from '@/threads/panels';
 import { NotesTray } from '@/threads/notes/NotesTray';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
@@ -9,7 +10,7 @@ import { REST_MILLISECONDS, warmsOnRest, warmThread } from '@/threads/dock/warmO
 import { isWithoutRepository } from '@/threads/workspaceRepository';
 import type { ThreadData } from '@/types/threads';
 
-const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot };
+const ICONS: Record<string, LucideIcon> = { preview: AppWindow, files: Files, terminal: Terminal, agents: Bot, review: ScanSearch };
 
 type TogglesProps = {
     thread: ThreadData;
@@ -55,7 +56,7 @@ export function ThreadDockToggles({ thread, panels, active, diff, onSelect }: To
                         onClick={() => onSelect(isActive ? null : panel.id)}
                         {...(warmsOnRest(panel.id, isWithoutRepository(thread)) && !isActive ? { onPointerEnter: startRest, onFocus: startRest, onPointerLeave: cancelRest, onBlur: cancelRest } : {})}
                         className={cn(
-                            'inline-flex h-7 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[7px] px-2 text-[13px] @min-[62rem]:px-2.5',
+                            'inline-flex h-7 cursor-pointer items-center gap-1 whitespace-nowrap rounded-[7px] px-1 text-[13px] @min-[62rem]:gap-1.5 @min-[62rem]:px-2.5',
                             isActive ? 'bg-panel font-medium text-body shadow-[0_0_0_1px_var(--hair),0_1px_2px_rgb(0_0_0/0.1)]' : 'text-muted hover:text-body',
                         )}
                     >
@@ -107,6 +108,42 @@ function useDockMotion(active: Panel | null): { shown: Panel | null; isOpen: boo
     return { shown: active ?? lastShown, isOpen: active !== null && isOpen };
 }
 
+/**
+ * Keeps the Terminal view mounted from the first time it opens until the person leaves the thread, so switching to another view or closing
+ * the dock does not end the shells or lose their scrollback. The view renders into a holder element of its own; `slot` moves that holder
+ * into the dock while Terminal is the shown view, and it waits outside the document otherwise.
+ */
+function useKeptTerminal(shown: Panel | null, panelProps: PanelProps): { slot: (element: HTMLDivElement | null) => void; portal: ReactNode } {
+    const threadId = panelProps.thread.id;
+    const [holder] = useState(() => {
+        const element = document.createElement('div');
+        element.className = 'flex min-h-0 flex-1 flex-col';
+        element.dataset.testid = 'terminal-holder';
+
+        return element;
+    });
+    const [kept, setKept] = useState<{ threadId: string; panel: Panel } | null>(null);
+    if (shown?.id === 'terminal' && kept?.threadId !== threadId) {
+        setKept({ threadId, panel: shown });
+    }
+
+    const slot = useCallback(
+        (element: HTMLDivElement | null) => {
+            if (element !== null) {
+                element.appendChild(holder);
+            } else {
+                holder.remove();
+            }
+        },
+        [holder],
+    );
+
+    const isKept = kept !== null && kept.threadId === threadId;
+    const portal = isKept ? createPortal(<kept.panel.component key={threadId} {...panelProps} />, holder) : null;
+
+    return { slot, portal };
+}
+
 /** The open view, to the right of the conversation, with the handle on its divider that gives the conversation its full width back. While it is open the page sets `data-thread-docked` on the body so the shell steps back to its icon rail. */
 export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }: { active: Panel | null; isPhoneVisible: boolean; panelProps: PanelProps; onClose: () => void }) {
     useEffect(() => {
@@ -123,11 +160,12 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
 
     const { isLayerOn } = useMultiplayer(panelProps.thread);
     const { shown, isOpen } = useDockMotion(active);
+    const terminal = useKeptTerminal(shown, panelProps);
     const notes = panelProps.notes;
     const follow = panelProps.follow ?? null;
 
     if (shown === null) {
-        return null;
+        return <>{terminal.portal}</>;
     }
 
     const hasTray = notes !== undefined && (shown.id === 'files' || shown.id === 'preview');
@@ -136,6 +174,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
 
     return (
         <>
+            {terminal.portal}
             <div className={cn('relative z-10 hidden w-0 shrink-0 transition-opacity duration-200 motion-reduce:transition-none lg:block', isOpen ? 'opacity-100' : 'pointer-events-none opacity-0')} inert={!isOpen}>
                 <Tooltip label="Show full thread">
                     <button
@@ -170,7 +209,7 @@ export function ThreadDockPanel({ active, isPhoneVisible, panelProps, onClose }:
                         <FollowChip person={follow.person} onStop={follow.onStop} />
                     </div>
                 )}
-                <shown.component {...panelProps} />
+                {shown.id === 'terminal' ? <div ref={terminal.slot} className="flex min-h-0 flex-1 flex-col" /> : <shown.component {...panelProps} />}
                 {hasTray && <NotesTray threadId={panelProps.thread.id} notes={notes} runningSendKey={runningSendKey} isLayerOn={isLayerOn} onShowNote={panelProps.onShowNotePin} />}
             </section>
         </>

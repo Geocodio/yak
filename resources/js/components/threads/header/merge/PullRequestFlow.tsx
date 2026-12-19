@@ -3,16 +3,20 @@ import { router } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
 import { fireMergeConfetti, originOf, type ConfettiOrigin } from '@/lib/mergeConfetti';
+import { leaveEndedThread } from '@/lib/threadLifecycle';
 import { draft, fix, markReviewed, merge, mergeAll, ready, requestReview, show, updateBranch } from '@/routes/threads/pull-requests';
 import { useJson } from '@/threads/panels/useJson';
 import type { ActionRun } from '@/types/async';
 import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
 import type { ThreadData } from '@/types/threads';
+import { armMerge } from './armedMergeRequests';
 import { MergeDialogs } from './MergeDialogs';
-import { dialogFor, earlierOpen, intentKey, isResumable, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
+import { dialogFor, earlierOpen, intentKey, isResumable, newlyMerged, parseIntent, stoppedDialog, type MergeDialog } from './mergeFlow';
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
+/** While a run this browser started is pending: its end (the confetti, a dialog) shows within a moment. */
+const STARTED_POLL_MILLISECONDS = 750;
 /** How long a resumed action waits for GitHub to finish connecting before it gives up. */
 const CONNECT_WAIT_MILLISECONDS = 30_000;
 
@@ -51,6 +55,9 @@ export type PullRequestFlow = {
     markReviewed: (row: PullRequestRow) => void;
     isAsked: (row: PullRequestRow) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
+    /** "Merge when checks pass": arms a merge of the commit the menu shows, or asks for a token first. */
+    armMerge: (row: PullRequestRow, method: MergeMethod | null) => void;
+    isArming: (row: PullRequestRow) => boolean;
 };
 
 const FlowContext = createContext<PullRequestFlow | null>(null);
@@ -107,11 +114,12 @@ function clearIntent(threadId: string): void {
  * Everything the PR menu and its dialogs share: the menu's data, the runs this browser started, and the dialog a
  * finished run opens. One instance serves every button of the header, so a dialog never opens twice.
  */
-export function PullRequestFlowProvider({ thread, children }: { thread: ThreadData; children: ReactNode }) {
+export function PullRequestFlowProvider({ thread, links, children }: { thread: ThreadData; links: { url: string; state: string }[]; children: ReactNode }) {
     const [openMenu, setOpenMenu] = useState<string | null>(null);
     const [started, setStarted] = useState<Started[]>([]);
     const [dialog, setDialog] = useState<OpenDialog | null>(null);
     const [asked, setAsked] = useState<number[]>([]);
+    const [arming, setArming] = useState<number[]>([]);
     const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
     const hasPending = started.some((entry) => !entry.isHandled);
     const isEnabled = openMenu !== null || dialog !== null || hasPending || resume !== null;
@@ -131,10 +139,10 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             return undefined;
         }
 
-        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
+        const interval = setInterval(() => document.visibilityState === 'visible' && reload(), hasPending ? STARTED_POLL_MILLISECONDS : hasPendingRun || dialog !== null || resume !== null ? BUSY_POLL_MILLISECONDS : IDLE_POLL_MILLISECONDS);
 
         return () => clearInterval(interval);
-    }, [isEnabled, hasPendingRun, dialog, resume, reload]);
+    }, [isEnabled, hasPending, hasPendingRun, dialog, resume, reload]);
 
     const track = useCallback((entry: Started) => {
         setStarted((previous) => [...previous.filter((candidate) => candidate.runId !== entry.runId), entry]);
@@ -208,13 +216,35 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             .catch(fail('Could not do that'));
     }, [thread.id, track]);
 
+    // The fix runs as a turn of the thread, which takes minutes: the dialog closes so the person is not left waiting on it.
     const askToFix = useCallback((row: PullRequestRow) => {
         setAsked((previous) => [...previous, row.rowId]);
+        setDialog(null);
+        toast.info(`Yak is fixing #${row.number}`, { description: 'Follow it in the thread. Merge again once it lands.' });
         post(fix.url({ thread: thread.id, repository: row.rowId }), {}).then(() => reload()).catch((caught: unknown) => {
             setAsked((previous) => previous.filter((id) => id !== row.rowId));
             fail('Could not ask Yak to fix it')(caught);
         });
     }, [thread.id, reload]);
+
+    const arm = useCallback((row: PullRequestRow, method: MergeMethod | null) => {
+        if (row.headSha === null || data === null) {
+            return;
+        }
+
+        if (!data.hasGitHubToken) {
+            setOpenMenu(null);
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method, baseline: null, action: 'merge' });
+
+            return;
+        }
+
+        setArming((previous) => [...previous, row.rowId]);
+        armMerge(thread.id, row.rowId, row.headSha, method)
+            .then(() => reload())
+            .catch(fail('Could not arm the merge'))
+            .finally(() => setArming((previous) => previous.filter((id) => id !== row.rowId)));
+    }, [data, thread.id, reload]);
 
     const markRowReviewed = useCallback((row: PullRequestRow) => {
         if (row.number === null) {
@@ -284,6 +314,31 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
         return () => clearTimeout(timeout);
     }, [resume, thread.id]);
 
+    // A merge went through: confetti over the whole window, and when it closes the thread, the next thread opens under
+    // it at once while the close runs in the background.
+    const celebrate = useCallback((origin: ConfettiOrigin | null, closesThread: boolean, urls: (string | null | undefined)[]) => {
+        fireMergeConfetti(origin, urls);
+
+        if (closesThread) {
+            setOpenMenu(null);
+            // The whole family closes with it, so the person leaves from the main thread.
+            leaveEndedThread(thread.rootThreadId ?? thread.id, null);
+        }
+    }, [thread.id, thread.rootThreadId]);
+
+    // A pull request merged elsewhere (on GitHub, by a teammate) while the page is open celebrates as well.
+    const linksKey = JSON.stringify(links.map(({ url, state }) => ({ url, state })));
+    const seenLinks = useRef(linksKey);
+
+    useEffect(() => {
+        const merged = newlyMerged(JSON.parse(seenLinks.current) as { url: string; state: string }[], JSON.parse(linksKey) as { url: string; state: string }[]);
+        seenLinks.current = linksKey;
+
+        if (merged.length > 0) {
+            fireMergeConfetti(null, merged);
+        }
+    }, [linksKey]);
+
     // A run this browser started has ended: open what its result asks for, and celebrate a merge.
     useEffect(() => {
         if (data === null) {
@@ -314,7 +369,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
                     if (result.outcome === 'merged' && nextRow !== undefined) {
                         startMerge(nextRow, { method: entry.method, trigger: null, chain: entry.chain.slice(1) });
                     } else if (result.outcome === 'merged') {
-                        fireMergeConfetti(entry.origin);
+                        celebrate(entry.origin, result.closesThread === true, [result.url ?? row?.url]);
                     } else {
                         const kind = dialogFor(result);
 
@@ -328,7 +383,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
                     const stopped = stoppedDialog(result);
 
                     if (result.outcome === 'merged') {
-                        fireMergeConfetti(entry.origin);
+                        celebrate(entry.origin, result.closesThread === true, result.merged.map((merged) => data.pullRequests.find((candidate) => candidate.rowId === merged.rowId)?.url));
                     } else if (stopped !== null && stopped.dialog !== null) {
                         setOpenMenu(null);
                         setDialog({ kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, baseline: data.pullRequests.find((candidate) => candidate.rowId === stopped.rowId) ?? null });
@@ -349,7 +404,7 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
         if (ended.length > 0) {
             setStarted((previous) => previous.map((entry) => (ended.some((done) => done.runId === entry.runId) ? { ...entry, isHandled: true } : entry)));
         }
-    }, [data, started, startMerge]);
+    }, [data, started, startMerge, celebrate]);
 
     const value = useMemo<PullRequestFlow>(
         () => ({
@@ -373,8 +428,10 @@ export function PullRequestFlowProvider({ thread, children }: { thread: ThreadDa
             markReviewed: markRowReviewed,
             isAsked: (row) => asked.includes(row.rowId),
             continueWithGitHub,
+            armMerge: arm,
+            isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub],
+        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, arming, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
     );
 
     return (

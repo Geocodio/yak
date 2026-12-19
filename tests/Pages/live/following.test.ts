@@ -1,4 +1,4 @@
-import { expect, jane, priya, test, type Yak } from '../support/yak.ts';
+import { expect, priya, test, type Yak } from '../support/yak.ts';
 import { cursor, dock, face, followChip, openFile, openSource, pickTarget, pointAtCard, scrollFraction, scrollFrameTo, serveSource, twoPeople } from './helpers.ts';
 
 /** Priya has the file open, scrolled to 60 percent; Jane is on the conversation. */

@@ -15,22 +15,29 @@ test.describe('the Claude accounts of a person', () => {
         await yak.open('settings/claude-accounts-member');
 
         await expect(page.getByTestId('no-accounts')).toContainText('your tasks run on the shared Yak account, Yak Acme.');
-        await expect(page.getByText('Admins only')).toBeVisible();
+        await expect(page.getByTestId('system-accounts').getByText('Shared')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'More actions for Yak Acme' })).toHaveCount(0);
         await expect(page.getByTestId('add-yak-account')).toHaveCount(0);
     });
 
     test('offers an admin without a Yak account one button to add it', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts-empty');
 
-        await expect(page.getByText('No Yak account yet')).toBeVisible();
+        await expect(page.getByText('No shared account yet')).toBeVisible();
         await expect(page.getByTestId('add-yak-account')).toHaveCount(1);
     });
 
     test('puts the button to add a Yak account in the header once there is one', async ({ yak, page }) => {
         await yak.open('settings/claude-accounts');
 
-        await expect(page.getByText('Yak Acme')).toBeVisible();
+        await expect(page.getByTestId('system-accounts')).toContainText('Yak Acme');
         await expect(page.getByTestId('add-yak-account')).toHaveCount(1);
+    });
+
+    test('links to the Usage page to see each account against its limits', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts');
+
+        await expect(page.getByTestId('usage-link')).toHaveAttribute('href', '/usage');
     });
 
     test('connects a pasted token that has a line break and shows the connected state', async ({ yak, page }) => {
@@ -87,5 +94,113 @@ test.describe('the Claude accounts of a person', () => {
         checkRun(yak, 8, 'failed', { message: 'Claude rejected this token (401).' });
         await page.clock.runFor(16_000);
         await expect(page.getByText('Claude rejected this token (401).')).toBeVisible();
+    });
+});
+
+test.describe('the routing of Claude accounts', () => {
+    const routesUrl = `${accountsUrl}/routes`;
+    const [SHARED, WORK, PERSONAL] = [1, 2, 3];
+
+    test('routes one kind of work of one repository, says so and takes it back', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+        const cell = page.getByTestId('route-acme/web-reviews');
+        yak.answer('PUT', routesUrl, ({ body }: any) => {
+            const row = yak.props.routing.repositories.find((repository: any) => repository.slug === 'acme/web');
+            const chosen = body.routes[0].claude_account_id;
+            row.cells.reviews = { accountId: chosen ?? SHARED, routeId: chosen };
+        });
+
+        await cell.click();
+        await page.getByRole('menuitem', { name: /^Work/ }).or(page.getByRole('menuitemradio', { name: /^Work/ })).or(page.getByRole('menuitemcheckbox', { name: /^Work/ })).click();
+
+        await expect(cell).toHaveAccessibleName('acme/web, Reviews: Work');
+        expect((await yak.waitForSent('PUT', routesUrl)).body).toEqual({ routes: [{ repo: 'acme/web', work: 'reviews', claude_account_id: WORK }] });
+
+        await page.getByRole('button', { name: 'Undo' }).click();
+        expect((await yak.waitForSent('PUT', routesUrl, 2)).body).toEqual({ routes: [{ repo: 'acme/web', work: 'reviews', claude_account_id: null }] });
+        await expect(cell).toHaveAccessibleName('acme/web, Reviews: Yak Acme');
+    });
+
+    test('places an account with a click on its card and then on the work', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+
+        await page.getByTestId(`arm-${WORK}`).click();
+        await expect(page.getByTestId('placing')).toContainText('Click the work to run on Work');
+        await page.getByTestId('route-acme/docs-observations').click();
+        await page.getByTestId('route-*-setup').click();
+
+        await yak.waitForSent('PUT', routesUrl, 2);
+        expect(yak.sentTo('PUT', routesUrl).map((sent) => sent.body)).toEqual([
+            { routes: [{ repo: 'acme/docs', work: 'observations', claude_account_id: WORK }] },
+            { routes: [{ repo: '*', work: 'setup', claude_account_id: WORK }] },
+        ]);
+
+        await page.getByRole('button', { name: 'Done' }).click();
+        await expect(page.getByTestId('placing')).toHaveCount(0);
+    });
+
+    test('puts the old account back when the server refuses the route', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+        yak.answer('PUT', routesUrl, () => {
+            yak.props.errors = { 'routes.0.claude_account_id': 'Pick an account that works.' };
+        });
+
+        await page.getByTestId(`arm-${WORK}`).click();
+        await page.getByTestId('route-acme/web-setup').click();
+
+        await expect(page.getByText('Pick an account that works.').first()).toBeVisible();
+        await expect(page.getByTestId('route-acme/web-setup')).toHaveAccessibleName('acme/web, Setup: Yak Acme');
+    });
+
+    test('says what stopped, lets the shared account stand in, and then runs the stopped reviews', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+        const banner = page.getByTestId(`stop-banner-${PERSONAL}`);
+        const standInUrl = `${accountsUrl}/${PERSONAL}/stand-in`;
+        yak.answer('POST', standInUrl, () => {
+            yak.props.routing.accounts.find((account: any) => account.id === PERSONAL).standIn = { accountId: SHARED, until: '2026-03-07T09:30:00+00:00' };
+        });
+
+        await expect(banner).toContainText('Personal reached its weekly limit');
+        await expect(banner).toContainText('acme/app · 2 reviews stopped · resets');
+        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+
+        await banner.getByRole('button', { name: 'Use Yak Acme until the reset' }).click();
+        await expect(banner).toContainText('Yak Acme runs the team work of Personal until');
+        await expect(page.getByTestId('route-acme/app-reviews')).toHaveAccessibleName(/Reviews: Yak Acme, Until/);
+
+        await banner.getByRole('button', { name: 'Run 2 reviews' }).click();
+        await yak.waitForSent('POST', `${accountsUrl}/${PERSONAL}/stopped-reviews`);
+        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+    });
+
+    test('moves every stopped route to another account in one step', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+
+        await page.getByTestId(`stop-banner-${PERSONAL}`).getByRole('button', { name: 'Change account' }).click();
+        await page.getByRole('menuitem', { name: 'Work' }).click();
+
+        expect((await yak.waitForSent('PUT', routesUrl)).body).toEqual({ routes: [
+            { repo: 'acme/app', work: 'reviews', claude_account_id: WORK },
+            { repo: 'acme/app', work: 'observations', claude_account_id: WORK },
+        ] });
+    });
+
+    test('lets a member change only their own threads', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing', (props) => {
+            props.routing.canRouteTeamWork = false;
+        });
+
+        await expect(page.getByTestId('route-acme/web-reviews')).toBeDisabled();
+        await expect(page.getByTestId('route-acme/web-threads')).toBeEnabled();
+    });
+
+    test('finds a repository', async ({ yak, page }) => {
+        await yak.open('settings/claude-accounts-routing');
+
+        await page.getByTestId('find-repository').fill('DOCS');
+        await expect(page.getByTestId('route-row-acme/docs')).toBeVisible();
+        await expect(page.getByTestId('route-row-acme/web')).toHaveCount(0);
+        await page.getByTestId('find-repository').fill('nothing');
+        await expect(page.getByText('No repository matches "nothing"')).toBeVisible();
     });
 });

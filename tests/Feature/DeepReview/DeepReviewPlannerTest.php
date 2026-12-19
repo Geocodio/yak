@@ -6,6 +6,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
 use App\Models\Repository;
 use App\Services\DeepReview\DeepReviewPlanner;
+use App\Services\DeepReview\DeepReviewSettings;
 use Laravel\Ai\Ai;
 
 function plannerReview(string $severity = 'consider', string $file = 'app/Thing.php'): ParsedReview
@@ -331,4 +332,78 @@ it('carries an empty skip reason and the line count on a plan that runs', functi
     $none = DeepReviewPlan::fromArray(DeepReviewPlan::none('no_trigger', 5)->toArray());
     expect($none->skipReason)->toBe('no_trigger')->and($none->changedLines)->toBe(5);
     expect(DeepReviewPlan::fromArray(['should_run' => false])->skipReason)->toBe('');
+});
+
+it('uses the large change threshold an admin saved for every repository', function () {
+    app(DeepReviewSettings::class)->storeGlobal(['large_change_lines' => 500]);
+
+    expect(array_column(plannerPlan(lines: 600)->reasons, 'code'))->toBe(['large_change'])
+        ->and(plannerPlan(lines: 499)->shouldRun)->toBeFalse();
+});
+
+it('lets a repository override beat the saved value, and a reset fall back to it', function () {
+    $settings = app(DeepReviewSettings::class);
+    $settings->storeGlobal(['large_change_lines' => 500]);
+    $settings->storeRepository($this->repo, ['large_change_lines' => 2000]);
+
+    expect(plannerPlan(lines: 600)->shouldRun)->toBeFalse()->and(plannerPlan(lines: 2000)->shouldRun)->toBeTrue();
+
+    $settings->storeRepository($this->repo->refresh(), []);
+
+    expect(plannerPlan(lines: 600)->shouldRun)->toBeTrue();
+});
+
+it('leaves out a specialist that is switched off, and brings it back for a repository that switches it on', function () {
+    $settings = app(DeepReviewSettings::class);
+    $settings->storeGlobal(['specialists' => ['tests' => ['enabled' => false]]]);
+
+    expect(array_column(plannerPlan(plannerReview('must_fix'))->specialists, 'name'))->toBe(['logic', 'security', 'conventions']);
+
+    $settings->storeRepository($this->repo, ['specialists' => ['tests' => ['enabled' => true]]]);
+
+    expect(array_column(plannerPlan(plannerReview('must_fix'))->specialists, 'name'))->toBe(['logic', 'security', 'tests', 'conventions']);
+});
+
+it('does not offer a switched off optional specialist either', function () {
+    app(DeepReviewSettings::class)->storeGlobal(['specialists' => ['performance' => ['enabled' => false]]]);
+
+    expect(array_column(plannerPlan(plannerReview('must_fix'))->optionalSpecialists, 'name'))->toBe(['data', 'deployment', 'compatibility']);
+});
+
+it('plans a specialist with the model and runs that were saved', function () {
+    $settings = app(DeepReviewSettings::class);
+    $settings->storeGlobal(['specialists' => ['tests' => ['model' => 'opus', 'runs' => 2], 'logic' => ['runs' => 1]]]);
+    $settings->storeRepository($this->repo, ['specialists' => ['security' => ['runs' => 4, 'model' => 'haiku']]]);
+
+    $specialists = collect(plannerPlan(plannerReview('must_fix'))->specialists)->keyBy('name');
+
+    expect($specialists['tests'])->toMatchArray(['model' => 'opus', 'runs' => 2])
+        ->and($specialists['tests']['file_orders'])->toHaveCount(2)
+        ->and($specialists['logic']['runs'])->toBe(1)
+        ->and($specialists['security'])->toMatchArray(['model' => 'haiku', 'runs' => 4]);
+});
+
+it('stops repeating a specialist on a critical change when that was switched off', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    app(DeepReviewSettings::class)->storeGlobal(['specialists' => ['security' => ['repeat_on_critical' => false]]]);
+
+    $specialists = collect(plannerPlan(classification: plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]))->specialists)->keyBy('name');
+
+    expect($specialists['security']['runs'])->toBe(1)->and($specialists['logic']['runs'])->toBe(3);
+});
+
+it('ignores the concerns of the repository when the risk trigger is off', function () {
+    fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
+    $touched = plannerClassification([['name' => 'Customer charges and Stripe writes', 'evidence' => 'x']]);
+
+    expect(plannerPlan(classification: $touched)->isCritical)->toBeTrue();
+
+    app(DeepReviewSettings::class)->storeGlobal(['risk_trigger' => false]);
+    $plan = plannerPlan(classification: $touched);
+
+    expect($plan->shouldRun)->toBeFalse()->and($plan->isCritical)->toBeFalse();
+
+    app(DeepReviewSettings::class)->storeRepository($this->repo, ['risk_trigger' => true]);
+
+    expect(plannerPlan(classification: $touched)->isCritical)->toBeTrue();
 });

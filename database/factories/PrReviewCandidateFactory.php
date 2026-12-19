@@ -18,7 +18,7 @@ class PrReviewCandidateFactory extends Factory
     {
         return [
             'pr_review_id' => PrReview::factory(),
-            'yak_task_id' => fn (array $attributes) => PrReview::withoutGlobalScopes()->find($attributes['pr_review_id'])?->yak_task_id ?? YakTask::factory(),
+            'yak_task_id' => fn (array $attributes) => PrReview::withoutGlobalScopes()->whereKey($attributes['pr_review_id'])->value('yak_task_id') ?? YakTask::factory(),
             'pr_review_comment_id' => null,
             'source' => 'specialist',
             'raised_by' => ['logic'],

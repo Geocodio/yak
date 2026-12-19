@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -118,7 +119,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 1,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -203,6 +205,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -300,6 +303,11 @@
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
+        },
+        "threadHold": {
+            "isHeld": false,
+            "threadUrl": null,
+            "startUrl": "/threads/new?address=acme%2Fapi%2350"
         }
     },
     "url": "/pr-reviews/for/acme/api/50",
@@ -316,6 +324,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

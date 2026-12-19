@@ -1,9 +1,11 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
+import type { ReviewFocus, ReviewTarget } from '@/threads/panels/review/reviewFocus';
 import type { ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadBoard } from '@/types/redesign';
+import type { ThreadReviews } from '@/types/reviews';
 import type { StackData } from '@/types/stack';
 import type { SharedFile, TeleportData, ThreadAppNotes, ThreadCapacity, ThreadComposer, ThreadData, ThreadMilestone, ThreadNotice, ThreadRequest, ThreadRunDetails, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import type { ThreadDiffSummary } from '@/types/thread-changes';
@@ -23,6 +25,8 @@ export type PanelProps = {
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */
     researchReport?: ThreadResearchReport | null;
+    /** The review state of each pull request of the thread and its sub-threads; undefined shows the Reviews group's skeleton. */
+    reviews?: ThreadReviews;
     /** How many archived walkthrough versions sit earlier in the conversation. */
     earlierWalkthroughCount?: number;
     /** Where the request came from and how far it got; undefined shows the group's skeleton. */
@@ -70,6 +74,10 @@ export type PanelProps = {
     focusRequest?: FocusRequest | null;
     /** The thread whose changed files the Files view was asked to show; null for the page's own thread. A new `id` asks again. */
     changesOf?: { threadId: string | null; id: number } | null;
+    /** A review link's request to show the commits pushed since Yak's review in Files; a new `id` asks again. */
+    reviewFocus?: ReviewFocus | null;
+    /** A request to open the Review tab on a pull request and one thing in it; a new `id` asks again. */
+    reviewTarget?: ReviewTarget | null;
     /** The thread's notes and what a person can do with them; undefined where notes are not wanted. */
     notes?: ThreadNotesHandle;
     /** Opens the place a note was left and its pin there, by the note's number. */
@@ -92,14 +100,17 @@ export type PanelProps = {
     onPersonNavigate?: () => void;
 };
 
+/** What the page knows beyond the thread that a dock panel's visibility may read. */
+export type DockPage = { hasReviews: boolean };
+
 export type Panel = {
     id: string;
     label: string;
     /** Ascending; ties keep registration order. */
     order: number;
     component: ComponentType<PanelProps>;
-    /** Hides the panel for threads it does not apply to. */
-    visible: (thread: ThreadData) => boolean;
+    /** Hides the panel for threads it does not apply to. `page` says what the page knows beyond the thread. */
+    visible: (thread: ThreadData, page: DockPage) => boolean;
     /** A component that renders its own count (or nothing) beside the label. */
     badge?: ComponentType<{ thread: ThreadData; diff?: ThreadDiffSummary | null }>;
 };
@@ -126,14 +137,14 @@ export function registerDockPanel(panel: Panel): void {
     dockPanels.set(panel.id, panel);
 }
 
-function visibleEntries<T extends { order: number; visible: (thread: ThreadData) => boolean }>(registry: Map<string, T>, thread: ThreadData): T[] {
-    return [...registry.values()].filter((entry) => entry.visible(thread)).sort((a, b) => a.order - b.order);
+function visibleEntries<T extends { order: number; visible: (thread: ThreadData, page: DockPage) => boolean }>(registry: Map<string, T>, thread: ThreadData, page: DockPage = { hasReviews: false }): T[] {
+    return [...registry.values()].filter((entry) => entry.visible(thread, page)).sort((a, b) => a.order - b.order);
 }
 
 export function overviewSectionsFor(thread: ThreadData): OverviewSection[] {
     return visibleEntries(overviewSections, thread);
 }
 
-export function dockPanelsFor(thread: ThreadData): Panel[] {
-    return thread.hasRepository ? visibleEntries(dockPanels, thread) : [];
+export function dockPanelsFor(thread: ThreadData, page: DockPage = { hasReviews: false }): Panel[] {
+    return thread.hasRepository ? visibleEntries(dockPanels, thread, page) : [];
 }

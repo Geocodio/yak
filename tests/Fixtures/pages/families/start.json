@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -147,6 +148,7 @@
                 "name": "Quibusdam Itaque Ut",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -155,6 +157,7 @@
                 "name": "Occaecati Nihil Quam",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -163,6 +166,7 @@
                 "name": "At Quia",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -171,6 +175,7 @@
                 "name": "Itaque Voluptatem Quis",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -179,6 +184,7 @@
                 "name": "Ipsum Earum Vel",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -187,6 +193,7 @@
                 "name": "Dicta Accusamus",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -195,6 +202,7 @@
                 "name": "Commodi Fugiat Debitis",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             },
@@ -203,6 +211,7 @@
                 "name": "Laboriosam Ad",
                 "setupStatus": "ready",
                 "setupStep": null,
+                "setupFailure": null,
                 "isPublic": false,
                 "isVisibilityUnknown": false
             }
@@ -341,6 +350,8 @@
             ]
         },
         "defaultRepo": "acme/api",
+
+        "defaultVisibility": "team",
         "myPullRequests": {
             "state": "loading",
             "data": null,
@@ -363,6 +374,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

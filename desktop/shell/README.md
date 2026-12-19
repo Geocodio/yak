@@ -26,7 +26,7 @@ npm run build
 - `src/main/signIn/`: the redeem of a hand-off code and the rules for when a tab signs in
 - `src/main/installations/`: the list of installations and the active one
 - `src/main/connection/`, `src/main/retry/`: the retry schedule for a page that does not answer
-- `src/main/links/`: which links stay in the app, open a tab or leave for the browser
+- `src/main/links/`: which links stay in the app, open a tab or leave for the browser, and the `yak-desktop://open` addresses (by installation id from Yak Quick, or by page address from a browser hand-off)
 - `src/main/bridge.ts`: the check of the sender of the page bridge
 - `src/preload/`: the `window.tabStrip` bridge for the strip and the bridge for Yak's pages
 - `src/pages/`: the local notice pages
@@ -46,7 +46,7 @@ npm run build
 npm run build && npx electron-builder --config electron-builder.config.cjs --mac --arm64
 ```
 
-A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does.
+A packaged app with a feed checks at start and every 4 hours, downloads in the background and installs when the app quits. An idle install and the person's own quit restart it; nothing else does. "Check for Updates…" in the Yak menu checks at once and answers in a dialog: up to date, downloading, ready (with "Restart to Update"), failed, or "cannot install from here" when Squirrel refuses to stage the copy (run from the disk image or a translocated path) or has not staged it 5 minutes after the download; a copy without a feed says it does not check.
 
 ### Proving an update
 
@@ -107,6 +107,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] A tab signs in.
 - [ ] First start with no installation shows only the connect window; after sign-in the main window opens in front.
 - [ ] Yak Quick shows in System Settings, Login Items, after its first run, and stays off once it is switched off.
+- [ ] In Safari and Chrome on a Mac with the app signed in, a Yak link opened from another app asks "Open links in the Yak app?" once; after "Open in app" the next link opens a tab in the app (`yak-desktop://open?url=…`, matched to the installation by origin) and the browser tab shows "Opened in the Yak app".
 - [ ] A deep link from a Yak Quick message opens a tab; one to a thread that is already open focuses that tab and scrolls to the card in the link.
 - [ ] A notification arrives with the main window closed.
 - [ ] No notification arrives while the thread is open in a visible tab of the main window; a tab in the background, a hidden or minimized window, or a window fully covered by other apps counts as hidden and gets them after a minute, as in a browser. Others still see you on the thread meanwhile.
@@ -129,6 +130,7 @@ Not yet run. These need your own account and Mac settings.
 - [ ] Cmd+W on the last tab hides the window, and the Dock icon brings it back.
 - [ ] A thread that needs you gets a dot in its tab.
 - [ ] "Restart to update" appears when an update is ready.
+- [ ] "Check for Updates…" says "up to date" on the newest version, "downloading" right after a release, and offers "Restart to Update" once it is ready.
 - [ ] Restart to update restarts into the new version (once a release exists, install the previous release and update from the `mac-latest` feed).
 - [ ] Cmd+Q with an update waiting installs it, and Yak Quick comes back (menu bar icon, hotkey) with no window, no Dock icon and no focus taken. Cmd+Q from a copy run from the disk image (never staged) just quits.
 - [ ] Open at login is still on after an update.

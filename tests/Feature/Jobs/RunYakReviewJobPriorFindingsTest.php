@@ -103,6 +103,8 @@ function bootIncrementalScenario(callable $configureGithub): array
         ['thread_id' => 'B', 'is_resolved' => false, 'comment_database_ids' => [1002]],
         ['thread_id' => 'C', 'is_resolved' => false, 'comment_database_ids' => [1003]],
     ]);
+    $github->shouldReceive('resolveReviewThreadsOf')->passthru();
+    $github->shouldReceive('resolveReviewThread')->andReturn(true)->byDefault();
     $configureGithub($github);
     $github->shouldReceive('createPullRequestReview')->andReturn(['id' => 9, 'comments' => []]);
     app()->instance(GitHubAppService::class, $github);
@@ -219,4 +221,93 @@ it('falls back to today\'s incremental flow when GraphQL fetch fails', function 
     (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
 
     expect($task->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('resolves a thread it confirms fixed without a second reply when an address turn already answered it', function () {
+    $repliedTo = [];
+    $resolved = [];
+    [$task] = array_values(bootIncrementalScenario(function ($github) use (&$repliedTo, &$resolved) {
+        $github->shouldReceive('replyToReviewComment')->andReturnUsing(function ($_id, $_slug, $_pr, $commentId, $body) use (&$repliedTo) {
+            $repliedTo[$commentId] = $body;
+
+            return ['id' => 70_000 + $commentId];
+        });
+        $github->shouldReceive('resolveReviewThread')->andReturnUsing(function ($_id, $threadId) use (&$resolved) {
+            $resolved[] = $threadId;
+
+            return true;
+        });
+    }));
+    PrReviewComment::where('github_comment_id', 1001)->update(['resolution_status' => 'fixed', 'resolution_reply_github_id' => 99]);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($repliedTo)->not->toHaveKey(1001)
+        ->and($repliedTo)->toHaveKey(1002)
+        ->and($resolved)->toBe(['A'])
+        ->and(PrReviewComment::where('github_comment_id', 1001)->first()->resolution_reply_github_id)->toBe(99);
+});
+
+it('replies again when its verdict differs from an address turn that marked the finding fixed', function () {
+    $repliedTo = [];
+    $resolved = [];
+    [$task] = array_values(bootIncrementalScenario(function ($github) use (&$repliedTo, &$resolved) {
+        $github->shouldReceive('replyToReviewComment')->andReturnUsing(function ($_id, $_slug, $_pr, $commentId, $body) use (&$repliedTo) {
+            $repliedTo[$commentId] = $body;
+
+            return ['id' => 70_000 + $commentId];
+        });
+        $github->shouldReceive('resolveReviewThread')->andReturnUsing(function ($_id, $threadId) use (&$resolved) {
+            $resolved[] = $threadId;
+
+            return true;
+        });
+    }));
+    PrReviewComment::where('github_comment_id', 1002)->update(['resolution_status' => 'fixed', 'resolution_reply_github_id' => 99]);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    $row = PrReviewComment::where('github_comment_id', 1002)->first();
+    expect($resolved)->not->toContain('B')
+        ->and($repliedTo[1002])->toBe('Still busted on line 9.')
+        ->and($row->resolution_status)->toBe('still_outstanding')
+        ->and($row->resolution_reply_github_id)->toBe(70_000 + 1002);
+});
+
+it('resolves the threads of fixed and withdrawn findings after the reply, and leaves outstanding and untouched ones open', function () {
+    $events = [];
+    [$task] = array_values(bootIncrementalScenario(function ($github) use (&$events) {
+        $github->shouldReceive('replyToReviewComment')->andReturnUsing(function ($_id, $_slug, $_pr, $commentId) use (&$events) {
+            $events[] = "reply {$commentId}";
+
+            return ['id' => 70_000 + $commentId];
+        });
+        $github->shouldReceive('resolveReviewThread')->andReturnUsing(function ($_id, $threadId) use (&$events) {
+            $events[] = "resolve {$threadId}";
+
+            return false;
+        });
+    }));
+    $parser = Mockery::mock(ReviewOutputParser::class);
+    $parser->shouldReceive('parse')->andReturn(new ParsedReview('Summary.', 'Approve', '', [], [
+        new ParsedPriorFinding(1001, 'fixed', 'Fixed in c0ffee1.'),
+        new ParsedPriorFinding(1002, 'withdrawn', 'I was wrong about this.'),
+        new ParsedPriorFinding(1003, 'still_outstanding', 'Still off.'),
+    ]));
+    app()->instance(ReviewOutputParser::class, $parser);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($events)->toBe(['reply 1001', 'reply 1002', 'reply 1003', 'resolve A', 'resolve B'])
+        ->and($task->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('leaves an answered fix it did not look at again for a later review to confirm', function () {
+    [$task] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldReceive('replyToReviewComment')->andReturn(['id' => 70_000])));
+    PrReviewComment::where('github_comment_id', 1003)->update(['resolution_status' => 'fixed', 'resolution_reply_github_id' => 99]);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect(PrReviewComment::where('github_comment_id', 1003)->first())->resolution_status->toBe('fixed')->resolved_in_review_id->toBeNull()
+        ->and(PrReviewComment::where('github_comment_id', 1001)->first()->resolved_in_review_id)->not->toBeNull();
 });

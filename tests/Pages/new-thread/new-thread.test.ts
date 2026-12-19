@@ -49,18 +49,91 @@ test.describe('ready to start', () => {
         });
     }
 
-    test('keeps the typed prompt in the browser and clears it once the thread starts', async ({ yak, page }) => {
+    test('starts the visibility switch on the default and sends the pick', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.defaultVisibility = 'private';
+        });
+        yak.answer('POST', '/threads', () => {});
+
+        await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('start-private-note')).toContainText('Only you can see this thread.');
+
+        await page.getByTestId('start-visibility-team').click();
+
+        await expect(page.getByTestId('start-private-note')).toHaveCount(0);
+        await description(page).fill('Try another cache');
+        await page.getByTestId('start-thread-submit').click();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ visibility: 'team' });
+    });
+
+    test('keeps the prompt, repos and mode in the browser and clears them once the thread starts', async ({ yak, page }) => {
+        const stored = () => page.evaluate(() => localStorage.getItem('yak.newThreadDraft'));
+        yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: true, reason: null } }));
         await yak.open('new-thread/ready');
         await description(page).fill('Fix the flaky checkout test');
-        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBe('Fix the flaky checkout test');
+        await page.getByRole('button', { name: 'Primary repository' }).click();
+        await page.getByRole('option', { name: 'acme/site' }).click();
+        // The primary picker plays a closing animation; its options must be gone before the add-repo picker lists the same names.
+        await expect(page.getByRole('option')).toHaveCount(0);
+        await page.getByTestId('add-repo').click();
+        await page.getByRole('option', { name: 'acme/api' }).click();
+        await page.getByTestId('start-mode-research').click();
+        await expect.poll(async () => JSON.parse((await stored()) ?? '{}')).toMatchObject({ description: 'Fix the flaky checkout test', repo: 'acme/site', mode: 'research', repositories: [{ repo: 'acme/api', role: 'changes' }] });
 
         await page.reload();
         await expect(description(page)).toHaveValue('Fix the flaky checkout test');
+        await expect(page.getByTestId('start-thread-repo')).toContainText('site');
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+        await expect(page.getByTestId('start-mode-research')).toHaveAttribute('aria-pressed', 'true');
 
         yak.answer('POST', '/threads', () => {});
         await description(page).press('Meta+Enter');
-        await yak.waitForSent('POST', '/threads');
-        await expect.poll(() => page.evaluate(() => localStorage.getItem('yak.newThreadPrompt'))).toBeNull();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', mode: 'research', repositories: [{ repo: 'acme/api', role: 'changes' }] });
+        await expect.poll(stored).toBeNull();
+    });
+
+    test('restores a prompt the earlier version saved, and ignores a stored repo that is gone', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('yak.newThreadPrompt', 'Old prompt');
+        });
+        await yak.open('new-thread/ready');
+        await expect(description(page)).toHaveValue('Old prompt');
+
+        await page.evaluate(() => localStorage.setItem('yak.newThreadDraft', JSON.stringify({ description: 'Hi there', repo: 'acme/gone' })));
+        await page.reload();
+        await expect(description(page)).toHaveValue('Hi there');
+        await expect(page.getByTestId('start-thread-repo')).toContainText('app');
+    });
+
+    test('checks a restored extra repo again and blocks the start when Yak lost access to it', async ({ yak, page }) => {
+        await page.addInitScript(() => {
+            localStorage.setItem('yak.newThreadDraft', JSON.stringify({ description: 'Fix the cart', repo: 'acme/site', repositories: [{ repo: 'acme/api', role: 'changes' }] }));
+        });
+        yak.answer('GET', '/threads/new/repository-access', () => ({ json: { allowed: false, reason: 'The GitHub app is not installed there.' } }));
+        await yak.open('new-thread/ready');
+
+        await expect(page.getByTestId('repo-chip')).toHaveCount(2);
+        await expect(page.getByTestId('repo-error')).toContainText('Yak cannot reach acme/api.');
+        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+        await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? '{}').repositories)).toEqual([]);
+    });
+
+    test('finds a repo by typing, best match first, and picks it with Enter', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.repos = ['geocodio/api', 'geocodio/geocodio-docs', 'geocodio/geocodio', 'geocodio/yak'].map((slug) => ({ ...props.repos[0], slug, name: slug.split('/')[1] }));
+            props.defaultRepo = 'geocodio/api';
+        });
+        await page.getByRole('button', { name: 'Primary repository' }).click();
+        await page.getByTestId('repo-search').fill('geocodio');
+
+        await expect(page.getByTestId('repo-option')).toHaveText(['geocodio/geocodio', 'geocodio/geocodio-docs', 'geocodio/api', 'geocodio/yak']);
+        await page.getByTestId('repo-search').press('Enter');
+        await expect(page.getByTestId('repo-search-menu')).toHaveCount(0);
+        await expect(page.getByTestId('repo-chip-name')).toHaveText('geocodio/geocodio');
+
+        await page.getByRole('button', { name: 'Primary repository' }).click();
+        await page.getByTestId('repo-search').fill('zzz');
+        await expect(page.getByTestId('repo-search-menu')).toContainText('No matching repo');
     });
 
     test('opens a repository picker when @ is typed and applies the pick', async ({ yak, page }) => {
@@ -113,7 +186,7 @@ test.describe('ready to start', () => {
         await expect(page.getByTestId('start-thread-repo')).toContainText('site');
 
         await page.getByRole('button', { name: 'Primary repository' }).click();
-        await page.getByRole('menuitemcheckbox', { name: 'acme/app' }).click();
+        await page.getByRole('option', { name: 'acme/app' }).click();
 
         await expect(page.getByTestId('start-thread-repo')).toContainText('app');
         await expect(page.getByTestId('repo-chip')).toHaveCount(1);
@@ -244,24 +317,30 @@ test.describe('while the repository is being set up', () => {
         await yak.waitForSent('POST', '/threads');
     });
 
-    test('does not offer to queue when the setup failed', async ({ yak, page }) => {
+    test('keeps Start enabled when the setup failed, and says why and that the thread starts once setup runs', async ({ yak, page }) => {
         await yak.open('new-thread/setting-up', (props) => {
             props.repos[0].setupStatus = 'failed';
+            props.repos[0].setupFailure = "the setup can't run right now because the Claude account hit its usage limit (resets 13:00 UTC)";
         });
+        yak.answer('POST', '/threads', () => {});
 
-        await expect(page.getByTestId('new-thread-repo-setup-failed')).toContainText('Setup failed for acme/app');
+        await expect(page.getByTestId('new-thread-repo-setup-failure')).toContainText('the Claude account hit its usage limit (resets 13:00 UTC).');
+        await expect(page.getByTestId('new-thread-repo-setup-failure')).toContainText('the thread starts once setup has run');
         await expect(page.getByText('Open repository')).toBeVisible();
 
         await description(page).fill('Fix the flaky checkout test');
 
-        await expect(page.getByTestId('start-thread-submit')).toBeDisabled();
+        await expect(page.getByTestId('start-thread-submit')).toBeEnabled();
+        await page.getByTestId('start-thread-submit').click();
+
+        await yak.waitForSent('POST', '/threads');
     });
 });
 
 test.describe('in the new-thread dialog', () => {
     test('shows the add-a-repository state and closes it with Not now', async ({ yak, page }) => {
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null };
+            props.newThread = { repos: [], picker: { accounts: [], defaultsByRepo: {}, models: [] }, defaultRepo: null, defaultVisibility: 'team' };
         });
 
         await page.getByTestId('new-thread').click();
@@ -274,7 +353,7 @@ test.describe('in the new-thread dialog', () => {
     test('opens the account dialog in place from the connect-an-account state', async ({ yak, page }) => {
         const ready = await yak.open('new-thread/ready');
         await yak.open('thread/working', (props) => {
-            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo };
+            props.newThread = { repos: ready.props.repos, picker: { ...ready.props.picker, accounts: [] }, defaultRepo: ready.props.defaultRepo, defaultVisibility: 'team' };
         });
 
         await page.getByTestId('new-thread').click();

@@ -57,6 +57,7 @@ use InvalidArgumentException;
  * @property list<array{name: string, description: string, argumentHint: ?string, kind: 'skill'|'command'}>|null $slash_commands
  * @property CarbonImmutable|null $slash_commands_captured_at
  * @property array<string, mixed>|null $pr_review_policy
+ * @property array<string, mixed>|null $pr_review_deep_overrides
  * @property bool $deployments_enabled
  * @property string|null $public_site_url
  * @property CarbonImmutable|null $config_read_at
@@ -155,6 +156,8 @@ class Repository extends Model
         });
 
         static::deleted(function (self $repository): void {
+            ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+
             $dataset = $repository->dataset;
 
             if ($dataset !== null) {
@@ -213,6 +216,7 @@ class Repository extends Model
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',
             'pr_review_policy' => 'array',
+            'pr_review_deep_overrides' => 'array',
             'deployments_enabled' => 'boolean',
             'preview_repair_enabled' => 'boolean',
             'preview_notes_policy_rewrite_enabled' => 'boolean',
@@ -500,11 +504,18 @@ class Repository extends Model
 
     /**
      * The setup task still building this repository's template, if any. A repository
-     * runs one setup at a time, so callers that want a setup reuse this one.
+     * runs one setup at a time, so callers that want a setup reuse this one. Any active
+     * setup task of the repository counts, not only the one `setup_task_id` names, because
+     * a retried older setup task is not the one the repository points at.
      */
     public function inFlightSetupTask(): ?YakTask
     {
-        return $this->setupTask()->whereIn('status', TaskStatus::activeValues())->first();
+        return YakTask::withoutGlobalScopes()
+            ->where('repo', $this->slug)
+            ->where('mode', TaskMode::Setup)
+            ->whereIn('status', TaskStatus::activeValues())
+            ->latest('id')
+            ->first();
     }
 
     /**
@@ -516,16 +527,6 @@ class Repository extends Model
     public function defaultResponsibleUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'default_responsible_user_id');
-    }
-
-    /**
-     * The Yak system account unattended work on this repository runs on.
-     *
-     * @return BelongsTo<ClaudeAccount, $this>
-     */
-    public function unattendedClaudeAccount(): BelongsTo
-    {
-        return $this->belongsTo(ClaudeAccount::class, 'unattended_claude_account_id');
     }
 
     /**

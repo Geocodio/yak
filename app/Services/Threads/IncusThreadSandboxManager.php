@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
+use RuntimeException;
 
 /**
  * Real thread sandboxes on Incus, one container per thread. The sandbox state
@@ -62,6 +63,11 @@ class IncusThreadSandboxManager implements SandboxManager
         $repository = Repository::where('slug', $thread->repo)->firstOrFail();
         $source = $this->taskSandboxes->resolveSource($repository);
 
+        // Last guard: the bare base image has an empty workspace, so a thread of a repository without a template waits for setup instead.
+        if (! $repository->is_workspace && empty($repository->sandbox_snapshot) && $source === $this->taskSandboxes->resolveBaseSource()) {
+            throw new RuntimeException("{$repository->slug} has no sandbox template yet. The thread waits for the repository's setup.");
+        }
+
         $this->mustRun('create', ['incus', 'copy', $source, $container]);
         $this->applyLimits($container);
 
@@ -96,6 +102,7 @@ class IncusThreadSandboxManager implements SandboxManager
                 $this->ensureOwnHostKey($container);
                 $this->recordAddress($thread);
                 $this->taskSandboxes->pushYakBrowser($container);
+                $this->taskSandboxes->pushPlugins($container);
                 if (! $isLimited) {
                     $this->taskSandboxes->pushMcpConfig($container);
                 }
@@ -286,6 +293,7 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->recordContainer($thread, $container);
         $this->recordAddress($thread);
         $this->taskSandboxes->pushYakBrowser($container);
+        $this->taskSandboxes->pushPlugins($container);
 
         if (! $thread->hasPublicRepoLimits()) {
             $this->taskSandboxes->pushMcpConfig($container);

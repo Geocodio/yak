@@ -12,8 +12,10 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Laravel\Ai\Ai;
 
 const POLICY_PR_URL = 'https://github.com/acme/api/pull/42';
@@ -98,12 +100,10 @@ it('holds a pull request an automation thread also opened, next to a person\'s t
     expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toBe(['Yak opened this pull request on its own.']);
 });
 
-it('treats a pull request a person asked Yak for like their own, Yak commits included', function (string $author) {
-    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+it('treats a pull request a person asked Yak for like their own', function (string $author) {
     ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Linear]))
         ->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
     $this->livePullRequest['user']['login'] = $author;
-    $this->pullRequestCommits = [['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']]];
     $this->repo->setApproval(5, 'enforce', null);
     fakePolicyClassifier();
 
@@ -128,6 +128,41 @@ it('holds a pull request with a commit Yak wrote or co-authored', function (arra
     'author email' => [['commit' => ['author' => ['email' => 'Yak@noreply.github.com']]]],
     'committer email' => [['commit' => ['committer' => ['email' => 'yak@noreply.github.com']]]],
     'co-author trailer' => [['commit' => ['message' => "Fix it\n\nCo-authored-by: Yak <yak@noreply.github.com>"]]],
+]);
+
+function personAskedYakCommit(string $committedAt): array
+{
+    return ['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com', 'date' => $committedAt], 'message' => 'Fix it']];
+}
+
+it('holds Yak commits on a pull request a person opened, even ones a person asked for', function (callable $setUp, string $committedAt) {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    $this->livePullRequest['commits'] = 2;
+    $this->pullRequestCommits[] = personAskedYakCommit($committedAt);
+    $setUp($this);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toBe(['Yak wrote commits on this pull request.']);
+})->with([
+    'a follow-up with no requester of its own' => [function () {
+        $root = YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]);
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'parent_task_id' => $root->id, 'created_at' => now()->subHour()]);
+    }, now()->subMinutes(5)->toIso8601String()],
+    'no recorded task' => [fn () => null, now()->subMinutes(5)->toIso8601String()],
+    'only an answer-only task' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'answer_only' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()]), now()->subMinutes(5)->toIso8601String()],
+    'a commit from before the task, as on a stacked branch' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), now()->subDay()->toIso8601String()],
+    'a commit after a task that ended without a finish time' => [fn () => DB::table('tasks')->where('id', YakTask::factory()->failed()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subHour()])->id)->update(['completed_at' => null, 'updated_at' => now()->subMinutes(50)]), now()->subMinutes(5)->toIso8601String()],
+    'a follow-up that only copies its head\'s starter' => [function () {
+        $starter = User::factory()->create()->id;
+        $root = YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'started_by_user_id' => $starter, 'created_at' => now()->subHour()]);
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'parent_task_id' => $root->id, 'started_by_user_id' => $starter, 'created_at' => now()->subHour()]);
+    }, now()->subMinutes(5)->toIso8601String()],
+    'one of two Yak commits outside every run' => [function ($test) {
+        YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10), 'completed_at' => now()->subMinutes(2)]);
+        $test->livePullRequest['commits'] = 3;
+        $test->pullRequestCommits[] = personAskedYakCommit(now()->subMinutes(5)->toIso8601String());
+    }, now()->subDay()->toIso8601String()],
+    'a commit with no date' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), ''],
 ]);
 
 it('holds when not every pull request commit could be read', function (callable $change) {
@@ -361,10 +396,10 @@ it('holds when the live pull request no longer matches the review', function (ca
     'live author empty' => [fn ($t) => $t->livePullRequest['user'] = [], 'Pull request author is unknown.'],
 ]);
 
-function earlierComment(?string $status, int $commentId = 900): void
+function earlierComment(?string $status, int $commentId = 900, string $severity = 'should_fix'): void
 {
     $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => POLICY_PR_URL]);
-    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => $commentId, 'resolution_status' => $status]);
+    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'github_comment_id' => $commentId, 'resolution_status' => $status, 'severity' => $severity]);
 }
 
 function fakeThreads(bool $isResolved, int $commentId = 900): void
@@ -407,4 +442,34 @@ it('approves when Yak recorded every earlier finding as closed or reports it clo
     $review = policyReview(priorFindings: [new ParsedPriorFinding(902, 'fixed', ''), new ParsedPriorFinding(903, 'withdrawn', '')]);
 
     expect(policyEvaluate(policyFiles(), $review)['candidate'])->toBe('APPROVE');
+});
+
+it('counts a won\'t-fix should-fix or nit finding as closed', function (string $severity) {
+    earlierComment('wont_fix', severity: $severity);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview())['candidate'])->toBe('APPROVE');
+})->with(['should_fix', 'consider']);
+
+it('holds a won\'t-fix must-fix finding for a person to approve', function () {
+    earlierComment('wont_fix', severity: 'must_fix');
+    fakeThreads(false);
+    Ai::fakeAgent(ConcernClassifier::class, [policyAnswer()]);
+
+    expect(policyEvaluate(policyFiles(), policyReview())['reasons'])->toContain('An earlier Yak finding is still open.');
+});
+
+it('never approves a pull request a person asked Yak for when it holds Yak commits', function () {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    ThreadRepository::factory()->for(Thread::factory()->state(['created_by_user_id' => User::factory()->create()->id, 'source' => ThreadSource::Linear]))
+        ->create(['repo' => 'acme/api', 'pull_request_number' => 42, 'pull_request_url' => POLICY_PR_URL, 'pull_request_opened_by_yak' => true]);
+    $this->livePullRequest['user']['login'] = 'yak[bot]';
+    $this->pullRequestCommits = [['author' => ['login' => null], 'commit' => ['author' => ['email' => 'yak@noreply.github.com'], 'committer' => ['email' => 'yak@noreply.github.com'], 'message' => 'Fix it']]];
+    $this->repo->setApproval(5, 'enforce', null);
+    fakePolicyClassifier();
+
+    $decision = policyEvaluate(policyFiles(), policyReview(), ['author' => 'yak[bot]']);
+
+    expect($decision['event'])->toBe('COMMENT')
+        ->and($decision['reasons'])->toBe(['Yak wrote commits on this pull request.']);
 });

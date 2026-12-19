@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -481,6 +482,7 @@
             "cores": 8,
             "evictions": 0,
             "highestAwake": 0,
+            "measuredCap": 0,
             "from": "2026-02-23T09:30:00+00:00",
             "to": "2026-03-02T09:30:00+00:00",
             "series": []
@@ -500,6 +502,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
