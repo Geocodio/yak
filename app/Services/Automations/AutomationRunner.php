@@ -156,7 +156,7 @@ class AutomationRunner
             'payload' => $payload === null ? null : UntrustedFence::wrap($payload),
             'reading' => $reading,
             'checkText' => $checkText,
-            'allowedWrites' => $automation->allowed_writes,
+            'allowedWrites' => $run->allowed_writes ?? $automation->allowed_writes,
             'run' => $run,
         ])->render();
 

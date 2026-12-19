@@ -60,3 +60,18 @@ it('leaves a run alone that is no longer waiting', function (): void {
 
     expect($run->fresh()->state)->toBe(AutomationRunState::Failed);
 });
+
+it('skips the run when the card changed or was switched off before the job', function (array $change, string $headline): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldNotReceive('run');
+    app()->instance(AutomationStepGate::class, $gate);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'state' => AutomationRunState::Waiting, 'acts_for_user_id' => $this->person->id]);
+    $this->automation->forceFill($change)->save();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Skipped)->and($run->fresh()->headline)->toBe($headline);
+})->with([
+    'a new version' => [['current_version_id' => 999999], 'It changed a moment ago.'],
+    'switched off' => [['is_active' => false, 'is_draft' => false], 'It was switched off before the run went on.'],
+]);
