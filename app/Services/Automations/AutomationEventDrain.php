@@ -109,6 +109,7 @@ class AutomationEventDrain
                 $repository,
                 triggerDepth: $batch->max('trigger_depth') + 1,
                 originAutomationId: $batch->first(fn (AutomationEvent $event): bool => $event->origin_automation_id !== null)?->origin_automation_id,
+                originChain: array_values(array_unique($batch->flatMap(fn (AutomationEvent $event): array => $event->origin_chain ?? [])->all())),
             );
 
             if (collect($runs)->every(fn ($run): bool => $run->state === AutomationRunState::Skipped)) {
@@ -146,15 +147,15 @@ class AutomationEventDrain
                 return true;
             }
 
-            [$originId, $depth] = $this->origin->forThread(Thread::query()->withoutGlobalScopes()->whereKey($event->payload['thread_id'])->first());
+            [$originId, $depth, $chain] = $this->origin->forThread(Thread::query()->withoutGlobalScopes()->whereKey($event->payload['thread_id'])->first());
 
-            if ($originId === $automation->id) {
+            if ($originId === $automation->id || in_array($automation->id, $chain, true)) {
                 $event->delete();
 
                 return false;
             }
 
-            $event->forceFill(['origin_automation_id' => $originId ?? $event->origin_automation_id, 'trigger_depth' => max($depth, $event->trigger_depth)]);
+            $event->forceFill(['origin_automation_id' => $originId ?? $event->origin_automation_id, 'trigger_depth' => max($depth, $event->trigger_depth), 'origin_chain' => array_values(array_unique([...($event->origin_chain ?? []), ...$chain]))]);
 
             return true;
         })->values();

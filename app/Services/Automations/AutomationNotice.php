@@ -51,6 +51,14 @@ class AutomationNotice
     }
 
     /**
+     * Something about the automation needs one given person, not its creator: push when there is a thread, then Slack, else email.
+     */
+    public function tellUser(User $person, Automation $automation, string $sentence, ?Thread $thread = null): void
+    {
+        $this->send([$person], "{$automation->name}: {$sentence}", $thread);
+    }
+
+    /**
      * Right away: the run asked a question in its thread and waits for an answer.
      */
     public function questionAsked(AutomationRun $run, Thread $thread, string $question): void

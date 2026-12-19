@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $dedupe_key
  * @property int|null $origin_automation_id The automation whose work caused the event.
  * @property int $trigger_depth
+ * @property list<int>|null $origin_chain Every automation the chain of work that caused the event came through.
  * @property CarbonImmutable|null $created_at
  * @property Automation $automation
  */
@@ -45,6 +46,6 @@ class AutomationEvent extends Model
      */
     protected function casts(): array
     {
-        return ['kind' => AutomationEventKind::class, 'payload' => 'array', 'trigger_depth' => 'integer', 'created_at' => 'immutable_datetime'];
+        return ['kind' => AutomationEventKind::class, 'payload' => 'array', 'trigger_depth' => 'integer', 'origin_chain' => 'array', 'created_at' => 'immutable_datetime'];
     }
 }

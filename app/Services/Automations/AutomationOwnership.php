@@ -33,10 +33,7 @@ class AutomationOwnership
             }
 
             foreach (User::query()->where('is_admin', true)->whereKeyNot($owner->id)->get() as $admin) {
-                // shortcut: AutomationNotice only tells the creator, so the admin is put in that place on a copy that is never saved.
-                $copy = $automation->replicate();
-                $copy->created_by_user_id = $admin->id;
-                $this->notice->tellCreator($copy, "paused. {$reason}");
+                $this->notice->tellUser($admin, $automation, "paused. {$reason}");
             }
         }
     }

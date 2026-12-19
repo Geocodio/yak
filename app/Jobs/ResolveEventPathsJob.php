@@ -22,6 +22,7 @@ class ResolveEventPathsJob implements ShouldQueue
 
     /**
      * @param  array<string, mixed>  $payload
+     * @param  list<int>  $originChain
      */
     public function __construct(
         public int $automationId,
@@ -31,6 +32,7 @@ class ResolveEventPathsJob implements ShouldQueue
         public string $dedupeKey,
         public ?int $originAutomationId,
         public int $triggerDepth,
+        public array $originChain = [],
     ) {
         $this->onQueue('yak-poll');
     }
@@ -57,7 +59,7 @@ class ResolveEventPathsJob implements ShouldQueue
         $kind = AutomationEventKind::from($this->kind);
 
         if ($events->matches($automation, $kind, $this->repository, $payload)) {
-            $events->store($automation, $kind, $this->repository, $payload, $this->dedupeKey, $this->originAutomationId, $this->triggerDepth);
+            $events->store($automation, $kind, $this->repository, $payload, $this->dedupeKey, $this->originAutomationId, $this->triggerDepth, $this->originChain);
         }
     }
 }

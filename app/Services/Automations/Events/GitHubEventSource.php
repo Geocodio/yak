@@ -89,13 +89,13 @@ class GitHubEventSource
         }
 
         $url = (string) $request->input('pull_request.html_url', '');
-        [$originId, $depth] = $this->origin->forPullRequest($url);
+        [$originId, $depth, $chain] = $this->origin->forPullRequest($url);
 
         $this->events->record($kind, $repository->slug, [
             ...$this->pullRequestFacts($request),
             'merged' => (bool) $request->input('pull_request.merged'),
             'merged_at' => $request->input('pull_request.merged_at'),
-        ], $url, $originId, $depth);
+        ], $url, $originId, $depth, originChain: $chain);
     }
 
     private function review(Request $request, Repository $repository): void
@@ -112,13 +112,13 @@ class GitHubEventSource
             'state' => $state,
             'body' => (string) $request->input('review.body', ''),
         ];
-        [$originId, $depth] = $this->origin->forPullRequest($url);
+        [$originId, $depth, $chain] = $this->origin->forPullRequest($url);
         $key = 'review:' . $request->input('review.id', $url);
 
-        $this->events->record(AutomationEventKind::PullRequestReviewSubmitted, $repository->slug, $payload, $key, $originId, $depth);
+        $this->events->record(AutomationEventKind::PullRequestReviewSubmitted, $repository->slug, $payload, $key, $originId, $depth, originChain: $chain);
 
         if ($state === 'changes_requested') {
-            $this->events->record(AutomationEventKind::PullRequestChangesRequested, $repository->slug, $payload, $key, $originId, $depth);
+            $this->events->record(AutomationEventKind::PullRequestChangesRequested, $repository->slug, $payload, $key, $originId, $depth, originChain: $chain);
         }
     }
 

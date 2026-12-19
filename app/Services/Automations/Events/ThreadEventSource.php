@@ -40,13 +40,13 @@ class ThreadEventSource
     public function previewFailed(BranchDeployment $deployment): void
     {
         $repository = $deployment->repository;
-        [$originId, $depth] = $this->origin->forPullRequestNumber($repository->slug, $deployment->pr_number);
+        [$originId, $depth, $chain] = $this->origin->forPullRequestNumber($repository->slug, $deployment->pr_number);
 
         $this->events->record(AutomationEventKind::PreviewFailed, $repository->slug, [
             'branch' => $deployment->branch_name,
             'number' => $deployment->pr_number,
             'sha' => $deployment->current_commit_sha,
-        ], "preview:{$deployment->id}:{$deployment->current_commit_sha}", $originId, $depth);
+        ], "preview:{$deployment->id}:{$deployment->current_commit_sha}", $originId, $depth, originChain: $chain);
     }
 
     /**
@@ -60,7 +60,7 @@ class ThreadEventSource
             'run_id' => $run->id,
             'headline' => $headline,
             'thread_id' => $thread?->id,
-        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth, $run->automation->is_private ? ($run->automation->created_by_user_id ?? 0) : null);
+        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth, $run->automation->is_private ? ($run->automation->created_by_user_id ?? 0) : null, $this->origin->forRun($run)[2]);
     }
 
     /**
@@ -68,13 +68,13 @@ class ThreadEventSource
      */
     private function thread(AutomationEventKind $kind, Thread $thread, string $dedupeKey, array $more = []): void
     {
-        [$originId, $depth] = $this->origin->forThread($thread);
+        [$originId, $depth, $chain] = $this->origin->forThread($thread);
 
         $this->events->record($kind, $thread->repo, [
             'thread_id' => $thread->id,
             'title' => (string) $thread->title,
             'source' => $thread->source->value,
             ...$more,
-        ], $dedupeKey, $originId, $depth, $thread->isPrivate() ? ($thread->effectiveOwnerUserId() ?? 0) : null);
+        ], $dedupeKey, $originId, $depth, $thread->isPrivate() ? ($thread->effectiveOwnerUserId() ?? 0) : null, $chain);
     }
 }

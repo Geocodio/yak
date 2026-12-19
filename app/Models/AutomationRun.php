@@ -38,6 +38,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $asked_at When its turn ended with a question for a person.
  * @property int|null $origin_automation_id The automation whose work caused this run, for runs that an event started.
  * @property int $trigger_depth
+ * @property list<int>|null $origin_chain Every automation the chain of work that led to this run came through.
  * @property CarbonImmutable|null $started_at
  * @property CarbonImmutable|null $finished_at
  */
@@ -179,6 +180,7 @@ class AutomationRun extends Model
             'finished_at' => 'immutable_datetime',
             'asked_at' => 'immutable_datetime',
             'trigger_depth' => 'integer',
+            'origin_chain' => 'array',
         ];
     }
 }

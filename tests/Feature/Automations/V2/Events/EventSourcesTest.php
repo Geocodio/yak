@@ -325,3 +325,20 @@ it('gives the events of a private thread and a private automation only to the pr
 
     expect($mine->events()->count())->toBe(3)->and($theirs->events()->count())->toBe(1)->and($team->events()->count())->toBe(1);
 });
+
+it('gives a Linear issue the repository named in it, and none otherwise', function () {
+    Queue::fake();
+    $repository = Repository::query()->where('slug', 'acme/web')->first() ?? Repository::factory()->create(['slug' => 'acme/web']);
+    $listed = listensTo(['linear.issue_created']);
+    $listed->forceFill(['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/web']])->save();
+    $elsewhere = listensTo(['linear.issue_created']);
+    $elsewhere->forceFill(['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/api']])->save();
+    $all = listensTo(['linear.issue_created']);
+
+    postLinear(['action' => 'create', 'data' => ['id' => 'a', 'title' => 'Fix', 'description' => "Broken.\nrepo: {$repository->slug}"]]);
+    postLinear(['action' => 'create', 'data' => ['id' => 'b', 'title' => 'No hint', 'description' => 'Broken.']]);
+
+    expect($listed->events()->pluck('repository')->all())->toBe(['acme/web'])
+        ->and($elsewhere->events()->count())->toBe(0)
+        ->and($all->events()->orderBy('id')->pluck('repository')->all())->toBe(['acme/web', null]);
+});
