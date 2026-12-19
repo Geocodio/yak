@@ -527,11 +527,9 @@
     }
   },
   "propose_automation": {
-    "description": "Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.",
+    "description": "Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. When you set up an automation from a problem, also give the optional fields (repos, steps, outcomes, write_tools_wanted, guardrails, memory, evidence and a reason for each) from what automation_inventory lists. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.",
     "alwaysLoad": false,
     "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
       "properties": {
         "name": {
           "type": "string"
@@ -540,47 +538,47 @@
           "type": "string"
         },
         "trigger": {
-          "type": "string",
           "enum": [
             "time",
             "call",
             "check"
-          ]
+          ],
+          "type": "string"
         },
         "schedule": {
-          "type": "object",
           "properties": {
             "every": {
-              "type": "string",
               "enum": [
                 "hour",
                 "day",
                 "weekday",
                 "week",
                 "month"
-              ]
+              ],
+              "type": "string"
             },
             "at": {
               "default": "09:00",
-              "type": "string",
-              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+              "type": "string"
             },
             "days_of_week": {
               "description": "For every week: the days, Monday is 1.",
               "minItems": 1,
-              "type": "array",
               "items": {
-                "type": "integer",
                 "minimum": 1,
-                "maximum": 7
-              }
+                "maximum": 7,
+                "type": "integer"
+              },
+              "type": "array"
             },
             "day_of_month": {
-              "type": "integer",
               "minimum": 1,
-              "maximum": 28
+              "maximum": 28,
+              "type": "integer"
             }
           },
+          "type": "object",
           "required": [
             "every"
           ]
@@ -590,7 +588,6 @@
           "type": "string"
         },
         "check": {
-          "type": "object",
           "properties": {
             "connection": {
               "type": "string"
@@ -611,31 +608,32 @@
             },
             "every_minutes": {
               "default": 60,
-              "type": "integer",
               "minimum": 15,
-              "maximum": 1440
+              "maximum": 1440,
+              "type": "integer"
             },
             "rule": {
-              "type": "object",
               "properties": {
                 "kind": {
-                  "type": "string",
                   "enum": [
                     "above",
                     "below",
                     "change"
-                  ]
+                  ],
+                  "type": "string"
                 },
                 "value": {
                   "type": "number"
                 }
               },
+              "type": "object",
               "required": [
                 "kind",
                 "value"
               ]
             }
           },
+          "type": "object",
           "required": [
             "connection",
             "tool",
@@ -647,12 +645,226 @@
           "type": "string"
         },
         "tell": {
-          "type": "array",
           "items": {
             "type": "string"
-          }
+          },
+          "type": "array"
+        },
+        "trigger_reason": {
+          "description": "One sentence: why this trigger.",
+          "type": "string"
+        },
+        "schedule_reason": {
+          "description": "One sentence: why this rhythm.",
+          "type": "string"
+        },
+        "tell_reason": {
+          "description": "One sentence: why these people.",
+          "type": "string"
+        },
+        "repos": {
+          "description": "The repositories it works in. The fewest that do the job.",
+          "properties": {
+            "mode": {
+              "enum": [
+                "one",
+                "list",
+                "all"
+              ],
+              "type": "string"
+            },
+            "slugs": {
+              "description": "Repositories from automation_inventory. Not used for all, which only an admin may propose.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "required": [
+            "mode"
+          ]
+        },
+        "steps": {
+          "description": "Steps that Yak runs as code before the agent, in order.",
+          "items": {
+            "properties": {
+              "step": {
+                "type": "string"
+              },
+              "settings": {
+                "default": [],
+                "type": "object"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "step"
+            ]
+          },
+          "type": "array"
+        },
+        "outcomes": {
+          "description": "What a run may do, by level.",
+          "items": {
+            "properties": {
+              "level": {
+                "enum": [
+                  "always",
+                  "inside_yak",
+                  "team_tools",
+                  "outside"
+                ],
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "by_itself",
+                  "draft",
+                  "never"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "description": "Required above the level always.",
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "level",
+              "kind",
+              "mode"
+            ]
+          },
+          "type": "array"
+        },
+        "write_tools_wanted": {
+          "description": "Write tools you ask for. This never grants them: a person ticks them on the card.",
+          "items": {
+            "properties": {
+              "name": {
+                "description": "As listed by automation_inventory, such as github.create_issue.",
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "name",
+              "reason"
+            ]
+          },
+          "type": "array"
+        },
+        "guardrails": {
+          "description": "Limits at or below the team defaults. Values above a ceiling are cut.",
+          "properties": {
+            "runs_per_day": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "threads_per_run": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "open_at_once": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "merge_rate_closed": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "merge_rate_window": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "same_work_days": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "failure_pause": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "attention_days": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "event_batch": {
+              "enum": [
+                "each",
+                "hour",
+                "day"
+              ],
+              "type": "string"
+            },
+            "start_mode": {
+              "enum": [
+                "by_itself",
+                "draft",
+                "never"
+              ],
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "memory": {
+          "description": "Starting memory, kept for each repository.",
+          "properties": {
+            "text": {
+              "description": "Up to 8,000 characters, only facts you checked in this run, with the date of any number.",
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "type": "object",
+          "required": [
+            "text"
+          ]
+        },
+        "evidence": {
+          "description": "What you read to decide this.",
+          "items": {
+            "properties": {
+              "ref": {
+                "description": "A file, workflow or URL you read.",
+                "type": "string"
+              },
+              "line": {
+                "description": "What it showed, in one line.",
+                "type": "string"
+              }
+            },
+            "type": "object",
+            "required": [
+              "ref",
+              "line"
+            ]
+          },
+          "type": "array"
         }
       },
+      "type": "object",
       "required": [
         "name",
         "what",
