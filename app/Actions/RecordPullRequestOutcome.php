@@ -13,6 +13,7 @@ use App\Models\PrReview;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationMergeRate;
 use App\Services\CiFailure\CiFailureOutcome;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\PreviewRepair\PreviewFailureReporter;
@@ -100,6 +101,7 @@ class RecordPullRequestOutcome
         }
 
         $this->closeThreads($tasks, $rows, $merged, $closedAt);
+        rescue(fn () => app(AutomationMergeRate::class)->checkAfterOutcome($rows));
         rescue(fn () => app(ReviewAddressFlow::class)->pullRequestEnded($prUrl, $merged));
 
         if ($merged && $mergeCommitSha !== null) {

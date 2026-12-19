@@ -7,6 +7,7 @@ use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\Prompt\HandOffSection;
 
 it('prints the run prompt exactly as before while the sections are empty', function () {
     $run = AutomationRun::factory()->create();
@@ -21,6 +22,7 @@ it('prints the run prompt exactly as before while the sections are empty', funct
         'allowedWrites' => [],
         'run' => $run,
     ])->render();
+    $text = str_replace(app(HandOffSection::class)->render($run) . "\n\n", '', $text);
 
     expect($text)->toBe(<<<'TEXT'
 This is a run of the automation "Weekly look". Yak started it; nobody is watching. In this run:

@@ -4,16 +4,21 @@ namespace App\Http\Controllers\Repositories;
 
 use App\Http\Controllers\Controller;
 use App\Models\Repository;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Owner: handoff
+ * Sets how many pull requests all automations together may have open in a repository. 0 allows none. Owner: handoff
  */
 class RepositoryAutomationBudgetController extends Controller
 {
-    public function __invoke(Request $request, Repository $repository): Response
+    public function __invoke(Request $request, Repository $repository): RedirectResponse
     {
-        abort(501);
+        abort_unless($request->user()?->isAdmin() === true, 403);
+        $validated = $request->validate(['budget' => ['required', 'integer', 'min:0', 'max:50']]);
+
+        $repository->forceFill(['automation_pr_budget' => $validated['budget']])->save();
+
+        return back()->with('success', $validated['budget'] === 0 ? 'Automations may not open pull requests here.' : "Automations may have {$validated['budget']} pull requests open here.");
     }
 }

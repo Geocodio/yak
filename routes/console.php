@@ -75,6 +75,7 @@ Schedule::command('yak:check-stack-usage')->everyFiveMinutes()->withoutOverlappi
 Schedule::command('yak:run-automations')->everyMinute()->withoutOverlapping(15);
 Schedule::command('automations:sweep-questions')->hourly()->withoutOverlapping(120);
 Schedule::command('automations:expire-drafts')->hourly()->withoutOverlapping(120);
+Schedule::command('automations:start-follow-ups')->hourly()->withoutOverlapping(120);
 Schedule::command('automations:pause-unattended')->daily();
 Schedule::command('automations:send-digests')->everyFifteenMinutes()->withoutOverlapping(30);
 Schedule::command('automations:drain-events')->everyMinute()->withoutOverlapping(15);

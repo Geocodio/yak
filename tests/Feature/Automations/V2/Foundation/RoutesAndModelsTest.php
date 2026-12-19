@@ -73,11 +73,9 @@ it('renders the team settings with the guardrails', function () {
 it('answers 501 on the stubbed endpoints for a person who may change the automation', function () {
     $owner = User::factory()->create();
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $owner->id]);
-    $draft = AutomationDraft::factory()->for($automation)->create();
     $version = AutomationVersion::factory()->for($automation)->create();
 
     $this->actingAs($owner);
-    $this->post(route('automations.drafts.start', [$automation, $draft]))->assertStatus(501);
     $this->get(route('automations.versions.index', $automation))->assertStatus(501);
     $this->post(route('automations.versions.restore', [$automation, $version]))->assertStatus(501);
     $this->post(route('automations.reset', $automation))->assertStatus(501);

@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Automations\AutomationHandOff;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -13,8 +14,10 @@ use Illuminate\Console\Command;
  */
 class ExpireAutomationDraftsCommand extends Command
 {
-    public function handle(): int
+    public function handle(AutomationHandOff $handOff): int
     {
+        $this->info("Expired {$handOff->expireDrafts()} drafts.");
+
         return self::SUCCESS;
     }
 }
