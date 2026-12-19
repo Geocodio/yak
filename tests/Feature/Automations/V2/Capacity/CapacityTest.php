@@ -38,7 +38,7 @@ function awakePersonThread(): Thread
     return Thread::factory()->create(['sandbox_container' => 'c-' . Str::random(6), 'sandbox_state' => ThreadSandboxState::Running, 'runner_state' => RunnerState::Idle, 'last_activity_at' => now()]);
 }
 
-function waitingTurn(ClaudeAccount $account, string $source): TaskRun
+function capacityWaitingTurn(ClaudeAccount $account, string $source): TaskRun
 {
     return TaskRun::factory()->create(['source' => $source, 'claude_account_id' => $account->id, 'turn_state' => TurnState::WaitingForAccount]);
 }
@@ -46,7 +46,7 @@ function waitingTurn(ClaudeAccount $account, string $source): TaskRun
 describe('account turns', function () {
     it('lets a person turn take a free slot ahead of older waiting automation turns', function () {
         $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 1]);
-        $automationTurn = waitingTurn($account, 'automation');
+        $automationTurn = capacityWaitingTurn($account, 'automation');
         $personTurn = TaskRun::factory()->create(['source' => 'slack']);
 
         expect(app(AccountConcurrency::class)->acquire($account, $personTurn))->toBeTrue()
@@ -57,7 +57,7 @@ describe('account turns', function () {
     it('holds an automation turn while any person turn waits, also a younger one', function () {
         $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 1]);
         $automationTurn = TaskRun::factory()->create(['source' => 'automation']);
-        $personTurn = waitingTurn($account, 'slack');
+        $personTurn = capacityWaitingTurn($account, 'slack');
 
         expect(app(AccountConcurrency::class)->acquire($account, $automationTurn))->toBeFalse()
             ->and($automationTurn->fresh()->turn_state)->toBe(TurnState::WaitingForAccount)
@@ -67,10 +67,10 @@ describe('account turns', function () {
 
     it('keeps automation turns in order among themselves and people in order among themselves', function () {
         $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 1]);
-        $firstAutomation = waitingTurn($account, 'automation');
-        $secondAutomation = waitingTurn($account, 'automation');
-        $firstPerson = waitingTurn($account, 'slack');
-        $secondPerson = waitingTurn($account, 'dashboard');
+        $firstAutomation = capacityWaitingTurn($account, 'automation');
+        $secondAutomation = capacityWaitingTurn($account, 'automation');
+        $firstPerson = capacityWaitingTurn($account, 'slack');
+        $secondPerson = capacityWaitingTurn($account, 'dashboard');
         $queue = app(AccountConcurrency::class);
 
         expect([$queue->position($firstPerson), $queue->position($secondPerson), $queue->position($firstAutomation), $queue->position($secondAutomation)])->toBe([1, 2, 3, 4])

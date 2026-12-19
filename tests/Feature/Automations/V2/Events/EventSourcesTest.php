@@ -59,7 +59,7 @@ function postGitHub(string $event, array $payload): void
     ])->assertOk();
 }
 
-function pullRequestPayload(string $action, array $over = []): array
+function eventPullRequestPayload(string $action, array $over = []): array
 {
     return ['action' => $action, 'pull_request' => ['number' => 9, 'title' => 'Fix totals', 'html_url' => 'https://github.com/acme/web/pull/9', 'merged' => false, 'author_association' => 'MEMBER', 'user' => ['login' => 'ada'], 'base' => ['ref' => 'main'], 'head' => ['ref' => 'fix', 'sha' => 'abc'], 'labels' => [['name' => 'bug']], ...$over]];
 }
@@ -67,10 +67,10 @@ function pullRequestPayload(string $action, array $over = []): array
 it('records a merged, closed and opened pull request from GitHub', function () {
     $automation = listensTo(['pull_request.merged', 'pull_request.closed_unmerged', 'pull_request.opened'], ['authors' => ['ada']]);
 
-    postGitHub('pull_request', pullRequestPayload('opened'));
-    postGitHub('pull_request', pullRequestPayload('closed', ['merged' => true, 'merged_at' => '2027-01-01T00:00:00Z']));
-    postGitHub('pull_request', pullRequestPayload('closed', ['number' => 10, 'html_url' => 'https://github.com/acme/web/pull/10']));
-    postGitHub('pull_request', pullRequestPayload('synchronize'));
+    postGitHub('pull_request', eventPullRequestPayload('opened'));
+    postGitHub('pull_request', eventPullRequestPayload('closed', ['merged' => true, 'merged_at' => '2027-01-01T00:00:00Z']));
+    postGitHub('pull_request', eventPullRequestPayload('closed', ['number' => 10, 'html_url' => 'https://github.com/acme/web/pull/10']));
+    postGitHub('pull_request', eventPullRequestPayload('synchronize'));
 
     $events = $automation->events()->orderBy('id')->get();
     expect($events->pluck('kind')->map->value->all())->toBe(['pull_request.opened', 'pull_request.merged', 'pull_request.closed_unmerged'])
@@ -81,8 +81,8 @@ it('records a merged, closed and opened pull request from GitHub', function () {
 it('records a redelivered merge once', function () {
     $automation = listensTo(['pull_request.merged']);
 
-    postGitHub('pull_request', pullRequestPayload('closed', ['merged' => true]));
-    postGitHub('pull_request', pullRequestPayload('closed', ['merged' => true]));
+    postGitHub('pull_request', eventPullRequestPayload('closed', ['merged' => true]));
+    postGitHub('pull_request', eventPullRequestPayload('closed', ['merged' => true]));
 
     expect($automation->events()->count())->toBe(1);
 });
@@ -94,7 +94,7 @@ it('does not wake the automation whose own pull request was merged', function ()
     $thread = Thread::factory()->create(['started_by_run_id' => $run->id]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/web', 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
 
-    postGitHub('pull_request', pullRequestPayload('closed', ['merged' => true]));
+    postGitHub('pull_request', eventPullRequestPayload('closed', ['merged' => true]));
 
     expect($automation->events()->count())->toBe(0)
         ->and($other->events()->sole())->toMatchArray(['origin_automation_id' => $automation->id, 'trigger_depth' => 1]);
@@ -102,7 +102,7 @@ it('does not wake the automation whose own pull request was merged', function ()
 
 it('records a review, and a request for changes as its own event', function () {
     $automation = listensTo(['pull_request.review_submitted', 'pull_request.changes_requested']);
-    $review = fn (string $state, int $id) => ['action' => 'submitted', 'review' => ['id' => $id, 'author_association' => 'MEMBER', 'state' => $state, 'user' => ['login' => 'grace'], 'body' => 'Please check'], 'pull_request' => pullRequestPayload('x')['pull_request']];
+    $review = fn (string $state, int $id) => ['action' => 'submitted', 'review' => ['id' => $id, 'author_association' => 'MEMBER', 'state' => $state, 'user' => ['login' => 'grace'], 'body' => 'Please check'], 'pull_request' => eventPullRequestPayload('x')['pull_request']];
 
     postGitHub('pull_request_review', $review('approved', 1));
     postGitHub('pull_request_review', $review('changes_requested', 2));
@@ -292,9 +292,9 @@ it('takes in issues, pull requests and reviews of a public repository only from 
     postGitHub('issues', $issue(1, 'NONE'));
     postGitHub('issues', $issue(2, 'FIRST_TIME_CONTRIBUTOR'));
     postGitHub('issues', $issue(3, 'OWNER'));
-    postGitHub('pull_request', pullRequestPayload('opened', ['author_association' => 'CONTRIBUTOR']));
-    postGitHub('pull_request_review', ['action' => 'submitted', 'review' => ['id' => 1, 'state' => 'approved', 'author_association' => 'NONE'], 'pull_request' => pullRequestPayload('x')['pull_request']]);
-    postGitHub('pull_request_review', ['action' => 'submitted', 'review' => ['id' => 2, 'state' => 'approved', 'author_association' => 'MEMBER'], 'pull_request' => pullRequestPayload('x', ['author_association' => 'NONE'])['pull_request']]);
+    postGitHub('pull_request', eventPullRequestPayload('opened', ['author_association' => 'CONTRIBUTOR']));
+    postGitHub('pull_request_review', ['action' => 'submitted', 'review' => ['id' => 1, 'state' => 'approved', 'author_association' => 'NONE'], 'pull_request' => eventPullRequestPayload('x')['pull_request']]);
+    postGitHub('pull_request_review', ['action' => 'submitted', 'review' => ['id' => 2, 'state' => 'approved', 'author_association' => 'MEMBER'], 'pull_request' => eventPullRequestPayload('x', ['author_association' => 'NONE'])['pull_request']]);
 
     expect($automation->events()->count())->toBe(1)->and($automation->events()->sole()->payload['number'])->toBe(3);
 });
