@@ -3,10 +3,16 @@
 namespace App\Services\Connections;
 
 use App\DataTransferObjects\ConnectionAnswer;
+use App\Enums\AutomationEffectKind;
 use App\Exceptions\ConnectionNeedsSignIn;
 use App\Exceptions\ConnectionRefused;
+use App\Models\AutomationRun;
 use App\Models\Connection;
+use App\Models\ConnectionCall;
+use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\AutomationLedger;
+use App\Services\Automations\ConnectionToolKind;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Laravel\Mcp\Client\Exceptions\AuthorizationRequiredException;
@@ -32,8 +38,31 @@ class ConnectionCaller
         $started = microtime(true);
         $answer = $this->attempt($connection, $user, $tool, $arguments);
         $this->log->finish($row, $answer, (int) round((microtime(true) - $started) * 1000));
+        $this->recordForAutomation($connection, $row, $threadId, $tool, $answer);
 
         return $answer;
+    }
+
+    /**
+     * A call from the thread of an automation run is tied to the run, and a call that changed something shows in its ledger.
+     * The detail is the logged input, which has its secrets removed already.
+     */
+    private function recordForAutomation(Connection $connection, ConnectionCall $row, ?int $threadId, string $tool, ConnectionAnswer $answer): void
+    {
+        $runId = $threadId === null ? null : Thread::query()->withoutGlobalScopes()->whereKey($threadId)->first()?->rootThread()->automation_run_id;
+        $run = $runId === null ? null : AutomationRun::query()->find($runId);
+
+        if ($run === null) {
+            return;
+        }
+
+        $row->forceFill(['automation_run_id' => $run->id])->save();
+
+        if ($answer->isError || app(ConnectionToolKind::class)->isRead($connection, $tool)) {
+            return;
+        }
+
+        app(AutomationLedger::class)->record($run, AutomationEffectKind::ConnectionCall, 'connection', ConnectionToolKind::writeName($connection, $tool), ['connection' => $connection->name, 'tool' => $tool, 'input' => $row->input]);
     }
 
     /**
