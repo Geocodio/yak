@@ -277,3 +277,21 @@ test('repos must be an array of strings', function () {
 
     $this->getJson(route('threads.list', ['repos' => 'acme/yak']))->assertUnprocessable();
 });
+
+test('the thread list search finds a thread by its pull request number, also through a sub-thread', function () {
+    $user = User::factory()->create();
+    $author = User::factory()->create();
+    $direct = Thread::factory()->create(['created_by_user_id' => $author->id, 'title' => 'Direct']);
+    ThreadRepository::factory()->withPullRequest(695)->create(['thread_id' => $direct->id]);
+    $parent = Thread::factory()->create(['created_by_user_id' => $author->id, 'title' => 'Parent']);
+    $child = Thread::factory()->child($parent)->create(['created_by_user_id' => $author->id]);
+    ThreadRepository::factory()->withPullRequest(695)->create(['thread_id' => $child->id]);
+    $other = Thread::factory()->create(['created_by_user_id' => $author->id, 'title' => 'Other']);
+    ThreadRepository::factory()->withPullRequest(696)->create(['thread_id' => $other->id]);
+
+    foreach (['695', '#695'] as $search) {
+        $titles = array_column(ThreadList::for($user, ThreadListFilter::Everyone, $search)['threads'], 'title');
+
+        expect($titles)->toEqualCanonicalizing(['Direct', 'Parent']);
+    }
+});
