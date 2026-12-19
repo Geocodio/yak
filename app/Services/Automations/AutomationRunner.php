@@ -177,7 +177,7 @@ class AutomationRunner
         return $slugs === [] ? [$automation->repository] : array_values($slugs);
     }
 
-    private function skipReason(Automation $automation, AutomationRunReason $reason): ?string
+    public function skipReason(Automation $automation, AutomationRunReason $reason): ?string
     {
         if (! $automation->is_active && $reason !== AutomationRunReason::Manual) {
             return 'The automation is off.';

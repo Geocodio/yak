@@ -52,6 +52,7 @@ use Illuminate\Support\Arr;
  * @property list<array{step: string, settings?: array<string, mixed>}>|null $steps
  * @property array{kinds?: list<string>, batch?: string, filters?: array<string, mixed>}|null $event_trigger
  * @property array<string, mixed>|null $proposal
+ * @property int $events_dropped Events thrown away since the digest last reported them: too old, over the cap, or refused for depth.
  * @property int|null $current_version_id
  * @property int|null $consented_version_id
  * @property CarbonImmutable|null $last_attended_at

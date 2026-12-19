@@ -6,6 +6,7 @@ use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
 use App\Models\Repository;
+use App\Services\Automations\Events\SentryEventSource;
 use App\Services\ObservationRecorder;
 use App\Services\RepoDetector;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +40,11 @@ class WebhookController extends Controller
 
     private function route(Request $request): JsonResponse
     {
+        // An issue webhook (resolved, regressed) only feeds automations that wait for it.
+        if ($request->has('data.issue')) {
+            return response()->json(['ok' => true, 'recorded' => app(SentryEventSource::class)->issue($request)]);
+        }
+
         // Only handle triggered issue alert events
         if ($request->input('action') !== 'triggered') {
             return response()->json(['ok' => true, 'skipped' => 'not a triggered alert']);
@@ -61,6 +67,8 @@ class WebhookController extends Controller
 
         // Repo must be resolved (a sentry_projects entry mapped to an active repository)
         $result = app(SentryIssueIntake::class)->handle($description, $detection->resolved ? $detection->firstRepository() : null);
+
+        app(SentryEventSource::class)->alert($request);
 
         return match ($result->outcome) {
             'rejected' => $this->rejected($request, (string) $result->reason, $tags),

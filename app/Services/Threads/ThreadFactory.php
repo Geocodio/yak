@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SessionStore\SessionSync;
@@ -256,6 +257,8 @@ class ThreadFactory
         if ($thread->hasRepository()) {
             $this->addPrimaryRepository($thread, $branch);
         }
+
+        app(ThreadEventSource::class)->opened($thread);
 
         return $thread;
     }

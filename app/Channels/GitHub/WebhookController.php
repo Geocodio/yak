@@ -38,6 +38,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\PullRequestDescription\OwnedPullRequest;
@@ -399,6 +400,8 @@ class WebhookController extends Controller
      */
     private function recordPullRequestActivity(Request $request, string $event): void
     {
+        app(GitHubEventSource::class)->fromWebhook($request, $event);
+
         $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
             $action = (string) $request->input('action');
             $repoFullName = (string) $request->input('repository.full_name');

@@ -9,6 +9,7 @@ use App\Models\AutomationRun;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 
@@ -38,6 +39,7 @@ class AutomationOutcomes
             $headline = $headline === '' ? 'Something came up.' : $headline;
             $run->forceFill(['state' => AutomationRunState::Result, 'headline' => $headline, 'finished_at' => now()])->save();
             $this->notice->tellResult($run, $thread, $headline);
+            app(ThreadEventSource::class)->result($run, $thread, $headline);
         } else {
             $run->forceFill(['state' => AutomationRunState::Quiet, 'headline' => null, 'finished_at' => now()])->save();
         }
