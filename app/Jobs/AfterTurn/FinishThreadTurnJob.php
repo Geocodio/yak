@@ -26,6 +26,7 @@ use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadDiffCapture;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadSandbox;
@@ -193,6 +194,12 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
                 try {
                     app(QueuedMessageRunner::class)->afterTurn($run->refresh());
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+
+                try {
+                    app(ReviewLoop::class)->afterTurn($thread->refresh(), $run->refresh());
                 } catch (\Throwable $e) {
                     report($e);
                 }

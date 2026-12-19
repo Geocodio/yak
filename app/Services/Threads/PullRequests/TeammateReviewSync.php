@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -53,6 +54,7 @@ class TeammateReviewSync
 
         ThreadPageRevision::bumpForPullRequest($prUrl);
         rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
+        rescue(fn () => AdvanceReviewLoopJob::dispatch($prUrl));
     }
 
     /**

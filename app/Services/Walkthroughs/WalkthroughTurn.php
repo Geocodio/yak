@@ -17,6 +17,7 @@ use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -68,6 +69,11 @@ class WalkthroughTurn
         if ($thread->walkthrough_interruptions >= self::MAX_INTERRUPTIONS) {
             $this->giveUp($thread);
 
+            return;
+        }
+
+        // The recording gives way to the review loop; the loop starts it when it ends or stops.
+        if (app(ReviewLoop::class)->isActive($thread)) {
             return;
         }
 

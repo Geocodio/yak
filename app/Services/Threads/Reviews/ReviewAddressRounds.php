@@ -7,7 +7,6 @@ use App\Enums\TaskStatus;
 use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\RerequestTeammatesJob;
 use App\Models\ActionRun;
-use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
@@ -21,8 +20,7 @@ use App\Services\Threads\ThreadReviews;
 /**
  * The end of an address turn for one pull request: the replies on Yak's own review threads post, the next review round
  * starts, and the teammates who asked for changes are asked again once a round has no must-fix left (or at once when
- * that round stopped on the usage limit). A quick pull request whose every fix was Yak's own suggestion applied as
- * written skips the next round, except where the repository approves pull requests.
+ * that round stopped on the usage limit). The next review always follows a push.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  */
@@ -31,14 +29,11 @@ class ReviewAddressRounds
     /**
      * @param  ReviewRow  $row
      */
-    public function finish(Thread $thread, ?TaskRun $run, ?User $by, array $row, ?string $sha, ?bool $testsPassed): ReviewAddressRound
+    public function finish(Thread $thread, ?TaskRun $run, ?User $by, array $row, ?string $sha, ?bool $testsPassed, bool $startsReview = true): ReviewAddressRound
     {
         $url = $row['pullRequest']['url'];
         $items = $run === null ? collect() : ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $url)->get();
         $fixed = $items->where('status', 'fixed');
-        $isApprovalRepository = (Repository::query()->where('slug', $row['pullRequest']['repo'])->first()?->approvalLevel() ?? 1) >= 2;
-        $isOwnSuggestionsOnly = $fixed->isNotEmpty() && $items->whereIn('status', [...ReviewAddressItem::OPEN_STATUSES, 'held'])->isEmpty()
-            && $fixed->every(fn (ReviewAddressItem $item): bool => $item->as_suggested && ! $item->isFromTeammate());
 
         $round = ReviewAddressRound::query()->create([
             'thread_id' => $thread->id,
@@ -47,7 +42,7 @@ class ReviewAddressRounds
             'pr_number' => $row['pullRequest']['number'],
             'pr_url' => $url,
             'tier' => $row['tier']['level'] ?? null,
-            'state' => $isOwnSuggestionsOnly && ! $isApprovalRepository && ($row['tier']['level'] ?? null) === 'quick' ? 'skipped' : 'requested',
+            'state' => $startsReview ? 'requested' : 'done',
             'sha' => $sha,
             'tests_passed' => $testsPassed,
             'fixed_count' => $fixed->count(),

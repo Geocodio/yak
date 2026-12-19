@@ -2,13 +2,16 @@
 
 namespace App\Jobs\Threads;
 
-use App\Actions\EnqueuePrReview;
 use App\Channels\GitHub\AppService;
 use App\Models\ActionRun;
 use App\Models\PrReviewFinding;
+use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
+use App\Models\Thread;
+use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewReplyBody;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Support\Str;
 use Throwable;
@@ -42,13 +45,17 @@ class FinishAddressRoundJob extends ThreadActionJob
         $items = ReviewAddressItem::query()
             ->where('task_run_id', $round->task_run_id)
             ->where('pr_url', $round->pr_url)
-            ->where('kind', ReviewAddressItem::KIND_FINDING)
-            ->whereIn('status', ['fixed', 'wont_fix'])
+            ->where(fn ($query) => $query
+                ->where(fn ($finding) => $finding->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', ['fixed', 'wont_fix']))
+                // A teammate hears a fix by itself; a "won't fix" waits for a person.
+                ->orWhere(fn ($teammate) => $teammate->where('kind', '!=', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')))
             ->where(fn ($query) => $query->whereNull('reply_status')->orWhereIn('reply_status', ['ready', 'failed']))
             ->get();
 
+        $isLimited = ReviewReplyBody::isLimited(Thread::query()->withoutGlobalScopes()->find($round->thread_id));
+
         foreach ($items as $item) {
-            $this->answer($github, $installationId, $repoFullName, $round, $item);
+            $this->answer($github, $installationId, $repoFullName, $round, $item, $isLimited);
         }
 
         if ($round->state === 'requested') {
@@ -58,7 +65,7 @@ class FinishAddressRoundJob extends ThreadActionJob
             $isOpen = $pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
 
             // No review starts (a draft, reviews off, one already queued at this head): nothing would end the round, so ask the teammates now.
-            if ($isOpen && app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null) {
+            if ($isOpen && app(ReviewLoop::class)->startReview($repository, $pullRequest) === null) {
                 $round->update(['state' => 'skipped']);
             }
         }
@@ -70,25 +77,29 @@ class FinishAddressRoundJob extends ThreadActionJob
         ThreadPageRevision::bump($round->thread_id);
     }
 
-    private function answer(AppService $github, int $installationId, string $repoFullName, ReviewAddressRound $round, ReviewAddressItem $item): void
+    private function answer(AppService $github, int $installationId, string $repoFullName, ReviewAddressRound $round, ReviewAddressItem $item, bool $isLimited): void
     {
+        $isWontFix = $item->status === 'wont_fix';
+        $sha = $item->sha ?? $round->sha;
+        $body = ReviewReplyBody::for($item, $sha, $isLimited);
+
+        if ($item->kind !== ReviewAddressItem::KIND_FINDING) {
+            $this->answerTeammate($github, $installationId, $repoFullName, $round, $item, $body);
+
+            return;
+        }
+
         $finding = PrReviewFinding::query()->find($item->subjectId());
 
         if ($finding === null) {
             return;
         }
 
-        $isWontFix = $item->status === 'wont_fix';
-        $sha = $item->sha ?? $round->sha;
-
         if ($isWontFix) {
             $content = $sha === null ? null : rescue(fn (): ?string => $github->getFileContents($installationId, $repoFullName, $finding->file_path, $sha), null, false);
             $content === null ? $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $finding->markWontFix($content);
         }
 
-        $body = $item->reply_body ?? ($isWontFix
-            ? 'Not fixing this: ' . ($item->why ?? 'decided in the thread.')
-            : 'Fixed' . ($sha === null ? '' : ' in ' . Str::substr($sha, 0, 7)) . ($item->why === null ? '.' : ": {$item->why}"));
         $comment = $finding->comment;
         $status = $isWontFix ? PrReviewFinding::STATUS_WONT_FIX : 'fixed';
 
@@ -116,5 +127,30 @@ class FinishAddressRoundJob extends ThreadActionJob
         if ($isWontFix) {
             $github->resolveReviewThreadsOf($installationId, $repoFullName, $round->pr_number, [(int) $comment->github_comment_id]);
         }
+    }
+
+    /**
+     * "Fixed in <sha>" to a teammate: a reply in their review thread, or a pull request comment for a review body.
+     */
+    private function answerTeammate(AppService $github, int $installationId, string $repoFullName, ReviewAddressRound $round, ReviewAddressItem $item, string $body): void
+    {
+        $teammateThread = $item->kind === ReviewAddressItem::KIND_TEAMMATE_THREAD ? PrTeammateReviewThread::query()->find($item->subjectId()) : null;
+
+        try {
+            if ($teammateThread !== null) {
+                $reply = $github->replyToReviewComment($installationId, $repoFullName, $round->pr_number, $teammateThread->github_comment_id, $body);
+                $replyId = isset($reply['id']) ? (int) $reply['id'] : null;
+            } else {
+                $github->commentOnPullRequestOrFail($installationId, $repoFullName, $round->pr_number, ($item->author_login === null ? '' : "@{$item->author_login} ") . $body);
+                $replyId = null;
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+            $item->update(['reply_status' => 'failed', 'reply_error' => Str::limit($exception->getMessage(), 250)]);
+
+            return;
+        }
+
+        $item->update(['reply_status' => 'posted', 'reply_github_id' => $replyId, 'reply_body' => $body]);
     }
 }

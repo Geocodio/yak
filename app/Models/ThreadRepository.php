@@ -46,6 +46,12 @@ use Illuminate\Support\Str;
  * @property string|null $pull_request_mergeable_state
  * @property Carbon|null $pull_request_opened_at
  * @property string|null $pull_request_head_sha
+ * @property CarbonImmutable|null $pull_request_head_moved_at when the head last moved to another commit
+ * @property int|null $review_rounds the fix turns the review loop started since a person last acted
+ * @property string|null $review_stopped_for why the loop waits for a person: rounds, returned, failed, no_push or person
+ * @property string|null $review_notified_for the stop the person was told about
+ * @property CarbonImmutable|null $review_acted_at when a person last acted on the loop
+ * @property string|null $review_fix_base_sha the head the running fix turn started from
  * @property int $ci_retry_count
  * @property string|null $last_refresh_commit
  * @property string|null $setup_output
@@ -90,6 +96,12 @@ class ThreadRepository extends Model
      */
     protected static function booted(): void
     {
+        static::saving(function (self $row): void {
+            if ($row->isDirty('pull_request_head_sha') && ! $row->isDirty('pull_request_head_moved_at')) {
+                $row->pull_request_head_moved_at = now();
+            }
+        });
+
         static::saved(function (self $row): void {
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
@@ -116,6 +128,8 @@ class ThreadRepository extends Model
             'setup_started_at' => 'datetime',
             'ci_checks' => 'array',
             'pull_request_closed_at' => 'datetime',
+            'pull_request_head_moved_at' => 'immutable_datetime',
+            'review_acted_at' => 'immutable_datetime',
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',

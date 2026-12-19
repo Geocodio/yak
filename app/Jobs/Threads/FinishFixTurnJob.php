@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Jobs\Threads;
+
+use App\Channels\GitHub\AppService;
+use App\Enums\RepositoryRole;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Models\Repository;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewAddressRound;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\ThreadReviews;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+
+/**
+ * The end of a fix turn, read by the server and not trusted to the agent: the commits the turn pushed (from GitHub,
+ * between the head before and after the turn), the round when the agent forgot to ask for it, and a stop when the turn
+ * failed, was stopped by a person, or pushed nothing with items open. A pull request that ended meanwhile gets nothing.
+ */
+class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 3;
+
+    public function __construct(public readonly int $taskRunId)
+    {
+        $this->onQueue('yak-interactive');
+    }
+
+    public function uniqueId(): string
+    {
+        return (string) $this->taskRunId;
+    }
+
+    public function handle(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews): void
+    {
+        $run = TaskRun::query()->find($this->taskRunId);
+        $thread = $run === null ? null : Thread::query()->withoutGlobalScopes()->find($run->thread_id);
+
+        if ($run === null || $thread === null) {
+            return;
+        }
+
+        $urls = ReviewAddressItem::query()->where('task_run_id', $run->id)->distinct()->pluck('pr_url');
+
+        foreach ($urls as $url) {
+            $row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $url)->where('role', '!=', RepositoryRole::Context->value)->first();
+
+            if ($row !== null) {
+                $this->finish($github, $rounds, $reviews, $thread, $run, $row);
+            }
+
+            AdvanceReviewLoopJob::dispatch((string) $url);
+        }
+    }
+
+    private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, Thread $thread, TaskRun $run, ThreadRepository $row): void
+    {
+        if ($run->turn_state === TurnState::Interrupted) {
+            $row->forceFill(['review_stopped_for' => $run->stopped_by_user_id !== null ? 'person' : 'failed'])->save();
+
+            return;
+        }
+
+        if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
+            $row->forceFill(['review_stopped_for' => 'failed'])->save();
+
+            return;
+        }
+
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $pullRequest = $github->getPullRequestOrFail($installationId, Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+
+        // Merged or closed while the turn ran: no reply, no review.
+        if ($pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha'])) {
+            return;
+        }
+
+        $head = (string) $pullRequest['head']['sha'];
+        $base = $row->review_fix_base_sha;
+        $hasPushed = $base !== null && $head !== $base;
+        $items = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->get();
+        $hasOpenItems = $items->whereIn('status', ReviewAddressItem::OPEN_STATUSES)->isNotEmpty();
+        $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
+
+        if (! $hasPushed && $hasOpenItems) {
+            $row->forceFill(['review_stopped_for' => 'no_push'])->save();
+
+            return;
+        }
+
+        if ($round === null) {
+            $reviewRow = $reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
+
+            if ($reviewRow === null) {
+                return;
+            }
+
+            $round = $rounds->finish($thread, $run, null, $reviewRow, $hasPushed ? $head : null, null, startsReview: $hasPushed);
+        }
+
+        $round->update(['pushed_shas' => $this->pushedShas($github, $installationId, $row, $run, $base, $head, $hasPushed)]);
+    }
+
+    /**
+     * The commits between the head before and after the turn, read from GitHub. Null when anything is uncertain: no
+     * base, a person spoke in the turn, or the list is cut short. An approval depends on it.
+     *
+     * @return list<string>|null
+     */
+    private function pushedShas(AppService $github, int $installationId, ThreadRepository $row, TaskRun $run, ?string $base, string $head, bool $hasPushed): ?array
+    {
+        $didPersonSpeak = ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereNotNull('author_user_id')->exists()
+            || ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->where('source', '!=', 'system')->exists();
+
+        if ($base === null || $didPersonSpeak) {
+            return null;
+        }
+
+        if (! $hasPushed) {
+            return [];
+        }
+
+        if (! $github->isAncestor($installationId, Repository::githubNameFor($row->repo), $base, $head)) {
+            return null;
+        }
+
+        $comparison = $github->compareForReview($installationId, Repository::githubNameFor($row->repo), $base, $head);
+
+        if ($comparison['isTruncated'] || $comparison['commits'] === []) {
+            return null;
+        }
+
+        return array_map(fn (array $commit): string => $commit['sha'], $comparison['commits']);
+    }
+}

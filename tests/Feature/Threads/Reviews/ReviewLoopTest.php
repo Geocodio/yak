@@ -1,0 +1,225 @@
+<?php
+
+use App\Actions\EnqueuePrReview;
+use App\Enums\ReviewFailureKind;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadOwnerSide;
+use App\Enums\ThreadStatus;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
+use App\Models\PrReviewFinding;
+use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Models\YakTask;
+use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Walkthroughs\WalkthroughTurn;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+
+beforeEach(function (): void {
+    Queue::fake();
+    $this->fakes = fakeTurnCollaborators();
+    $this->fakes['commands']->shouldReceive('startRunner', 'turn', 'interrupt')->byDefault();
+    ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = addressScenario();
+    $this->thread->update(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet', 'branch' => 'yak/export']);
+    $this->url = 'https://github.com/acme/app/pull/214';
+    $this->finding = addressFinding($this->review, 'must_fix');
+    $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
+    $this->loop = fn (): ReviewLoop => app(ReviewLoop::class);
+});
+
+function loopRuns(Thread $thread): int
+{
+    return TaskRun::query()->where('thread_id', $thread->id)->count();
+}
+
+it('starts one fix turn for a finished review with findings and counts the round', function (): void {
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    expect(($this->row)()->review_rounds)->toBe(1)
+        ->and(ReviewLoop::isFixTurn($run))->toBeTrue()
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->first())->author_user_id->toBeNull()->source->toBe('system')
+        ->and($run->prompt)->toContain("finding:{$this->finding->id}")->toContain('ADDRESSING REVIEW FEEDBACK')
+        ->and(ReviewAddressItem::query()->where('task_run_id', $run->id)->pluck('item_key')->all())->toBe(["finding:{$this->finding->id}"]);
+});
+
+it('starts nothing the second time while the first fix turn runs', function (): void {
+    ($this->loop)()->advance($this->url);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(loopRuns($this->thread))->toBe(1)
+        ->and(($this->row)()->review_rounds)->toBe(1);
+});
+
+it('holds the finding and a pressed item in one turn when a review ends while a person presses Fix it', function (): void {
+    $other = addressFinding($this->review, 'should_fix');
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$other->id}", 'request' => 'fix', 'requested_by_user_id' => $this->jane->id, 'task_run_id' => null, 'status' => 'queued']);
+
+    ($this->loop)()->advance($this->url);
+    ($this->loop)()->advance($this->url);
+
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    expect(ReviewAddressItem::query()->where('task_run_id', $run->id)->pluck('item_key')->sort()->values()->all())->toBe(collect(["finding:{$this->finding->id}", "finding:{$other->id}"])->sort()->values()->all())
+        ->and(ReviewAddressItem::query()->where('item_key', "finding:{$other->id}")->count())->toBe(1);
+});
+
+it('starts no fix turn while the thread cannot take one', function (string $reason, Closure $block): void {
+    $block($this);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(loopRuns($this->thread))->toBe(0)
+        ->and(($this->loop)()->blockedBecause($this->thread->refresh()))->toBe($reason)
+        ->and(($this->row)()->review_rounds)->toBeNull();
+})->with([
+    'paused' => ['paused', fn ($test) => $test->thread->update(['queue_paused_reason' => 'stopped'])],
+    'a request waits' => ['request_waits', fn ($test) => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])],
+    'closed' => ['closed', fn ($test) => $test->thread->update(['status' => ThreadStatus::Closed])],
+    'on a computer' => ['on_computer', fn ($test) => $test->thread->update(['owner_side' => ThreadOwnerSide::Device])],
+]);
+
+it('gives the round back when the turn could not start, and tries again at the next trigger', function (): void {
+    $this->mock(ThreadTurns::class, fn ($mock) => $mock->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy')));
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->row)()->review_rounds)->toBeNull()
+        ->and(($this->row)()->review_stopped_for)->toBeNull();
+});
+
+it('does not start a fourth round and stores why', function (): void {
+    ($this->row)()->update(['review_rounds' => 3]);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(loopRuns($this->thread))->toBe(0)
+        ->and(($this->row)()->review_stopped_for)->toBe('rounds');
+});
+
+it('stops when a finding returns that an earlier fix turn marked fixed', function (): void {
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:9001', 'status' => 'fixed', 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+    $this->finding->update(['repeats_finding_id' => 9001]);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->row)()->review_stopped_for)->toBe('returned');
+});
+
+it('does not take an item that has an open question, was answered "don\'t fix", or was taken off the plan', function (): void {
+    $withdrawn = addressFinding($this->review, 'should_fix');
+    $settled = addressFinding($this->review, 'should_fix');
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$withdrawn->id}", 'status' => 'skipped', 'taken_off_by_user_id' => $this->jane->id]);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$settled->id}", 'status' => 'wont_fix']);
+    $this->finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+
+    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe('none');
+});
+
+it('stops after a person stopped the fix turn: neither advance nor the sweep starts anything until a person acts', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'person']);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull();
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+    expect(loopRuns($this->thread))->toBe(0);
+
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBeNull();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+});
+
+it('reviews commits a person pushed after ten quiet minutes and not after nine', function (int $minutes, bool $reviews): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    $this->review->update(['commit_sha_reviewed' => 'old0000000000000000000000000000000000000']);
+    $this->travelTo(now()->addHour());
+    ($this->row)()->forceFill(['pull_request_head_moved_at' => now()->subMinutes($minutes)])->saveQuietly();
+    TaskRun::query()->where('thread_id', $this->thread->id)->update(['finished_at' => now()->subHours(2)]);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => 'a41c9e2000000000000000000000000000000000']])]);
+    $this->mock(EnqueuePrReview::class)->shouldReceive('dispatchReReview')->times($reviews ? 1 : 0)->andReturn(YakTask::factory()->create());
+    useGitHubAppKey();
+
+    expect(($this->loop)()->advance($this->url))->toBe($reviews ? 'review' : null);
+})->with([[9, false], [10, true]]);
+
+it('does nothing for a pull request no thread holds', function (): void {
+    expect(($this->loop)()->advance('https://github.com/acme/app/pull/999'))->toBeNull();
+});
+
+it('counts a held deep review as finished', function (): void {
+    $this->review->update(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Shared', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]);
+
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+});
+
+it('waits while a review runs', function (): void {
+    YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Running]);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'wait', 'reason' => 'review_running']);
+});
+
+it('starts nothing by itself after a usage limit, also after the reset, and goes on when a person acts', function (): void {
+    YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()]);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull();
+    $this->travelTo(now()->addDay());
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'usage_limit']);
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => 'a41c9e2000000000000000000000000000000000']])]);
+    useGitHubAppKey();
+    $this->mock(EnqueuePrReview::class)->shouldReceive('dispatchReReview')->once()->andReturn(YakTask::factory()->create());
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->loop)()->advance($this->url))->toBe('review');
+});
+
+it('keeps the walkthrough waiting while the loop is active and records it when the loop ends', function (): void {
+    $this->thread->update(['walkthrough_requested_at' => now()]);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    expect(loopRuns($this->thread))->toBe(0);
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    expect(($this->loop)()->advance($this->url))->toBeNull();
+
+    expect(TaskRun::query()->where('thread_id', $this->thread->id)->sole()->prompt)->toContain('PHASE B')
+        ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
+});
+
+it('releases the backlog one pull request at a time, newest first, and skips closed threads and pull requests that ended after their review', function (): void {
+    $makePullRequest = function (int $number, array $row = [], array $thread = []) {
+        $owner = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app', ...$thread]);
+        YakTask::factory()->create(['thread_id' => $owner->id, 'repo' => 'acme/app', 'pr_url' => "https://github.com/acme/app/pull/{$number}"]);
+        addressPullRequest($owner, $number)->update($row);
+        addressFinding(addressReview($number), 'must_fix');
+    };
+    $makePullRequest(301);
+    $makePullRequest(302);
+    $makePullRequest(303, thread: ['status' => ThreadStatus::Closed]);
+    $makePullRequest(304, ['pull_request_closed_at' => now()->addMinute()]);
+    ThreadRepository::query()->where('pull_request_url', $this->url)->update(['review_stopped_for' => 'person']);
+
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+
+    Queue::assertPushed(AdvanceReviewLoopJob::class, 1);
+    Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === 'https://github.com/acme/app/pull/302');
+});
+
+it('looks again when a review task ends', function (): void {
+    $task = YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Success]);
+
+    ($this->loop)()->reviewEnded($task);
+
+    Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === $this->url);
+});

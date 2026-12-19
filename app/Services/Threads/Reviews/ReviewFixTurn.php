@@ -1,0 +1,122 @@
+<?php
+
+namespace App\Services\Threads\Reviews;
+
+use App\DataTransferObjects\TurnSpeaker;
+use App\Enums\TurnMessageKind;
+use App\Exceptions\ThreadActionRefused;
+use App\Jobs\Threads\FinishFixTurnJob;
+use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Prompts\ReviewAddressRules;
+use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * The turn Yak starts by itself to fix what a review found on one pull request: a normal turn with the address intent,
+ * no driver, nobody speaking and Yak's own prompt, which carries the rules. A person's message never steers it; it waits
+ * as its own request, and the fix turn gets one note to finish its item, push and end.
+ *
+ * @phpstan-import-type ReviewItem from ReviewAddressItems
+ */
+class ReviewFixTurn
+{
+    /** The source of the fix turn's prompt: Yak wrote it. */
+    public const SOURCE = 'system';
+
+    public function __construct(
+        private readonly ThreadTurns $turns,
+        private readonly ReviewAddressItems $items,
+    ) {}
+
+    /**
+     * Starts the turn and puts its items on the plan, or returns null when the thread could not start it (busy, a
+     * person's start won, the thread is not Yak's to run): the caller gives the round back and the next trigger tries again.
+     *
+     * @param  list<ReviewItem>  $items
+     */
+    public function start(ThreadRepository $row, array $items): ?TaskRun
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $task = $thread?->headTask();
+
+        if ($thread === null || $task === null) {
+            return null;
+        }
+
+        $number = (int) $row->pull_request_number;
+        $url = (string) $row->pull_request_url;
+        $latestBefore = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
+        $prompt = view('prompts.review-fix', [
+            'number' => $number,
+            'repo' => $row->repo,
+            'items' => $items,
+            'rules' => ReviewAddressRules::text($thread),
+        ])->render();
+
+        try {
+            $run = $this->turns->start(
+                $task,
+                $prompt,
+                null,
+                null,
+                shownText: "Fix the review feedback on #{$number}",
+                intent: ReviewAddressFlow::INTENT_ADDRESS,
+                speaker: TurnSpeaker::nobody(),
+            );
+
+            ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->update(['source' => self::SOURCE]);
+        } catch (ThreadBusy|ThreadActionRefused|ThreadNotOwnedByYak) {
+            return null;
+        } catch (Throwable $exception) {
+            report($exception);
+            $run = TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $latestBefore)->latest('id')->first();
+
+            if ($run === null) {
+                return null;
+            }
+        }
+
+        try {
+            $row->forceFill(['review_fix_base_sha' => $row->pull_request_head_sha])->save();
+            // What people pressed joins the turn; the plan then holds the open items beside it.
+            ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->update(['task_run_id' => $run->id]);
+            $this->items->syncPlan($thread, $run, $items, []);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return $run;
+    }
+
+    /**
+     * A turn of the thread ended and it was a fix turn: the server finishes the round itself.
+     */
+    public function afterTurn(TaskRun $run): void
+    {
+        FinishFixTurnJob::dispatch($run->id);
+    }
+
+    /**
+     * A person wrote while the fix turn runs: the turn gets one note to finish the item it is on, push and end. The
+     * person's message is its own turn after it.
+     */
+    public function askToFinish(Thread $thread, TaskRun $run): void
+    {
+        if (! Cache::add("review-fix-note:{$run->id}", true, 6 * 3600)) {
+            return;
+        }
+
+        try {
+            $this->turns->steer($thread, 'A person wrote to this thread. Finish the item you are on, commit, push, call request_follow_up_review and end your turn. Do not start another item. Their message runs next.', null, null);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+}
