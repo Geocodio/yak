@@ -1,9 +1,10 @@
 import { cn } from '@geocodio/console-ui';
 import { createContext, memo, useContext, useMemo } from 'react';
 import { linkSharedImages } from '@/components/threads/files/sharedFiles';
+import type { SharedFile } from '@/types/threads';
 
-/** Shared file URLs by file name, so an image Claude wrote by its bare name loads. Empty outside a thread. */
-export const SharedImagesContext = createContext<ReadonlyMap<string, string>>(new Map());
+/** Shared files by name, so an image Claude wrote by its bare name loads and any other file becomes a link. Empty outside a thread. */
+export const SharedImagesContext = createContext<ReadonlyMap<string, Pick<SharedFile, 'kind' | 'url'>>>(new Map());
 
 /**
  * React writes `innerHTML` again whenever the `__html` object is new, even for the same string, which recreates every
