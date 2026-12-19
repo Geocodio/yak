@@ -82,7 +82,7 @@ final class ReviewStatusData
         }
 
         // Nobody starts these by themselves, so the page offers the start instead of saying that Yak works.
-        if (in_array($next['step'], ['fix', 'review'], true) && ReviewLoop::isBacklog($row) && ! $row->pull_request_opened_by_yak) {
+        if (in_array($next['step'], ['fix', 'review'], true) && ReviewLoop::isHeldBacklog($row)) {
             return self::settled($row, $review, $counts, null);
         }
 
@@ -94,7 +94,8 @@ final class ReviewStatusData
             $special = match ($reason) {
                 'conflicts' => $make('resolving'),
                 'finishing' => $make('checking'),
-                'turn_running' => $thread !== null && ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread)) ? $make('fixing') : null,
+                // Open findings are fixed after a person's turn too, so a waiting merge must not read them as settled.
+                'turn_running' => $thread !== null && (ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread)) || ($items !== [] && ! ReviewLoop::isHeldBacklog($row))) ? $make('fixing') : null,
                 'request_waits' => $make('fixing', why: 'After your message'),
                 'busy' => $make('fixing'),
                 'question' => $hasOpenQuestion ? $make('needs_you') : $make('blocked', why: self::BLOCKED_REASONS['question']),

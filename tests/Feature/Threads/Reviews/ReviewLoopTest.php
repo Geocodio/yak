@@ -424,3 +424,29 @@ it('takes up a finding that is open again although an older row held it', functi
 
     expect(array_column(($this->loop)()->itemsToFix(($this->row)()), 'key'))->toBe(["finding:{$this->finding->id}"]);
 });
+
+it('keeps a waiting merge waiting while a person\'s turn runs and findings are open', function (): void {
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running', 'finished_at' => null]);
+
+    expect(($this->loop)()->nextStep(($this->row)())['reason'])->toBe('turn_running')
+        ->and(ReviewStatusData::for(($this->row)()))->toMatchArray(['key' => 'fixing', 'tone' => 'work']);
+});
+
+it('starts nothing by itself on an older pull request that Yak did not open', function (): void {
+    Http::fake();
+    ($this->row)()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null])->saveQuietly();
+
+    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe('fix')
+        ->and(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->whereNull('finished_at')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('leaves the stop of a pull request behind with it', function (): void {
+    $row = ($this->row)();
+    $row->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+
+    (new ReflectionMethod($row, 'leavePullRequest'))->invoke($row);
+
+    expect($row)->review_stopped_for->toBeNull()->review_rounds->toBeNull();
+});

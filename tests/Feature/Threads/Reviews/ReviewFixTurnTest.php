@@ -6,6 +6,7 @@ use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
@@ -555,4 +556,12 @@ it('never approves a push of a turn that ended early on a fix the author asked f
 
     expect(ReviewAddressRound::query()->where('task_run_id', $this->run->id)->sole()->pushed_shas)->toBeNull()
         ->and($pressed->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+});
+
+it('waits for Continue when the fix turn hit the usage limit', function (): void {
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit]);
+
+    endFixTurn($this, TurnState::Failed);
+
+    expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
 });

@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Models\Repository;
@@ -91,7 +92,8 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
-            $row->forceFill(['review_stopped_for' => 'failed'])->save();
+            // A usage limit waits for Continue, also when a person writes to the thread before that.
+            $row->forceFill(['review_stopped_for' => $thread->blocked_reason === ThreadBlockReason::UsageLimit ? 'usage_limit' : 'failed'])->save();
 
             return;
         }

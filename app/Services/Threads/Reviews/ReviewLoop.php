@@ -158,6 +158,12 @@ class ReviewLoop
         return $row->pull_request_head_moved_at === null && $row->review_rounds === null && $row->review_acted_at === null;
     }
 
+    /** A backlog pull request that Yak did not open: only a person starts it. */
+    public static function isHeldBacklog(ThreadRepository $row): bool
+    {
+        return self::isBacklog($row) && ! $row->pull_request_opened_by_yak;
+    }
+
     /**
      * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
      * items count; without an owner the first open thread's row stands in.
@@ -396,6 +402,10 @@ class ReviewLoop
         if (in_array($next['step'], ['none', 'stop'], true)) {
             $this->recordWhenLoopEnds($thread);
 
+            return null;
+        }
+
+        if (self::isHeldBacklog($row)) {
             return null;
         }
 
