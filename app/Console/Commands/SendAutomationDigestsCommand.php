@@ -2,17 +2,11 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\TaskMode;
-use App\Enums\ThreadSource;
-use App\Enums\ThreadVisibility;
 use App\Models\Automation;
 use App\Models\DigestPreference;
-use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationNotice;
-use App\Services\ClaudeAccounts\ClaudeAccountResolver;
-use App\Services\Threads\ThreadStarter;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -22,14 +16,14 @@ use Throwable;
 #[Signature('automations:send-digests')]
 #[Description('Send each person the digest of their automations at their chosen time')]
 /**
- * Runs every 15 minutes. A person gets one digest a day, in the first run after their time, as a private Yak thread
- * and then by Slack or email as they chose. A day with nothing to say sends nothing.
+ * Runs every 15 minutes. A person gets one digest a day, in the first run after their time, by Slack or email as they chose. No agent turn runs for it, and no Yak thread holds it: what runs wrote
+ * is shown as text, never given to an agent as instructions. A day with nothing to say sends nothing.
  *
  * Owner: ledger
  */
 class SendAutomationDigestsCommand extends Command
 {
-    public function handle(AutomationDigest $digest, AutomationNotice $notice, ThreadStarter $starter, ClaudeAccountResolver $accounts): int
+    public function handle(AutomationDigest $digest, AutomationNotice $notice): int
     {
         foreach ($this->people() as $person) {
             $preference = DigestPreference::query()->firstOrCreate(['user_id' => $person->id]);
@@ -50,7 +44,7 @@ class SendAutomationDigestsCommand extends Command
                 $content = $digest->build($person, now()->subDay());
 
                 if (! $digest->isEmpty($content)) {
-                    $this->deliver($person, $preference->channel, $digest->summary($content), $digest->markdown($content), $notice, $starter, $accounts);
+                    $this->deliver($person, $preference->channel, $digest->summary($content), $digest->markdown($content), $notice);
                 }
             } catch (Throwable $exception) {
                 report($exception);
@@ -75,17 +69,8 @@ class SendAutomationDigestsCommand extends Command
         return User::query()->whereIn('id', $ids)->get();
     }
 
-    private function deliver(User $person, string $channel, string $summary, string $markdown, AutomationNotice $notice, ThreadStarter $starter, ClaudeAccountResolver $accounts): void
+    private function deliver(User $person, string $channel, string $summary, string $markdown, AutomationNotice $notice): void
     {
-        $thread = null;
-
-        try {
-            $resolved = $accounts->forNewThread($person, Repository::workspace()->slug, null, null);
-            $thread = $starter->start($person, Repository::workspace()->slug, TaskMode::Research, "{$summary}\n\nThis is the daily digest of the automations of {$person->name}. Show it as it is, and answer questions about it.\n\n{$markdown}", $resolved->account?->id, $resolved->model, effort: $resolved->effort, source: ThreadSource::Automation, visibility: ThreadVisibility::Private);
-        } catch (Throwable $exception) {
-            report($exception);
-        }
-
-        $notice->deliverDigest($person, $thread === null ? "{$summary}\n\n{$markdown}" : $summary . ' ' . route('threads.show', $thread), $thread, $thread === null && $channel === 'yak' ? 'email' : $channel);
+        $notice->deliverDigest($person, "{$summary}\n\n{$markdown}", null, $channel === 'yak' ? 'email' : $channel);
     }
 }

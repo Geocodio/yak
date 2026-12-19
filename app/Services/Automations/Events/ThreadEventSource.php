@@ -60,7 +60,7 @@ class ThreadEventSource
             'run_id' => $run->id,
             'headline' => $headline,
             'thread_id' => $thread?->id,
-        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth);
+        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth, $run->automation->is_private ? ($run->automation->created_by_user_id ?? 0) : null);
     }
 
     /**
@@ -75,6 +75,6 @@ class ThreadEventSource
             'title' => (string) $thread->title,
             'source' => $thread->source->value,
             ...$more,
-        ], $dedupeKey, $originId, $depth);
+        ], $dedupeKey, $originId, $depth, $thread->isPrivate() ? ($thread->effectiveOwnerUserId() ?? 0) : null);
     }
 }

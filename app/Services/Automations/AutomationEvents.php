@@ -35,15 +35,18 @@ class AutomationEvents
      * @param  string  $dedupeKey  the same event from the same source has the same key
      * @param  int|null  $originAutomationId  the automation whose work caused the event; it never wakes itself
      * @param  int  $triggerDepth  how deep in a chain of automations the work that caused the event was; 0 for a person's
+     * @param  int|null  $onlyForPrivateOwnerId  the event is private to this person: only their private automations take it
      * @return int how many automations took it now (a `paths` filter that needs GitHub is decided later, in a job)
      */
-    public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0): int
+    public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0, ?int $onlyForPrivateOwnerId = null): int
     {
         $payload = $this->clip($payload);
         $taken = 0;
 
         foreach ($this->listeners() as $automation) {
-            if ($automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $payload, hasPathsPending: true)) {
+            $isDeniedPrivate = $onlyForPrivateOwnerId !== null && (! $automation->is_private || $automation->created_by_user_id !== $onlyForPrivateOwnerId);
+
+            if ($isDeniedPrivate || $automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $payload, hasPathsPending: true)) {
                 continue;
             }
 

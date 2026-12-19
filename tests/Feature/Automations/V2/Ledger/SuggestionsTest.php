@@ -6,13 +6,14 @@ use App\Enums\AutomationSuggestionState;
 use App\Models\Automation;
 use App\Models\AutomationMemoryVersion;
 use App\Models\AutomationRun;
-use App\Models\ClaudeAccount;
 use App\Models\AutomationSuggestion;
+use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationNotice;
+use App\Services\Automations\AutomationSuggestions;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
 use App\Services\Automations\Prompt\SuggestionsSection;
@@ -179,3 +180,13 @@ it('keeps people out who may not change the automation, and suggestions of other
     $this->actingAs(User::factory()->create())->post(route('automations.suggestions.dismiss', [$this->automation, $suggestion]))->assertForbidden();
     $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $foreign]))->assertNotFound();
 });
+
+it('lets only the person the automation acts for allow repositories or writes, not even an admin', function (string $setting, array $to) {
+    Repository::factory()->create(['slug' => 'acme/secret', 'is_active' => true]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => $setting, 'from' => [], 'to' => $to]);
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertForbidden();
+
+    expect($suggestion->refresh()->state)->toBe(AutomationSuggestionState::Open)
+        ->and(app(AutomationSuggestions::class)->refusalToAccept($suggestion, User::factory()->admin()->create())[1])->toBe('Only the person this automation acts for can allow this, because its runs act in their name.');
+})->with([['repositories', ['acme/secret']], ['allowed_writes', ['tracker.save_issue']]]);

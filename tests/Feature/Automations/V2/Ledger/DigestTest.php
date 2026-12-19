@@ -74,15 +74,13 @@ it('saves the preference of a person and validates it', function () {
     $this->actingAs($this->person)->put(route('settings.digest.update'), ['is_enabled' => true, 'send_at' => '25:00', 'channel' => 'pigeon'])->assertSessionHasErrors(['send_at', 'channel']);
 });
 
-it('sends the digest once a day at the time of the person, as a thread and by the chosen channel', function () {
+it('sends the digest once a day at the time of the person, as text and without an agent turn', function () {
     $this->travelTo(now()->setTime(8, 10));
     DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'email']);
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
-    $thread = Thread::factory()->create();
-    $starter = $this->mock(ThreadStarter::class);
-    $starter->shouldReceive('start')->once()->withArgs(fn (...$args) => $args[0]->is($this->person) && str_contains($args[3], 'Invites rose by a fifth') && in_array(ThreadVisibility::Private, $args, true))->andReturn($thread);
+    $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
     $notice = $this->mock(AutomationNotice::class);
-    $notice->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $sent, string $channel) => $person->is($this->person) && $sent?->is($thread) && $channel === 'email' && str_contains($summary, route('threads.show', $thread)));
+    $notice->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $person->is($this->person) && $thread === null && $channel === 'email' && str_contains($summary, 'Invites rose by a fifth'));
 
     $this->artisan('automations:send-digests')->assertSuccessful();
     $this->artisan('automations:send-digests')->assertSuccessful();
@@ -108,11 +106,11 @@ it('waits for the time of the person, skips a person who turned it off and sends
     $this->artisan('automations:send-digests')->assertSuccessful();
 });
 
-it('falls back to email when no thread can start', function () {
+it('sends the digest by email when the person chose Yak, since no thread holds it', function () {
     $this->travelTo(now()->setTime(8, 10));
     DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'yak']);
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
-    $this->mock(ThreadStarter::class)->shouldReceive('start')->andThrow(new RuntimeException('no account'));
+    $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
     $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $thread === null && $channel === 'email' && str_contains($summary, 'Invites rose by a fifth'));
 
     $this->artisan('automations:send-digests')->assertSuccessful();
