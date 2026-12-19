@@ -184,6 +184,10 @@ class AutomationSwitch
             $errors += $this->checkErrors($automation, $actor);
         }
 
+        if ($automation->trigger === AutomationTrigger::Event && ($automation->event_trigger['kinds'] ?? []) === []) {
+            $errors['event_trigger'] = 'Pick at least one thing that starts it.';
+        }
+
         if ($automation->claude_account_id !== null) {
             $account = ClaudeAccount::query()->find($automation->claude_account_id);
 

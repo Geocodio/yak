@@ -77,6 +77,11 @@ class AutomationMemory
 
         return DB::transaction(function () use ($automation, $repository, $content, $run, $user, $note, $baseNumber, $isPerson): ?AutomationMemoryVersion {
             Automation::query()->lockForUpdate()->findOrFail($automation->id);
+
+            // A person editing memory is looking after the automation.
+            if ($isPerson) {
+                Automation::query()->whereKey($automation->id)->update(['last_attended_at' => now()]);
+            }
             $current = $this->current($automation, $repository);
 
             if ($isPerson && ($current->number ?? 0) !== ($baseNumber ?? 0)) {

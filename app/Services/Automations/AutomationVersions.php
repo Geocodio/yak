@@ -63,6 +63,8 @@ class AutomationVersions
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
             $before = $this->baseline($locked, $actor);
             $locked->fill($this->clean($changes));
+            // A person changing the card is looking after it.
+            $locked->forceFill(['last_attended_at' => now()]);
             $switch = app(AutomationSwitch::class);
             $switch->settleWhoItIsFor($locked, $actor);
 

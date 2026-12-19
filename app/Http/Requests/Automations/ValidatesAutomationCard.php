@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\Guardrails;
+use App\Services\Automations\Steps\AutomationSteps;
 use Closure;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -75,7 +76,7 @@ trait ValidatesAutomationCard
             'outcomes' => ['sometimes', 'nullable', 'array'],
             'outcomes.*' => [Rule::enum(StartMode::class)],
             'steps' => ['sometimes', 'nullable', 'array', 'max:20'],
-            'steps.*.step' => ['required', 'string', Rule::in(config('automations.steps'))],
+            'steps.*.step' => ['required', 'string', Rule::in(AutomationSteps::names())],
             'steps.*.settings' => ['nullable', 'array'],
             'claudeAccountId' => ['sometimes', 'nullable', 'integer', 'exists:claude_accounts,id'],
             'isPrivate' => ['sometimes', 'boolean'],
