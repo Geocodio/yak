@@ -31,8 +31,7 @@ class FinishRunHandler
             return new YakToolResult(true, 'This thread is not a run of an automation, so there is nothing to finish.');
         }
 
-        // `finished` behaves like `result` until the lifecycle work gives it its own meaning.
-        $outcome = in_array($input['outcome'] ?? null, ['result', 'finished'], true) ? 'result' : 'nothing';
+        $outcome = in_array($input['outcome'] ?? null, ['result', 'finished'], true) ? $input['outcome'] : 'nothing';
         $this->outcomes->finish($run, $thread, $outcome, isset($input['headline']) ? (string) $input['headline'] : null);
 
         return new YakToolResult(false, 'The run is recorded. End your turn now.');

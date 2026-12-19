@@ -19,6 +19,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\ClarificationAnswerSubmitter;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\PublicRepos\RepositoryMix;
@@ -34,13 +35,17 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * Starts one run of an automation: a thread for the person who turned it on, or a message in the
- * open thread of the same problem. It never starts while the last run works or the day limit is used.
+ * Starts one run of an automation for one repository: a thread for the person who turned it on, or a message in the
+ * open thread of the same problem. It never starts while the last run of that repository works or waits for an answer,
+ * or its day limit is used.
  */
 class AutomationRunner
 {
     /** A run that has not ended after this many hours no longer blocks the next one. */
     private const STUCK_AFTER_HOURS = 6;
+
+    /** A run that asked a question blocks the next one this many days, the time the sweep waits for the answer. */
+    public const ASKED_BLOCKS_DAYS = 7;
 
     public function __construct(
         private readonly ThreadStarter $starter,
@@ -60,9 +65,9 @@ class AutomationRunner
      *
      * @throws AuthorizationException|ValidationException when that person may not run it, or not any more
      */
-    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null): AutomationRun
+    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null, int $triggerDepth = 0, ?int $originAutomationId = null): AutomationRun
     {
-        [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy): array {
+        [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy, $repository, $triggerDepth, $originAutomationId): array {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
 
             if ($pressedBy !== null) {
@@ -72,7 +77,7 @@ class AutomationRunner
             // A person pressed the button for what they saw, and a number was read for the check as it was then.
             $isOutdated = in_array($reason, [AutomationRunReason::Manual, AutomationRunReason::Check], true) && $locked->revision() !== $automation->revision();
             $reading = $isOutdated ? null : $reading;
-            $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason);
+            $skipped = $isOutdated ? 'It changed a moment ago.' : $this->skipReason($locked, $reason, $repository);
             $run = $locked->runs()->create([
                 'reason' => $reason,
                 'state' => $skipped === null ? AutomationRunState::Waiting : AutomationRunState::Skipped,
@@ -80,6 +85,10 @@ class AutomationRunner
                 ...$locked->readingColumns($reading),
                 'payload' => $payload === null ? null : mb_substr($payload, 0, 16384),
                 'incident_key' => $incidentKey,
+                'repository' => $repository,
+                'automation_version_id' => $locked->current_version_id,
+                'trigger_depth' => $triggerDepth,
+                'origin_automation_id' => $originAutomationId,
                 'acts_for_user_id' => $locked->created_by_user_id ?? ($locked->is_draft ? $pressedBy?->id : null),
                 'allowed_writes' => $locked->allowed_writes,
                 'started_at' => now(),
@@ -99,9 +108,31 @@ class AutomationRunner
             return $this->outcomes->pauseWithoutRun($automation, $run, 'The person who turned it on is no longer here.');
         }
 
+        $repository = $run->repository ?? $automation->repository;
+
+        try {
+            $gate = app(AutomationStepGate::class)->run($automation, $repository ?? Repository::workspace()->slug, false);
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return $this->outcomes->failed($run, 'A step before the agent failed.');
+        }
+
+        if (! $gate->shouldRun) {
+            $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $gate->say, 'finished_at' => now()])->save();
+
+            return $run;
+        }
+
+        if ($gate->payload !== null && $gate->payload !== '') {
+            $payload = ($payload === null ? '' : "{$payload}\n\n") . $gate->payload;
+            $run->forceFill(['payload' => mb_substr($payload, 0, 16384)])->save();
+        }
+
         $text = view('prompts.automations.run', [
             'name' => $automation->name,
             'prompt' => $automation->prompt,
+            'repositoryNote' => $repository === null ? null : ($automation->repository_notes[$repository] ?? null),
             'isContinuation' => $continued !== null,
             'payload' => $payload === null ? null : UntrustedFence::wrap($payload),
             'reading' => $reading,
@@ -110,7 +141,7 @@ class AutomationRunner
             'run' => $run,
         ])->render();
 
-        $refusal = app(RepositoryMix::class)->automationCheckRefusal($automation->repository, $automation->check !== null);
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository, $automation->check !== null);
 
         if ($refusal !== null) {
             return $this->outcomes->failed($run, $refusal);
@@ -122,7 +153,7 @@ class AutomationRunner
         try {
             $thread = $continued !== null && $this->continueIn($continued, $creator, $run, $text, $sensitive)
                 ? $continued
-                : $this->startThread($automation, $creator, $run, $text, $sensitive);
+                : $this->startThread($automation, $creator, $run, $text, $sensitive, $repository);
         } catch (ThreadAccountUnavailable $exception) {
             return $this->outcomes->failed($run, $exception->getMessage());
         } catch (Throwable $exception) {
@@ -138,8 +169,8 @@ class AutomationRunner
     }
 
     /**
-     * Starts one run for each repository the automation works in: the one, the listed ones, or every active one. The
-     * lifecycle work makes each run use its own repository; for now each is a run through {@see start()}.
+     * Starts one run for each repository the automation works in: the one, the listed ones, or every active one. Each
+     * run has its own thread, memory and limits; a repository that fails to start leaves the others alone.
      *
      * @param  string|null  $repository  only this repository, when an event or a person names one
      * @param  int  $triggerDepth  how many automations in a chain caused this run
@@ -151,9 +182,14 @@ class AutomationRunner
         $runs = [];
 
         foreach ($this->repositoriesOf($automation, $repository) as $slug) {
-            $run = $this->start($automation, $reason, $payload, pressedBy: $pressedBy);
-            $run->forceFill(['repository' => $slug, 'trigger_depth' => $triggerDepth, 'origin_automation_id' => $originAutomationId])->save();
-            $runs[] = $run;
+            try {
+                $runs[] = $this->start($automation, $reason, $payload, pressedBy: $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId);
+            } catch (AuthorizationException|ValidationException $exception) {
+                throw $exception;
+            } catch (Throwable $exception) {
+                // One repository that cannot start never stops the others.
+                report($exception);
+            }
         }
 
         return $runs;
@@ -177,23 +213,40 @@ class AutomationRunner
         return $slugs === [] ? [$automation->repository] : array_values($slugs);
     }
 
-    private function skipReason(Automation $automation, AutomationRunReason $reason): ?string
+    /**
+     * @param  string|null  $repository  only the runs in this repository count; none given counts them all
+     */
+    private function skipReason(Automation $automation, AutomationRunReason $reason, ?string $repository): ?string
     {
         if (! $automation->is_active && $reason !== AutomationRunReason::Manual) {
             return 'The automation is off.';
         }
 
-        $isWorking = $automation->runs()
+        $ofRepository = fn ($runs) => $repository === null ? $runs : $runs->where('repository', $repository);
+        $open = fn ($thread) => $thread->where('status', '!=', ThreadStatus::Open);
+
+        $isAsking = $ofRepository($automation->runs())
             ->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])
+            ->where('asked_at', '>', now()->subDays(self::ASKED_BLOCKS_DAYS))
+            ->whereDoesntHave('thread', $open)
+            ->exists();
+
+        if ($isAsking) {
+            return 'The last run waits for your answer.';
+        }
+
+        $isWorking = $ofRepository($automation->runs())
+            ->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])
+            ->whereNull('asked_at')
             ->where('started_at', '>', now()->subHours(self::STUCK_AFTER_HOURS))
-            ->whereDoesntHave('thread', fn ($thread) => $thread->where('status', '!=', ThreadStatus::Open))
+            ->whereDoesntHave('thread', $open)
             ->exists();
 
         if ($isWorking) {
             return 'The last run is still working.';
         }
 
-        $today = $automation->runs()->whereNotNull('thread_id')->where('state', '!=', AutomationRunState::Skipped)->where('created_at', '>', now()->subDay())->count();
+        $today = $ofRepository($automation->runs())->whereNotNull('thread_id')->where('state', '!=', AutomationRunState::Skipped)->where('created_at', '>', now()->subDay())->count();
 
         return $today >= $automation->daily_limit ? "The limit of {$automation->daily_limit} runs a day is used." : null;
     }
@@ -203,7 +256,9 @@ class AutomationRunner
      */
     private function openThreadOfSameProblem(Automation $automation, AutomationRun $run): ?Thread
     {
-        $previous = $automation->runs()->where('state', AutomationRunState::Result)->whereNotNull('thread_id')->latest('id')->first();
+        $previous = $automation->runs()->where('state', AutomationRunState::Result)->whereNotNull('thread_id')
+            ->when($run->repository !== null, fn ($runs) => $runs->where('repository', $run->repository))
+            ->latest('id')->first();
 
         if ($previous === null || $run->acts_for_user_id === null || $previous->acts_for_user_id !== $run->acts_for_user_id
             || ($run->reason === AutomationRunReason::Call && ($run->incident_key === null || $previous->incident_key !== $run->incident_key))) {
@@ -214,7 +269,7 @@ class AutomationRunner
 
         // A run goes on only in a thread that works in the repository of the automation as it is now, and what a check
         // read never reaches a thread with limits or one that lost its private access.
-        if ($thread !== null && ($thread->repo !== ($automation->repository ?? Repository::workspace()->slug)
+        if ($thread !== null && ($thread->repo !== ($run->repository ?? $automation->repository ?? Repository::workspace()->slug)
             || ($automation->check !== null && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
             return null;
         }
@@ -245,10 +300,36 @@ class AutomationRunner
     }
 
     /**
+     * Sends a message of Yak into the thread of a run that waits for an answer, in the name of the person it acts for.
+     * The run waits one more period for the turn to start, which ends the wait. Returns false when nothing could be sent.
+     */
+    public function nudge(AutomationRun $run, string $text): bool
+    {
+        $thread = $run->thread;
+        $creator = User::query()->find($run->acts_for_user_id);
+        $head = $thread?->headTask();
+
+        if ($thread === null || $creator === null) {
+            return false;
+        }
+
+        // A question of the question tool holds back every message, so the text goes in as its answer.
+        $isSent = $head !== null && $head->hasOpenQuestion()
+            ? app(ClarificationAnswerSubmitter::class)->submit($head, [], $text, 'Yak', 'automation')
+            : $this->continueIn($thread, $creator, $run, $text, null, sendKey: "{$run->sendKey()}-nudge-" . now()->timestamp);
+
+        if ($isSent) {
+            $run->forceFill(['asked_at' => now()])->save();
+        }
+
+        return $isSent;
+    }
+
+    /**
      * Sends the run into the open thread as Yak's own request for the person the automation acts for. It starts at once
      * or waits for the turn that runs. Returns false when the thread can take it in neither way, so it gets its own.
      */
-    private function continueIn(Thread $thread, User $creator, AutomationRun $run, string $text, ?Connection $sensitive): bool
+    private function continueIn(Thread $thread, User $creator, AutomationRun $run, string $text, ?Connection $sensitive, ?string $sendKey = null): bool
     {
         if (! $this->access->canDrive($creator, $thread) || ! $thread->hasRepository()) {
             return false;
@@ -259,7 +340,7 @@ class AutomationRunner
         }
 
         try {
-            $request = $this->turns->steer($thread, $text, null, null, source: PendingSteeringMessage::AUTOMATION_SOURCE, sendKey: $run->sendKey(), isQueueOnly: true, author: TurnSpeaker::person($creator));
+            $request = $this->turns->steer($thread, $text, null, null, source: PendingSteeringMessage::AUTOMATION_SOURCE, sendKey: $sendKey ?? $run->sendKey(), isQueueOnly: true, author: TurnSpeaker::person($creator));
 
             if ($this->queue->startNext($thread, ignoresPause: true, requestId: $request->id) !== null || ThreadTurns::activeTurn($thread) !== null) {
                 return true;
@@ -275,9 +356,9 @@ class AutomationRunner
         }
     }
 
-    private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, ?Connection $sensitive): Thread
+    private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, ?Connection $sensitive, ?string $repository): Thread
     {
-        $repository = $automation->repository ?? Repository::workspace()->slug;
+        $repository ??= Repository::workspace()->slug;
         $resolved = $automation->resolveAccount($this->resolver, $creator);
 
         // Without an account the thread would take the one of the person.

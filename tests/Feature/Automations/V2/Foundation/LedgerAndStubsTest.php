@@ -11,7 +11,6 @@ use App\Services\Automations\AutomationLedger;
 use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Prompt\HandOffSection;
-use App\Services\Automations\Prompt\MemorySection;
 use App\Services\Automations\Prompt\SuggestionsSection;
 use App\Services\Automations\SetupThreadGuard;
 use App\Services\Automations\Tools\AutomationInventoryHandler;
@@ -53,7 +52,7 @@ it('lets the stubs do nothing safely', function () {
     $gate = app(AutomationStepGate::class)->run($run->automation, 'acme/widgets', false);
     expect($gate->shouldRun)->toBeTrue()->and($gate->payload)->toBeNull()->and($gate->say)->toBe('');
 
-    foreach ([MemorySection::class, HandOffSection::class, SuggestionsSection::class] as $section) {
+    foreach ([HandOffSection::class, SuggestionsSection::class] as $section) {
         expect(app($section)->render($run))->toBe('');
     }
 
