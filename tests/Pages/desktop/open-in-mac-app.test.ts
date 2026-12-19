@@ -87,6 +87,8 @@ test.describe('the setting on the devices page', () => {
 });
 
 test.describe('a browser on another computer', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36' });
+
     test('has no setting on the devices page', async ({ yak, page }) => {
         await yak.open('settings/devices-mac');
 
