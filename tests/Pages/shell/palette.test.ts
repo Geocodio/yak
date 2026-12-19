@@ -188,6 +188,29 @@ test.describe('search results', () => {
         expect((await opened()).at(-1)).toEqual(['https://github.com/acme/app/pull/12', '_blank', 'noopener']);
     });
 
+    test('a pull request number with no thread shows the pull request once GitHub answers, and Enter starts a thread on it', async ({ yak, page }) => {
+        await yak.open('shell/palette', (props) => {
+            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo };
+        });
+        const pullRequest = { number: 695, title: 'Fix the leave guard', repo: 'acme/app', url: 'https://github.com/acme/app/pull/695', isDraft: false };
+        let isReady = false;
+        yak.answer('GET', '/palette/search', () => ({
+            json: { threads: [], repositories: [], pullRequests: [], gitHubPullRequests: isReady ? { state: 'ready', pullRequests: [pullRequest] } : { state: 'loading', pullRequests: [] } },
+        }));
+        await openPalette(page);
+
+        await palette(page).fill('695');
+        await yak.waitForSent('GET', '/palette/search');
+        isReady = true;
+        await page.clock.fastForward(1000);
+
+        await expect(action(page, 'github-pull-request:acme/app#695')).toContainText('acme/app #695 · no thread');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+
+        await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+    });
+
     test('results from an earlier query do not replace the current ones', async ({ yak, page }) => {
         await yak.open('shell/palette');
         // The answer for "alpha" is held until the test lets it go, and arrives after the answer for "beta".

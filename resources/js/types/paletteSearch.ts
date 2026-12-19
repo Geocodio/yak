@@ -28,8 +28,19 @@ export type PaletteSearchPullRequest = {
     reviewUrl: string | null;
 };
 
+/** An open pull request on GitHub with the searched number that no thread in Yak has. */
+export type PaletteGitHubPullRequest = {
+    number: number;
+    title: string;
+    repo: string;
+    url: string;
+    isDraft: boolean;
+};
+
 export type PaletteSearchResults = {
     threads: PaletteSearchThread[];
     repositories: PaletteSearchRepository[];
     pullRequests: PaletteSearchPullRequest[];
+    /** Only for a query that is a pull request number; GitHub is read in a queued job, so the first answer is `loading`. */
+    gitHubPullRequests?: { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; pullRequests: PaletteGitHubPullRequest[] } | null;
 };
