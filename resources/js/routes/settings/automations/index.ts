@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::show
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:16
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:21
 * @route '/settings/automations'
 */
 export const show = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::show
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:16
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:21
 * @route '/settings/automations'
 */
 show.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ show.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::show
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:16
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:21
 * @route '/settings/automations'
 */
 show.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ show.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::show
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:16
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:21
 * @route '/settings/automations'
 */
 show.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -45,7 +45,7 @@ show.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::update
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:23
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:39
 * @route '/settings/automations'
 */
 export const update = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -60,7 +60,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::update
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:23
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:39
 * @route '/settings/automations'
 */
 update.url = (options?: RouteQueryOptions) => {
@@ -69,7 +69,7 @@ update.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Settings\AutomationTeamSettingsController::update
-* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:23
+* @see app/Http/Controllers/Settings/AutomationTeamSettingsController.php:39
 * @route '/settings/automations'
 */
 update.put = (options?: RouteQueryOptions): RouteDefinition<'put'> => ({

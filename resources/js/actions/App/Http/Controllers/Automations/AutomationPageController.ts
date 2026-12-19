@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationPageController::show
-* @see app/Http/Controllers/Automations/AutomationPageController.php:18
+* @see app/Http/Controllers/Automations/AutomationPageController.php:19
 * @route '/automations/{automation}'
 */
 export const show = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationPageController::show
-* @see app/Http/Controllers/Automations/AutomationPageController.php:18
+* @see app/Http/Controllers/Automations/AutomationPageController.php:19
 * @route '/automations/{automation}'
 */
 show.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ show.url = (args: { automation: string | { public_id: string } } | [automation: 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationPageController::show
-* @see app/Http/Controllers/Automations/AutomationPageController.php:18
+* @see app/Http/Controllers/Automations/AutomationPageController.php:19
 * @route '/automations/{automation}'
 */
 show.get = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ show.get = (args: { automation: string | { public_id: string } } | [automation: 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationPageController::show
-* @see app/Http/Controllers/Automations/AutomationPageController.php:18
+* @see app/Http/Controllers/Automations/AutomationPageController.php:19
 * @route '/automations/{automation}'
 */
 show.head = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({

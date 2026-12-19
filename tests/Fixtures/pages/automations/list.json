@@ -1,0 +1,811 @@
+{
+    "component": "Automations/Index",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": true
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "08h6g8mk",
+                    "title": "Vitae alias laudantium et consequatur.",
+                    "repo": "acme/widgets",
+                    "step": "Reading .github/workflows/ci.yml in acme/app",
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
+                },
+                {
+                    "id": "trnqrmv8",
+                    "title": "Laravel 14 upgrade",
+                    "repo": "acme/widgets",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 2
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 2
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/widgets",
+                        "count": 2,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 2,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "automations": [
+            {
+                "id": "nfk6k2hk",
+                "revision": "590c13148ca657b798a79b2f60ef635227ad9d3a",
+                "name": "Dependency upgrades",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "week",
+                    "at": "07:00",
+                    "daysOfWeek": [
+                        2
+                    ]
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": "acme/app",
+                "repositories": [
+                    "acme/app"
+                ],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [
+                    {
+                        "id": 1,
+                        "state": "quiet",
+                        "headline": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
+                        "at": "2026-03-02T08:30:00+00:00",
+                        "threadId": "trnqrmv8"
+                    }
+                ],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "e7hc5jeb",
+                "revision": "474e862390027d13ead34b8b1879aaf796c1d19e",
+                "name": "Fix flaky tests",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "hour"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": "flaky-test",
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": false,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": null,
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "qkh5tere",
+                "revision": "eb1ebba72c23254c68fca9f278f489a83d480802",
+                "name": "Learn from closed pull requests",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "event",
+                "schedule": null,
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": null,
+                "triggerText": "When a pull request was merged, once a day",
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "ccgdgc4y",
+                "name": "My review list",
+                "isActive": true,
+                "createdBy": "Priya Shah",
+                "isNameOnly": true
+            },
+            {
+                "id": "cwwcm37v",
+                "revision": "3d6aef13b3d44ae1dcd6ee5fc2c8a255ea87a9c5",
+                "name": "Pest migration",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "day",
+                    "at": "08:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": false,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": "Nobody looked at its work for 14 days.",
+                "nextRunAt": null,
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "rcsrrzzd",
+                "revision": "bc77b8734a4c0c2451c207f693a9738cf7787c9e",
+                "name": "Release checklist",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "call",
+                "schedule": null,
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": null,
+                "triggerText": "When another tool calls",
+                "hasCallAddress": true,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "pa6mczyw",
+                "revision": "c4281c3338eb69713c7315007c2b309177c5989f",
+                "name": "Security advisories",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "day",
+                    "at": "06:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [
+                    {
+                        "id": 3,
+                        "state": "failed",
+                        "headline": "GitHub answered 502 three times.",
+                        "at": "2026-03-02T04:30:00+00:00",
+                        "threadId": null
+                    }
+                ],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "er6vntz3",
+                "revision": "4c98a21c3c04daf4c824350acd715f678c0479f7",
+                "name": "Stale flags",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "day",
+                    "at": "08:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": null,
+                "repositories": [
+                    "acme/app",
+                    "acme/api"
+                ],
+                "repositoryMode": "list",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": null,
+                "runs": [],
+                "readings": [],
+                "canEdit": true
+            },
+            {
+                "id": "q2swn660",
+                "revision": "a20a90cd96feed787a9bfda2b7658fcbe8817043",
+                "name": "Trim CI run-time",
+                "prompt": "Look at the weekly report and tell me what changed.",
+                "trigger": "time",
+                "schedule": {
+                    "every": "weekday",
+                    "at": "06:00"
+                },
+                "timezone": "UTC",
+                "check": null,
+                "repository": "acme/app",
+                "repositories": [
+                    "acme/app"
+                ],
+                "repositoryMode": "one",
+                "builtIn": null,
+                "claudeAccountId": null,
+                "runsOn": {
+                    "account": null,
+                    "model": "opus",
+                    "effort": null
+                },
+                "model": null,
+                "effort": null,
+                "tell": [],
+                "allowedWrites": [],
+                "dailyLimit": 4,
+                "isActive": true,
+                "isDraft": false,
+                "isPrivate": false,
+                "isMine": true,
+                "canMakePrivate": true,
+                "pausedReason": null,
+                "nextRunAt": "2026-03-02T10:30:00+00:00",
+                "triggerText": null,
+                "hasCallAddress": false,
+                "createdBy": "Jane Cooper",
+                "lastResult": {
+                    "id": 2,
+                    "state": "result",
+                    "headline": null,
+                    "at": "2026-03-02T06:30:00+00:00",
+                    "threadId": null
+                },
+                "runs": [
+                    {
+                        "id": 2,
+                        "state": "result",
+                        "headline": null,
+                        "at": "2026-03-02T06:30:00+00:00",
+                        "threadId": null
+                    }
+                ],
+                "readings": [],
+                "canEdit": true
+            }
+        ],
+        "builtIns": [
+            {
+                "id": "ci-failure",
+                "name": "Fix CI failures",
+                "description": "Finds the cause of a failed CI job and opens a PR with the fix. A failure that only one branch has stays with the author of that branch.",
+                "trigger": "call",
+                "triggerText": "When the default branch fails, or several branches fail for one cause",
+                "may": [
+                    "Read the code and the CI logs",
+                    "Open one PR for each cause",
+                    "Message the person responsible for the repository when the PR is ready or there is no fix"
+                ],
+                "isActive": true,
+                "setUpUrl": null,
+                "repositories": [
+                    {
+                        "slug": "acme/api",
+                        "isExcluded": false
+                    },
+                    {
+                        "slug": "acme/app",
+                        "isExcluded": false
+                    }
+                ],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
+            },
+            {
+                "id": "sentry",
+                "name": "Fix new Sentry issues",
+                "description": "Finds the cause of a Sentry issue and opens a PR with the fix: new issues as their alert fires, and existing ones within the daily limit. It skips errors that code cannot fix, such as a short network problem.",
+                "trigger": "call",
+                "triggerText": "When a Sentry issue in a linked project passes the threshold",
+                "may": [
+                    "Read the code and the Sentry issue",
+                    "Open one PR for each issue",
+                    "Message the person responsible for the repository when the PR is ready"
+                ],
+                "isActive": true,
+                "setUpUrl": "/channels",
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": true,
+                "sentryPolicy": {
+                    "minimumLevel": "error",
+                    "eventCount": 5,
+                    "window": "1d",
+                    "dailyLimit": 5,
+                    "includeBacklog": true
+                },
+                "sentryAlertSummary": {
+                    "activeCount": 0,
+                    "failedCount": 0,
+                    "repositoryCount": 0,
+                    "isConfigured": false
+                }
+            },
+            {
+                "id": "preview-repair",
+                "name": "Repair broken previews",
+                "description": "Finds out why a preview failed. It opens a PR only when the shared preview setup of the repository is broken.",
+                "trigger": "call",
+                "triggerText": "When a preview does not start",
+                "may": [
+                    "Read the code and the output of the preview",
+                    "Open one PR for each cause, at most 3 investigations a day in a repository",
+                    "Tell the author of the PR whose preview failed"
+                ],
+                "isActive": false,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
+            },
+            {
+                "id": "tune-pr-reviews",
+                "name": "Tune PR reviews",
+                "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
+                "trigger": "time",
+                "triggerText": "Mondays at 08:00, from the last four weeks of reviews",
+                "may": [
+                    "Read the code and a file of the last four weeks of review feedback",
+                    "Write suggestions for the admins to apply or dismiss",
+                    "Tell the admins once a week when there are new suggestions"
+                ],
+                "isActive": true,
+                "setUpUrl": null,
+                "repositories": [],
+                "runs": [],
+                "lastResult": null,
+                "canEdit": true,
+                "sentryPolicy": null,
+                "sentryAlertSummary": null
+            }
+        ],
+        "needsYou": [
+            {
+                "id": "question-nfk6k2hk",
+                "kind": "question",
+                "automationId": "nfk6k2hk",
+                "automationName": "Dependency upgrades",
+                "text": "Laravel 14 is out. Upgrade now, or wait for the first point release?",
+                "count": 1,
+                "at": "2026-03-02T08:30:00+00:00",
+                "threadId": "trnqrmv8"
+            },
+            {
+                "id": "drafts-er6vntz3",
+                "kind": "drafts",
+                "automationId": "er6vntz3",
+                "automationName": "Stale flags",
+                "text": "drafted 2 threads for you to start: Remove the beta-export flag, Remove the new-billing flag",
+                "count": 2,
+                "at": "2026-03-02T09:30:00+00:00",
+                "threadId": null
+            },
+            {
+                "id": "suggestions-q2swn660",
+                "kind": "suggestions",
+                "automationId": "q2swn660",
+                "automationName": "Trim CI run-time",
+                "text": "suggests a change: It hit the limit three days in a row.",
+                "count": 1,
+                "at": "2026-03-02T09:30:00+00:00",
+                "threadId": null
+            },
+            {
+                "id": "paused-cwwcm37v",
+                "kind": "paused",
+                "automationId": "cwwcm37v",
+                "automationName": "Pest migration",
+                "text": "Nobody looked at its work for 14 days.",
+                "count": 1,
+                "at": "2026-03-02T09:30:00+00:00",
+                "threadId": null
+            }
+        ],
+        "settingUp": [
+            {
+                "threadId": "08h6g8mk",
+                "state": "drawing",
+                "startedAt": "2026-03-02T09:30:00+00:00",
+                "step": "Reading .github/workflows/ci.yml in acme/app"
+            }
+        ],
+        "hasRepositories": true,
+        "callUrl": null
+    },
+    "url": "/automations",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

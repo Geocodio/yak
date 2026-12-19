@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Models\Automation;
@@ -15,6 +16,7 @@ use App\Services\Connections\ConnectionAccess;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * One automation as the Automations page shows it. The array shape is the source of truth for `AutomationRow` in `resources/js/types/automations.ts`.
@@ -52,6 +54,9 @@ final class AutomationRowData
             'timezone' => $automation->timezone,
             'check' => $check === null ? null : [...$check, 'connectionName' => $loaded['connections']->get($check['connectionId'] ?? 0)],
             'repository' => $automation->repository,
+            'repositories' => $automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]),
+            'repositoryMode' => $automation->repository_mode->value,
+            'builtIn' => $automation->built_in,
             'claudeAccountId' => $automation->claude_account_id,
             'runsOn' => self::runsOn($automation, $viewer, $loaded['accounts']),
             'model' => $automation->model,
@@ -140,8 +145,29 @@ final class AutomationRowData
         return match ($automation->trigger) {
             AutomationTrigger::Call => 'When another tool calls',
             AutomationTrigger::Check => self::checkText($automation, $connectionNames),
-            AutomationTrigger::Time, AutomationTrigger::Event => null,
+            AutomationTrigger::Event => self::eventText($automation),
+            AutomationTrigger::Time => null,
         };
+    }
+
+    /**
+     * `When a pull request was merged, once a day`: the events it waits for and how they are collected.
+     */
+    private static function eventText(Automation $automation): string
+    {
+        $labels = collect($automation->event_trigger['kinds'] ?? [])
+            ->map(fn (string $kind): ?string => AutomationEventKind::tryFrom($kind)?->label())
+            ->filter()
+            ->map(fn (string $label): string => preg_match('/^[A-Z](?![A-Z])/', $label) === 1 ? Str::lcfirst($label) : $label)
+            ->values();
+        $what = $labels->isEmpty() ? 'something happens' : ($labels->count() > 2 ? "{$labels->first()} or " . ($labels->count() - 1) . ' other events happen' : $labels->join(' or '));
+        $when = match ($automation->event_trigger['batch'] ?? 'each') {
+            'hour' => ', once an hour',
+            'day' => ', once a day',
+            default => '',
+        };
+
+        return "When {$what}{$when}";
     }
 
     /**

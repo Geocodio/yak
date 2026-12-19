@@ -1,7 +1,6 @@
 import type { Appearance } from '@/types/claudeAccounts';
-import type { NewThreadPageData } from '@/types/threads';
 
-export type AutomationTrigger = 'time' | 'call' | 'check';
+export type AutomationTrigger = 'time' | 'call' | 'check' | 'event';
 export type AutomationRunState = 'waiting' | 'running' | 'quiet' | 'result' | 'failed' | 'skipped';
 
 export type AutomationSchedule = {
@@ -51,6 +50,11 @@ export type AutomationRow = {
     timezone: string | null;
     check: AutomationCheck | null;
     repository: string | null;
+    /** Every repository the automation works in. Empty with a mode of `all`. */
+    repositories: string[];
+    repositoryMode: 'one' | 'list' | 'all';
+    /** The value of the built-in job it is, null for one that a person made. */
+    builtIn: string | null;
     claudeAccountId: number | null;
     /** The choice of its person: only they see it and its threads, or the whole team does. */
     isPrivate: boolean;
@@ -113,24 +117,46 @@ export type BuiltInAutomationRow = {
     sentryAlertSummary: SentryAlertSummary | null;
 };
 
-export type AutomationConnection = {
-    id: number;
-    name: string;
-    slug: string;
-    tools: { name: string; description: string; isRead: boolean }[];
+/** One thing that waits for the viewer. Mirrors `App\Http\Resources\AutomationNeedsYouData`. */
+export type NeedsYouItem = {
+    id: string;
+    kind: 'question' | 'drafts' | 'suggestions' | 'paused';
+    automationId: string;
+    automationName: string;
+    text: string;
+    count: number;
+    at: string;
+    /** The thread to answer in, for a question the viewer may open. */
+    threadId: string | null;
 };
+
+/** A setup run that has not drawn an automation yet. Mirrors `App\Http\Resources\AutomationSetupRunData`. */
+export type SetupRun = { threadId: string; state: 'drawing' | 'waiting' | 'failed'; startedAt: string; step: string | null };
 
 /** Props of `Automations/Index`. */
 export type AutomationsPageProps = {
     automations: (AutomationRow | NameOnlyAutomation)[];
+    /** Built-in jobs that have no automation of their own yet. */
     builtIns: BuiltInAutomationRow[];
-    picker: NewThreadPageData['picker'];
-    /** The shared account that an automation for the team gets without a choice, by repository; the empty key is for none. */
-    teamAccountIds: Record<string, number | null>;
-    repositories: string[];
-    publicRepositories: string[];
-    connections: AutomationConnection[];
-    people: { id: number; name: string }[];
+    needsYou: NeedsYouItem[];
+    settingUp: SetupRun[];
+    hasRepositories: boolean;
     /** Flashed once after turning on a call automation. */
     callUrl: string | null;
+};
+
+/** A field of a proposal that the setup run wrote: the value, and why. Mirrors what `AutomationProposal` stores in `automations.proposal`. */
+type Reasoned<Value> = { value: Value; reason: string | null };
+
+export type AutomationProposal = {
+    trigger?: Reasoned<null>;
+    schedule?: Reasoned<null>;
+    tell?: Reasoned<null>;
+    repos?: Reasoned<{ mode: 'one' | 'list' | 'all'; slugs: string[] }>;
+    steps?: Reasoned<{ step: string; settings: Record<string, unknown>; reason: string | null }[]>;
+    outcomes?: Reasoned<{ level: string; kind: string; mode: 'by_itself' | 'draft' | 'never'; reason: string | null }[]>;
+    write_tools_wanted?: Reasoned<{ name: string; reason: string | null }[]>;
+    guardrails?: Reasoned<Record<string, number | string>>;
+    memory?: Reasoned<string>;
+    evidence?: Reasoned<{ ref: string; line: string }[]>;
 };

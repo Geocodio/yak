@@ -1,0 +1,36 @@
+<?php
+
+use App\Http\Resources\Redesign\ThreadAutomationData;
+use App\Models\Automation;
+use App\Models\Thread;
+use App\Models\User;
+
+beforeEach(function () {
+    $this->person = User::factory()->create();
+    $this->thread = Thread::factory()->create(['owner_user_id' => $this->person->id, 'created_by_user_id' => $this->person->id]);
+});
+
+it('sends the proposal with its reasons to the person who may turn it on', function () {
+    $proposal = ['repos' => ['value' => ['mode' => 'one', 'slugs' => ['acme/app']], 'reason' => 'It has the CI.'], 'evidence' => ['value' => [['ref' => '.github/workflows/ci.yml', 'line' => 'Runs serially.']], 'reason' => null]];
+    Automation::factory()->create(['thread_id' => $this->thread->id, 'created_by_user_id' => $this->person->id, 'proposal' => $proposal, 'repositories' => ['acme/app']]);
+
+    $card = ThreadAutomationData::for($this->thread, $this->person);
+
+    expect($card['proposal'])->toBe($proposal)
+        ->and($card['repositories'])->toBe(['acme/app'])
+        ->and($card['url'])->toBe(route('automations.show', Automation::query()->sole()));
+});
+
+it('sends no proposal for a draft from before the reasons existed', function () {
+    Automation::factory()->create(['thread_id' => $this->thread->id, 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app']);
+
+    $card = ThreadAutomationData::for($this->thread, $this->person);
+
+    expect($card['proposal'])->toBeNull()->and($card['repositories'])->toBe(['acme/app']);
+});
+
+it('sends no proposal once the automation is on', function () {
+    Automation::factory()->active()->create(['thread_id' => $this->thread->id, 'created_by_user_id' => $this->person->id, 'proposal' => ['memory' => ['value' => 'Baseline 14m', 'reason' => null]]]);
+
+    expect(ThreadAutomationData::for($this->thread, $this->person)['proposal'])->toBeNull();
+});

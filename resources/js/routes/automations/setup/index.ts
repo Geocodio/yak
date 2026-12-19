@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationSetupController::store
-* @see app/Http/Controllers/Automations/AutomationSetupController.php:16
+* @see app/Http/Controllers/Automations/AutomationSetupController.php:17
 * @route '/automations/setup'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSetupController::store
-* @see app/Http/Controllers/Automations/AutomationSetupController.php:16
+* @see app/Http/Controllers/Automations/AutomationSetupController.php:17
 * @route '/automations/setup'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSetupController::store
-* @see app/Http/Controllers/Automations/AutomationSetupController.php:16
+* @see app/Http/Controllers/Automations/AutomationSetupController.php:17
 * @route '/automations/setup'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

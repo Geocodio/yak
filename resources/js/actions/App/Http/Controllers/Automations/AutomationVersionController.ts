@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::index
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:18
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:19
 * @route '/automations/{automation}/versions'
 */
 export const index = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::index
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:18
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:19
 * @route '/automations/{automation}/versions'
 */
 index.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ index.url = (args: { automation: string | { public_id: string } } | [automation:
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::index
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:18
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:19
 * @route '/automations/{automation}/versions'
 */
 index.get = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -59,7 +59,7 @@ index.get = (args: { automation: string | { public_id: string } } | [automation:
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::index
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:18
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:19
 * @route '/automations/{automation}/versions'
 */
 index.head = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -69,7 +69,7 @@ index.head = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::restore
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:25
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:26
 * @route '/automations/{automation}/versions/{version}/restore'
 */
 export const restore = (args: { automation: string | { public_id: string }, version: number | { id: number } } | [automation: string | { public_id: string }, version: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -84,7 +84,7 @@ restore.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::restore
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:25
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:26
 * @route '/automations/{automation}/versions/{version}/restore'
 */
 restore.url = (args: { automation: string | { public_id: string }, version: number | { id: number } } | [automation: string | { public_id: string }, version: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -114,7 +114,7 @@ restore.url = (args: { automation: string | { public_id: string }, version: numb
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationVersionController::restore
-* @see app/Http/Controllers/Automations/AutomationVersionController.php:25
+* @see app/Http/Controllers/Automations/AutomationVersionController.php:26
 * @route '/automations/{automation}/versions/{version}/restore'
 */
 restore.post = (args: { automation: string | { public_id: string }, version: number | { id: number } } | [automation: string | { public_id: string }, version: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

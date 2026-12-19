@@ -90,7 +90,7 @@ test.describe('on a wide screen', () => {
 
         await expect(page.getByTestId('rail-automations')).toHaveAttribute('aria-current', 'page');
         await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
-        await expect(page.getByTestId('automation-prompt-box')).toBeVisible();
+        await expect(page.getByTestId('automation-describe')).toBeVisible();
     });
 
     test('Observations has its own place in the rail below Automations and needs no section panel', async ({ yak, page }) => {
