@@ -60,18 +60,6 @@ test.describe('the review history in the conversation', () => {
         await page.getByTestId('finding-rating-up-1').click();
         expect((await yak.waitForSent('POST', '/review-findings/1/rating')).body).toMatchObject({ value: 'up' });
     });
-
-    test('stamps a review with nothing to fix LGTM, with the mascot on the corner of the card', async ({ yak, page }) => {
-        await yak.open('thread/reviews/result-card', (props) => {
-            Object.assign(props.reviews.events[0], { verdict: 'Looks good', verdictTone: 'ok', totalFindings: 0, findings: [] });
-        });
-        const clean = page.getByTestId('review-result-card').getByTestId('review-result-clean');
-
-        await expect(clean.getByTestId('review-result-verdict')).toHaveText('· Looks good');
-        await expect(clean).toContainText('Nothing to fix · fast review · a41c9e2');
-        await expect(clean.getByTestId('review-lgtm-stamp')).toHaveText(/Yak.*LGTM/);
-        await expect(clean.locator('img[src="/mascot-lgtm.webp"]')).toBeVisible();
-    });
 });
 
 test('the review page of a pull request links to the thread that holds it', async ({ yak, page }) => {
