@@ -2,9 +2,11 @@
 
 namespace App\Http\Requests\Automations;
 
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 /**
  * Makes an automation, either from a sentence that Yak reads (`text`) or from the fields of a card (`name` and `prompt`
@@ -60,6 +62,23 @@ class StoreAutomationRequest extends FormRequest
      */
     public function after(): array
     {
-        return [$this->cardChecks()];
+        return [$this->cardChecks(), function (Validator $validator): void {
+            if ($validator->errors()->isNotEmpty() || $this->input('check') === null) {
+                return;
+            }
+
+            // A check reads a connection, so the same refusal holds for every repository the card names.
+            $repositories = array_values(array_filter([$this->input('repository'), ...(array) $this->input('repositories')], is_string(...)));
+
+            foreach ($repositories === [] ? [null] : $repositories as $repository) {
+                $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository, true);
+
+                if ($refusal !== null) {
+                    $validator->errors()->add('check', $refusal);
+
+                    return;
+                }
+            }
+        }];
     }
 }

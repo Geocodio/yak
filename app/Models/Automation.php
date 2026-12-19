@@ -216,7 +216,7 @@ class Automation extends Model
      *
      * @var list<string>
      */
-    public const CONSENT_COLUMNS = ['prompt', 'repository', 'claude_account_id', 'check', 'trigger'];
+    public const CONSENT_COLUMNS = ['prompt', 'repository', 'repository_notes', 'claude_account_id', 'check', 'trigger'];
 
     /**
      * @return BelongsTo<User, $this>

@@ -321,10 +321,20 @@ class AutomationVersions
             return true;
         }
 
-        foreach ((array) ($to['outcomes'] ?? []) as $kind => $level) {
-            if ($rank(self::LEVELS, $level) > $rank(self::LEVELS, ((array) ($from['outcomes'] ?? []))[$kind] ?? null)) {
+        // A kind without its own level falls back to draft, so removing a level of never loosens it.
+        $fromOutcomes = (array) ($from['outcomes'] ?? []);
+        $toOutcomes = (array) ($to['outcomes'] ?? []);
+
+        foreach (array_keys([...$fromOutcomes, ...$toOutcomes]) as $kind) {
+            if ($rank(self::LEVELS, $toOutcomes[$kind] ?? 'draft') > $rank(self::LEVELS, $fromOutcomes[$kind] ?? 'draft')) {
                 return true;
             }
+        }
+
+        // Step settings and event filters can widen what a run sees in ways a rank can't tell, so any change counts.
+        if ($this->hash((array) ($from['steps'] ?? [])) !== $this->hash((array) ($to['steps'] ?? []))
+            || $this->hash((array) ($from['event_trigger']['filters'] ?? [])) !== $this->hash((array) ($to['event_trigger']['filters'] ?? []))) {
+            return true;
         }
 
         return $this->guardrailsLoosened((array) ($from['guardrails'] ?? []), (array) ($to['guardrails'] ?? []));

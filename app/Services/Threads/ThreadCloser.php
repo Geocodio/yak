@@ -3,7 +3,9 @@
 namespace App\Services\Threads;
 
 use App\Enums\ThreadStatus;
+use App\Models\AutomationRun;
 use App\Models\Thread;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackBranchCleanup;
@@ -54,6 +56,15 @@ class ThreadCloser
             'close_reason' => $thread->close_reason === 'moved' ? 'moved' : $reason,
         ])->save();
         app(PublicTextChecks::class)->closeWaitingFor($thread);
+
+        // A run that waits for an answer ends when a person closes its thread instead of answering.
+        $askingRun = $thread->isRoot() && $thread->automation_run_id !== null
+            ? AutomationRun::query()->whereKey($thread->automation_run_id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
+            : null;
+
+        if ($askingRun !== null) {
+            app(AutomationOutcomes::class)->closedWithoutAnswer($askingRun);
+        }
 
         try {
             app(LiveActivities::class)->threadClosed($thread);
