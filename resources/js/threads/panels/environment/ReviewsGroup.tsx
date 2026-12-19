@@ -5,9 +5,9 @@ import { YakAvatar } from '@/components/brand/YakAvatar';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { initialsOfLogin, teammateText } from '@/components/threads/reviews/reviewWords';
 import type { PanelProps } from '@/threads/panels';
-import { TONE_DOT } from '@/threads/panels/review/ReviewParts';
+import { STATUS_DOT, statusWords } from '@/threads/panels/review/ReviewStatusParts';
 import { useReviewCodeActions } from '@/threads/panels/review/reviewFocus';
-import { statusLineOf, viewsOf, type ReviewView } from '@/threads/panels/review/reviewTab';
+import { viewsOf, type ReviewView } from '@/threads/panels/review/reviewTab';
 import { OverviewGroup } from './OverviewRow';
 
 /** Who said what: Yak's verdict, then each teammate's latest word. */
@@ -68,14 +68,14 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
             ) : (
                 <ul className="m-0 flex list-none flex-col gap-1 p-0">
                     {views.map((view) => {
-                        const line = statusLineOf(view);
+                        const { title, detail } = statusWords(view.status);
                         const { pullRequest } = view.review;
                         const content = (
                             <>
-                                <span aria-hidden className={cn('mt-1.5 size-2 flex-none rounded-pill', TONE_DOT[line.tone])} />
+                                <span aria-hidden className={cn('mt-1.5 size-2 flex-none rounded-pill', STATUS_DOT[view.status.tone])} />
                                 <span className="min-w-0 flex-1">
                                     <span className="block text-[13px] text-body">
-                                        <span className="font-mono text-[11.5px]">#{pullRequest.number}</span> · {line.words}
+                                        <span className="font-mono text-[11.5px]">#{pullRequest.number}</span> · {title}{detail !== null && <span className="text-muted"> · {detail}</span>}
                                     </span>
                                     {views.length === 1 && <Voices view={view} />}
                                 </span>
@@ -85,11 +85,11 @@ export function ReviewsGroup({ thread, reviews }: Pick<PanelProps, 'thread' | 'r
                         return (
                             <li key={pullRequest.url}>
                                 {actions === null ? (
-                                    <div className="flex items-start gap-2 py-1" data-testid={`review-line-${pullRequest.number}`} data-tone={line.tone}>
+                                    <div className="flex items-start gap-2 py-1" data-testid={`review-line-${pullRequest.number}`} data-tone={view.status.tone}>
                                         {content}
                                     </div>
                                 ) : (
-                                    <button type="button" onClick={() => actions.openReview({ number: pullRequest.number, repo: pullRequest.repo })} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-2 rounded-control px-2 py-1 text-left hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent" data-testid={`review-line-${pullRequest.number}`} data-tone={line.tone}>
+                                    <button type="button" onClick={() => actions.openReview({ number: pullRequest.number, repo: pullRequest.repo })} className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-start gap-2 rounded-control px-2 py-1 text-left hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-accent" data-testid={`review-line-${pullRequest.number}`} data-tone={view.status.tone}>
                                         {content}
                                     </button>
                                 )}

@@ -2,7 +2,7 @@ import { cn } from '@geocodio/console-ui';
 import { useAgents } from '@/threads/panels/agents/AgentsContext';
 import { agentsTabCount } from '@/threads/panels/agents/agentsState';
 import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
-import { countsOf, viewsOf } from '@/threads/panels/review/reviewTab';
+import { needsCount, viewsOf } from '@/threads/panels/review/reviewTab';
 import { phoneTabs, type PhoneTabId } from './dockState';
 
 type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; onSelect: (id: PhoneTabId) => void };
@@ -11,7 +11,7 @@ type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boole
 export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, onSelect }: Props) {
     const agents = useAgents();
     const agentsCount = agents === null ? 0 : agentsTabCount(agents.rows);
-    const decisions = viewsOf(useThreadReviews()).reduce((sum, view) => sum + countsOf(view.tab.items).decide, 0);
+    const decisions = needsCount(viewsOf(useThreadReviews()));
 
     return (
         <div role="tablist" aria-label="Thread views" className="flex shrink-0 overflow-x-auto border-b border-hair [scrollbar-width:none] lg:hidden" data-testid="thread-phone-tabs">

@@ -18,6 +18,8 @@ use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Stacks\StackListing;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -122,7 +124,7 @@ final class ThreadRequestStatus
      */
     public static function hasLaterRequestFailed(?TaskStatus $headStatus, ?TaskRun $latestRun): bool
     {
-        return $headStatus === TaskStatus::Success && $latestRun?->endedInError() === true && ! app(WalkthroughTurn::class)->isRecording($latestRun);
+        return $headStatus === TaskStatus::Success && $latestRun?->endedInError() === true && ! app(WalkthroughTurn::class)->isRecording($latestRun) && ! ReviewLoop::isFixTurn($latestRun);
     }
 
     private static function keyForOpenThread(Thread $thread): string
@@ -191,7 +193,7 @@ final class ThreadRequestStatus
             ->whereColumn('run.thread_id', 'threads.id')
             ->where('message.kind', TurnMessageKind::Prompt->value)
             ->where('message.source', WalkthroughTurn::SOURCE)
-            ->where('message.intent', WalkthroughTurn::INTENT)
+            ->whereIn('message.intent', [WalkthroughTurn::INTENT, ReviewAddressFlow::INTENT_ADDRESS])
             ->whereNotExists(fn ($later) => $later->from('task_runs as later')->selectRaw('1')->whereColumn('later.thread_id', 'run.thread_id')->whereColumn('later.id', '>', 'run.id')));
 
         return [

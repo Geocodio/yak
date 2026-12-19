@@ -11,7 +11,9 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadFamilyWork;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Sleep;
 
 /**
@@ -114,6 +116,8 @@ class PullRequestMerger
                 : $this->result($row, 'refused', ['reason' => $merge['message'] ?? 'GitHub refused the merge.', 'method' => $method]);
         }
 
+        // Only now: a merge GitHub refuses leaves Yak's work going.
+        rescue(fn () => $this->stopFixTurn($row, $user));
         $user->forceFill(['last_merge_method' => $method])->save();
 
         if ($row->pull_request_url !== null) {
@@ -123,6 +127,19 @@ class PullRequestMerger
         RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * A fix turn that runs now would push to a merged branch: it stops, and stays stopped for this person.
+     */
+    private function stopFixTurn(ThreadRepository $row, User $user): void
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $turn = $thread === null ? null : ThreadTurns::activeTurn($thread);
+
+        if ($thread !== null && ReviewLoop::isFixTurn($turn) && $row->review_fix_run_id === $turn?->id) {
+            app(ThreadTurns::class)->stop($thread, $user, pausesQueue: false);
+        }
     }
 
     /**

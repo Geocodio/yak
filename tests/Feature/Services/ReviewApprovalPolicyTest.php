@@ -9,6 +9,7 @@ use App\Enums\ThreadSource;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
+use App\Models\ReviewAddressRound;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -163,6 +164,23 @@ it('holds Yak commits on a pull request a person opened, even ones a person aske
         $test->pullRequestCommits[] = personAskedYakCommit(now()->subMinutes(5)->toIso8601String());
     }, now()->subDay()->toIso8601String()],
     'a commit with no date' => [fn () => YakTask::factory()->create(['pr_url' => POLICY_PR_URL, 'targets_external_pr' => true, 'author_user_id' => User::factory()->create()->id, 'created_at' => now()->subMinutes(10)]), ''],
+]);
+
+it('approves a pull request a person opened when Yak only pushed review fixes to it', function (array $shas, array $round, string $author, array $reasons) {
+    config(['yak.git_user_email' => 'yak@noreply.github.com']);
+    $this->livePullRequest['commits'] = 1 + count($shas);
+    $this->livePullRequest['user']['login'] = $author;
+    array_push($this->pullRequestCommits, ...array_map(fn (string $sha): array => ['sha' => $sha, ...personAskedYakCommit(now()->toIso8601String())], $shas));
+    ReviewAddressRound::factory()->create(['repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => POLICY_PR_URL, ...$round]);
+    fakePolicyClassifier();
+
+    expect(policyEvaluate(policyFiles(), policyReview(), ['author' => $author])['reasons'])->toBe($reasons);
+})->with([
+    'only review fixes' => [['f1', 'f2'], ['pushed_shas' => ['f1', 'f2']], 'alice', []],
+    'one other commit by Yak' => [['f1', 'x1'], ['pushed_shas' => ['f1']], 'alice', ['Yak wrote commits on this pull request.']],
+    'only the sha the agent gave' => [['f1'], ['sha' => 'f1', 'pushed_shas' => null], 'alice', ['Yak wrote commits on this pull request.']],
+    'fixes of another pull request' => [['f1'], ['pr_number' => 43, 'pushed_shas' => ['f1']], 'alice', ['Yak wrote commits on this pull request.']],
+    'a pull request Yak opened' => [['f1'], ['pushed_shas' => ['f1']], 'yak[bot]', ['Yak opened this pull request on its own.']],
 ]);
 
 it('holds when not every pull request commit could be read', function (callable $change) {

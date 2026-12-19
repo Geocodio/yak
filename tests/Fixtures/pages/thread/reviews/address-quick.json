@@ -684,6 +684,24 @@
                         "tone": "warn",
                         "mustFix": 0,
                         "activity": null
+                    },
+                    "status": {
+                        "key": "fixing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 3,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 3,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ],
@@ -828,7 +846,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:2",
@@ -860,7 +880,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:3",
@@ -892,7 +914,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         }
                     ],
                     "rounds": [
@@ -924,6 +948,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "fixing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 3,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 3,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -938,7 +980,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -969,7 +1011,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "24991e3f053d"
+                        "showKey": "40e4559d2c76"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -983,7 +1025,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e820471530f5"
+                        "showKey": "ebf359e6aae6"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -997,7 +1039,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c718691e0537"
+                        "showKey": "eca459e0b0dc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

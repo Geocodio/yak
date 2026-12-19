@@ -152,7 +152,7 @@ export type AttachmentData = {
 };
 
 /** A shared file Claude attached to a question, as context or to one option. */
-export type QuestionAttachmentData = { id: string; name: string; alt: string; kind: 'report' | 'image' | 'video' | 'csv' | 'pdf' | 'text' | 'file'; url: string; rawUrl: string };
+export type QuestionAttachmentData = { id: string; name: string; alt: string; kind: 'report' | 'image' | 'video' | 'csv' | 'pdf' | 'text' | 'file'; url: string; rawUrl: string; /** The file was deleted after it was attached. */ missing?: boolean };
 
 export type QuestionOptionData = { label: string; description: string; attachments: QuestionAttachmentData[]; previewHtml: string | null };
 

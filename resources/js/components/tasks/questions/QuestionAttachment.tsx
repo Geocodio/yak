@@ -11,6 +11,20 @@ const OPEN_BUTTON = 'border-hair bg-panel text-body hover:bg-panel-2 hover:opaci
 export function QuestionAttachment({ attachment, size }: { attachment: QuestionAttachmentData; size: 'context' | 'option' }) {
     const height = size === 'context' ? 'h-[320px]' : 'h-[280px]';
 
+    if (attachment.missing) {
+        return (
+            <figure className="m-0 flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="question-attachment" data-kind="missing">
+                <div className="flex h-24 items-center justify-center gap-3 bg-panel-2 text-muted">
+                    <FileIcon size={20} aria-hidden />
+                    <span className="truncate text-[13px]">File no longer available</span>
+                </div>
+                <figcaption className="border-t border-hair px-3 py-2">
+                    <span className="min-w-0 truncate text-[12.5px] font-medium text-body">{attachment.alt}</span>
+                </figcaption>
+            </figure>
+        );
+    }
+
     return (
         <figure className="m-0 flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-hair bg-panel" data-testid="question-attachment" data-kind={attachment.kind}>
             {attachment.kind === 'image' ? (

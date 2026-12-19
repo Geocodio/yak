@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * "Merge when checks pass" of the PR menu and the armed merge card: arm, cancel, and "Ask Yak to address it". None of
+ * "Merge when ready" of the PR menu and the armed merge card: arm, cancel, and "Ask Yak to address it". None of
  * them calls GitHub; the check runs in a queued job as the person who armed the merge.
  */
 class ArmedMergeController extends Controller
@@ -29,7 +29,7 @@ class ArmedMergeController extends Controller
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
         $method = $request->validated('method');
-        $armed = $armedMerges->arm($thread, $pullRequest, $user, (string) $request->validated('head_sha'), is_string($method) ? $method : null, 'menu');
+        $armed = $armedMerges->arm($thread, $pullRequest, $user, (string) $request->validated('head_sha'), is_string($method) ? $method : null, 'menu', $request->boolean('tells_only'));
 
         return response()->json(ArmedMergeData::for($armed), 201);
     }
@@ -59,7 +59,7 @@ class ArmedMergeController extends Controller
             return response()->json(['message' => $refusal->getMessage()], 422);
         }
 
-        $rearmed = $armedMerges->arm($thread, $pullRequest->refresh(), $user, null, $armed->method, $armed->source);
+        $rearmed = $armedMerges->arm($thread, $pullRequest->refresh(), $user, null, $armed->method, $armed->source, $armed->tells_only);
 
         return response()->json(ArmedMergeData::for($rearmed), 201);
     }
@@ -83,6 +83,10 @@ class ArmedMergeController extends Controller
             'behind' => "Bring {$pullRequest} up to date with its base branch.",
             default => "Make {$pullRequest} ready to merge.",
         };
+
+        if ($armed->tells_only) {
+            return "{$ask} Do not merge it: I asked to be told when it is ready.";
+        }
 
         return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }

@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
  * its context, those in an option's preview are that option's attachments. References are resolved to the
  * thread's shared files by name and removed from the text; a reference that matches no file is dropped.
  *
- * @phpstan-type QuestionAttachment array{id: string, name: string, alt: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', url: string, rawUrl: string}
+ * @phpstan-type QuestionAttachment array{id: string, name: string, alt: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', url: string, rawUrl: string, missing?: true}
  * @phpstan-type QuestionProp array{id: string, header: string, question: string, multiSelect: bool, context: list<QuestionAttachment>, options: list<array{label: string, description: string, attachments: list<QuestionAttachment>, previewHtml: string|null}>}
  */
 class ThreadQuestionData
@@ -80,7 +80,7 @@ class ThreadQuestionData
      * @param  list<string>  $names
      * @return Collection<string, Artifact>
      */
-    private static function sharedFiles(YakTask $task, array $names): Collection
+    public static function sharedFiles(YakTask $task, array $names): Collection
     {
         if ($names === []) {
             return collect();
@@ -114,16 +114,24 @@ class ThreadQuestionData
                 continue;
             }
 
-            $attachments[] = [
-                'id' => (string) $file->public_id,
-                'name' => $file->filename,
-                'alt' => $reference['alt'] !== '' ? $reference['alt'] : $file->filename,
-                'kind' => $file->sharedKind(),
-                'url' => route('shared-files.show', ['publicId' => $file->public_id]),
-                'rawUrl' => route('shared-files.raw', ['publicId' => $file->public_id]),
-            ];
+            $attachments[] = self::attachment($file, $reference['alt']);
         }
 
         return $attachments;
+    }
+
+    /**
+     * @return QuestionAttachment
+     */
+    public static function attachment(Artifact $file, string $alt): array
+    {
+        return [
+            'id' => (string) $file->public_id,
+            'name' => $file->filename,
+            'alt' => $alt !== '' ? $alt : $file->filename,
+            'kind' => $file->sharedKind(),
+            'url' => route('shared-files.show', ['publicId' => $file->public_id]),
+            'rawUrl' => route('shared-files.raw', ['publicId' => $file->public_id]),
+        ];
     }
 }

@@ -1,15 +1,12 @@
 import { cn } from '@geocodio/console-ui';
-import { Check, ChevronRight, CircleAlert, CircleHelp, CircleMinus, FileText, Loader2, TriangleAlert } from 'lucide-react';
+import { Check, ChevronRight, CircleAlert, CircleHelp, FileText, Loader2, Minus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { codeParts } from '@/components/threads/reviews/reviewWords';
 import { show as diffFile } from '@/routes/threads/diff/files';
 import type { ThreadDiffFilePatch, ThreadDiffSummary } from '@/types/thread-changes';
 import { useJson } from '../useJson';
-import { excerptFromPatch, type Mark, type Tone } from './reviewTab';
-
-export const TONE_TEXT: Record<Tone, string> = { accent: 'text-accent-text', info: 'text-info', ok: 'text-ok', warn: 'text-warn', fail: 'text-fail', muted: 'text-muted' };
-export const TONE_DOT: Record<Tone, string> = { accent: 'bg-accent', info: 'bg-info', ok: 'bg-ok', warn: 'bg-warn', fail: 'bg-fail', muted: 'bg-hair-strong' };
+import { excerptFromPatch, type Mark } from './reviewTab';
 
 /** A small help icon whose tooltip holds the technical detail: an error code, a cause, a time. */
 export function HelpTip({ title, text, testId }: { title: string; text: ReactNode; testId?: string }) {
@@ -41,6 +38,21 @@ export function ErrorLine({ children, tip, actions, testId }: { children: ReactN
     );
 }
 
+/** The server's own reason in a refused request that came back as JSON. */
+function refusalIn({ status, data }: { status: number; data?: unknown }): string | null {
+    if (status !== 422) {
+        return null;
+    }
+
+    try {
+        const { message } = (typeof data === 'string' ? JSON.parse(data) : data) as { message?: unknown };
+
+        return typeof message === 'string' ? message : null;
+    } catch {
+        return null;
+    }
+}
+
 /** Visit callbacks that turn any failure into one short reason for an `ErrorLine`, instead of the page's error dialog. */
 export function failureOptions(onFail: (reason: { title: string; text: string }) => void) {
     return {
@@ -50,35 +62,26 @@ export function failureOptions(onFail: (reason: { title: string; text: string })
 
             return false;
         },
-        onHttpException: (response: { status: number }) => {
-            onFail({ title: `Server error ${response.status}`, text: 'Nothing changed on the pull request.' });
+        onHttpException: (response: { status: number; data?: unknown }) => {
+            onFail({ title: `Server error ${response.status}`, text: refusalIn(response) ?? 'Nothing changed on the pull request.' });
 
             return false;
         },
     };
 }
 
-/** The one status mark of an item, in a fixed 16px column: a dot, a ring, a check, a dash or a warning. */
-export function StatusMark({ mark, label }: { mark: Mark; label?: string }) {
-    const shown = (() => {
-        switch (mark) {
-            case 'decide':
-                return <span className="block size-2 rounded-pill bg-accent" />;
-            case 'idle':
-                return <span className="block size-2 rounded-pill bg-hair-strong" />;
-            case 'ring':
-                return <span className="block size-2 rounded-pill border-[1.5px] border-info" />;
-            case 'check':
-                return <Check size={12} strokeWidth={2.5} className="text-ok" />;
-            case 'dash':
-                return <CircleMinus size={12} className="text-faint" />;
-            case 'warn':
-                return <TriangleAlert size={12} className="text-warn" />;
-        }
-    })();
+/** The one mark of an item, in a fixed 16px column and the colour of the text around it: a dot, a ring, a spinner, a check or a dash. */
+export function StatusMark({ mark }: { mark: Mark }) {
+    const shown = {
+        dot: <span className="block size-2 rounded-pill bg-current" />,
+        ring: <span className="block size-[11px] rounded-pill border-[1.5px] border-current" />,
+        spin: <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />,
+        check: <Check size={14} />,
+        dash: <Minus size={14} />,
+    }[mark];
 
     return (
-        <span className="inline-grid size-4 shrink-0 place-items-center" aria-hidden={label === undefined} aria-label={label} role={label === undefined ? undefined : 'img'} data-mark={mark}>
+        <span className="inline-grid size-4 shrink-0 place-items-center" aria-hidden data-mark={mark}>
             {shown}
         </span>
     );
@@ -115,19 +118,6 @@ export function Disclosure({ label, aux, children, isOpenAtFirst = false, testId
                 {aux !== undefined && <span className="text-[12.5px] whitespace-nowrap text-muted">{aux}</span>}
             </div>
             {isOpen && <div className="pb-4 pl-6">{children}</div>}
-        </div>
-    );
-}
-
-/** One quiet status line with a mark: what is true of the item now, and a second line of why. */
-export function StatusLine({ mark, title, detail, testId }: { mark: Mark | 'check'; title: ReactNode; detail?: ReactNode; testId: string }) {
-    return (
-        <div className="mt-4 grid grid-cols-[16px_1fr] gap-x-2 text-[13.5px] leading-5" data-testid={testId}>
-            <span className="grid h-5 place-items-center">
-                <StatusMark mark={mark} />
-            </span>
-            <span className="text-body">{title}</span>
-            {detail !== undefined && detail !== null && detail !== '' && <span className="col-start-2 text-[12.5px] leading-[18px] text-muted">{detail}</span>}
         </div>
     );
 }

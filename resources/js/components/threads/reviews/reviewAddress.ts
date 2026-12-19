@@ -1,6 +1,6 @@
 import type { AddressRound, AddressStep } from '@/types/reviews';
 
-/** The recommended option of every current step nobody answered yet, as the answers "Take all" saves. */
+/** The recommended option of every current step nobody answered yet, as the answers "Use all recommendations" sends. */
 export function recommendedAnswers(steps: AddressStep[]): { count: number; answers: Record<string, { choices: string[]; other: string | null }> } {
     const answers: Record<string, { choices: string[]; other: string | null }> = {};
 

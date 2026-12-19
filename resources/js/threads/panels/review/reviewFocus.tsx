@@ -9,8 +9,7 @@ export type ReviewFocus = { id: number; pullRequest: ReviewPullRequestRef; view:
 
 /**
  * A request to open the Review tab on a pull request, and on one thing in it: an item (`finding:12`, `thread:3`), a
- * round (`round:r2`), the commits between two rounds (`compare:r1:r2`) or the ready-to-merge list (`ready`). A new `id`
- * asks again.
+ * round (`round:r2`) or the commits between two rounds (`compare:r1:r2`). A new `id` asks again.
  */
 export type ReviewTarget = { id: number; pullRequest: ReviewPullRequestRef | null; select: string | null };
 
@@ -19,6 +18,8 @@ export type ReviewCodeActions = {
     openReview: (pullRequest: ReviewPullRequestRef | null, select?: string | null) => void;
     openFinding: (pullRequest: ReviewPullRequestRef, findingId: number) => void;
     openRange: (pullRequest: ReviewPullRequestRef) => void;
+    /** The header menu that merges; null where the page shows none, and Merge leads to GitHub. */
+    mergeMenuId: string | null;
 };
 
 const ReviewCodeContext = createContext<ReviewCodeActions | null>(null);

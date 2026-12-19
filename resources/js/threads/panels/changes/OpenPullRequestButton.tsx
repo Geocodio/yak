@@ -7,14 +7,15 @@ import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/acti
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
 import { Spinner } from '@/components/threads/header/merge/ui';
-import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
 import { PrivatePublishGate } from '@/components/threads/share/PrivatePublishGate';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { store } from '@/routes/threads/pull-request';
 import { show as showPullRequests } from '@/routes/threads/pull-requests';
+import { useReviewCodeActions } from '@/threads/panels/review/reviewFocus';
+import { ReviewStatusChip } from '@/threads/panels/review/ReviewStatusParts';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { PUBLIC_PULL_REQUEST_LABEL, usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
-import type { ReviewGlyph } from '@/types/reviews';
+import type { PullRequestReview } from '@/types/reviews';
 import type { ThreadData } from '@/types/threads';
 
 const REQUEST_TEXT = 'Record a walkthrough video and screenshots of this change.';
@@ -118,24 +119,50 @@ export function OpenPullRequestButton({ thread, publishWarning, variant = 'prima
     );
 }
 
+/**
+ * The pull request in the header. With a review it says where the review stands and opens the Review tab; without one it
+ * says the pull request's own state and leads to GitHub.
+ */
+export function PullRequestPill({ pullRequest, review, className }: { pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; review: PullRequestReview | null; className: string }) {
+    const codeActions = useReviewCodeActions();
+    const state = pullRequest.state ?? 'open';
+    const status = state !== 'open' || review === null || ['off', 'skipped', 'merged', 'closed'].includes(review.status.key) ? null : review.status;
+    const shape = `inline-flex h-8 shrink-0 items-center gap-2 border border-hair bg-panel text-[13px] font-medium text-body hover:bg-panel-2 ${status === null ? 'px-3' : 'pr-1 pl-2.5'} ${className}`;
+
+    if (status !== null && codeActions !== null) {
+        return (
+            <button type="button" onClick={() => codeActions.openReview({ number: pullRequest.number, repo: review?.pullRequest.repo ?? '' })} className={`${shape} cursor-pointer`} data-testid="thread-header-pr">
+                #{pullRequest.number}
+                <ReviewStatusChip status={status} testId="thread-header-pr-review" />
+            </button>
+        );
+    }
+
+    return (
+        <a href={pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid="thread-header-pr">
+            {status === null && (state === 'open' ? <span aria-hidden className="size-1.5 shrink-0 rounded-pill bg-ok" /> : <GitPullRequest size={13} aria-hidden className={state === 'merged' ? 'text-merged' : undefined} />)}
+            #{pullRequest.number}
+            {status === null ? (
+                <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${state === 'merged' ? 'text-merged' : state === 'closed' ? 'text-muted' : 'text-ok lg:@max-[50rem]:sr-only'}`} data-testid="thread-header-pr-state">
+                    {state === 'merged' ? 'Merged' : state === 'closed' ? 'Closed' : 'Open'}
+                </span>
+            ) : (
+                <ReviewStatusChip status={status} testId="thread-header-pr-review" />
+            )}
+        </a>
+    );
+}
+
 /** The header action once a PR exists: the PR link, and the arrow that opens the menu to merge, draft, record a walkthrough or open it on GitHub. */
-export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; /** The review of the pull request, as one chip. */ review?: ReviewGlyph | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
+export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === MENU_ID;
     const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
-    const state = pullRequest.state ?? 'open';
     const prefetch = () => void prefetchJson(showPullRequests.url(thread.id));
 
     return (
         <span className="inline-flex" data-testid="view-pull-request-split">
-            <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-l-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
-                {state === 'open' ? <span aria-hidden className="size-1.5 shrink-0 rounded-pill bg-ok" /> : <GitPullRequest size={13} aria-hidden className={state === 'merged' ? 'text-merged' : undefined} />}
-                #{pullRequest.number}
-                <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${state === 'merged' ? 'text-merged' : state === 'closed' ? 'text-muted' : 'text-ok lg:@max-[50rem]:sr-only'}`} data-testid="thread-header-pr-state">
-                    {state === 'merged' ? 'Merged' : state === 'closed' ? 'Closed' : 'Open'}
-                </span>
-                <ReviewGlyphChip glyph={review} testId="thread-header-pr-review" />
-            </a>
+            <PullRequestPill pullRequest={pullRequest} review={review} className="rounded-l-[8px]" />
             <Popover.Root open={isOpenMenu} onOpenChange={(open) => flow.setOpenMenu(open ? MENU_ID : null)}>
                 <Popover.Trigger
                     aria-label="Pull request actions"

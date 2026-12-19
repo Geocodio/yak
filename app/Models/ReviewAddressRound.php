@@ -26,6 +26,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int $skipped_count
  * @property int $open_count
  * @property list<string>|null $teammates the logins to ask again
+ * @property list<string>|null $pushed_shas the commits the server saw the turn push, read from GitHub
  * @property CarbonImmutable|null $rerequested_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
@@ -45,6 +46,7 @@ class ReviewAddressRound extends Model
         return [
             'tests_passed' => 'boolean',
             'teammates' => 'array',
+            'pushed_shas' => 'array',
             'rerequested_at' => 'datetime',
         ];
     }

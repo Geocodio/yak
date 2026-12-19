@@ -12,9 +12,9 @@ use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\Repository;
+use App\Models\ReviewAddressRound;
 use App\Support\ApprovalFloor;
 use App\Support\PathMatcher;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 
 class ReviewApprovalPolicy
@@ -92,7 +92,7 @@ class ReviewApprovalPolicy
         $liveAuthor = (string) ($live['user']['login'] ?? '');
         $hold = $this->authorHold($repository->github_full_name, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, (string) ($metadata['author'] ?? ''))
             ?? $this->pullRequestStateHold($live)
-            ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $live['commits'] ?? null);
+            ?? $this->yakCommitHold($github, $repository, (int) ($metadata['pr_number'] ?? 0), $liveAuthor, $live['commits'] ?? null);
         if ($hold !== null) {
             return [$hold];
         }
@@ -253,15 +253,15 @@ class ReviewApprovalPolicy
     }
 
     /**
-     * Yak never approves code it wrote on its own: a commit Yak wrote or
-     * co-authored on someone else's pull request needs a person's approval.
-     * A pull request a person asked Yak for is skipped before this check, and
-     * Yak commits a person asked for on their own pull request count as theirs.
+     * Yak never approves code it wrote, except its fixes for review findings on
+     * a pull request a person opened: the commits the server saw a fix turn push
+     * ({@see ReviewAddressRound::$pushed_shas}). Any other commit Yak wrote or
+     * co-authored needs a person's approval, whoever asked for it.
      * Fails closed unless every commit was read: the listing throws on a
      * GitHub error, and its count must match the live pull request's
      * commit count.
      */
-    private function yakCommitHold(AppService $github, Repository $repository, int $prNumber, mixed $liveCommitCount): ?string
+    private function yakCommitHold(AppService $github, Repository $repository, int $prNumber, string $author, mixed $liveCommitCount): ?string
     {
         try {
             $commits = $github->listPullRequestCommits((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $prNumber);
@@ -275,7 +275,9 @@ class ReviewApprovalPolicy
 
         $botLogin = $github->appBotLogin();
         $yakEmail = strtolower((string) config('yak.git_user_email'));
-        $yakCommitTimes = [];
+        $reviewFixes = YakPullRequests::isYaks($repository->github_full_name, $prNumber, $author)
+            ? []
+            : ReviewAddressRound::query()->where('repo', $repository->slug)->where('pr_number', $prNumber)->pluck('pushed_shas')->flatten()->filter()->all();
 
         foreach ($commits as $commit) {
             $isYakCommit = strcasecmp((string) ($commit['author']['login'] ?? ''), $botLogin) === 0
@@ -283,15 +285,9 @@ class ReviewApprovalPolicy
                 || strtolower((string) ($commit['commit']['committer']['email'] ?? '')) === $yakEmail
                 || str_contains(strtolower((string) ($commit['commit']['message'] ?? '')), "co-authored-by: yak <{$yakEmail}>");
 
-            if ($isYakCommit) {
-                $date = $commit['commit']['committer']['date'] ?? null;
-                $yakCommitTimes[] = is_string($date) && $date !== '' ? Carbon::parse($date) : null;
+            if ($isYakCommit && ! in_array($commit['sha'] ?? null, $reviewFixes, true)) {
+                return 'Yak wrote commits on this pull request.';
             }
-        }
-
-        // A person who asked for Yak's commits does not change that: Yak never approves its own work.
-        if ($yakCommitTimes !== []) {
-            return 'Yak wrote commits on this pull request.';
         }
 
         return null;

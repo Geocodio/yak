@@ -7,7 +7,7 @@
             "user": {
                 "id": 2,
                 "name": "Priya Shah",
-                "email": "noelia.hickle@example.org",
+                "email": "price.homenick@example.com",
                 "initials": "PS",
                 "isAdmin": false
             }
@@ -144,7 +144,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "doloribus-ab-similique",
+            "name": "itaque-non-enim-enim",
             "title": "Add team invites",
             "repo": "acme/app",
             "kind": "general",
@@ -237,7 +237,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "Team account",
+            "accountName": "Prof.'s account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -265,7 +265,7 @@
                 "decision": null,
                 "channelCard": null,
                 "uuid": null,
-                "text": "Molestias sapiente eligendi consequuntur et ea.",
+                "text": "Quae ut sit illo facilis accusamus.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
                 "via": {
@@ -294,7 +294,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
-                "bodyHtml": "<p>Molestias sapiente eligendi consequuntur et ea.</p>\n",
+                "bodyHtml": "<p>Quae ut sit illo facilis accusamus.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             }
@@ -374,7 +374,7 @@
                     "older": []
                 }
             ],
-            "accountName": "Team account",
+            "accountName": "Prof.'s account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -453,7 +453,7 @@
             "moveTargets": [
                 "acme/customer-notifications",
                 "acme/docs",
-                "saepe-ullam"
+                "repudiandae-velit"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -715,7 +715,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -746,6 +764,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -760,7 +796,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -805,7 +841,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "a3186e775b1e"
+                        "showKey": "4e2c467499b9"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -822,10 +858,10 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "Team account",
+                "name": "Prof.'s account",
                 "kind": "setup_token",
                 "isYours": false,
-                "ownerName": "Travon Dickens",
+                "ownerName": "Prof. Julianne Roberts",
                 "isShared": true
             },
             "model": "sonnet",
@@ -961,7 +997,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "Team account",
+            "parentAccountName": "Prof.'s account",
             "usage": {
                 "turnCount": 2,
                 "costUsd": 0,
@@ -972,7 +1008,7 @@
                 {
                     "id": 1,
                     "fromName": "docs",
-                    "toName": "doloribus-ab-similique",
+                    "toName": "itaque-non-enim-enim",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:30:00+00:00"

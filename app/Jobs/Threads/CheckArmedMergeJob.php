@@ -2,12 +2,16 @@
 
 namespace App\Jobs\Threads;
 
+use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\GitHubAsPerson;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
+use App\Http\Resources\ReviewStatusData;
 use App\Models\ArmedMerge;
 use App\Models\Repository;
+use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
+use App\Models\ThreadRepository;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 use App\Services\Threads\ThreadTurns;
@@ -22,11 +26,16 @@ use Illuminate\Support\Facades\Cache;
  *
  * 1. closed or merged elsewhere, or armed more than a day ago: cancelled
  * 2. waiting for a push: pins to the new head once it moved, or to the same head when the turn ended without a push
- * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused
+ * 3. a comment or a review after the merge was armed, or a head other than the pinned one: paused. While Yak fixes
+ *    review feedback, its own replies, reviews and fix commits do not pause it, and the merge waits until the review
+ *    is done
  * 4. a failing check, changes requested, conflicts, a branch behind its base, a draft: held
  * 5. checks still running (every check when the base requires none), or no check yet in the first minutes: waits
  * 6. checks done and an approval still required, or another block GitHub keeps: held
- * 7. otherwise merges the pinned commit through {@see PullRequestMerger}, the code of the Merge button
+ * 7. otherwise merges the pinned commit through {@see PullRequestMerger}, the code of the Merge button. When Yak
+ *    pushed fixes since the person saw the pinned commit, it does not merge: it says the pull request is ready and
+ *    ends (`cancelled`, `ready`), so the person looks at the fixes first. A merge that only tells always ends that way,
+ *    and new comments and commits do not pause it
  *
  * Webhooks queue it when something changes on the pull request; `yak:armed-merges:check` queues it every minute.
  */
@@ -73,6 +82,8 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
+        $isReviewLoopMerge = $this->isReviewLoopMerge($armed, $row);
+
         try {
             $state = $github->pullRequest($user, Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
         } catch (GitHubNeedsToken) {
@@ -100,18 +111,33 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         $since = CarbonImmutable::instance($armed->armed_at);
-        $newActivity = array_values(array_filter($state['activity'], fn (array $item): bool => CarbonImmutable::parse($item['at'])->gt($since)));
+        $reviewStatus = $isReviewLoopMerge ? ReviewStatusData::for($row->refresh()) : null;
+        $yakLogin = $reviewStatus === null ? null : app(AppService::class)->knownAppBotLogin();
+        $newActivity = array_values(array_filter($state['activity'], fn (array $item): bool => CarbonImmutable::parse($item['at'])->gt($since) && ($yakLogin === null || strcasecmp($item['author'], $yakLogin) !== 0)));
 
-        if ($newActivity !== []) {
+        if ($newActivity !== [] && ! $armed->tells_only) {
             $latest = $newActivity[count($newActivity) - 1];
             $armedMerges->move($armed, 'paused', $latest['kind'], ['author' => $latest['author'], 'excerpt' => $latest['excerpt'], 'url' => $latest['url'], 'reviewState' => $latest['reviewState'], 'count' => count($newActivity)]);
 
             return;
         }
 
-        if ($state['headSha'] !== $armed->head_sha) {
+        // Which commits are the fix turn's is stored when it ends, so a new head is judged only after that.
+        if ($state['headSha'] !== $armed->head_sha && ! $armed->tells_only && ThreadRepository::query()->where('pull_request_url', $row->pull_request_url)->whereNotNull('review_fix_run_id')->exists()) {
+            return;
+        }
+
+        if ($state['headSha'] !== $armed->head_sha && ! $armed->tells_only && ($reviewStatus === null || ! $this->isOnlyReviewFixesSince($armed, $row))) {
             $armedMerges->move($armed, 'paused', 'commit', ['fromSha' => $armed->head_sha, 'toSha' => $state['headSha']]);
 
+            return;
+        }
+
+        // Yak still works on the review, or a person must answer or act: the merge waits for it. Where Yak reviews
+        // nothing, a person who only wants to be told waits for the checks alone.
+        $isUnreviewed = $reviewStatus !== null && $reviewStatus['at'] === null && in_array($reviewStatus['key'], ['off', 'skipped', 'not_reviewed', 'unreviewed_commits'], true);
+
+        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], ['ready', 'reviewed'], true) && ! ($armed->tells_only && $isUnreviewed)) {
             return;
         }
 
@@ -130,6 +156,12 @@ class CheckArmedMergeJob implements ShouldQueue
         // Checks are done; an approval that GitHub still requires does not come by waiting.
         if ($state['reviewDecision'] === 'REVIEW_REQUIRED') {
             $armedMerges->move($armed, 'held', 'approval_needed', ['approvals' => $state['approvals'], 'required' => $state['requiredApprovals']]);
+
+            return;
+        }
+
+        if ($armed->tells_only || $state['headSha'] !== $armed->head_sha) {
+            $armedMerges->move($armed, 'cancelled', 'ready', ['sha' => $state['headSha']]);
 
             return;
         }
@@ -158,6 +190,52 @@ class CheckArmedMergeJob implements ShouldQueue
         if ($lasting !== []) {
             $armedMerges->move($armed, 'held', 'blocked', ['blockers' => array_map(fn (array $blocker): string => $blocker['label'], $lasting)]);
         }
+    }
+
+    /**
+     * Whether Yak's review loop is part of this merge: it works on the pull request now, it will review the new commits
+     * after the quiet time, a person must answer it, or a
+     * fix turn pushed since the merge was armed. Once it is, it stays so: a fix turn that fails or stops must not let
+     * the merge through. Without a loop only the checks and GitHub's rules count.
+     */
+    private function isReviewLoopMerge(ArmedMerge $armed, ThreadRepository $row): bool
+    {
+        if ($armed->waits_for_review || $armed->tells_only) {
+            return true;
+        }
+
+        $status = ReviewStatusData::for($row);
+        $isPart = $status['tone'] === 'work' || ($status['key'] === 'unreviewed_commits' && $status['at'] !== null) || $status['hasOpenQuestion'] || ReviewAddressRound::query()->where('pr_url', $row->pull_request_url)->where('created_at', '>=', $armed->armed_at->startOfSecond())->exists();
+
+        if ($isPart) {
+            $armed->forceFill(['waits_for_review' => true])->save();
+        }
+
+        return $isPart;
+    }
+
+    /**
+     * Whether every commit after the one the person saw is one a fix turn pushed, read from GitHub. Fails closed: a
+     * commit list that cannot be read, or one without the pinned commit, says no.
+     */
+    private function isOnlyReviewFixesSince(ArmedMerge $armed, ThreadRepository $row): bool
+    {
+        $pushed = ReviewAddressRound::query()->where('pr_url', $row->pull_request_url)->pluck('pushed_shas')->flatten()->filter()->all();
+
+        if ($pushed === []) {
+            return false;
+        }
+
+        try {
+            $commits = app(AppService::class)->listPullRequestCommits((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        $shas = array_column($commits, 'sha');
+        $seen = array_search($armed->head_sha, $shas, true);
+
+        return $seen !== false && array_all(array_slice($shas, $seen + 1), fn (string $sha): bool => in_array($sha, $pushed, true));
     }
 
     /**

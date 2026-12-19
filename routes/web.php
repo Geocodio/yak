@@ -596,9 +596,6 @@ Route::middleware(['auth'])->group(function () {
         ->where(['number' => '[0-9]+']);
     Route::post('threads/{thread}/reviews/address', [ThreadReviewAddressController::class, 'address'])
         ->name('threads.reviews.address');
-    Route::post('threads/{thread}/reviews/{number}/apply', [ThreadReviewAddressController::class, 'apply'])
-        ->name('threads.reviews.apply')
-        ->where(['number' => '[0-9]+']);
     Route::post('threads/{thread}/reviews/{number}/once', [ThreadReviewAddressController::class, 'once'])
         ->name('threads.reviews.once')
         ->where(['number' => '[0-9]+']);
@@ -611,6 +608,10 @@ Route::middleware(['auth'])->group(function () {
     Route::put('threads/{thread}/review-questions/{card}/draft', [ThreadReviewAddressController::class, 'draft'])
         ->name('threads.review-questions.draft')
         ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
+        ->name('threads.review-items');
+    Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
+        ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
         ->name('threads.review-items.take-off')
         ->where(['item' => '[0-9]+']);

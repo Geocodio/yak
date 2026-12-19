@@ -104,7 +104,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "r1epsw4v",
+                            "id": "1290wf8d",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "step": null,
@@ -163,7 +163,7 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "dvcmme2b",
+                            "id": "z7n5wnjd",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "step": null,
@@ -752,7 +752,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "r1epsw4v",
+                    "id": "1290wf8d",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -762,7 +762,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "dvcmme2b",
+                    "id": "z7n5wnjd",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -796,7 +796,7 @@
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "r1epsw4v",
+                    "threadId": "1290wf8d",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -850,7 +850,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "dvcmme2b",
+                    "threadId": "z7n5wnjd",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -1010,6 +1010,24 @@
                         "tone": "fail",
                         "mustFix": 0,
                         "activity": null
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 },
                 {
@@ -1055,7 +1073,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 },
                 {
                     "pullRequest": {
@@ -1104,6 +1140,24 @@
                         "tone": null,
                         "mustFix": 0,
                         "activity": "running"
+                    },
+                    "status": {
+                        "key": "reviewing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ],
@@ -1194,6 +1248,24 @@
                         "state": "passed",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "ready",
+                        "tone": "good",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 },
                 {
@@ -1207,6 +1279,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 },
                 {
@@ -1220,6 +1310,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "reviewing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -1234,7 +1342,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1265,7 +1373,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "816f31695c90"
+                        "showKey": "99910ee9f932"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1279,7 +1387,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "830f50e34f7f"
+                        "showKey": "6285f2d54586"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1293,7 +1401,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "befbd0d38636"
+                        "showKey": "64b186a7d83f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1307,7 +1415,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "32178fff80b5"
+                        "showKey": "5e625dd6093a"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1321,7 +1429,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "bcc2f21561e1"
+                        "showKey": "053da4517133"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1335,7 +1443,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "bcc2f21561e1"
+                        "showKey": "053da4517133"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1349,7 +1457,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "9f2d8b6d44db"
+                        "showKey": "d781fee95ebe"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1403,7 +1511,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "r1epsw4v",
+                    "id": "1290wf8d",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1423,7 +1531,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "dvcmme2b",
+                    "id": "z7n5wnjd",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",

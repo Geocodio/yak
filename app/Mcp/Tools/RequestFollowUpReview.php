@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('request_follow_up_review')]
-#[Description('Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts the replies on Yak\'s own review threads, starts the next review round and asks the teammates who requested changes to look again at the right time. Give the pushed `sha` and whether the tests passed.')]
+#[Description('Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts "Fixed in <sha>" on Yak\'s review threads and on the teammates\' threads you fixed, starts the next review and asks the teammates who requested changes to look again. A won\'t-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.')]
 class RequestFollowUpReview extends ReviewTool
 {
     /**
@@ -46,8 +46,6 @@ class RequestFollowUpReview extends ReviewTool
         $testsPassed = $request->get('tests_passed');
         $round = $this->rounds->finish($thread, ThreadTurns::activeTurn($thread), $caller->person, $row, is_string($sha) && $sha !== '' ? $sha : null, is_bool($testsPassed) ? $testsPassed : null);
 
-        return Response::text($round->state === 'skipped'
-            ? "Every fix on #{$number} was Yak's own suggestion applied as written, so no new review round runs. The replies post and the teammates who asked for changes are asked again."
-            : "The replies post and the next review round of #{$number} starts. End your turn; a second address turn needs a person's click.");
+        return Response::text("The replies post and the next review round of #{$number} starts. End your turn.");
     }
 }

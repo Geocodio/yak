@@ -5,13 +5,15 @@ namespace App\Http\Controllers\Threads;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Threads\Reviews\AddressReviewRequest;
-use App\Http\Requests\Threads\Reviews\ApplyReviewFixesRequest;
 use App\Http\Requests\Threads\Reviews\PostReviewReplyRequest;
+use App\Http\Requests\Threads\Reviews\ReviewItemActionRequest;
+use App\Http\Requests\Threads\Reviews\ReviewLoopActionRequest;
 use App\Http\Requests\Threads\Reviews\ReviewPullRequestOnceRequest;
 use App\Http\Requests\Threads\Reviews\SaveReviewDraftRequest;
 use App\Http\Requests\Threads\Reviews\SendReviewAnswersRequest;
 use App\Http\Requests\Threads\Reviews\TakeOffReviewItemRequest;
 use App\Http\Requests\Threads\Reviews\UpdateReviewReplyRequest;
+use App\Jobs\Threads\DismissReviewItemJob;
 use App\Jobs\Threads\PostReviewReplyJob;
 use App\Jobs\Threads\ResumeDeepReviewJob;
 use App\Jobs\Threads\ReviewPullRequestOnceJob;
@@ -19,10 +21,13 @@ use App\Models\ActionRun;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
@@ -43,15 +48,6 @@ class ThreadReviewAddressController extends Controller
         $number = $request->validated('number');
 
         return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is addressing the review feedback.');
-    }
-
-    public function apply(ApplyReviewFixesRequest $request, Thread $thread, int $number, ReviewAddressFlow $flow): RedirectResponse
-    {
-        return $this->attempt(function () use ($request, $thread, $number, $flow): string {
-            $flow->apply($thread, $this->person(), $number, $request->validated('repo'), array_values(array_map(intval(...), (array) $request->validated('findings'))));
-
-            return 'Yak is applying the fixes.';
-        });
     }
 
     /**
@@ -75,12 +71,76 @@ class ThreadReviewAddressController extends Controller
         $this->guard($thread, $card->thread_id);
 
         try {
-            $cards->send($thread, $card, $this->person(), (int) $request->validated('version'));
+            $cards->send($thread, $card, $this->person(), (int) $request->validated('version'), $request->validated('steps'));
         } catch (ThreadActionRefused $refusal) {
             return back()->withErrors(['answers' => $refusal->getMessage()]);
         }
 
         return back()->with('success', 'Answers sent.');
+    }
+
+    /**
+     * A person's press on one review item. It writes rows and wakes the loop; GitHub work waits for a job.
+     */
+    public function item(ReviewItemActionRequest $request, Thread $thread, ReviewAddressItems $items, ReviewLoop $loop): RedirectResponse
+    {
+        $row = $this->pullRequest($thread, $request->validated('repo'), (int) $request->validated('number'), $items);
+        $url = (string) $row['pullRequest']['url'];
+        // A main thread also shows the pull requests of its sub-threads; the press belongs to the one that fixes it.
+        $holder = Thread::query()->withoutGlobalScopes()->findOrFail((int) $row['threadId']);
+        $key = (string) $request->validated('key');
+        $person = $this->person();
+
+        match ($action = (string) $request->validated('action')) {
+            'undo' => $items->undo($holder, $key),
+            'dismiss' => $this->dismiss($items->dismiss($holder, $person, $url, $key)),
+            default => $items->request($holder, $person, $url, $key, match ($action) {
+                'option' => 'option:' . $request->validated('option'),
+                'revert' => 'revert',
+                default => 'fix',
+            }),
+        };
+
+        match ($action) {
+            'undo' => null,
+            'dismiss' => $loop->itemDismissed($url),
+            default => $loop->personActed($url),
+        };
+
+        return back()->with('success', $action === 'undo' ? 'Request taken back.' : 'Yak will take it up.');
+    }
+
+    /**
+     * A press on a whole pull request: Fix everything, Continue or Review again.
+     */
+    public function loop(ReviewLoopActionRequest $request, Thread $thread, ReviewAddressItems $items, ReviewLoopActions $actions): RedirectResponse
+    {
+        $row = $this->pullRequest($thread, $request->validated('repo'), (int) $request->validated('number'), $items);
+        $holder = Thread::query()->withoutGlobalScopes()->findOrFail((int) $row['threadId']);
+        $held = ThreadRepository::query()->where('thread_id', $holder->id)->where('pull_request_url', $row['pullRequest']['url'])->firstOrFail();
+
+        /** @var 'fix_all'|'continue'|'review' $action */
+        $action = $request->validated('action');
+        $actions->run($holder, $held, $action);
+
+        return back()->with('success', 'Done.');
+    }
+
+    private function dismiss(ReviewAddressItem $item): void
+    {
+        if ($item->kind === ReviewAddressItem::KIND_FINDING) {
+            DismissReviewItemJob::dispatch($item->id);
+        }
+    }
+
+    /**
+     * The pull request of the thread the press is about: one it holds as primary.
+     *
+     * @return array<string, mixed>
+     */
+    private function pullRequest(Thread $thread, string $repo, int $number, ReviewAddressItems $items): array
+    {
+        return collect($items->pullRequests($thread, $number))->first(fn (array $row): bool => $row['pullRequest']['repo'] === $repo) ?? abort(404);
     }
 
     public function takeOff(TakeOffReviewItemRequest $request, Thread $thread, ReviewAddressItem $item, ReviewAddressItems $items, ThreadTurns $turns): RedirectResponse
