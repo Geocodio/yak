@@ -204,6 +204,15 @@ it('validates the concurrency limit', function (int $limit, bool $accepted) {
     expect($account->fresh()->max_concurrent_turns)->toBe($accepted ? $limit : 16);
 })->with([[0, false], [65, false], [1, true], [64, true]]);
 
+it('accepts a deep review limit of 1 to 64', function (int $limit, bool $accepted) {
+    $account = ClaudeAccount::factory()->for($this->user, 'owner')->create();
+
+    $response = $this->patch(route('settings.claude-accounts.update', $account), ['max_concurrent_deep_reviews' => $limit]);
+
+    $accepted ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('max_concurrent_deep_reviews');
+    expect($account->fresh()->max_concurrent_deep_reviews)->toBe($accepted ? $limit : 2);
+})->with([[0, false], [65, false], [1, true], [64, true]]);
+
 it('stores a default effort on update and rejects an unknown level', function () {
     $account = ClaudeAccount::factory()->for($this->user, 'owner')->create(['validated_at' => now()]);
 

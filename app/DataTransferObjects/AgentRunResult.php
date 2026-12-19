@@ -60,6 +60,14 @@ final readonly class AgentRunResult
     }
 
     /**
+     * The same run with a stop Yak worked out itself. What the run cost and used stays.
+     */
+    public function stoppedBy(TaskStop $stop, string $category): self
+    {
+        return $this->copy(['sessionId' => '', 'resultSummary' => $stop->detail, 'isError' => true, 'errorSubtype' => $category, 'classifiedStop' => $stop]);
+    }
+
+    /**
      * @param  array<string, mixed>  $overrides
      */
     private function copy(array $overrides): self

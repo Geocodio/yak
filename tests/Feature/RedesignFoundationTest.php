@@ -99,7 +99,7 @@ it('knows the workspace repository and the threads that work in it', function ()
 
 it('lists the repository rows of the whole family in merge order, rows without a pull request included', function () {
     $root = Thread::factory()->create();
-    $child = Thread::factory()->child($root)->create();
+    $child = Thread::factory()->child($root)->create(['opens_pull_request' => true]);
     $second = ThreadRepository::factory()->create(['thread_id' => $child->id, 'merge_position' => 2]);
     $first = ThreadRepository::factory()->withPullRequest()->create(['thread_id' => $root->id, 'merge_position' => 1]);
 

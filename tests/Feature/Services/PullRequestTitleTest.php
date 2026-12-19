@@ -47,6 +47,14 @@ it('returns null when the model responds with multiple lines', function () {
     expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
 });
 
+it('returns null when the model answers that the text says nothing about a change', function () {
+    PullRequestTitleWriter::fake(['None']);
+
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
+
+    expect(app(PullRequestTitle::class)->generate($task))->toBeNull();
+});
+
 it('returns null and logs a warning when the agent throws', function () {
     Log::shouldReceive('channel')
         ->with('yak')

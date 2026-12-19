@@ -47,6 +47,8 @@ export type TranscriptEntry = (
     | { role: 'assistant'; messageId: string; blocks: AssistantBlock[]; blockIndex?: number; startedAt?: string; cutOff?: boolean; cutReason?: CutReason }
     | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean }
     | { role: 'system'; subtype: 'init'; model?: string; sessionId?: string }
+    | { role: 'system'; subtype: 'compacting' }
+    | { role: 'system'; subtype: 'compact_boundary'; trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null; durationMs: number | null }
     | { role: 'user'; uuid?: string; text: string; kind: 'prompt' | 'steer' }
     | {
           role: 'result';
@@ -216,7 +218,7 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number; via?: ActionVia };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'conflicts.fix_requested' | 'conflicts.found' | 'conflicts.none_left' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number; via?: ActionVia };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */

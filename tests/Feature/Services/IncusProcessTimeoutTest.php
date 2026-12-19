@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\Process as SymfonyProcess;
 
 /**
  * Regression cover for task 5511, which burned a full setup run and then
@@ -99,4 +100,15 @@ it('gives snapshot garbage collection room to unwind ZFS datasets', function () 
 
     Process::assertRan(fn ($process) => str_contains($process->command, 'incus snapshot delete yak-tpl-orphan/ready-v1')
         && $process->timeout > 60);
+});
+
+it('returns a failed result when the incus client is killed by a signal', function () {
+    // A real process that dies of SIGTERM, as `incus exec` did when a stop reached it mid-command.
+    Process::fake(['*' => fn () => (new SymfonyProcess(['sh', '-c', 'echo partial; kill -TERM $$']))->run()]);
+
+    $result = app(IncusSandboxManager::class)->run('deploy-42', 'git fetch', timeout: 10);
+
+    expect($result->failed())->toBeTrue()
+        ->and($result->exitCode())->toBe(143)
+        ->and($result->output())->toContain('partial');
 });

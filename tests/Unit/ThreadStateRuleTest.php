@@ -13,6 +13,7 @@ function stateFacts(array $overrides = []): array
         'needsYouLabel' => null,
         'isWorking' => false,
         'isQueued' => false,
+        'isFixingConflicts' => false,
         'isWalkthroughRendering' => false,
         'isOwner' => true,
         'ownerName' => 'Sam',
@@ -54,6 +55,9 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
 })->with([
     'a question for the viewer' => [stateFacts(['needsYouLabel' => 'Asks you: which curve?', 'isWorking' => true]), ThreadState::NeedsYou, 'Asks you: which curve?'],
     'a teammate asks for a review' => [stateFacts(['isOwner' => false, 'pullRequests' => [statePullRequest(['isReviewRequestedFromViewer' => true])]]), ThreadState::ReviewForYou, 'Review requested'],
+    'conflicts keep the checks from starting' => [stateFacts(['pullRequests' => [statePullRequest(['ciStatus' => 'pending', 'mergeableState' => 'dirty'])]]), ThreadState::YourTurn, 'Conflicts'],
+    'conflicts that Yak works on' => [stateFacts(['isFixingConflicts' => true, 'pullRequests' => [statePullRequest(['mergeableState' => 'dirty'])]]), ThreadState::Working, 'Fixing merge conflicts'],
+    'conflicts on a draft' => [stateFacts(['pullRequests' => [statePullRequest(['state' => 'draft', 'ciStatus' => 'pending', 'mergeableState' => 'dirty'])]]), ThreadState::YourTurn, 'Conflicts'],
     'own pull request with green checks' => [stateFacts(['pullRequests' => [statePullRequest()]]), ThreadState::ReviewForYou, 'Checks passed · your review'],
     'reviewed and mergeable' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true])]]), ThreadState::ReadyToMerge, 'You approved'],
     'reviewed with an optional failure' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'ciStatus' => 'failing', 'mergeableState' => 'unstable'])]]), ThreadState::ReadyToMerge, 'You approved · 1 optional failed'],

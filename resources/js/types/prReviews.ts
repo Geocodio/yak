@@ -11,6 +11,8 @@ export type PrReviewCommentRow = {
     category: string;
     thumbsUp: number;
     thumbsDown: number;
+    /** Why people gave a thumbs down in Yak, by label. */
+    downReasons: { label: string; count: number }[];
 };
 
 export type PrReviewCommentPage = {
@@ -48,7 +50,7 @@ export type PrReviewFilters = {
     reactions: boolean;
     sort: string;
     dir: 'asc' | 'desc';
-    tab: 'all' | 'by_reviewer';
+    tab: 'all' | 'by_reviewer' | 'suggestions';
     options: PrReviewFilterOptions;
 };
 
@@ -99,7 +101,7 @@ export type PrReviewPipeline = {
     first: { state: PipelineNodeState; model: string | null; steps: number | null; costUsd: number | null; startedAt: string | null; finishedAt: string | null };
     decision: { state: PipelineNodeState; result: 'yes' | 'not_needed' | 'off' | 'failed' | null; reasons: string[] };
     postFirst: { state: PipelineNodeState; at: string | null; event: string | null };
-    lead: { state: PipelineNodeState; model: string | null; steps: number | null; stepLimit: number; costUsd: number | null; startedAt: string | null; finishedAt: string | null; failure: string | null; held: { account: string; percent: number; until: string } | null };
+    lead: { state: PipelineNodeState; model: string | null; steps: number | null; stepLimit: number; costUsd: number | null; startedAt: string | null; finishedAt: string | null; failure: string | null; held: { account: string; percent: number | null; until: string } | null };
     specialists: PrReviewPipelineSpecialist[];
     merge: { state: PipelineNodeState; candidates: number | null };
     prove: { state: PipelineNodeState; total: number | null; done: number; current: number | null; candidates: PrReviewPipelineCandidate[] };
@@ -159,3 +161,38 @@ export type PrReviewInProgressRow = {
     createdAt: string;
     url: string;
 };
+
+/** What an admin sees on the Suggestions tab; mirrors `App\Http\Resources\ReviewTuningData`. */
+export type ReviewTuningMetrics = { downRate: number | null; votes: number; misses: number };
+
+export type ReviewTuningSuggestion = {
+    id: number;
+    /** `global` or a repository slug. */
+    scope: string;
+    kind: 'prompt' | 'deep_review' | 'path_excludes' | 'tier';
+    title: string;
+    why: string;
+    /** The ids the suggestion rests on, such as `finding:40`. */
+    evidence: string[];
+    diff: { label: string; before: string | null; after: string }[];
+    promptSlug: string | null;
+    canPrefillPrompt: boolean;
+    isLockedByFile: boolean;
+    undoes: string | null;
+    pullRequest: { status: 'pending' | 'done' | 'failed'; message: string | null; url: string | null } | null;
+};
+
+export type ReviewTuningAppliedRow = {
+    id: number;
+    scope: string;
+    kind: ReviewTuningSuggestion['kind'];
+    title: string;
+    appliedAt: string;
+    appliedBy: string | null;
+    state: string;
+    before: ReviewTuningMetrics | null;
+    after: ReviewTuningMetrics | null;
+    verdict: 'helping' | 'worse' | 'measuring';
+};
+
+export type ReviewTuning = { suggestions: ReviewTuningSuggestion[]; applied: ReviewTuningAppliedRow[] };

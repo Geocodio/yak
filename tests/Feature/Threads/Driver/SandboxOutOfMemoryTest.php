@@ -207,7 +207,7 @@ it('logs the memory pressure report in plain words', function () {
         ->toBe('Sandbox memory at 7.0 of 8 GB; told Claude to free memory. Largest: node ×75 5.7 GB, php ×12 0.7 GB.');
 });
 
-it('never lets the runner own memory warning message hold the turn open', function () {
+it('keeps the runner own memory warning out of the turn messages and ends after Claude answers it', function () {
     $tracker = new TurnTracker(30);
     $at = CarbonImmutable::parse('2026-12-12 10:00:00');
     $tracker->track(OOM_PROMPT_UUID);
@@ -217,7 +217,13 @@ it('never lets the runner own memory warning message hold the turn open', functi
     $tracker->apply(['type' => 'command_lifecycle', 'command_uuid' => 'runner-warning', 'state' => 'started'], $at);
     $tracker->apply(['type' => 'result', 'session_id' => 's', 'total_cost_usd' => 0.1, 'is_error' => false], $at);
 
-    expect($tracker->tick($at->addSeconds(31))->ended)->toBeTrue()
+    // That result belongs to the reply the warning interrupted; Claude answers the warning next.
+    expect($tracker->tick($at->addSeconds(31))->ended)->toBeFalse();
+
+    $tracker->apply(['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Freed memory.']]]], $at->addSeconds(40));
+    $tracker->apply(['type' => 'result', 'session_id' => 's', 'total_cost_usd' => 0.2, 'is_error' => false], $at->addSeconds(41));
+
+    expect($tracker->tick($at->addSeconds(71))->ended)->toBeTrue()
         ->and($tracker->state()['uuids'])->not->toHaveKey('runner-warning');
 });
 

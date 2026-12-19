@@ -2,18 +2,19 @@
 
 namespace App\Actions;
 
-use App\Enums\UsageWindow;
 use App\Models\ClaudeAccount;
-use App\Models\ClaudeAccountUsageSample;
 use App\Models\User;
+use App\Services\ClaudeAccounts\UsageReadings;
 use Carbon\CarbonImmutable;
 
 /**
- * Lends a person's own Claude account to a shared one that hit its usage limit, until that limit resets. Only
- * reviews and other unattended runs use the cover; threads keep waiting for the reset.
+ * Lets one Claude account stand in for another that hit its usage limit, until that limit resets: a person's own account
+ * for a shared one, or the shared one for a person's own. Only team work uses it; threads keep waiting for the reset.
  */
 class CoverSharedAccount
 {
+    public function __construct(private readonly UsageReadings $readings) {}
+
     /**
      * When the shared account's usage limit resets, or null when it is not at a limit.
      */
@@ -25,21 +26,7 @@ class CoverSharedAccount
             return $shared->usage_limit_resets_at;
         }
 
-        $resets = [];
-
-        foreach ([UsageWindow::FiveHour, UsageWindow::SevenDay] as $window) {
-            $latest = ClaudeAccountUsageSample::query()
-                ->where('claude_account_id', $shared->id)
-                ->where('window', $window)
-                ->latest('recorded_at')
-                ->first();
-
-            if ($latest !== null && $latest->resets_at->gt($now) && ($latest->utilisation >= 1.0 || $latest->status === 'rejected')) {
-                $resets[] = $latest->resets_at;
-            }
-        }
-
-        return $resets === [] ? null : max($resets);
+        return $this->readings->limitResetsAt($shared, $now);
     }
 
     /**
@@ -53,6 +40,18 @@ class CoverSharedAccount
             && $cover->isUsable()
             && (! $this->isCovered($shared) || $this->canStop($user, $shared))
             && $this->limitResetsAt($shared) !== null;
+    }
+
+    /**
+     * Whether the shared account can run the team work of a person's own account that is at its limit.
+     */
+    public function canStandIn(ClaudeAccount $shared, ClaudeAccount $account): bool
+    {
+        return $shared->isSystem()
+            && ! $account->isSystem()
+            && $shared->isUsable()
+            && $this->limitResetsAt($shared) === null
+            && $this->limitResetsAt($account) !== null;
     }
 
     /**

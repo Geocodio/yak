@@ -26,3 +26,12 @@ export function resolveTheme(theme?: PartialTheme | null): Theme {
     logo: theme?.logo ?? null,
   };
 }
+
+/** True for a dark `#rgb` / `#rrggbb` color; anything else reads as light. */
+export function isDarkColor(color: string): boolean {
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color.trim())?.[1];
+  if (!hex) return false;
+  const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+  return 0.299 * r + 0.587 * g + 0.114 * b < 128;
+}

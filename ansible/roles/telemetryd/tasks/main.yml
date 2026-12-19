@@ -18,6 +18,8 @@
 # the Yak container, Prometheus/Loki/Tempo query APIs out. Reachable only
 # on the yak network, and every surface needs its token.
 - name: Run telemetryd container
+  # Its env holds secrets, which Ansible would otherwise log to the host's journal.
+  no_log: true
   community.docker.docker_container:
     name: "{{ telemetryd_container_name }}"
     image: "ghcr.io/cboxdk/telemetryd:{{ telemetryd_image_tag }}"

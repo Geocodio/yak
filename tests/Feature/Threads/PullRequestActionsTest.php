@@ -1,8 +1,11 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\ChangePullRequestJob;
+use App\Jobs\Threads\CloseEndedThreadJob;
+use App\Jobs\Threads\FixMergeConflictsJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -85,6 +88,45 @@ it('merges a clean pull request at once with the seen commit and the default met
     expect($world['row']->refresh()->pull_request_state)->toBe('merged')
         ->and($world['user']->refresh()->last_merge_method)->toBe('squash');
     Queue::assertPushed(RefreshPullRequestMergeabilityJob::class);
+});
+
+it('answers the merge without waiting for the thread to close, and says that the merge closes it', function () {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
+    $world = mergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['merged' => true])]);
+
+    $run = runMerge($world);
+
+    expect($run->result['outcome'])->toBe('merged')
+        ->and($run->result['closesThread'])->toBeTrue()
+        ->and($world['row']->refresh()->pull_request_state)->toBe('merged')
+        ->and($world['thread']->refresh()->status)->toBe(ThreadStatus::Open);
+    Queue::assertPushed(CloseEndedThreadJob::class, fn (CloseEndedThreadJob $job): bool => $job->threadId === $world['thread']->id && $job->hasRepositoryRows);
+
+    Queue::pushed(CloseEndedThreadJob::class)->each(fn (CloseEndedThreadJob $job) => app()->call([$job, 'handle']));
+
+    expect($world['thread']->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($world['thread']->close_reason)->toBe('pr_merged');
+});
+
+it('says that a merge leaves the thread open while another of its pull requests is open', function () {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
+    $world = mergeWorld();
+    ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['merged' => true])]);
+
+    expect(runMerge($world)->result['closesThread'])->toBeFalse();
+});
+
+it('says that merging a closed sub-thread leaves the thread open while its main thread has work', function () {
+    Queue::fake([RefreshPullRequestMergeabilityJob::class, RefreshSiblingBlocksJob::class, CloseEndedThreadJob::class]);
+    $world = mergeWorld();
+    $child = Thread::factory()->child($world['thread'])->create(['status' => ThreadStatus::Closed]);
+    $world['row']->forceFill(['thread_id' => $child->id])->save();
+    ThreadRepository::factory()->for($world['thread'])->changes()->withPullRequest(8)->create(['repo' => 'acme/web', 'pull_request_head_sha' => 'bbb222', 'merge_position' => 2]);
+    Http::fake(['api.github.com/graphql' => Http::response(githubPullRequest()), 'api.github.com/repos/acme/api/pulls/7/merge' => Http::response(['merged' => true])]);
+
+    expect(runMerge($world)->result['closesThread'])->toBeFalse();
 });
 
 it('merges an unstable pull request when only optional checks fail', function () {
@@ -316,7 +358,8 @@ it('merges all when every pull request is clean', function () {
 
     expect($run->refresh()->result['outcome'])->toBe('merged')
         ->and($run->result['merged'])->toHaveCount(2)
-        ->and($run->result['stoppedAt'])->toBeNull();
+        ->and($run->result['stoppedAt'])->toBeNull()
+        ->and($run->result['closesThread'])->toBeTrue();
 });
 
 it('queues each action from its request and makes no outside call', function (string $route, array $payload) {
@@ -443,13 +486,14 @@ it('does not treat failures as optional when the pull request targets another br
     'release base' => ['release/1', true],
 ]);
 
-it('asks Yak to fix merge conflicts through the existing fix flow', function () {
+it('asks Yak to fix merge conflicts, not the checks', function () {
     $world = mergeWorld(['pull_request_mergeable_state' => 'dirty', 'ci_status' => 'passing', 'role' => 'changes']);
     Queue::fake();
 
     $this->actingAs($world['user'])->postJson(route('threads.pull-requests.fix', ['thread' => $world['thread'], 'repository' => $world['row']->id]))->assertStatus(202);
 
-    Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job): bool => str_contains((string) $job->output, 'Merge conflicts'));
+    Queue::assertPushed(FixMergeConflictsJob::class, 1);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
 });
 
 it('does not start a CI fix when only checks the base branch does not require fail', function (array $required, bool $startsFix) {

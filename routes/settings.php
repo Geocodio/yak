@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Settings\AccountController;
+use App\Http\Controllers\Settings\AgentsMdController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
+use App\Http\Controllers\Settings\ClaudeAccountRouteController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
 use App\Http\Controllers\Settings\EmailAddressController;
@@ -11,6 +13,7 @@ use App\Http\Controllers\Settings\LinearConnectionController;
 use App\Http\Controllers\Settings\NotificationController;
 use App\Http\Controllers\Settings\PeopleController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\PrReviewSettingsController;
 use App\Http\Controllers\Settings\PushDeviceController;
 use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
@@ -23,6 +26,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('settings/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::patch('settings/profile/direct-messages', [ProfileController::class, 'updateDirectMessages'])->name('profile.direct-messages.update');
+    Route::patch('settings/profile/default-thread-visibility', [ProfileController::class, 'updateDefaultThreadVisibility'])->name('profile.default-thread-visibility.update');
     Route::post('settings/profile/resend-verification', [ProfileController::class, 'resendVerification'])->name('verification.resend');
 
     Route::post('settings/profile/email-addresses', [EmailAddressController::class, 'store'])->middleware('not.desktop')->name('profile.email-addresses.store');
@@ -41,6 +45,9 @@ Route::middleware(['auth'])->group(function () {
     Route::patch('settings/linear', [LinearConnectionController::class, 'update'])->name('settings.linear.update');
     Route::delete('settings/linear', [LinearConnectionController::class, 'disconnect'])->name('settings.linear.disconnect');
 
+    Route::get('settings/agents-md', [AgentsMdController::class, 'edit'])->name('settings.agents-md');
+    Route::put('settings/agents-md/{scope}', [AgentsMdController::class, 'update'])->whereIn('scope', ['team', 'personal'])->name('settings.agents-md.update');
+
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
     Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
@@ -57,6 +64,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
+    Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
+    Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
+    Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');
+    Route::post('settings/claude-accounts/{account}/stopped-reviews', [ClaudeAccountRouteController::class, 'runStoppedReviews'])->name('settings.claude-accounts.stopped-reviews.run');
     Route::post('settings/claude-accounts', [ClaudeAccountController::class, 'store'])->name('settings.claude-accounts.store');
     Route::post('settings/claude-accounts/{account}/rotate', [ClaudeAccountController::class, 'rotate'])->name('settings.claude-accounts.rotate');
     Route::patch('settings/claude-accounts/{account}', [ClaudeAccountController::class, 'update'])->name('settings.claude-accounts.update');
@@ -68,6 +79,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
     Route::put('settings/limits', [LimitsController::class, 'update'])->name('settings.limits.update');
     Route::post('settings/limits/reset', [LimitsController::class, 'reset'])->name('settings.limits.reset');
+    Route::get('settings/pr-review', [PrReviewSettingsController::class, 'index'])->name('settings.pr-review');
+    Route::put('settings/pr-review', [PrReviewSettingsController::class, 'update'])->name('settings.pr-review.update');
+    Route::post('settings/pr-review/reset', [PrReviewSettingsController::class, 'reset'])->name('settings.pr-review.reset');
     Route::get('settings/people', [PeopleController::class, 'index'])->name('settings.people');
     Route::patch('settings/people/{user}', [PeopleController::class, 'update'])->name('settings.people.update');
     Route::get('settings/ssh-keys', [SshKeyController::class, 'index'])->name('settings.ssh-keys');

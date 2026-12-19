@@ -37,6 +37,9 @@ class RunnerRecovery
 
     public const CONTINUATION_TEXT = 'Yak restarted while you were working. Continue the task from where you left off.';
 
+    /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
+    public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
@@ -110,6 +113,34 @@ class RunnerRecovery
         }
 
         $this->restartRunner($thread, $run, $account, null, countsTowardCap: true);
+    }
+
+    /**
+     * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The first refusal of a
+     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. A second refusal fails
+     * the turn: a fresh placeholder did not help, so more restarts would not either.
+     *
+     * @param  list<object>  $events
+     */
+    public function recoverFromRefusedCredentials(Thread $thread, array &$events = []): void
+    {
+        $run = ThreadTurns::runningTurn($thread);
+
+        if ($run === null) {
+            return;
+        }
+
+        $wasRefusedBefore = in_array(self::REFUSED_CREDENTIALS, array_column($run->runner_errors ?? [], 'error'), true);
+        $this->failures->record($run, self::REFUSED_CREDENTIALS);
+
+        if ($wasRefusedBefore) {
+            $this->commands->kill($thread);
+            $this->fail($thread, $run, $this->failures->describe($run), $events);
+
+            return;
+        }
+
+        $this->recover($thread, $events);
     }
 
     /**

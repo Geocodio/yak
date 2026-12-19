@@ -32,6 +32,8 @@ export type MergeResult = {
     canMergeAnyway: boolean;
     bypassRole: string | null;
     url: string | null;
+    /** The merge ends the thread: its close is queued, and the page leaves it at once. */
+    closesThread?: boolean;
 };
 
 /** The result of a merge all run (`MergeAllPullRequestsJob`). */
@@ -39,6 +41,7 @@ export type MergeAllResult = {
     outcome: 'merged' | 'stopped' | 'needs_token';
     merged: { rowId: number; number: number | null; repo: string; method: MergeMethod | null; branchDeleted: boolean }[];
     stoppedAt: { rowId: number; number: number | null; repo: string; result: MergeResult } | null;
+    closesThread?: boolean;
 };
 
 export type PullRequestActionRun<Result = Record<string, unknown>> = Omit<ActionRun, 'result'> & { result: Result | null; startedBy: { name: string; isYou: boolean } | null };

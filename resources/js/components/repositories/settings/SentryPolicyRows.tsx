@@ -14,7 +14,10 @@ function usePolicy(slug: string, policy: Policy) {
     const { save, isSaving } = useInstantSave(slug);
     const [current, setCurrent] = useState(policy);
 
-    useEffect(() => setCurrent(policy), [JSON.stringify(policy)]);
+    const policyKey = JSON.stringify(policy);
+
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- resets only when the policy's values change, not its identity
+    useEffect(() => setCurrent(policy), [policyKey]);
 
     const change = (patch: Patch) => {
         const previous = current;

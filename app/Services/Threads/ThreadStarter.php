@@ -25,6 +25,7 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\AttachmentReferences;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -71,6 +72,7 @@ class ThreadStarter
         ?Thread $follows = null,
         ?ExistingWork $existingWork = null,
         ?PendingExistingWork $pendingExistingWork = null,
+        bool $isPublishConfirmed = false,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
@@ -92,16 +94,17 @@ class ThreadStarter
             throw new ThreadAccountUnavailable('That Claude account is not available to you. Pick one of your own or a shared account.');
         }
 
-        $setupStatus = Repository::query()->where('slug', $repo)->value('setup_status');
+        $repository = Repository::query()->where('slug', $repo)->first();
 
-        if ($setupStatus === 'failed') {
-            throw ValidationException::withMessages(['repo' => "Setup failed for {$repo}. Open the repository and re-run setup first."]);
+        // A failed setup does not refuse the thread: a fresh setup is queued and the thread waits for it.
+        if ($repository?->setup_status === 'failed') {
+            app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, 'new thread after a failed setup');
         }
 
-        $isRepositorySettingUp = in_array($setupStatus, ['pending', 'running'], true);
+        $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -109,6 +112,7 @@ class ThreadStarter
                 'kind' => ThreadKind::General,
                 'source' => $source,
                 'visibility' => $visibility,
+                'publish_acknowledged_at' => $isPublishConfirmed ? now() : null,
                 'automation_run_id' => $automationRunId,
                 'created_by_user_id' => $starter->id,
                 'owner_user_id' => $starter->id,

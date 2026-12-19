@@ -102,7 +102,7 @@ A repository can declare a large dataset in `.yak/config.yml` that Yak downloads
 
 ## The Setup Task
 
-When you add a repository, Yak dispatches a setup task: a one-shot Claude run that is not a thread. It runs on the repository's unattended account (see [Claude accounts](claude-accounts.md)).
+When you add a repository, Yak dispatches a setup task: a one-shot Claude run that is not a thread. It runs on the account of the repository's **Setup** route (see [Claude accounts](claude-accounts.md#routing)).
 
 ### What It Does
 

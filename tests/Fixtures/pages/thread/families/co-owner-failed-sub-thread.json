@@ -7,7 +7,7 @@
             "user": {
                 "id": 2,
                 "name": "Priya Shah",
-                "email": "price.homenick@example.com",
+                "email": "noelia.hickle@example.org",
                 "initials": "PS",
                 "isAdmin": false
             }
@@ -133,6 +133,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -353,6 +354,7 @@
             "accountName": "Team account",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -365,6 +367,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -380,7 +383,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "itaque-non-enim-enim",
+            "name": "doloribus-ab-similique",
             "title": "Add team invites"
         },
         "question": null,
@@ -423,25 +426,25 @@
                     "key": "working",
                     "label": "Working",
                     "tooltip": "Agent is investigating the codebase and implementing the fix.",
-                    "state": "current"
+                    "state": "done"
                 },
                 {
                     "key": "pushed",
                     "label": "Pushed",
                     "tooltip": "Changes committed and pushed to a branch.",
-                    "state": "upcoming"
+                    "state": "done"
                 },
                 {
                     "key": "ci",
                     "label": "CI passed",
                     "tooltip": "CI verifies the changes before the pull request opens.",
-                    "state": "upcoming"
+                    "state": "done"
                 },
                 {
                     "key": "pull_request",
                     "label": "Pull request",
                     "tooltip": "Pull request opened for human review.",
-                    "state": "upcoming"
+                    "state": "current"
                 },
                 {
                     "key": "done",
@@ -453,10 +456,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 113,
+            "stepCount": 49,
             "attempts": null,
-            "durationSeconds": 275,
-            "costUsd": 1.8926,
+            "durationSeconds": 237,
+            "costUsd": 3.8843,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:21:00+00:00",
@@ -475,7 +478,7 @@
             "canMove": true,
             "moveTargets": [
                 "acme/customer-notifications",
-                "repudiandae-velit"
+                "saepe-ullam"
             ],
             "canRequestReview": false,
             "canRetryRender": false
@@ -513,6 +516,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": true,
         "steps": [],
         "checklist": [],
@@ -536,6 +540,86 @@
                 "changedFiles": null
             }
         ],
+        "reviews": {
+            "pullRequests": [
+                {
+                    "pullRequest": {
+                        "number": 19,
+                        "repo": "acme/docs",
+                        "url": "https://github.com/acme/docs/pull/19",
+                        "headSha": null,
+                        "title": "Build the docs part",
+                        "state": "open",
+                        "isDraft": false,
+                        "closedAt": null
+                    },
+                    "isPrimary": true,
+                    "state": "off",
+                    "skip": null,
+                    "round": 0,
+                    "scope": null,
+                    "reviewedSha": null,
+                    "isBehindHead": false,
+                    "verdict": null,
+                    "counts": {
+                        "mustFix": 0,
+                        "shouldFix": 0,
+                        "questions": 0,
+                        "nits": 0
+                    },
+                    "findings": {
+                        "open": 0,
+                        "addressed": 0,
+                        "total": 0,
+                        "notPosted": 0
+                    },
+                    "deep": null,
+                    "failure": null,
+                    "tier": null,
+                    "teammates": [],
+                    "startedAt": null,
+                    "settingsUrl": "/repos/acme/docs/settings/review",
+                    "runLogUrl": "/pr-reviews/for/acme/docs/19",
+                    "canRequestReview": false,
+                    "canReviewOnce": false,
+                    "reviewOnce": null,
+                    "canResumeDeep": false,
+                    "resumeDeep": null,
+                    "glyph": null
+                }
+            ],
+            "events": [],
+            "address": {
+                "pullRequests": [
+                    {
+                        "url": "https://github.com/acme/docs/pull/19",
+                        "number": 19,
+                        "repo": "acme/docs",
+                        "openItems": 0,
+                        "canAddress": true
+                    }
+                ],
+                "isAddressing": false,
+                "plan": null,
+                "questions": null,
+                "rounds": []
+            },
+            "tabs": [
+                {
+                    "url": "https://github.com/acme/docs/pull/19",
+                    "number": 19,
+                    "repo": "acme/docs",
+                    "items": [],
+                    "rounds": [],
+                    "commits": [],
+                    "checks": {
+                        "state": "none",
+                        "passed": 0,
+                        "total": 0
+                    }
+                }
+            ]
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -546,7 +630,7 @@
         "openLog": null
     },
     "url": "/threads/dcs00001",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -559,6 +643,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -632,7 +717,7 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "itaque-non-enim-enim",
+                "name": "doloribus-ab-similique",
                 "title": "Add team invites"
             },
             "children": [
@@ -762,7 +847,7 @@
                 {
                     "id": 1,
                     "fromName": "docs",
-                    "toName": "itaque-non-enim-enim",
+                    "toName": "doloribus-ab-similique",
                     "kind": "failure",
                     "text": "The link checker found 3 broken links.",
                     "createdAt": "2026-03-02T09:30:00+00:00"

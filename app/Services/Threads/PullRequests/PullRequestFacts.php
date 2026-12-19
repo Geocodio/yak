@@ -141,6 +141,7 @@ class PullRequestFacts
         foreach ($this->rowsFor($repoFullName, $number) as $row) {
             $row->pull_request_is_draft = (bool) ($pullRequest['draft'] ?? false);
             $row->pull_request_head_sha = $pullRequest['head']['sha'] ?? $row->pull_request_head_sha;
+            $row->pull_request_base_branch = $pullRequest['base']['ref'] ?? $row->pull_request_base_branch;
 
             // A person, or GitHub with a merge of the default branch, can push to the branch too.
             if ($row->getOriginal('pull_request_head_sha') !== null && $row->isDirty('pull_request_head_sha')) {

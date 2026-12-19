@@ -11,6 +11,7 @@ interrupt-result-without-result-key.jsonl: an interrupted turn whose result is e
 usage-limit.jsonl: 429 with api_error usage_limit_reached and a rejected rate_limit_event (five_hour), result is_error with terminal_reason api_error.
 transient-429.jsonl: repeated api_retry lines for a plain 429 (no api_error), then a failing result.
 authentication-failed.jsonl: 401 with assistant error authentication_failed from an expired token.
+proxy-refused-placeholder.jsonl: derived from authentication-failed: the 403 permission_error Yak's auth proxy sends for a placeholder it does not know; Claude Code still labels the assistant line authentication_failed.
 cutoff-synthetic-user-message.jsonl: a long stall then a synthetic user message ("Your response above was cut off mid-stream") with isSynthetic true (stream_event lines dropped, _ms in seconds).
 runner-exit-mid-turn.jsonl: a real turn prefix followed by a synthetic broker.runner_exited line (exit_code 137) and no result.
 compaction.jsonl: a manual compaction: status compacting, a synthetic compact_boundary line, and the real compact result (local_command "compact").

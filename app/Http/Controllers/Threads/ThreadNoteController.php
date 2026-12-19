@@ -26,7 +26,7 @@ class ThreadNoteController extends Controller
     {
         $user = $request->user() ?? abort(401);
 
-        $note = $notes->add($thread, $user, (string) $request->validated('body'), NoteSurface::from((string) $request->validated('surface')), $request->validated('anchor'));
+        $note = $notes->add($thread, $user, (string) $request->validated('body'), NoteSurface::from((string) $request->validated('surface')), $request->validated('anchor'), array_values($request->file('attachments', [])));
 
         return response()->json(['note' => ThreadNotesData::itemFor($thread, $note, $user)], 201);
     }

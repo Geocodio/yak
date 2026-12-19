@@ -64,7 +64,7 @@ test('every shortcut except openPalette is bound by an action', () => {
     const sources = sourceFiles(fileURLToPath(new URL('..', import.meta.url))).filter((path) => !path.endsWith('commandPalette/shortcuts.ts')).map((path) => readFileSync(path, 'utf8'));
     for (const id of Object.keys(SHORTCUTS).filter((key) => key !== 'openPalette')) {
         assert.ok(
-            sources.some((source) => new RegExp(`shortcut:\\s*['\"]${id}['\"]`).test(source)),
+            sources.some((source) => new RegExp(`shortcut:\\s*['"]${id}['"]`).test(source)),
             `${id} has no action`,
         );
     }
@@ -82,6 +82,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'threads/notes/NotesTray.tsx',
     'threads/output/useNoteModeKeys.ts',
     'threads/panels/changes/DiffViewer.tsx',
+    'threads/panels/review/ReviewPanel.tsx',
 ];
 
 test('no component binds a keydown listener of its own outside the allowlist', () => {

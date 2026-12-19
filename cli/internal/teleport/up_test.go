@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,11 +156,8 @@ func TestUpResumesAfterConnectionDrop(t *testing.T) {
 	appended := map[string]int{}
 	for _, r := range h.requests("POST /api/cli/v1/threads/") {
 		if strings.HasSuffix(r.Path, "/append") {
-			var b struct {
-				RelPath string `json:"rel_path"`
-			}
-			_ = json.Unmarshal(r.Body, &b)
-			appended[b.RelPath]++
+			q, _ := url.ParseQuery(r.Query)
+			appended[q.Get("rel_path")]++
 		}
 	}
 	if appended[testSession+".jsonl"] != 1 {
@@ -554,5 +552,18 @@ func TestUpDirtyOnFeatureBranchStillCommitsInPlace(t *testing.T) {
 	}
 	if h.local.Git("rev-parse", "feat^") != before {
 		t.Fatal("WIP commit is not on feat")
+	}
+}
+
+func TestWaitingNoticeReadsTheRestoreStepThatWaits(t *testing.T) {
+	waiting := api.Teleport{Progress: []api.Progress{
+		{Step: "sync_session", Status: "done"},
+		{Step: "restore", Status: "waiting", Detail: "Yak can't set up a sandbox for this thread yet."},
+	}}
+	if got := waitingNotice(waiting); got != "Yak can't set up a sandbox for this thread yet." {
+		t.Fatalf("waitingNotice = %q", got)
+	}
+	if got := waitingNotice(api.Teleport{Progress: []api.Progress{{Step: "restore", Status: "done"}}}); got != "" {
+		t.Fatalf("waitingNotice of a restored sandbox = %q, want empty", got)
 	}
 }

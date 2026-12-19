@@ -106,6 +106,14 @@ class PromptDefinitions
                 'type' => 'task',
                 'variables' => [],
             ],
+            'tasks-tune-pr-reviews' => [
+                'view' => 'prompts.tasks.tune-pr-reviews',
+                'label' => 'Tune PR reviews',
+                'description' => 'Sent once a week to a research task that reads the last four weeks of review feedback (ratings, "don\'t fix" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the review prompts, the deep review settings and the path filters for admins to apply or dismiss.',
+                'category' => 'advanced',
+                'type' => 'task',
+                'variables' => ['inputPath', 'weeks', 'promptSlugs', 'specialists'],
+            ],
             'tasks-research' => [
                 'view' => 'prompts.tasks.research',
                 'label' => 'Research',

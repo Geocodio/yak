@@ -8,7 +8,7 @@ type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequen
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
-const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
+const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write']);
 
@@ -205,11 +205,17 @@ export function projectConversation(state: Source, entrySequences: number[], ent
     let model: string | undefined;
     let lastAssistantText = '';
     let personSpoke = false;
+    // A compaction runs until its boundary, or until Claude writes again when it failed.
+    let compacting: ConversationItem | null = null;
     const items: ConversationItem[] = [];
     const readSequences: Record<string, number> = {};
 
     state.entries.forEach((entry, index) => {
         const sequence = entrySequences[index] ?? state.lastSequence;
+
+        if (entry.role === 'assistant' || entry.role === 'result') {
+            compacting = null;
+        }
 
         if (entry.role === 'assistant') {
             projectAssistant(entry, sequence, results, model).forEach((projected) => {
@@ -230,7 +236,12 @@ export function projectConversation(state: Source, entrySequences: number[], ent
                     lastAssistantText = block.text;
                 }
             });
-        } else if (entry.role === 'system' && entry.model) {
+        } else if (entry.role === 'system' && entry.subtype === 'compacting') {
+            compacting = { kind: 'compacting', key: `compacting:${sequence}`, sequence, role: 'assistant', ...(entryTimes[index] ? { at: entryTimes[index] } : {}) };
+        } else if (entry.role === 'system' && entry.subtype === 'compact_boundary') {
+            compacting = null;
+            items.push({ kind: 'compaction', key: `compaction:${sequence}`, sequence, role: 'assistant', ...(entryTimes[index] ? { at: entryTimes[index] } : {}), compaction: { trigger: entry.trigger, preTokens: entry.preTokens, postTokens: entry.postTokens } });
+        } else if (entry.role === 'system' && entry.subtype === 'init' && entry.model) {
             model = entry.model;
         } else if (entry.role === 'result') {
             // The result repeats the final assistant text; it is shown only when the turn had no such text.
@@ -250,6 +261,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
             }
         }
     });
+
+    if (compacting !== null) {
+        items.push(compacting);
+    }
 
     Object.values(state.children ?? {}).forEach(({ sequence, data }) => {
         items.push({ kind: 'child', key: `child:${data.childThreadId}`, sequence, role: 'assistant', child: data });

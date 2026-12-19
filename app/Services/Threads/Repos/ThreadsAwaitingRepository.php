@@ -5,6 +5,8 @@ namespace App\Services\Threads\Repos;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadSandboxState;
+use App\Jobs\RetryThreadRestoreJob;
 use App\Jobs\RunFollowUpJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -52,7 +54,12 @@ class ThreadsAwaitingRepository
             $this->events->appendThreadState($thread->id);
 
             if ($task === null) {
-                app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the repository was ready');
+                $started = app(QueuedMessageRunner::class)->startNext($thread, resumedBecause: 'resumed after the repository was ready');
+
+                // A restore that waited with nothing queued (a teleport, a removed sandbox) continues by itself.
+                if ($started === null && $thread->isOpen() && $thread->queue_paused_reason === null && $thread->queued_for_slot_at === null && in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)) {
+                    RetryThreadRestoreJob::dispatch($thread)->afterCommit();
+                }
 
                 return;
             }
@@ -67,6 +74,21 @@ class ThreadsAwaitingRepository
 
             $this->dispatcher->dispatch($task, $jobClass);
         });
+    }
+
+    /**
+     * Runs setup again once the usage limit that stopped it has reset, for repositories whose threads wait on it.
+     * Called from the thread driver's tick; one setup per repository, and a setup that hits the limit again waits for the next reset.
+     */
+    public function rerunAfterUsageLimit(): void
+    {
+        Repository::query()
+            ->where('setup_status', 'failed')
+            ->where('is_active', true)
+            ->whereIn('slug', Thread::query()->withoutGlobalScopes()->whereIn('blocked_reason', [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed])->select('repo'))
+            ->get()
+            ->filter(fn (Repository $repository): bool => RepositorySetupProgress::usageLimitResetsAt($repository)?->isPast() === true)
+            ->each(fn (Repository $repository) => app(RepositoryTemplateDrift::class)->dispatchSetupTask($repository, 'the usage limit reset'));
     }
 
     private function markFailed(Repository $repository): void

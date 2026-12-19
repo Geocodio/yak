@@ -565,6 +565,49 @@ class AppService
     }
 
     /**
+     * Resolve a review thread by its GraphQL node id. Returns whether GitHub accepted it; a failure never throws.
+     */
+    public function resolveReviewThread(int $installationId, string $threadId): bool
+    {
+        try {
+            $response = Http::withToken($this->getInstallationToken($installationId))
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->post('https://api.github.com/graphql', [
+                    'query' => 'mutation($threadId: ID!) { resolveReviewThread(input: {threadId: $threadId}) { thread { id } } }',
+                    'variables' => ['threadId' => $threadId],
+                ]);
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $response->successful() && empty($response->json('errors'));
+    }
+
+    /**
+     * Resolves the review threads that hold any of these comments, skipping threads already resolved, with one
+     * lookup of the pull request's threads. Never throws: a failure is logged and the threads stay as they are.
+     *
+     * @param  list<int>  $commentIds  GitHub database ids of comments in the threads
+     */
+    public function resolveReviewThreadsOf(int $installationId, string $repoSlug, int $prNumber, array $commentIds): void
+    {
+        if ($commentIds === []) {
+            return;
+        }
+
+        try {
+            foreach ($this->listReviewThreads($installationId, $repoSlug, $prNumber) as $thread) {
+                if (! $thread['is_resolved'] && array_intersect($commentIds, $thread['comment_database_ids']) !== []
+                    && ! $this->resolveReviewThread($installationId, $thread['thread_id'])) {
+                    Log::warning("Could not resolve review thread {$thread['thread_id']} on {$repoSlug}#{$prNumber}");
+                }
+            }
+        } catch (\Throwable $exception) {
+            Log::warning("Could not resolve review threads on {$repoSlug}#{$prNumber}: {$exception->getMessage()}");
+        }
+    }
+
+    /**
      * Ask the given users to review the PR again. GitHub answers 422 when a
      * login is the PR author or lacks access; the caller decides whether
      * that is worth more than a warning.
@@ -1467,6 +1510,63 @@ GRAPHQL;
         ];
     }
 
+    /**
+     * The App's webhook deliveries since a moment that GitHub counts as failed, newest first. Each attempt is its own
+     * entry; attempts of one event share the `guid`. Throws when GitHub does not answer.
+     *
+     * @return list<array{id: int, guid: string, status: string, status_code: int, event: string, action: ?string, repository_id: ?int}>
+     */
+    public function failedWebhookDeliveries(\DateTimeInterface $since): array
+    {
+        $deliveries = [];
+        $cursor = null;
+
+        do {
+            $response = $this->appClient()
+                ->get('https://api.github.com/app/hook/deliveries', array_filter(['status' => 'failure', 'per_page' => 100, 'cursor' => $cursor]))
+                ->throw();
+
+            foreach ((array) $response->json() as $delivery) {
+                if (CarbonImmutable::parse($delivery['delivered_at'])->lt($since)) {
+                    return $deliveries;
+                }
+
+                $deliveries[] = [
+                    'id' => (int) $delivery['id'],
+                    'guid' => (string) $delivery['guid'],
+                    'status' => (string) $delivery['status'],
+                    'status_code' => (int) $delivery['status_code'],
+                    'event' => (string) $delivery['event'],
+                    'action' => $delivery['action'] ?? null,
+                    'repository_id' => $delivery['repository_id'] ?? null,
+                ];
+            }
+
+            $cursor = preg_match('/[?&]cursor=([^&>]+)[^>]*>; rel="next"/', $response->header('Link'), $match) === 1 ? urldecode($match[1]) : null;
+        } while ($cursor !== null);
+
+        return $deliveries;
+    }
+
+    /** Asks GitHub to send one webhook delivery again. Throws when GitHub refuses. */
+    public function resendWebhookDelivery(int $deliveryId): void
+    {
+        $this->appClient()
+            // GitHub rejects the empty list that a POST without data sends.
+            ->withBody('{}', 'application/json')
+            ->post("https://api.github.com/app/hook/deliveries/{$deliveryId}/attempts")
+            ->throw();
+    }
+
+    /** A client that signs in as the App itself, for the endpoints that take no installation token. */
+    private function appClient(): PendingRequest
+    {
+        return Http::withToken($this->generateJwt())
+            ->connectTimeout(5)
+            ->timeout(10)
+            ->withHeaders(['Accept' => 'application/vnd.github+json']);
+    }
+
     public function generateJwt(): string
     {
         $appId = (string) config('yak.channels.github.app_id');
@@ -1861,6 +1961,40 @@ GRAPHQL;
     }
 
     /**
+     * The commits and changed files between two commits, for a view that shows what was pushed since a review. With
+     * 100 commits a page, GitHub returns the first 100 commits and up to 300 files; a file too large for GitHub has no patch.
+     * Any non-2xx response throws.
+     *
+     * @return array{commits: list<array{sha: string, message: string, author: string, at: ?string}>, files: list<array{path: string, oldPath: ?string, status: string, additions: int, deletions: int, patch: ?string}>, isTruncated: bool}
+     */
+    public function compareForReview(int $installationId, string $repoSlug, string $base, string $head): array
+    {
+        $comparison = (array) $this->installationClient($installationId)
+            ->get('https://api.github.com/repos/' . $repoSlug . '/compare/' . self::encodeRef($base) . '...' . self::encodeRef($head), ['per_page' => 100])
+            ->throw()
+            ->json();
+        $files = array_values(array_filter((array) ($comparison['files'] ?? []), is_array(...)));
+
+        return [
+            'commits' => array_values(array_map(fn (array $commit): array => [
+                'sha' => (string) ($commit['sha'] ?? ''),
+                'message' => (string) strtok((string) ($commit['commit']['message'] ?? ''), "\n"),
+                'author' => (string) ($commit['author']['login'] ?? $commit['commit']['author']['name'] ?? ''),
+                'at' => $commit['commit']['author']['date'] ?? null,
+            ], array_filter((array) ($comparison['commits'] ?? []), is_array(...)))),
+            'files' => array_map(fn (array $file): array => [
+                'path' => (string) ($file['filename'] ?? ''),
+                'oldPath' => isset($file['previous_filename']) ? (string) $file['previous_filename'] : null,
+                'status' => (string) ($file['status'] ?? 'modified'),
+                'additions' => (int) ($file['additions'] ?? 0),
+                'deletions' => (int) ($file['deletions'] ?? 0),
+                'patch' => isset($file['patch']) ? (string) $file['patch'] : null,
+            ], $files),
+            'isTruncated' => count($files) >= 300 || (int) ($comparison['ahead_by'] ?? 0) > count((array) ($comparison['commits'] ?? [])),
+        ];
+    }
+
+    /**
      * Whether `$ancestorSha` is reachable from `$descendantSha`. A commit's
      * ancestry never changes, so the answer is cached.
      */
@@ -2189,6 +2323,104 @@ GRAPHQL;
             ],
             $nodes,
         );
+    }
+
+    /**
+     * Every review thread of a pull request with its comments, for storing what reviewers said. Throws when GitHub
+     * cannot answer, so an outage is never stored as a pull request without feedback.
+     *
+     * @return list<array{id: string, isResolved: bool, isOutdated: bool, resolvedBy: ?string, path: ?string, line: ?int, comments: list<array{id: int, author: string, body: string, url: ?string, diffHunk: ?string, createdAt: ?string, reviewId: ?int, reviewState: ?string}>}>
+     */
+    public function listReviewThreadsWithComments(int $installationId, string $repoSlug, int $prNumber): array
+    {
+        [$owner, $name] = explode('/', $repoSlug, 2);
+
+        $query = <<<'GRAPHQL'
+    query($owner: String!, $name: String!, $number: Int!, $after: String) {
+      repository(owner: $owner, name: $name) {
+        pullRequest(number: $number) {
+          reviewThreads(first: 50, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes {
+              id
+              isResolved
+              isOutdated
+              path
+              line
+              originalLine
+              resolvedBy { login }
+              comments(first: 50) {
+                nodes {
+                  databaseId
+                  body
+                  url
+                  diffHunk
+                  createdAt
+                  author { login }
+                  pullRequestReview { databaseId state }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    GRAPHQL;
+
+        $threads = [];
+        $after = null;
+
+        for ($page = 0; $page < 10; $page++) {
+            $response = $this->installationClient($installationId)->post('https://api.github.com/graphql', [
+                'query' => $query,
+                'variables' => ['owner' => $owner, 'name' => $name, 'number' => $prNumber, 'after' => $after],
+            ]);
+
+            if (! $response->successful()) {
+                throw new \RuntimeException(sprintf('GitHub GraphQL request failed (status %d): %s', $response->status(), (string) $response->body()));
+            }
+
+            $json = (array) $response->json();
+
+            if (isset($json['errors']) && is_array($json['errors']) && $json['errors'] !== []) {
+                throw new \RuntimeException('GitHub GraphQL returned errors: ' . ($json['errors'][0]['message'] ?? 'unknown'));
+            }
+
+            $connection = $json['data']['repository']['pullRequest']['reviewThreads'] ?? null;
+
+            if (! is_array($connection)) {
+                throw new \RuntimeException("GitHub returned no review threads for {$repoSlug}#{$prNumber}");
+            }
+
+            foreach ($connection['nodes'] ?? [] as $node) {
+                $threads[] = [
+                    'id' => (string) $node['id'],
+                    'isResolved' => (bool) $node['isResolved'],
+                    'isOutdated' => (bool) ($node['isOutdated'] ?? false),
+                    'resolvedBy' => isset($node['resolvedBy']['login']) ? (string) $node['resolvedBy']['login'] : null,
+                    'path' => isset($node['path']) ? (string) $node['path'] : null,
+                    'line' => isset($node['line']) ? (int) $node['line'] : (isset($node['originalLine']) ? (int) $node['originalLine'] : null),
+                    'comments' => array_values(array_map(fn (array $comment): array => [
+                        'id' => (int) $comment['databaseId'],
+                        'author' => (string) ($comment['author']['login'] ?? 'ghost'),
+                        'body' => (string) ($comment['body'] ?? ''),
+                        'url' => isset($comment['url']) ? (string) $comment['url'] : null,
+                        'diffHunk' => isset($comment['diffHunk']) ? (string) $comment['diffHunk'] : null,
+                        'createdAt' => isset($comment['createdAt']) ? (string) $comment['createdAt'] : null,
+                        'reviewId' => isset($comment['pullRequestReview']['databaseId']) ? (int) $comment['pullRequestReview']['databaseId'] : null,
+                        'reviewState' => isset($comment['pullRequestReview']['state']) ? strtolower((string) $comment['pullRequestReview']['state']) : null,
+                    ], $node['comments']['nodes'] ?? [])),
+                ];
+            }
+
+            if (! ($connection['pageInfo']['hasNextPage'] ?? false)) {
+                return $threads;
+            }
+
+            $after = (string) ($connection['pageInfo']['endCursor'] ?? '');
+        }
+
+        throw new \RuntimeException("{$repoSlug}#{$prNumber} has more review threads than Yak stores");
     }
 
     /**

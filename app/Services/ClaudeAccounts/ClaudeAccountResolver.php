@@ -3,15 +3,16 @@
 namespace App\Services\ClaudeAccounts;
 
 use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\ClaudeAccountWork;
 use App\Models\ClaudeAccount;
-use App\Models\Repository;
+use App\Models\ClaudeAccountRoute;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use Illuminate\Support\Collection;
 
 class ClaudeAccountResolver
 {
-    /** @var array{accounts: Collection<int, ClaudeAccount>, settings: Collection<string, UserRepositorySetting>, unattended: Collection<string, int|null>}|null  rows read once by `preloaded` */
+    /** @var array{accounts: Collection<int, ClaudeAccount>, settings: Collection<string, UserRepositorySetting>, routes: Collection<string, int>}|null  rows read once by `preloaded` */
     private ?array $rows = null;
 
     /**
@@ -26,7 +27,7 @@ class ClaudeAccountResolver
         $resolver->rows = [
             'accounts' => ClaudeAccount::query()->orderBy('id')->get()->keyBy('id'),
             'settings' => UserRepositorySetting::query()->whereIn('user_id', $starterIds)->whereIn('repo', $repos)->get()->keyBy(fn (UserRepositorySetting $setting): string => "{$setting->user_id} {$setting->repo}"),
-            'unattended' => Repository::query()->whereIn('slug', $repos)->pluck('unattended_claude_account_id', 'slug'),
+            'routes' => ClaudeAccountRoute::query()->whereIn('repo', [...$repos, ClaudeAccountRoute::ALL_REPOSITORIES])->get()->mapWithKeys(fn (ClaudeAccountRoute $route): array => ["{$route->repo} {$route->work->value}" => $route->claude_account_id]),
         ];
 
         return $resolver;
@@ -35,9 +36,9 @@ class ClaudeAccountResolver
     /**
      * Pick the account and model for a new thread. Order: the chosen account
      * (the starter's own or a system account), the starter's repository
-     * setting, the starter's default, the repository's unattended account,
-     * the global system account. Unusable candidates are skipped, and
-     * another person's account is never used.
+     * setting, the starter's default, a shared account. Unusable candidates
+     * are skipped, and another person's account is never used, also when work
+     * of the team in the repository runs on it.
      */
     public function forNewThread(?User $starter, string $repo, ?int $chosenAccountId, ?string $chosenModel, ?string $chosenEffort = null): ResolvedAccount
     {
@@ -65,7 +66,7 @@ class ClaudeAccountResolver
         }
 
         if ($account === null) {
-            $account = $this->systemAccountFor($repo);
+            $account = $this->sharedAccountFor($repo);
         }
 
         $accountModel = $account === null ? null : $account->default_model;
@@ -80,36 +81,60 @@ class ClaudeAccountResolver
     }
 
     /**
-     * The repository's unattended account, else the global system account.
+     * The account and model of a thread Yak opens by itself. It keeps the routed account when that account needs a
+     * new secret, so the thread says what is wrong and waits instead of moving to another account.
      */
-    public function systemAccountFor(string $repo): ?ClaudeAccount
+    public function forObservation(string $repo): ResolvedAccount
     {
-        $unattended = $this->rows === null
-            ? Repository::query()->where('slug', $repo)->first()?->unattendedClaudeAccount
-            : $this->rows['accounts']->get($this->rows['unattended']->get($repo) ?? 0);
-        if ($unattended?->isUsable()) {
-            return $unattended;
-        }
+        $routed = $this->routedAccountFor($repo, ClaudeAccountWork::Observations);
+        // A person who covers a shared account lends theirs to reviews and setup, never to threads.
+        $standIn = $routed?->standIn();
+        $account = $standIn?->isSystem() ? $standIn : $routed;
 
-        $global = $this->defaultOf(null);
-
-        return $global?->isUsable() ? $global : null;
+        return new ResolvedAccount($account, $account->default_model ?? (string) config('yak.default_model'), $account?->default_effort);
     }
 
     /**
-     * The shared account for work of the whole team: the one for the repository, the shared default, or any that works.
+     * The account an admin routed this work to: the route of the repository, the one of all repositories, else the
+     * shared default, or any shared account that works when none is the default. It can be out of order: work stops then, and never moves to another account by itself.
+     */
+    public function routedAccountFor(string $repo, ClaudeAccountWork $work): ?ClaudeAccount
+    {
+        return $this->routeOf($repo, $work)
+            ?? $this->routeOf(ClaudeAccountRoute::ALL_REPOSITORIES, $work)
+            ?? $this->defaultOf(null)
+            ?? $this->anySharedAccount();
+    }
+
+    /**
+     * A shared account that works, for people without their own: the one this very repository routes its observations to,
+     * the shared default, or any other. The route of all repositories does not count, because "Your threads" has its own.
      */
     public function sharedAccountFor(string $repo): ?ClaudeAccount
     {
-        $account = $this->systemAccountFor($repo);
+        $candidates = [$repo === ClaudeAccountRoute::ALL_REPOSITORIES ? null : $this->routeOf($repo, ClaudeAccountWork::Observations), $this->defaultOf(null)];
 
-        if ($account?->isSystem()) {
-            return $account;
+        foreach ($candidates as $candidate) {
+            if ($candidate?->isSystem() && $candidate->isUsable()) {
+                return $candidate;
+            }
         }
 
+        return $this->anySharedAccount();
+    }
+
+    private function anySharedAccount(): ?ClaudeAccount
+    {
         $accounts = $this->rows === null ? ClaudeAccount::query()->whereNull('owner_user_id')->orderBy('id')->get() : $this->rows['accounts'];
 
         return $accounts->first(fn (ClaudeAccount $account): bool => $account->isSystem() && $account->isUsable());
+    }
+
+    private function routeOf(string $repo, ClaudeAccountWork $work): ?ClaudeAccount
+    {
+        return $this->rows === null
+            ? ClaudeAccountRoute::query()->where('repo', $repo)->where('work', $work)->first()?->claudeAccount
+            : $this->rows['accounts']->get($this->rows['routes']->get("{$repo} {$work->value}") ?? 0);
     }
 
     private function usableOwnedBy(?User $starter, int $accountId): ?ClaudeAccount

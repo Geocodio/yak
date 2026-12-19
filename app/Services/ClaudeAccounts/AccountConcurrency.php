@@ -2,6 +2,7 @@
 
 namespace App\Services\ClaudeAccounts;
 
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
@@ -28,6 +29,11 @@ class AccountConcurrency
                 return true;
             }
 
+            // Deep reviews poll for a place instead of queueing, so a full set of them never holds up other work.
+            if ($fresh->kind === TaskRunKind::ReviewDeep && ! $this->hasRoomForDeepReview($locked)) {
+                return false;
+            }
+
             $isOlderWaiterPresent = $this->healthyWaiters($locked->id)->where('id', '<', $run->id)->exists();
 
             if (! $isOlderWaiterPresent && $this->heldCount($locked) < $locked->max_concurrent_turns) {
@@ -48,6 +54,15 @@ class AccountConcurrency
             ->where('claude_account_id', $account->id)
             ->whereNotNull('account_slot_held_at')
             ->count();
+    }
+
+    public function hasRoomForDeepReview(ClaudeAccount $account): bool
+    {
+        return TaskRun::query()
+            ->where('claude_account_id', $account->id)
+            ->where('kind', TaskRunKind::ReviewDeep)
+            ->whereNotNull('account_slot_held_at')
+            ->count() < $account->max_concurrent_deep_reviews;
     }
 
     public function release(ClaudeAccount $account, TaskRun $run): void

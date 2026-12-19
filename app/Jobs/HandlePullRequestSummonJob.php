@@ -172,7 +172,7 @@ class HandlePullRequestSummonJob implements ShouldQueue
 
         // An answer-only run works in its own sandbox and never pushes, so a code run does not make it wait.
         $busy = $mayChange ? $root->conversation()
-            ->first(fn (YakTask $member): bool => ! $member->answer_only && in_array($member->status, TriageReviewJob::BUSY_STATUSES, true)) : null;
+            ->first(fn (YakTask $member): bool => $member->isWorking()) : null;
 
         if ($busy !== null) {
             PendingSteeringMessage::queueFor($busy, $instructions, 'github_review', authorName: $this->summonerLogin, authorUserId: User::query()->where('github_login', $this->summonerLogin)->value('id'), reviewFeedback: $reviewFeedback);

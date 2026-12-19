@@ -18,7 +18,7 @@ use Illuminate\Support\Collection;
 final class ThreadSharedFilesData
 {
     /**
-     * @return list<array{id: string, name: string, kind: 'report'|'image'|'csv'|'pdf'|'text'|'file', sizeBytes: int, url: string, sharedWithTeam: bool, anchorSequence: ?int, createdAt: string, updatedAt: ?string, keptFromVersion: ?int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, firstAskedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, versions: list<array{version: int, anchorSequence: ?int, createdAt: string, sizeBytes: int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>}>}>
+     * @return list<array{id: string, name: string, kind: 'report'|'image'|'video'|'csv'|'pdf'|'text'|'file', sizeBytes: int, url: string, sharedWithTeam: bool, anchorSequence: ?int, createdAt: string, updatedAt: ?string, keptFromVersion: ?int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, firstAskedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>, versions: list<array{version: int, anchorSequence: ?int, createdAt: string, sizeBytes: int, askedBy: list<array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}>}>}>
      */
     public static function for(Thread $thread): array
     {

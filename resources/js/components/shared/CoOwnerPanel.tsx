@@ -7,7 +7,7 @@ import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { useRunOutcome } from '@/components/threads/actions/threadActionRuns';
-import { clockTime } from '@/lib/format';
+import { clockTime, formatCount } from '@/lib/format';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { newMethod as newThread } from '@/routes/threads';
 import { leavePage } from '@/threads/dock/panelFrame';
@@ -433,7 +433,7 @@ function AreaCards({ coOwner }: { coOwner: CoOwnerData }) {
             ))}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
                 <span>
-                    <span className="text-ok">+{stat.additions}</span> <span className="text-fail">{MINUS}{stat.deletions}</span> across {stat.files} {stat.files === 1 ? 'file' : 'files'}
+                    <span className="text-ok">+{formatCount(stat.additions)}</span> <span className="text-fail">{MINUS}{formatCount(stat.deletions)}</span> across {formatCount(stat.files)} {stat.files === 1 ? 'file' : 'files'}
                 </span>
                 <span className="flex items-center gap-1 text-ok">
                     <Check className="size-3.5" />

@@ -38,7 +38,7 @@ class DownManifestBuilder
                 'slug' => $thread->name,
                 'title' => $thread->title,
                 'visibility' => $thread->visibility->value,
-                'claude_account' => ['name' => $thread->claudeAccount?->name],
+                'claude_account' => ['name' => $thread->claudeAccount?->nameFor($teleport->device?->user)],
             ],
             'repos' => $this->repos($thread, $teleport, $lastUp),
             'context_repos' => $thread->repositories->where('role', RepositoryRole::Context)->pluck('repo')->values()->all(),

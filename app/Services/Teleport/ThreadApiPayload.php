@@ -47,7 +47,7 @@ class ThreadApiPayload
                 'device_id' => $teleport->device_id,
                 'state' => $teleport->state->value,
             ],
-            'claude_account' => ['name' => $thread->claudeAccount?->name],
+            'claude_account' => ['name' => $thread->claudeAccount?->nameFor($device->user)],
             'active_session_id' => $thread->activeSession()?->session_id,
             'last_teleport_up' => $this->lastTeleportUp($thread),
             'held_event_count' => $thread->heldEvents()->whereNull('delivered_at')->count(),

@@ -1,6 +1,6 @@
 // Yak SDK runner: JSON lines on stdin, one JSON line per SDK message on stdout.
 // stdin:  {type:'start',...} first, then user | interrupt | stop_agent | set_model | set_effort | end | tool_result | answer_question | decline_question.
-// stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines.
+// stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines (and context_usage after each turn and compaction).
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
@@ -80,7 +80,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     } catch { /* the watchdog must never disturb the message loop */ }
   }
   const startMemoryWatch = () => { if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS); };
-  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; memoryWarned = false; };
+  // A result can come mid-reply, so only idle ends the pressure episode; otherwise a restarted watch warns again.
+  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; };
 
   const cancelSweep = () => { if (sweepTimer) clearTimer(sweepTimer); sweepTimer = null; };
 
@@ -118,10 +119,12 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       return;
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
-    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); return; }
+    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); memoryWarned = false; return; }
     if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
+    // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.
+    startMemoryWatch();
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
     if (turnStartedAtMs === null && blocks.some((block) => block?.type === 'tool_use')) turnStartedAtMs = now();
     cancelSweep();
@@ -155,6 +158,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         trackTurn(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);
+        if (message.type === 'result' || (message.type === 'system' && message.subtype === 'compact_boundary')) reportContextUsage();
       }
     } catch (error) {
       // The CLI exits 1 after an error result; the result line already carried the outcome.
@@ -177,6 +181,22 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         });
       })
       .catch((error) => runnerLine('commands_failed', { error: describe(error) }));
+  }
+
+  // Claude Code knows when it compacts on its own; Yak shows that threshold, so ask after each turn and each compaction.
+  function reportContextUsage() {
+    Promise.resolve(activeQuery.getContextUsage?.({ detail: 'summary' }))
+      .then((usage) => {
+        if (!usage) return;
+        runnerLine('context_usage', {
+          model: usage.model ?? null,
+          totalTokens: usage.totalTokens ?? null,
+          maxTokens: usage.maxTokens ?? null,
+          autoCompactThreshold: usage.autoCompactThreshold ?? null,
+          isAutoCompactEnabled: usage.isAutoCompactEnabled === true,
+        });
+      })
+      .catch((error) => runnerLine('context_usage_failed', { error: describe(error) }));
   }
 
   // Stops one agent or workflow and answers with a runner line, so Yak never waits on a silent runner.

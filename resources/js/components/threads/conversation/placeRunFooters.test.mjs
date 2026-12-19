@@ -36,3 +36,9 @@ test('an ended run has its footer after its last event', () => {
 
     assert.deepEqual([...placeRunFooters(entries, [run('1', 9)]).keys()], [3]);
 });
+
+test('a line that asks for the next turn stays below the footer, any other line stays above it', () => {
+    const entries = [{ type: 'event', item: { sequence: 4 } }, { type: 'event', item: { sequence: 5, kind: 'action', action: { kind: 'turn.stopped' } } }, { type: 'event', item: { sequence: 6, kind: 'action', action: { kind: 'conflicts.found' } } }];
+
+    assert.deepEqual([...placeRunFooters(entries, [{ runId: '1', afterSequence: 6, isActive: false }]).keys()], [1]);
+});

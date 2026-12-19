@@ -172,6 +172,15 @@ class ProcessCIResultJob implements ShouldQueue
                 return;
             }
 
+            // The run that pushed this commit is still working the branch, and Running cannot move to Retrying,
+            // so the failure waits in the queue for that run instead of starting a retry beside it.
+            if (! $this->passed && $this->task->status === TaskStatus::Running) {
+                TaskLogger::info($this->task, 'CI failure queued for the run still working the branch');
+                PendingSteeringMessage::queueFor($this->task, $this->handedOffFailure(), 'ci');
+
+                return;
+            }
+
             if (! $this->passed && app(HeldEvents::class)->holdIfDeviceOwned($this->task, HeldEventKind::CiFailed, 'CI failed on the pull request', Str::limit((string) $this->output, 500), ['commit_sha' => $this->commitSha])) {
                 return;
             }
@@ -496,7 +505,7 @@ class ProcessCIResultJob implements ShouldQueue
         $commit = $this->commitSha !== null ? ' (commit ' . substr($this->commitSha, 0, 12) . ')' : '';
         $output = trim((string) $this->output);
 
-        return "CI failed on an earlier push{$commit} while another run was working the branch. Check whether it still fails on the branch head and fix it."
+        return "CI failed on an earlier push{$commit} while a run was working the branch. Check whether it still fails on the branch head and fix it."
             . ($output !== '' ? "\n\nCI output:\n\n" . Str::limit($output, 4000) : '');
     }
 }

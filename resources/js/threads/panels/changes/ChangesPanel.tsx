@@ -27,6 +27,7 @@ import { codePlaceKey } from '@/threads/notes/notePlaces';
 import { useReportNotesHere } from '@/threads/notes/notesHere';
 import { buildFileTree, fileKey } from './buildFileTree';
 import { OPEN_BY_DEFAULT, useThreadDiff } from './useThreadDiff';
+import { formatCount } from '@/lib/format';
 
 /** How long the header says the diff was just updated. */
 const UPDATED_NOTE_MILLISECONDS = 2500;
@@ -87,6 +88,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
         if (changesOf !== null) {
             showChangesOf(changesOf.threadId);
         }
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- follows each changesOf request once, keyed on its id
     }, [changesOf?.id]);
 
     // A fresh diff marks the files it added or changed since the one on screen; switching to another thread's diff starts over.
@@ -123,7 +125,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     const hasSeveralRepositories = repositories.length > 1;
     const primaryRepo = repositories[0]?.repo ?? '';
     const selectedRepository = repositories.find((repository) => repository.repo === selectedRepo) ?? null;
-    const allFiles = diff?.files ?? [];
+    const allFiles = useMemo(() => diff?.files ?? [], [diff?.files]);
     const files = useMemo(() => (selectedRepository === null ? allFiles : allFiles.filter((file) => file.repo === selectedRepository.repo)), [allFiles, selectedRepository]);
     const visibleFiles = useMemo(() => files.filter((file) => file.path.toLowerCase().includes(filter.trim().toLowerCase())), [files, filter]);
     const tree = useMemo(() => buildFileTree(visibleFiles, primaryRepo, hasSeveralRepositories && selectedRepository === null), [visibleFiles, primaryRepo, hasSeveralRepositories, selectedRepository]);
@@ -143,12 +145,14 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     };
 
     /** Expands a file, scrolls its card to the top of the pane and marks it. */
-    const reveal = useCallback((key: string) => {
+    const reveal = useCallback((key: string, shouldScroll = true) => {
         setExpanded((current) => ({ ...current, [key]: true }));
         setActiveKey(key);
-        window.requestAnimationFrame(() => {
-            pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        });
+        if (shouldScroll) {
+            window.requestAnimationFrame(() => {
+                pane.current?.querySelector(`[data-file-key="${CSS.escape(key)}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+            });
+        }
     }, []);
 
     useEffect(() => {
@@ -244,12 +248,12 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
     const summary = (
         <p className="text-[13px] text-body" data-testid="changes-summary">
             {isAllReposView ? (
-                <span className="font-medium">{diff.filesCount} {diff.filesCount === 1 ? 'file' : 'files'} in {pullRequestRepositories.length} {pullRequestRepositories.length === 1 ? 'repo' : 'repos'}</span>
+                <span className="font-medium">{formatCount(diff.filesCount)} {diff.filesCount === 1 ? 'file' : 'files'} in {pullRequestRepositories.length} {pullRequestRepositories.length === 1 ? 'repo' : 'repos'}</span>
             ) : (
-                <span className="font-medium">{diff.filesCount} {diff.filesCount === 1 ? 'file' : 'files'} changed</span>
+                <span className="font-medium">{formatCount(diff.filesCount)} {diff.filesCount === 1 ? 'file' : 'files'} changed</span>
             )}{' '}
             <span className="font-mono text-[12px] font-medium tabular-nums">
-                <span className="text-ok">+{diff.additions}</span> <span className="text-fail">-{diff.deletions}</span>
+                <span className="text-ok">+{formatCount(diff.additions)}</span> <span className="text-fail">-{formatCount(diff.deletions)}</span>
             </span>
             {selectedRepo === null && scratchRepositories.length > 0 && (
                 <span className="text-muted" data-testid="changes-scratch-note">
@@ -368,7 +372,7 @@ export function ChangesPanel({ isNarrow, isShown = true, thread, canDrive, stack
 
                 <div ref={pane} className="min-w-0 flex-1 overflow-auto bg-app" data-testid="changes-pane">
                     <div className="flex flex-col gap-3.5 p-3.5 max-lg:p-2.5">
-                        {visibleFiles.length === 0 && <p className="text-[13px] text-muted">No files match the filter.</p>}
+                                {visibleFiles.length === 0 && <p className="text-[13px] text-muted">No files match the filter.</p>}
                         {visibleFiles.map((file, index) => {
                             const key = keyOf(file);
 

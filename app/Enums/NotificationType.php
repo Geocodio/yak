@@ -13,4 +13,5 @@ enum NotificationType: string
     case Reminder = 'reminder';
     case Cancelled = 'cancelled';
     case Error = 'error';
+    case TuningSuggestions = 'tuning-suggestions';
 }

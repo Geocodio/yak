@@ -154,8 +154,9 @@ class VoiceoverGenerator
     }
 
     /**
-     * Spoken lines in playback order: the intro, each shot's `say`, then the
-     * outro. Anything missing, non-string, or blank once trimmed is dropped.
+     * Spoken lines in playback order: each shot's `say`, then the outro. The
+     * cut opens straight on the first shot, so an older script's intro is not
+     * voiced. Anything missing, non-string, or blank once trimmed is dropped.
      *
      * @param  array<string, mixed>  $script
      * @return array<string, string> line id => text
@@ -163,12 +164,6 @@ class VoiceoverGenerator
     private function lines(array $script): array
     {
         $lines = [];
-
-        $intro = $this->text($script['intro'] ?? null);
-
-        if ($intro !== null) {
-            $lines['intro'] = $intro;
-        }
 
         $shots = $script['shots'] ?? [];
 

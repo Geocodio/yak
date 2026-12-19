@@ -392,14 +392,14 @@ test.describe('several pull requests', () => {
 });
 
 test.describe('the confetti', () => {
-    async function mergeCleanly(yak: Yak, page: Page) {
+    async function mergeCleanly(yak: Yak, page: Page, closesThread = false) {
         await yak.open('thread/pull-request-menu/one-clean');
         const row = menuData(yak).pullRequests[0];
         answerWith(yak, '/threads/thread01/pull-requests/*/merge', () => ({ id: 99, kind: 'pull-request.merge:1', status: 'pending', message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null }));
         await openMenu(page);
         await page.getByTestId('merge-button').click();
         await yak.waitForSent('POST', /\/merge$/);
-        row.actionRuns = { merge: { id: 99, kind: 'pull-request.merge:1', status: 'done', message: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), startedBy: { name: 'Jane Cooper', isYou: true }, result: { outcome: 'merged', rowId: 1, number: 418, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, bypassRole: null, url: row.url } } };
+        row.actionRuns = { merge: { id: 99, kind: 'pull-request.merge:1', status: 'done', message: null, startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), startedBy: { name: 'Jane Cooper', isYou: true }, result: { outcome: 'merged', rowId: 1, number: 418, method: 'squash', branchDeleted: true, headSha: null, reason: null, blockers: [], canBypass: false, bypassRole: null, url: row.url, closesThread } } };
         row.state = 'merged';
     }
 
@@ -409,6 +409,24 @@ test.describe('the confetti', () => {
         await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
         await page.clock.runFor(350);
         await shot(page, 'confetti');
+    });
+
+    test('fills the whole window, not only the corner of the button', async ({ yak, page }) => {
+        await mergeCleanly(yak, page);
+
+        const canvas = page.locator('canvas[data-testid="merge-confetti"]');
+        await expect(canvas).toHaveCount(1, { timeout: 8_000 });
+        const viewport = page.viewportSize();
+        expect(await canvas.boundingBox()).toEqual({ x: 0, y: 0, width: viewport?.width, height: viewport?.height });
+    });
+
+    test('a merge that closes the thread leaves it at once for the next thread, under the confetti', async ({ yak, page }) => {
+        await mergeCleanly(yak, page, true);
+        yak.serve('home/start');
+
+        await expect(page).toHaveURL('/', { timeout: 8_000 });
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1);
+        await expect(page.getByTestId('thread-row-thread01')).toHaveCount(0);
     });
 
     test('stays away when the system asks for reduced motion', async ({ yak, page }) => {
@@ -427,6 +445,18 @@ test.describe('the confetti', () => {
         await openMenu(page);
 
         await expect(page.getByTestId('merged-summary')).toContainText('Merged by Ana Silva');
+    });
+
+    test('fires when the pull request is merged outside Yak while the page is open', async ({ yak, page }) => {
+        await yak.open('thread/pull-request-menu/one-clean');
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(0);
+
+        yak.props.familyPullRequests[0].state = 'merged';
+        yak.props.pullRequest.state = 'merged';
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'merged-on-github' });
+
+        await expect(page.locator('canvas[data-testid="merge-confetti"]')).toHaveCount(1, { timeout: 8_000 });
     });
 
     test('is not fired for a merge that was already done when the page loaded', async ({ yak, page }) => {

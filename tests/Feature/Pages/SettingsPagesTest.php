@@ -9,9 +9,12 @@ use App\Enums\ThreadSandboxState;
 use App\Models\ApprovalPreview;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountRoute;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
 use App\Models\Device;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\UserEmailAddress;
@@ -21,6 +24,7 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Devices\DeviceFlow;
 use App\Services\LegacyMcpServers;
 use App\Services\Remote\RemoteRead;
+use App\Services\Settings\AgentsMd;
 use App\Services\SkillsCatalog;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -130,7 +134,7 @@ it('saves the review settings of a repository with a fallback owner', function (
 });
 
 it('saves the automations of a team', function (): void {
-    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'is_default' => true, 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'is_default' => true, 'validated_at' => now()]);
     ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'My Claude account', 'is_default' => true, 'validated_at' => now()]);
     Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_private' => true, 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
     Automation::factory()->active()->time()->create(['name' => 'Monday digest', 'created_by_user_id' => $this->jane->id, 'repository' => 'acme/app']);
@@ -151,7 +155,7 @@ it('saves the automations of a team', function (): void {
 
 it('saves the Claude accounts of a member', function (): void {
     $this->actingAs($this->priya);
-    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
 
     SavedPage::matches('settings/claude-accounts-member', $this->get(route('settings.claude-accounts')));
 });
@@ -161,10 +165,42 @@ it('saves the Claude accounts of an admin without a Yak account', function (): v
 });
 
 it('saves the Claude accounts of an admin', function (): void {
-    ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
+    ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'validated_at' => now()]);
     ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'A personal account with a name that is much too long to fit next to its buttons', 'validated_at' => now()]);
 
     SavedPage::matches('settings/claude-accounts', $this->get(route('settings.claude-accounts')));
+});
+
+it('saves the routing of Claude accounts with a personal account at its weekly limit', function (): void {
+    $shared = ClaudeAccount::factory()->system()->default()->create(['name' => 'Yak Acme', 'icon' => 'bot', 'color' => 'slate', 'validated_at' => now()]);
+    $work = ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->jane->id, 'name' => 'Work', 'icon' => 'briefcase', 'color' => 'blue', 'validated_at' => now()]);
+    $personal = ClaudeAccount::factory()->create(['owner_user_id' => $this->jane->id, 'name' => 'Personal', 'icon' => 'user', 'color' => 'teal', 'validated_at' => now(), 'usage_limit_resets_at' => now()->addDays(5)]);
+    $theirs = ClaudeAccount::factory()->create(['owner_user_id' => $this->priya->id, 'name' => 'Never shown', 'icon' => 'home', 'color' => 'plum', 'validated_at' => now()]);
+
+    foreach ([[$shared, 'five_hour', 0.44, 3], [$shared, 'seven_day', 0.54, 100], [$work, 'five_hour', 0.91, 2], [$work, 'seven_day', 0.59, 90], [$personal, 'seven_day', 1.0, 120]] as [$account, $window, $utilisation, $hours]) {
+        ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => $window, 'utilisation' => $utilisation, 'resets_at' => now()->addHours($hours), 'recorded_at' => now()]);
+    }
+
+    foreach (['acme/app', 'acme/web', 'acme/docs'] as $index => $slug) {
+        Repository::factory()->create(['slug' => $slug]);
+
+        foreach ([['review', 'github', 30], ['initial', 'sentry', 8], ['setup', 'system', 2]] as [$kind, $source, $cost]) {
+            TaskRun::factory()->create(['repo' => $slug, 'kind' => $kind, 'source' => $source, 'cost_usd' => $cost * (3 - $index)]);
+        }
+    }
+
+    foreach (['reviews', 'observations'] as $work) {
+        ClaudeAccountRoute::factory()->create(['repo' => 'acme/app', 'work' => $work, 'claude_account_id' => $personal->id]);
+    }
+
+    ClaudeAccountRoute::factory()->create(['repo' => 'acme/docs', 'work' => 'setup', 'claude_account_id' => $theirs->id]);
+
+    foreach ([41, 42] as $number) {
+        $review = YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'external_id' => "https://github.com/acme/app/pull/{$number}", 'context' => json_encode(['pr_number' => $number])]);
+        TaskRun::factory()->create(['yak_task_id' => $review->id, 'claude_account_id' => $personal->id, 'repo' => 'acme/app', 'kind' => 'review', 'error_subtype' => 'usage_limit', 'cost_usd' => 0]);
+    }
+
+    SavedPage::matches('settings/claude-accounts-routing', $this->get(route('settings.claude-accounts')));
 });
 
 it('saves the connections of an admin', function (): void {
@@ -258,8 +294,23 @@ it('saves the SSH keys page', function (): void {
     SavedPage::matches('settings/ssh-keys', $this->get(route('settings.ssh-keys')));
 });
 
+it('saves the AGENTS.md page', function (): void {
+    app(AgentsMd::class)->saveTeam("# Code\n- Comments say why, not what. Leave ticket numbers out of code.\n- Follow the patterns of the code around the change.\n\n# Pull requests\n- Use plain words in pull requests and commit messages.", $this->jane);
+    app(AgentsMd::class)->saveFor($this->jane, "# Replies\n- Keep replies short and start with the result.\n\n# Working\n- Ask me before you add a dependency.\n- Edit files with small changes.");
+
+    SavedPage::matches('settings/agents-md', $this->get(route('settings.agents-md')));
+});
+
+it('saves the AGENTS.md page of a new member', function (): void {
+    SavedPage::matches('settings/agents-md-new', $this->actingAs($this->priya)->get(route('settings.agents-md')));
+});
+
 it('saves the limits page', function (): void {
     SavedPage::matches('settings/limits', $this->get(route('settings.limits')));
+});
+
+it('saves the PR review settings page', function (): void {
+    SavedPage::matches('settings/pr-review', $this->get(route('settings.pr-review')));
 });
 
 it('saves the Linear page', function (): void {

@@ -44,6 +44,18 @@ class ThreadTaskActionController extends Controller
         });
     }
 
+    /**
+     * Takes back a Retry that has not started, for instance one that waits for a Yak update to finish.
+     */
+    public function cancelRetry(Thread $thread): RedirectResponse
+    {
+        return $this->respond($thread, function () use ($thread): null {
+            ActionRuns::latest($thread, self::RETRY_KIND)?->cancel();
+
+            return null;
+        });
+    }
+
     public function setUpRepositoryAndContinue(Request $request, Thread $thread): RedirectResponse
     {
         return $this->respond($thread, fn (): string => $this->actions->setUpRepositoryAndContinue($thread, $this->user($request))->sentence);

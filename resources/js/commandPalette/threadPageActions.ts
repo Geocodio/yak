@@ -63,6 +63,8 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
 
 export type HeaderActionOptions = {
     threadId: string;
+    /** The main thread of a sub-thread: a close goes there. */
+    parentThreadId?: string | null;
     isOwner: boolean;
     visibility: 'team' | 'private';
     canOpenPullRequest: boolean;
@@ -77,7 +79,7 @@ export type HeaderActionOptions = {
     subThreadCount: number;
 };
 
-export function headerActions({ threadId, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
+export function headerActions({ threadId, parentThreadId = null, isOwner, visibility, canOpenPullRequest, pullRequestOpeningState, publishWarning, isPublicRepo = false, openShareDialog, canStar, isStarred, canClose, canDelete, subThreadCount }: HeaderActionOptions): PaletteAction[] {
     const makePrivate = (): void => {
         updateThreadShare(threadId, 'only_me', []).then(
             () => {
@@ -128,7 +130,7 @@ export function headerActions({ threadId, isOwner, visibility, canOpenPullReques
               ]
             : []),
         ...(canClose
-            ? [{ id: 'thread-close', label: 'Close thread', keywords: ['finish', 'done', 'archive', 'end', 'shut'], confirm: closeThreadConfirm(subThreadCount), run: () => closeThread(threadId) }]
+            ? [{ id: 'thread-close', label: 'Close thread', keywords: ['finish', 'done', 'archive', 'end', 'shut'], confirm: closeThreadConfirm(subThreadCount), run: () => closeThread(threadId, parentThreadId) }]
             : []),
         ...(canDelete
             ? [{ id: 'thread-delete', label: 'Delete thread', keywords: ['remove', 'trash', 'erase', 'discard'], destructive: true, confirm: DELETE_THREAD_CONFIRM, run: () => deleteThread(threadId) }]

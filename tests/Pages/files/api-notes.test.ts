@@ -1,6 +1,6 @@
 import type { Page } from 'playwright/test';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { pickResponse, previewTab, showFromList } from './helpers.ts';
+import { previewTab, showFromList } from './helpers.ts';
 
 
 /* A note on an API response. The server is the saved page `thread/api-requests`. */
@@ -15,7 +15,7 @@ const author = { id: 1, name: 'Jane Cooper', firstName: 'Jane', initials: 'JC', 
 const noteOn = (number: number, requestId: string, responseId: string, body: string, state = 'ready', threadId = 'thread01'): Json => ({
     id: number + 10, number, state, surface: 'api_response',
     anchor: { responseId, requestId, threadId, requestName: 'Refuses a bad total', method: 'GET', path: '/v1/orders', status: 200 },
-    body, isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00',
+    body, isMine: true, canEdit: true, author, sendKey: null, sentAt: null, answeredAt: null, outcome: null, outcomeSummary: null, createdAt: '2026-03-02T09:30:00+00:00', attachments: [],
 });
 
 /** The notes route: lists what is stored and stores what is posted. */

@@ -16,7 +16,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('fix_ci')]
-#[Description('Ask Yak to fix the failing CI of a thread\'s pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.')]
+#[Description('Ask Yak to fix the failing CI or the merge conflicts of a thread\'s pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.')]
 class FixCi extends YakTool
 {
     /**
@@ -50,9 +50,9 @@ class FixCi extends YakTool
 
         $row = $rows->first() ?? throw new ToolRefused('That thread has no open pull request for that repository.');
 
-        $this->askToFix->request($target, $row->id);
-        ToolAttribution::record($caller, $target, 'ci.fix_requested');
+        $hasConflicts = $row->pull_request_mergeable_state === 'dirty';
+        ToolAttribution::around($caller, $target, fn () => $this->askToFix->request($target, $row->id, $caller->person));
 
-        return Response::text("Queued. Yak starts a turn that fixes the CI of {$row->repo}.");
+        return Response::text('Queued. Yak starts a turn that fixes the ' . ($hasConflicts ? 'merge conflicts' : 'CI') . " of {$row->repo}.");
     }
 }

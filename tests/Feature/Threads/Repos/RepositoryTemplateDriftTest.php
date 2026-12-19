@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\SandboxWake;
+use App\DataTransferObjects\TaskStop;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskMode;
@@ -8,12 +9,14 @@ use App\Enums\TaskStatus;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadNoticeData;
 use App\Jobs\Middleware\EnsureRepoReady;
 use App\Jobs\PrepareTeleportUpJob;
+use App\Jobs\RetryThreadRestoreJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SetupYakJob;
 use App\Models\ClaudeAccount;
@@ -23,10 +26,13 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ChildSandboxProvisioner;
+use App\Services\Threads\Repos\RepositorySetupProgress;
+use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
@@ -183,4 +189,156 @@ it('does not clone a stale template for a child in another repository', function
         ->and($child->queued_for_slot_at)->not->toBeNull()
         ->and($child->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
     Queue::assertPushed(SetupYakJob::class, 1);
+});
+
+/**
+ * The repository after its template was invalidated and the setup that should rebuild it failed at once on the
+ * Claude account's usage limit, which resets at 13:00 UTC.
+ */
+function failSetupOnUsageLimit(Repository $repository): YakTask
+{
+    $setup = YakTask::factory()->create(['repo' => $repository->slug, 'mode' => TaskMode::Setup]);
+    $setup->update(['status' => TaskStatus::Failed, 'error_log' => 'The Claude account has reached its usage limit', 'completed_at' => now()]);
+    $setup->recordStop(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-17 13:00:00', 'UTC')));
+    $repository->update(['setup_task_id' => $setup->id, 'setup_status' => 'failed']);
+
+    return $setup;
+}
+
+function assertCopiedNoContainer(): void
+{
+    Process::assertDidntRun(fn ($process): bool => str_contains(implode(' ', (array) $process->command), 'incus copy'));
+}
+
+it('waits for setup instead of restoring from the base image when the last setup failed on a usage limit, and resumes once setup succeeds', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 12:49:00', 'UTC'));
+    config(['yak.sandbox.base_version' => 14]);
+    $this->repository->update(['sandbox_snapshot' => null, 'sandbox_base_version' => null]);
+    failSetupOnUsageLimit($this->repository);
+    $thread = Thread::factory()->destroyed()->create(['repo' => 'acme/widgets', 'branch' => 'yak/up']);
+
+    $wake = app(ThreadSandbox::class)->ensureAwake($thread);
+    $notice = ThreadNoticeData::for($thread->fresh());
+
+    // The thread waits and says why, in plain words, with a link to the failed run.
+    expect($wake->ready)->toBeFalse()->and($wake->restoring)->toBeTrue()
+        ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositorySetupFailed)
+        ->and($notice['body'])->toBe("Yak can't set up a sandbox for this thread yet. The repository's sandbox needs a fresh setup, and the setup can't run right now because the Claude account hit its usage limit (resets 13:00 UTC). Yak continues when the setup has run.")
+        ->and($notice['failedSetupRunUrl'])->not->toBeNull();
+
+    // Waking again neither copies the base image nor starts a setup that would hit the same limit.
+    app(ThreadSandbox::class)->ensureAwake($thread->fresh());
+    app(ThreadsAwaitingRepository::class)->rerunAfterUsageLimit();
+    Queue::assertNotPushed(SetupYakJob::class);
+    assertCopiedNoContainer();
+
+    // After the reset the setup runs again by itself, and once it succeeds the restore continues.
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 13:01:00', 'UTC'));
+    app(ThreadsAwaitingRepository::class)->rerunAfterUsageLimit();
+    Queue::assertPushed(SetupYakJob::class, 1);
+    expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
+
+    $this->repository->refresh()->update(['setup_status' => 'running']);
+    $this->repository->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl-acme-widgets/v14', 'sandbox_base_version' => 14]);
+
+    Queue::assertPushed(RetryThreadRestoreJob::class, fn (RetryThreadRestoreJob $job): bool => $job->thread->is($thread));
+});
+
+it('starts one setup for a repository without a template whose setup did not fail', function () {
+    $this->repository->update(['sandbox_snapshot' => null, 'sandbox_base_version' => null, 'setup_status' => 'ready']);
+    $thread = Thread::factory()->destroyed()->create(['repo' => 'acme/widgets']);
+
+    app(ThreadSandbox::class)->ensureAwake($thread);
+    app(ThreadSandbox::class)->ensureAwake($thread->fresh());
+
+    expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
+    Queue::assertPushed(SetupYakJob::class, 1);
+    assertCopiedNoContainer();
+});
+
+it('starts no setup for a sub-thread in another repository whose setup failed, however often it is provisioned', function () {
+    Repository::factory()->create(['slug' => 'acme/other', 'sandbox_snapshot' => null, 'sandbox_base_version' => null, 'setup_status' => 'failed']);
+    $parent = Thread::factory()->create(['repo' => 'acme/widgets', 'sandbox_container' => 'yak-thread-parent', 'sandbox_state' => ThreadSandboxState::Running]);
+    $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Implement, 'repo' => 'acme/other']);
+
+    foreach (range(1, 3) as $attempt) {
+        app(ChildSandboxProvisioner::class)->provision($child->fresh());
+    }
+
+    expect($child->fresh()->blocked_reason)->toBe(ThreadBlockReason::RepositorySetupFailed);
+    Queue::assertNotPushed(SetupYakJob::class);
+});
+
+it('keeps the failed setup on a turn whose sandbox waits for the template', function () {
+    [$thread, $task] = threadWithTask();
+    $thread->forceFill(['blocked_reason' => ThreadBlockReason::RepositorySetupFailed, 'blocked_at' => now()])->save();
+    $fakes = fakeTurnCollaborators(wake: SandboxWake::restoring());
+    $fakes['commands']->shouldNotReceive('turn');
+
+    app(ThreadTurns::class)->start($task, 'go', null, null);
+
+    expect($thread->refresh()->blocked_reason)->toBe(ThreadBlockReason::RepositorySetupFailed);
+});
+
+it('does not restore the sandbox of a closed thread when setup succeeds', function () {
+    $this->repository->update(['sandbox_snapshot' => null, 'sandbox_base_version' => null, 'setup_status' => 'running']);
+    Thread::factory()->destroyed()->closed()->create(['repo' => 'acme/widgets', 'blocked_reason' => ThreadBlockReason::WaitingForRepository, 'blocked_at' => now()]);
+
+    $this->repository->update(['setup_status' => 'ready', 'sandbox_snapshot' => 'yak-tpl/ready', 'sandbox_base_version' => 10]);
+
+    Queue::assertNotPushed(RetryThreadRestoreJob::class);
+});
+
+it('reads a reset time earlier in the day than the stop as the next day', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 22:30:00', 'UTC'));
+    $setup = failSetupOnUsageLimit($this->repository);
+    $setup->recordStop(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-18 02:00:00', 'UTC')));
+
+    expect(RepositorySetupProgress::usageLimitResetsAt($this->repository->fresh())?->toIso8601String())->toBe('2026-12-18T02:00:00+00:00');
+});
+
+it('hands a teleport over with the setup notice instead of failing when the repository has no template', function () {
+    config(['yak.sandbox.base_version' => 14]);
+    $this->repository->update(['sandbox_snapshot' => null, 'sandbox_base_version' => null]);
+    failSetupOnUsageLimit($this->repository);
+    [$device] = makeDevice();
+    $thread = Thread::factory()->destroyed()->ownedByDevice($device->id)->create(['repo' => 'acme/widgets', 'branch' => 'yak/up', 'blocked_reason' => ThreadBlockReason::RepositorySetupFailed, 'blocked_at' => now()]);
+    $teleport = Teleport::factory()->up()->inState(TeleportState::Preparing)->create([
+        'thread_id' => $thread->id,
+        'device_id' => $device->id,
+        'session_id' => 'aaaaaaaa-0000-4000-8000-000000000001',
+        'payload' => ['prepare_started_at' => now()->toIso8601String()],
+    ]);
+
+    $job = new PrepareTeleportUpJob($teleport->id);
+    $job->withFakeQueueInteractions();
+    app()->call([$job, 'handle']);
+
+    $restore = collect($teleport->refresh()->progress)->firstWhere('step', 'restore');
+
+    expect($teleport->failure_message)->toBeNull()
+        ->and($teleport->payload['result']['sandbox_state'])->toBe('waiting_for_repository')
+        ->and($restore['status'])->toBe('waiting')
+        ->and($restore['detail'])->toContain('the Claude account hit its usage limit (resets 13:00 UTC)')
+        ->and($thread->fresh()->owner_side)->toBe(ThreadOwnerSide::Yak);
+    assertCopiedNoContainer();
+    Queue::assertNotPushed(SetupYakJob::class);
+});
+
+it('names another setup failure and points to the failed run', function () {
+    $setup = YakTask::factory()->create(['repo' => 'acme/widgets', 'mode' => TaskMode::Setup]);
+    $setup->update(['status' => TaskStatus::Failed, 'error_log' => ".yak/setup.sh failed (exit 1): composer install\nmore output", 'completed_at' => now()]);
+    $this->repository->update(['sandbox_snapshot' => null, 'setup_task_id' => $setup->id, 'setup_status' => 'failed']);
+
+    expect(RepositorySetupProgress::waitingNotice($this->repository->fresh(), 'acme/widgets'))
+        ->toBe("Yak can't set up a sandbox for this thread yet. The repository's sandbox needs a fresh setup, and the last setup failed: .yak/setup.sh failed (exit 1): composer install. Open the failed setup run to see why. Yak continues when the setup has run.")
+        ->and(RepositorySetupProgress::usageLimitResetsAt($this->repository->fresh()))->toBeNull();
+});
+
+it('names the day when the limit that stopped the setup resets on another one', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 12:49:00', 'UTC'));
+    $setup = failSetupOnUsageLimit($this->repository);
+    $setup->update(['stop_summary' => TaskStop::claudeAccountUnavailable(false, '', CarbonImmutable::parse('2026-12-23 13:00:00', 'UTC'))->summary]);
+
+    expect(RepositorySetupProgress::failureReason($this->repository->fresh()))->toEndWith('(resets 13:00 UTC on 23 December 2026)');
 });

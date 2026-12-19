@@ -84,9 +84,7 @@ return new class extends Migration
     {
         $name = trim($testName);
 
-        if (str_contains($name, ' > ')) {
-            $name = substr($name, 0, strpos($name, ' > '));
-        }
+        $name = explode(' > ', $name, 2)[0];
 
         $name = (string) preg_replace('/\x{2026}.*$/u', '', $name);
 

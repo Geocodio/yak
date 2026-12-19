@@ -15,10 +15,9 @@ declare global {
 }
 
 const BLOCK_KINDS: { kind: BlockKind; label: string }[] = [
-    { kind: 'title', label: 'Title' },
-    { kind: 'chapter', label: 'Chapter' },
     { kind: 'shot', label: 'Shot' },
-    { kind: 'summary', label: 'Summary' },
+    { kind: 'focus', label: 'Focus' },
+    { kind: 'summary', label: 'Recap' },
 ];
 
 const PREVIEW_SCRIPT_ID = 'yak-video-preview-script';
@@ -46,7 +45,7 @@ export function LivePreview({
     fontPickerHref: string;
     previewAvailable: boolean;
 }) {
-    const [active, setActive] = useState<BlockKind>('title');
+    const [active, setActive] = useState<BlockKind>('shot');
     const [mounted, setMounted] = useState(false);
     const [failed, setFailed] = useState(!previewAvailable);
     const playerRef = useRef<HTMLDivElement>(null);
@@ -177,8 +176,8 @@ export function LivePreview({
                 <div ref={playerRef} style={{ aspectRatio: '1440 / 952' }} />
             </div>
 
-            {/* One still per block kind, painted from the same theme as the player. Clicking one seeks the player to that card. */}
-            <div ref={stripRef} data-testid="video-theme-card-strip" className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {/* One still per moment of the cut, painted from the same theme as the player. Clicking one seeks the player there. */}
+            <div ref={stripRef} data-testid="video-theme-card-strip" className="grid grid-cols-3 gap-2.5">
                 {BLOCK_KINDS.map(({ kind, label }) => (
                     <button
                         key={kind}
@@ -187,7 +186,7 @@ export function LivePreview({
                         data-testid={`preview-card-${kind}`}
                         onClick={() => seek(kind)}
                         aria-pressed={active === kind}
-                        aria-label={`Jump to the ${label} card`}
+                        aria-label={`Jump to ${label}`}
                         className={`group overflow-hidden rounded-chip transition ${
                             active === kind ? 'ring-2 ring-accent ring-offset-2' : 'ring-1 ring-hair hover:ring-hair-strong'
                         }`}

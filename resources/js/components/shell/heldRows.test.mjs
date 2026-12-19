@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { keepHeldRows } from './heldRows.ts';
+import { keepHeldRows, withoutHiddenRows } from './heldRows.ts';
 
 const row = (id, children = []) => ({ id, children });
 const list = (threads, extra = {}) => ({ starred: [], needsYou: [], threads, ...extra });
@@ -34,4 +34,21 @@ test('a held row that moved to another list is not doubled', () => {
 
     assert.deepEqual(ids(kept.threads), []);
     assert.deepEqual(ids(kept.starred), ['closing']);
+});
+
+test('a hidden row leaves every list, also as a sub-thread, and the rest stays', () => {
+    const data = list([row('a'), row('merged'), row('parent', [row('merged'), row('one')])], { starred: [row('merged')], needsYou: [row('merged'), row('b')], attentionCount: 3 });
+    const shown = withoutHiddenRows(data, new Set(['merged']));
+
+    assert.deepEqual(ids(shown.threads), ['a', 'parent']);
+    assert.deepEqual(ids(shown.threads[1].children), ['one']);
+    assert.deepEqual(ids(shown.starred), []);
+    assert.deepEqual(ids(shown.needsYou), ['b']);
+    assert.equal(shown.attentionCount, 3);
+});
+
+test('with nothing hidden the list is taken as it is', () => {
+    const data = list([row('a')]);
+
+    assert.equal(withoutHiddenRows(data, new Set()), data);
 });

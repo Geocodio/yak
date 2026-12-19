@@ -4,6 +4,7 @@ namespace App\Http\Requests\Threads;
 
 use App\Http\Requests\Concerns\AuthorizesThreadDriving;
 use App\Models\Artifact;
+use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadApiResponse;
 use Closure;
@@ -21,10 +22,16 @@ class StoreThreadNoteRequest extends FormRequest
     public const string SAFE_PATH = '/^\/(?![\/\\\\])[^\x00-\x1F\x7F]{0,1023}$/D';
 
     /**
-     * The pinned lines arrive untrimmed; the body is trimmed here like every other typed text.
+     * A note with files comes as a form, its note as JSON in `payload`, so empty pinned lines stay empty strings. The
+     * pinned lines arrive untrimmed; the body is trimmed here like every other typed text.
      */
     protected function prepareForValidation(): void
     {
+        if (is_string($this->input('payload'))) {
+            $payload = json_decode((string) $this->input('payload'), true);
+            $this->merge(is_array($payload) ? array_intersect_key($payload, array_flip(['body', 'surface', 'anchor'])) : []);
+        }
+
         if (is_string($this->input('body'))) {
             $this->merge(['body' => trim((string) $this->input('body'))]);
         }
@@ -38,12 +45,21 @@ class StoreThreadNoteRequest extends FormRequest
         $surfaces = config('yak.threads.app_notes') ? ['code', 'shared_file', 'app', 'api_response'] : ['code', 'shared_file', 'api_response'];
 
         return ['body' => ['required', 'string', 'max:2000'], 'surface' => ['required', Rule::in($surfaces)], 'anchor' => ['required', 'array']]
+            + array_intersect_key(TaskAttachment::rules(), array_flip(['attachments', 'attachments.*']))
             + match ($this->input('surface')) {
                 'shared_file' => $this->sharedFileRules(),
                 'app' => config('yak.threads.app_notes') ? $this->appRules() : [],
                 'api_response' => $this->apiResponseRules(),
                 default => $this->codeRules(),
             };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return TaskAttachment::messages();
     }
 
     /**

@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Laptop, MessageSquare } from 'lucide-react';
+import { CircleCheck, Laptop, MessageSquare } from 'lucide-react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { ThreadEventDataMap } from '@/types/thread-events';
 import { show } from '@/routes/threads';
@@ -11,9 +11,24 @@ const viaChip = 'inline-flex h-[18px] items-center gap-1 rounded-chip bg-panel-2
 
 type Action = ThreadEventDataMap['action'];
 
+/** The outcome of a fix that had nothing left to do: a result, not something a person did. */
+function NoConflictsRow({ base, at }: { base: string | null; at: string }) {
+    return (
+        <div className="flex items-center justify-center gap-1.5 text-[12px] text-muted" data-testid="thread-action">
+            <CircleCheck size={13} className="shrink-0 text-ok" aria-hidden />
+            <span>No conflicts left with {base ?? 'the base branch'}</span>
+            <Timestamp at={at} className="text-faint" />
+        </div>
+    );
+}
+
 /** Who stopped Claude or changed the queue, as one quiet centred line. */
 export function ActionRow({ action, at }: { action: Action; at: string }) {
     const isHandover = action.kind === 'queue.started';
+
+    if (action.kind === 'conflicts.none_left') {
+        return <NoConflictsRow base={action.text} at={at} />;
+    }
 
     return (
         <div className="flex items-center justify-center gap-1.5 text-[12px] text-muted" data-testid="thread-action">

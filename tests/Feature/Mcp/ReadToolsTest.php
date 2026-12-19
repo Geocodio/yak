@@ -112,10 +112,11 @@ it('lists open findings with a null status and none from a dismissed review', fu
     $dismissed = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7', 'dismissed_at' => now()]);
     PrReviewComment::factory()->create(['pr_review_id' => $live->id, 'body' => 'Never re-checked.', 'resolution_status' => null]);
     PrReviewComment::factory()->create(['pr_review_id' => $dismissed->id, 'body' => 'From a dismissed review.', 'resolution_status' => null]);
+    PrReviewComment::factory()->create(['pr_review_id' => $live->id, 'body' => 'Declined in the thread.', 'resolution_status' => 'wont_fix']);
 
     $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
 
-    expect($answer)->toContain('Never re-checked.')->not->toContain('From a dismissed review.');
+    expect($answer)->toContain('Never re-checked.')->not->toContain('From a dismissed review.')->not->toContain('Declined in the thread.');
 });
 
 it('shows a plan part without its state when the caller may not read the child thread', function () {

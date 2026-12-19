@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,14 +33,15 @@ func (f *fixture) uploadLog() []string {
 		if !ok || r.Method == "GET" {
 			continue
 		}
+		// Uploads carry their fields in the query; a checkpoint carries them in a JSON body.
 		var body struct {
 			RelPath string `json:"rel_path"`
-			Offset  *int64 `json:"offset"`
 		}
 		_ = json.Unmarshal(r.Body, &body)
-		entry := call + " " + body.RelPath
-		if body.Offset != nil {
-			entry += fmt.Sprintf("@%d", *body.Offset)
+		q, _ := url.ParseQuery(r.Query)
+		entry := call + " " + body.RelPath + q.Get("rel_path")
+		if offset := q.Get("offset"); offset != "" {
+			entry += "@" + offset
 		}
 		out = append(out, entry)
 	}
@@ -421,7 +422,7 @@ func TestGatewayErrorsAcrossSeveralCallsDoNotEndAnUpload(t *testing.T) {
 func TestLineLongerThanAChunkGrowsTheChunkUpToWhatYakAccepts(t *testing.T) {
 	f := newFixture(t)
 	dir := t.TempDir()
-	long := strings.Repeat("y", 700<<10) + "\n"
+	long := strings.Repeat("y", 2<<20) + "\n"
 	writeFile(t, filepath.Join(dir, testSID+".jsonl"), "a\n"+long+"b\n")
 	if _, err := f.upload(t, dir, time.Now()); err != nil {
 		t.Fatal(err)
@@ -431,9 +432,9 @@ func TestLineLongerThanAChunkGrowsTheChunkUpToWhatYakAccepts(t *testing.T) {
 	}
 
 	f2 := newFixture(t)
-	writeFile(t, filepath.Join(dir, testSID+".jsonl"), "a\n"+strings.Repeat("y", 2<<20)+"\nb\n")
+	writeFile(t, filepath.Join(dir, testSID+".jsonl"), "a\n"+strings.Repeat("y", 17<<20)+"\nb\n")
 	_, err := f2.upload(t, dir, time.Now())
-	if err == nil || !strings.Contains(err.Error(), "line longer than 1048576 bytes") {
+	if !errors.Is(err, ErrLineTooLong) || !strings.Contains(err.Error(), "line longer than 16 MiB") {
 		t.Fatalf("got %v", err)
 	}
 }

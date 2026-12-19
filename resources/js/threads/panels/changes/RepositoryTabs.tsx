@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { RepositoryAvatar } from '@/components/threads/RepositoryAvatar';
 import type { ThreadDiffRepository } from '@/types/thread-changes';
+import { formatCount } from '@/lib/format';
 
 type Props = {
     repositories: ThreadDiffRepository[];
@@ -10,7 +11,7 @@ type Props = {
 };
 
 function CountPill({ count }: { count: number }) {
-    return <span className="rounded-pill bg-panel-2 px-1.5 text-[11px] tabular-nums text-muted" data-testid="changes-tab-count">{count}</span>;
+    return <span className="rounded-pill bg-panel-2 px-1.5 text-[11px] tabular-nums text-muted" data-testid="changes-tab-count">{formatCount(count)}</span>;
 }
 
 function tabClass(isSelected: boolean, isContext: boolean): string {

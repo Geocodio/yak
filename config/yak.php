@@ -91,7 +91,7 @@ return [
     |
     | Files attached to a dashboard message (new task, reply, steering or
     | follow-up). Keep max_files * max_file_kb under PHP's post_max_size
-    | and nginx's client_max_body_size (docker/php.ini, docker/nginx.conf).
+    | and nginx's client_max_body_size (docker/php.ini, NGINX_CLIENT_MAX_BODY_SIZE in the Dockerfile).
     |
     */
 
@@ -196,7 +196,7 @@ return [
         // bumped in the same commit. On the next task clone, any repo
         // template whose stored `sandbox_base_version` differs gets
         // destroyed and re-provisioned from the fresh yak-base.
-        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 14),
+        'base_version' => (int) env('YAK_SANDBOX_BASE_VERSION', 15),
 
         // Hash of the installation's own yak-base extras script
         // (`yak_sandbox_base_extras` in Ansible), empty when it has none.
@@ -341,7 +341,7 @@ return [
         // weakening the production floor.
         'duration_bounds' => [
             (int) env('YAK_VIDEO_MIN_SECONDS', 10),
-            (int) env('YAK_VIDEO_MAX_SECONDS', 180),
+            (int) env('YAK_VIDEO_MAX_SECONDS', 120),
         ],
         // Shoot viewport handed to `yak-browser shoot --width/--height`.
         'width' => (int) env('YAK_VIDEO_WIDTH', 1440),
@@ -516,10 +516,6 @@ return [
             'webhook_secret' => env('YAK_SENTRY_WEBHOOK_SECRET'),
             'org_slug' => env('YAK_SENTRY_ORG_SLUG'),
             'region_url' => env('YAK_SENTRY_REGION_URL', 'https://us.sentry.io'),
-
-            // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
-            // alerts with this integration as the action. Without it, alert sync is off.
-            'app_slug' => env('YAK_SENTRY_APP_SLUG') ?: null,
 
             // Slug of the Sentry internal integration that receives the alert webhook. Yak creates its
             // alerts with this integration as the action. Without it, alert sync is off.

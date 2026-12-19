@@ -196,10 +196,11 @@ it('only destroys the template of an inactive repo that became public and queues
 
     app(InvalidateTemplateOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
 
-    Queue::assertNotPushed(SetupYakJob::class);
+    // Threads of it wait instead of starting from the base image, and still no setup is queued.
     expect($repository->fresh()->sandbox_snapshot)->toBeNull()
-        ->and(YakTask::query()->where('mode', TaskMode::Setup)->count())->toBe(0)
-        ->and(app(RepositoryTemplateDrift::class)->mustWait($repository->fresh()))->toBeFalse();
+        ->and(app(RepositoryTemplateDrift::class)->mustWait($repository->fresh()))->toBeTrue();
+    Queue::assertNotPushed(SetupYakJob::class);
+    expect(YakTask::query()->where('mode', TaskMode::Setup)->count())->toBe(0);
 });
 
 it('starts no setup when the sync finds an inactive repo public, and starts one for an active repo', function (bool $isActive): void {
