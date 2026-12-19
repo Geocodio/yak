@@ -356,5 +356,5 @@ it('answers the review tools in a public repo and keeps its rules, with the plai
 
     expect(callLimitedToolsTool($thread, 'find_threads')->content)->toBe(limitedToolsRefusal('find_threads'))
         ->and(callLimitedToolsTool($thread, 'add_repository')->content)->toBe(limitedToolsRefusal('add_repository'))
-        ->and(ReviewAddressRules::text($thread->fresh()))->toContain('only line a reply posts is "Fixed in <sha>"')->toContain('private facts');
+        ->and(ReviewAddressRules::text($thread->fresh()))->toContain('"Fixed in <sha>."')->toContain('"Not fixing this."')->toContain('private facts');
 });

@@ -57,10 +57,26 @@ class ReviewFindingRecorder
                 'body' => $finding->body,
                 'is_suggestion' => $suggestion !== null ? $suggestion->isSuggestion : str_contains($finding->body, '```suggestion'),
                 'placement' => $placement,
+                'repeats_finding_id' => $this->repeatedFindingId($review, $finding->repeatsCommentId),
             ]);
         }
 
         ThreadPageRevision::bumpForPullRequest($review->pr_url);
+    }
+
+    /**
+     * The earlier finding of the same pull request that a comment id names, or null: an id that is not a comment of
+     * this pull request names nothing.
+     */
+    private function repeatedFindingId(PrReview $review, ?int $commentId): ?int
+    {
+        if ($commentId === null) {
+            return null;
+        }
+
+        $comment = PrReviewComment::query()->where('github_comment_id', $commentId)->whereIn('pr_review_id', PrReview::query()->withoutGlobalScopes()->where('pr_url', $review->pr_url)->select('id'))->first();
+
+        return $comment === null ? null : PrReviewFinding::query()->where('pr_url', $review->pr_url)->where('pr_review_comment_id', $comment->id)->value('id');
     }
 
     /**

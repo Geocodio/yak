@@ -1,0 +1,202 @@
+<?php
+
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\PlacedReviewComments;
+use App\DataTransferObjects\ReviewFinding;
+use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\MessageDelivery;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadLockHolder;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Jobs\Threads\FinishAddressRoundJob;
+use App\Jobs\Threads\FinishFixTurnJob;
+use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewAddressRound;
+use App\Models\StackThreadMessage;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
+use App\Models\YakTask;
+use App\Services\ReviewFindings\ReviewFindingRecorder;
+use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadRequestStatus;
+use App\Services\Threads\ThreadReviews;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+
+const FIX_BEFORE = 'a41c9e2000000000000000000000000000000000';
+const FIX_AFTER = 'b72d4f1000000000000000000000000000000000';
+
+beforeEach(function (): void {
+    Queue::fake();
+    $this->fakes = fakeTurnCollaborators();
+    $this->fakes['commands']->shouldReceive('startRunner', 'turn', 'interrupt', 'steer')->byDefault();
+    ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = addressScenario();
+    $this->thread->update(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet', 'branch' => 'yak/export']);
+    $this->url = 'https://github.com/acme/app/pull/214';
+    $this->finding = addressFinding($this->review, 'must_fix');
+    useGitHubAppKey();
+    app(ReviewLoop::class)->advance($this->url);
+    $this->run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
+    $this->item = ReviewAddressItem::query()->where('task_run_id', $this->run->id)->sole();
+});
+
+/**
+ * @param  array<string, mixed>  $pullRequest
+ */
+function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1): void
+{
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest]),
+        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => '2026-12-19T10:00:00Z']]]]]),
+    ]);
+}
+
+function endFixTurn(object $test, TurnState $state = TurnState::Completed, array $attributes = []): void
+{
+    $test->run->update(['turn_state' => $state, ...$attributes]);
+    (new FinishFixTurnJob($test->run->id))->handle(app(AppService::class), app(ReviewAddressRounds::class), app(ThreadReviews::class));
+}
+
+it('puts a person\'s message in its own turn, gives the fix turn one note to finish, and goes on after the person\'s turn', function (): void {
+    $this->run->update(['turn_state' => TurnState::Running]);
+
+    $first = app(ThreadMessageSender::class)->send($this->thread->refresh(), $this->jane, new ThreadMessageInput('Please rename the export', null, null, null, MessageDelivery::Steer, null));
+    app(ThreadMessageSender::class)->send($this->thread->refresh(), $this->jane, new ThreadMessageInput('And the file name', null, null, null, MessageDelivery::Steer, null));
+
+    expect($first->status)->toBe('queued')
+        ->and($this->run->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and(PendingSteeringMessage::query()->where('text', 'like', 'A person wrote to this thread%')->count())->toBe(1);
+
+    $this->run->update(['turn_state' => TurnState::Completed]);
+    $this->thread->update(['lock_holder' => ThreadLockHolder::None]);
+    $janesRun = app(QueuedMessageRunner::class)->afterTurn($this->run->refresh());
+
+    expect($janesRun)->not->toBeNull()
+        ->and(ReviewLoop::isFixTurn($janesRun))->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $janesRun->id)->whereNotNull('author_user_id')->exists())->toBeTrue();
+
+    ($this->row)()->update(['review_rounds' => 2]);
+    app(ReviewLoop::class)->afterTurn($this->thread->refresh(), $janesRun);
+
+    expect(($this->row)()->review_rounds)->toBeNull();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+});
+
+it('is nobody\'s turn: a failed fix turn is no failed request of the thread', function (): void {
+    $this->run->update(['turn_state' => TurnState::Failed]);
+
+    expect(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $this->run->refresh()))->toBeFalse();
+});
+
+it('dispatches the finish job when a fix turn ends', function (): void {
+    $this->run->update(['turn_state' => TurnState::Completed]);
+
+    app(ReviewLoop::class)->afterTurn($this->thread->refresh(), $this->run->refresh());
+
+    Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
+});
+
+it('finishes the round itself when the turn pushed and the agent forgot to ask, and reads the pushed commits from GitHub', function (): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed', 'sha' => 'claimed-by-the-agent']);
+
+    endFixTurn($this);
+
+    $round = ReviewAddressRound::query()->sole();
+    expect($round)->state->toBe('requested')->sha->toBe(FIX_AFTER)->pushed_shas->toBe([FIX_AFTER])
+        ->and(($this->row)()->review_stopped_for)->toBeNull();
+    Queue::assertPushed(FinishAddressRoundJob::class);
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+});
+
+it('stores no pushed commits when a person spoke in the turn', function (): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    ThreadTurnMessage::query()->create(['task_run_id' => $this->run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2102', 'kind' => TurnMessageKind::Steer, 'state' => 'sent', 'text' => 'Do it differently', 'author_user_id' => $this->jane->id]);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('stores no pushed commits when GitHub cuts the list short', function (): void {
+    fakeGitHubAfterFixTurn(aheadBy: 150);
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('stores no_push when the turn pushed nothing and items are open', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+
+    endFixTurn($this);
+
+    expect(($this->row)()->review_stopped_for)->toBe('no_push')->and(ReviewAddressRound::query()->count())->toBe(0);
+});
+
+it('stores failed when the fix turn failed, and person when a person stopped it', function (): void {
+    endFixTurn($this, TurnState::Failed);
+    expect(($this->row)()->review_stopped_for)->toBe('failed');
+
+    ($this->row)()->update(['review_stopped_for' => null]);
+    endFixTurn($this, TurnState::Interrupted, ['stopped_by_user_id' => $this->jane->id]);
+
+    expect(($this->row)()->review_stopped_for)->toBe('person');
+    Http::assertNothingSent();
+});
+
+it('gives a merged pull request no reply and no review', function (): void {
+    fakeGitHubAfterFixTurn(['state' => 'closed', 'merged' => true]);
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->count())->toBe(0);
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && ! str_contains($request->url(), 'access_tokens'));
+    Queue::assertNotPushed(FinishAddressRoundJob::class);
+});
+
+it('is no sub-thread\'s result: the recorder leaves a fix turn alone', function (): void {
+    $parent = Thread::factory()->create();
+    $child = Thread::factory()->child($parent)->create(['branch' => 'yak/export']);
+    YakTask::factory()->create(['thread_id' => $child->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => $child->tasks()->first()->id, 'turn_state' => TurnState::Failed]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => '3f0c1c52-6f0e-4b1c-9a53-0c8f5a1d2103', 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Fix', 'source' => 'system', 'intent' => ReviewAddressFlow::INTENT_ADDRESS]);
+
+    app(ChildOutcomeRecorder::class)->recordFailed($child, $run);
+    app(ChildOutcomeRecorder::class)->recordFinished($child, $run);
+
+    expect(StackThreadMessage::query()->count())->toBe(0)->and($child->refresh()->result_summary)->toBeNull();
+});
+
+it('stores the earlier finding a review names as raised again, only when it belongs to the same pull request', function (): void {
+    $earlier = addressFinding($this->review, 'must_fix', [], githubCommentId: 7001);
+    $otherReview = addressReview(215);
+    addressFinding($otherReview, 'must_fix', [], githubCommentId: 7002);
+    $next = addressReview(214);
+    $recorder = app(ReviewFindingRecorder::class);
+    $raw = ['file' => 'app/Exports/UsageCsv.php', 'line' => 3, 'severity' => 'must_fix', 'category' => 'Correctness', 'body' => 'Still loads every row.'];
+
+    $recorder->recordFast($next, [ReviewFinding::fromArray([...$raw, 'repeats' => 7001]), ReviewFinding::fromArray([...$raw, 'repeats' => 7002]), ReviewFinding::fromArray($raw)], 3, new PlacedReviewComments, []);
+
+    expect($next->findings()->orderBy('id')->pluck('repeats_finding_id')->all())->toBe([$earlier->id, null, null]);
+});

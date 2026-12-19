@@ -41,6 +41,8 @@ When you write your output, include a `## Prior Findings Resolution` section wit
 
 Omit the `Reply:` line for UNTOUCHED entries. The pipeline lowercases the status when persisting.
 
+When a new finding raises the same concern as one of the findings above, write `Repeats: id=<comment_id>` under it.
+
 @endif
 @if (! empty($deepReviewHints ?? []))
 ## An earlier deep review proved these

@@ -13,7 +13,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('mark_review_item')]
-#[Description('Record what you did with a review item from review_items: fixing (you start on it), fixed (give the commit sha), wont_fix (give the reason in why), handled (already fine, say why), skipped (left open on purpose, say why) or held (the fix does not pass the tests; ask with a question step). `why` is one line a person reads on the plan card to overrule you. `reply` is the reply text for the review thread; on Yak\'s own threads it posts after your push, to a teammate a person posts it. Set `as_suggested` when you applied Yak\'s own suggested change exactly as written.')]
+#[Description('Record what you did with a review item from review_items: fixing (you start on it), fixed (give the commit sha), wont_fix (give the reason in why), handled (already fine, say why), skipped (left open on purpose, say why) or held (the fix does not pass the tests; ask with a question step). `why` is one line a person reads on the plan card to overrule you. `reply` is the reply text for the review thread; on Yak\'s own threads and for a fix to a teammate it posts after your push; a won\'t-fix reply to a teammate waits for a person to post it. In a public repository Yak posts only a fixed sentence. Set `as_suggested` when you applied Yak\'s own suggested change exactly as written.')]
 class MarkReviewItem extends ReviewTool
 {
     public function loadedAtStart(): bool
@@ -50,7 +50,7 @@ class MarkReviewItem extends ReviewTool
             $this->items->queueReply($thread, $item->item_key, $reply);
         }
 
-        $next = $item->isFromTeammate() && is_string($reply) && trim($reply) !== '' ? ' The reply waits on the thread page for a person to post it.' : '';
+        $next = $item->isFromTeammate() && $item->status === 'wont_fix' && is_string($reply) && trim($reply) !== '' ? ' The reply waits on the thread page for a person to post it.' : '';
 
         return Response::text("Marked {$item->item_key} {$item->status}.{$next}");
     }

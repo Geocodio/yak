@@ -22,6 +22,7 @@ use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
@@ -57,7 +58,7 @@ class ChildOutcomeRecorder
 
     public function recordFinished(Thread $child, TaskRun $run): void
     {
-        if ($this->isIgnored($child, $run) || $this->walkthrough->isRecording($run)) {
+        if ($this->isIgnored($child, $run) || $this->walkthrough->isRecording($run) || ReviewLoop::isFixTurn($run)) {
             return;
         }
 
@@ -148,7 +149,7 @@ class ChildOutcomeRecorder
     public function recordFailed(Thread $child, TaskRun $run): void
     {
         // A recording is not the sub-thread's work: when it fails, the work is still done.
-        if ($this->isIgnored($child, $run) || $this->walkthrough->isRecording($run)) {
+        if ($this->isIgnored($child, $run) || $this->walkthrough->isRecording($run) || ReviewLoop::isFixTurn($run)) {
             return;
         }
 
