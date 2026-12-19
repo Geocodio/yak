@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Automations\AutomationCost;
+use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -59,7 +60,7 @@ final class BoardValueData
     /**
      * @return ValueShape
      */
-    public static function value(Automation $automation): array
+    public static function value(Automation $automation, User $viewer): array
     {
         $readings = $automation->readings()->latest('id')->limit(self::POINTS_SHOWN * 3)->get()->reverse()->groupBy('name');
         $series = $readings->sortByDesc(fn ($group): int => $group->count())->take(3)->map(fn ($group, $name): array => [
@@ -70,7 +71,7 @@ final class BoardValueData
 
         return [
             'series' => array_values($series),
-            'markers' => array_values(self::pullRequests($automation, null)->map(fn (ThreadRepository $row): array => [
+            'markers' => array_values(self::pullRequests($automation, null, $viewer)->map(fn (ThreadRepository $row): array => [
                 'number' => (int) $row->pull_request_number,
                 'title' => $row->pull_request_title,
                 'url' => $row->pull_request_url,
@@ -104,9 +105,13 @@ final class BoardValueData
      *
      * @return Collection<int, ThreadRepository>
      */
-    private static function pullRequests(Automation $automation, ?CarbonImmutable $since): Collection
+    private static function pullRequests(Automation $automation, ?CarbonImmutable $since, ?User $viewer = null): Collection
     {
-        $threads = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'))->pluck('id');
+        $started = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'));
+        // A title or link of a pull request only goes to a person who may open its thread; a count needs no viewer.
+        $threads = $viewer === null
+            ? $started->pluck('id')
+            : $started->get()->filter(fn (Thread $thread): bool => app(ThreadAccess::class)->canSee($viewer, $thread))->pluck('id');
 
         return ThreadRepository::query()->whereIn('thread_id', $threads)->whereNotNull('pull_request_number')
             ->when($since !== null, fn ($query) => $query->where('created_at', '>=', $since))

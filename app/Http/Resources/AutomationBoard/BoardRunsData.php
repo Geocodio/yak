@@ -136,10 +136,10 @@ final class BoardRunsData
             return [
                 'id' => $mayOpen ? $thread->public_id : null,
                 'title' => $mayOpen ? $thread->title : null,
-                'key' => $thread->automation_key,
+                'key' => $mayOpen ? $thread->automation_key : null,
                 'kind' => $thread->kind === ThreadKind::Research ? 'research' : 'fix',
                 'isOpen' => $thread->status === ThreadStatus::Open,
-                'pullRequest' => $row === null ? null : ['number' => (int) $row->pull_request_number, 'url' => $row->pull_request_url, 'state' => $state === 'merged' || $state === 'closed' ? $state : 'open'],
+                'pullRequest' => $row === null || ! $mayOpen ? null : ['number' => (int) $row->pull_request_number, 'url' => $row->pull_request_url, 'state' => $state === 'merged' || $state === 'closed' ? $state : 'open'],
             ];
         })->all());
     }

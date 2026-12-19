@@ -53,7 +53,7 @@ final class AutomationPageData
             'runs' => BoardRunsData::runs($automation, $viewer),
             'drafts' => BoardRunsData::waitingDrafts($automation),
             'suggestions' => BoardLedgerData::suggestions($automation),
-            'effects' => BoardLedgerData::effects($automation, $card['canEdit']),
+            'effects' => BoardLedgerData::effects($automation, $card['canEdit'], $viewer),
             'versions' => BoardLedgerData::versions($automation),
             'options' => $card['canEdit'] ? [
                 'repositories' => array_values(Repository::query()->where('is_active', true)->where('is_workspace', false)->orderBy('slug')->limit(300)->pluck('slug')->map(strval(...))->all()),

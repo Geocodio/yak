@@ -31,7 +31,8 @@ class AutomationListController extends Controller
         abort_unless($user instanceof User, 403);
 
         $all = $this->access->visibleTo(Automation::query(), $user)->with('createdBy:id,name')->orderByDesc('is_draft')->orderBy('name')->get();
-        [$builtInRows, $automations] = $all->partition(fn (Automation $automation): bool => $automation->built_in !== null);
+        $builtInRows = $all->filter(fn (Automation $automation): bool => $automation->built_in !== null);
+        $automations = $all->filter(fn (Automation $automation): bool => $automation->built_in === null);
         $migrated = $builtInRows->pluck('built_in')->map(fn (mixed $builtIn): string => $builtIn instanceof \BackedEnum ? (string) $builtIn->value : (string) $builtIn)->all();
 
         return Inertia::render('Automations/Index', [

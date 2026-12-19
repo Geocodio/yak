@@ -9,12 +9,14 @@ use App\Models\Automation;
 use App\Models\AutomationEffect;
 use App\Models\AutomationSuggestion;
 use App\Models\AutomationVersion;
+use App\Models\Thread;
 use App\Models\User;
+use App\Services\Threads\ThreadAccess;
 
 /**
  * What the automation did outside itself, what it asks to change, and the versions of its card.
  *
- * @phpstan-type EffectShape array{id: int, kind: string, label: string, subject: string, subjectType: string, summary: string|null, at: string, runId: int|null, canUndo: bool, undoneAt: string|null, undoRun: array<string, mixed>|null}
+ * @phpstan-type EffectShape array{id: int, kind: string, label: string, subject: string|null, subjectType: string, summary: string|null, at: string, runId: int|null, canUndo: bool, undoneAt: string|null, undoRun: array<string, mixed>|null}
  * @phpstan-type SuggestionShape array{id: string, setting: string, from: mixed, to: mixed, why: string, evidence: string|null, runId: int|null, at: string}
  * @phpstan-type VersionShape array{id: int, number: int, at: string, by: string|null, note: string|null, parentNumber: int|null, sourceRunId: int|null, isCurrent: bool, card: array<string, mixed>}
  */
@@ -27,18 +29,22 @@ final class BoardLedgerData
     /**
      * @return list<EffectShape>
      */
-    public static function effects(Automation $automation, bool $canChange): array
+    public static function effects(Automation $automation, bool $canChange, User $viewer): array
     {
         $effects = $automation->effects()->latest('id')->limit(self::EFFECTS_SHOWN)->get();
+        $access = app(ThreadAccess::class);
+        // The subject of an effect on a thread only shows to a person who may open that thread.
+        $hidden = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $effects->where('subject_type', 'thread')->pluck('subject_ref'))->get()
+            ->reject(fn (Thread $thread): bool => $access->canSee($viewer, $thread))->pluck('public_id')->all();
         $runs = ActionRun::query()->where('subject_type', (new AutomationEffect)->getMorphClass())->whereIn('subject_id', $effects->pluck('id'))->where('kind', 'like', '%undo%')->orderBy('id')->get()->keyBy('subject_id');
 
         return array_values($effects->map(fn (AutomationEffect $effect): array => [
             'id' => $effect->id,
             'kind' => $effect->kind->value,
             'label' => $effect->kind->label(),
-            'subject' => $effect->subject_ref,
+            'subject' => in_array($effect->subject_ref, $hidden, true) ? null : $effect->subject_ref,
             'subjectType' => $effect->subject_type,
-            'summary' => is_string($effect->detail['summary'] ?? null) ? $effect->detail['summary'] : null,
+            'summary' => ! in_array($effect->subject_ref, $hidden, true) && is_string($effect->detail['summary'] ?? null) ? $effect->detail['summary'] : null,
             'at' => $effect->created_at?->toIso8601String() ?? '',
             'runId' => $effect->automation_run_id,
             'canUndo' => $canChange && $effect->can_undo && $effect->undone_at === null,

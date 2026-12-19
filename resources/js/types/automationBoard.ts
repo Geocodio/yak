@@ -106,7 +106,7 @@ export type BoardEffect = {
     id: number;
     kind: string;
     label: string;
-    subject: string;
+    subject: string | null;
     subjectType: string;
     summary: string | null;
     at: string;

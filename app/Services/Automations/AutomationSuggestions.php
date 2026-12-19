@@ -259,7 +259,7 @@ class AutomationSuggestions
     private function rememberDismissal(AutomationSuggestion $suggestion, User $by, string $reason): void
     {
         $automation = $suggestion->automation;
-        $repository = AutomationRun::query()->find($suggestion->automation_run_id)?->repository ?? ($automation->repositories[0] ?? Repository::WORKSPACE_SLUG);
+        $repository = ($suggestion->automation_run_id === null ? null : AutomationRun::query()->whereKey($suggestion->automation_run_id)->value('repository')) ?? ($automation->repositories[0] ?? Repository::WORKSPACE_SLUG);
         $last = AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('repository', $repository)->orderByDesc('number')->first();
 
         $line = "\n\n{$by->name} dismissed the suggestion to change {$suggestion->setting} on " . now()->toDateString() . ". Their reason: {$reason}\n";
