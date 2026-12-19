@@ -177,7 +177,8 @@ test.describe('the whole review', () => {
 
     test('Merge opens the merge menu of the pull request', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready');
-        await page.getByTestId('review-bar-action').click();
+        await openTab(page);
+        await page.getByTestId('review-status-action').click();
         await expect(page.getByTestId('pull-request-popup')).toBeVisible();
     });
 

@@ -58,8 +58,7 @@ test('a thread that opens on a ready pull request shows the open gate without a 
     expect(clipsAskedFor(yak)).toEqual([]);
 
     await merge.click();
-    await expect(page.getByTestId('review-card-merge')).toBeVisible();
-    await expect(page.locator('[data-testid^="pull-request-menu"]').first()).toBeVisible();
+    await expect(page.getByTestId('pull-request-popup')).toBeVisible();
 });
 
 test('the gate opens when CI passes, and Merge appears behind it', async ({ yak, page }) => {
