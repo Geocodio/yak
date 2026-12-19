@@ -306,7 +306,10 @@ class ReviewQuestionCards
                 throw $exception;
             }
         } else {
-            foreach ($this->openPullRequestUrls($thread) as $url) {
+            // An answer lifts the stop of its own pull request only; a question that names none counts for all.
+            $numbers = array_column(array_filter($card->steps, fn (array $step): bool => in_array($step['id'], $sentIds, true)), 'pr');
+
+            foreach ($this->openPullRequestUrls($thread, in_array(null, $numbers, true) ? null : $numbers) as $url) {
                 app(ReviewLoop::class)->personActed($url);
             }
         }
@@ -403,12 +406,14 @@ class ReviewQuestionCards
     }
 
     /**
+     * @param  list<int>|null  $numbers  only these pull requests, or all of them
      * @return list<string>
      */
-    private function openPullRequestUrls(Thread $thread): array
+    private function openPullRequestUrls(Thread $thread, ?array $numbers = null): array
     {
         return array_values(array_map(strval(...), ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('pull_request_url')
-            ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->pluck('pull_request_url')->all()));
+            ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
+            ->when($numbers !== null, fn ($rows) => $rows->whereIn('pull_request_number', $numbers ?? []))->pluck('pull_request_url')->all()));
     }
 
     /**

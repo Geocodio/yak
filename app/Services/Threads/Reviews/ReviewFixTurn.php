@@ -61,8 +61,9 @@ class ReviewFixTurn
         $isClean = ! $row->pull_request_opened_by_yak && $this->isClean($thread, $row, $headSha);
         $latestBefore = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
         $keys = array_column($items, 'key');
-        $requests = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->orderBy('id')->get()
-            ->filter(fn (ReviewAddressItem $request): bool => $request->request !== 'fix' || ! in_array($request->item_key, $keys, true))->values();
+        $requests = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->orderBy('id')->get();
+        $pressed = $requests->pluck('request', 'id');
+        $requests = $requests->filter(fn (ReviewAddressItem $request): bool => $request->request !== 'fix' || ! in_array($request->item_key, $keys, true))->values();
         $answers = $this->cards->undelivered($thread, $number);
         $prompt = view('prompts.review-fix', [
             'number' => $number,
@@ -105,7 +106,11 @@ class ReviewFixTurn
         try {
             $row->forceFill(['review_fix_run_id' => $run->id, 'review_fix_base_sha' => $headSha, 'review_fix_is_clean' => $isClean])->save();
             // What people pressed joins the turn; the plan then holds the open items beside it.
-            ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->update(['task_run_id' => $run->id]);
+            // Only what the prompt holds: a press made while the turn started waits for the next one.
+            foreach ($pressed as $id => $request) {
+                ReviewAddressItem::query()->whereKey($id)->whereNull('task_run_id')->where('request', $request)->update(['task_run_id' => $run->id]);
+            }
+
             $this->items->syncPlan($thread, $run, $items, []);
         } catch (Throwable $exception) {
             report($exception);

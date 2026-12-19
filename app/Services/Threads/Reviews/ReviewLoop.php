@@ -132,6 +132,27 @@ class ReviewLoop
     }
 
     /**
+     * A teammate gave new feedback, so the count starts again. A stop for another reason than the count stays a person's.
+     */
+    public function teammateActed(string $prUrl): void
+    {
+        $rows = fn () => ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value);
+
+        $rows()->update(['review_rounds' => null]);
+        $rows()->where('review_stopped_for', 'rounds')->update(['review_stopped_for' => null, 'review_notified_for' => null]);
+    }
+
+    /**
+     * Whether the stop comes from the usage limit of the thread's account and is not stored yet.
+     *
+     * @param  NextStep  $next
+     */
+    public function isStoppedByUsageLimit(Thread $thread, array $next): bool
+    {
+        return $next['step'] === 'stop' && $next['reason'] === 'usage_limit' && $this->blockedBecause($thread) === 'usage_limit';
+    }
+
+    /**
      * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
      * items count; without an owner the first open thread's row stands in.
      */
@@ -228,7 +249,13 @@ class ReviewLoop
                 return self::step('stop', 'rounds');
             }
 
-            return ($blocked = $this->blockedBecause($thread)) !== null ? self::step('wait', $blocked) : self::step('fix');
+            $blocked = $this->blockedBecause($thread);
+
+            return match ($blocked) {
+                null => self::step('fix'),
+                'usage_limit' => self::step('stop', 'usage_limit'),
+                default => self::step('wait', $blocked),
+            };
         }
 
         if ($review['reviewedSha'] === null || ! $review['isBehindHead']) {
@@ -266,7 +293,8 @@ class ReviewLoop
             $thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision => 'paused',
             PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists() => 'request_waits',
             filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null => 'question',
-            in_array($thread->blocked_reason, [ThreadBlockReason::UsageLimit, ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::WaitingForAccount], true) => 'account',
+            $thread->blocked_reason === ThreadBlockReason::UsageLimit => 'usage_limit',
+            in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::WaitingForAccount], true) => 'account',
             $thread->blocked_reason !== null || $thread->lostPrivateAccess() => 'no_push_access',
             ! $this->runner->isFree($thread) => 'busy',
             default => null,
@@ -348,7 +376,8 @@ class ReviewLoop
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
-        if ($next['step'] === 'stop' && in_array($next['reason'], ['rounds', 'returned'], true)) {
+        // The thread itself goes on after the reset; the loop waits for a person, so its stop is stored.
+        if ($next['step'] === 'stop' && (in_array($next['reason'], ['rounds', 'returned'], true) || ($thread !== null && $this->isStoppedByUsageLimit($thread, $next)))) {
             $row->forceFill(['review_stopped_for' => $next['reason']])->save();
         }
 

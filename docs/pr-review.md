@@ -34,6 +34,7 @@ A message you send goes first: Yak finishes the fix it is on, does what you aske
 | **N questions for you** | The answer changes what users see, data, security, cost or the scope of the pull request. The other fixes go on | Answer |
 | **N fixes need you** | 3 rounds did not settle it, the same finding came back, or the fix did not work | **Try again** or **Don't fix** |
 | **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
+| **N to fix** | Yak cannot start. The status says why, such as *Waits for a Claude account* | Remove the cause; Yak then goes on |
 | **Review failed** | The review stopped before it finished | **Retry** |
 | A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
 | **Ready to merge** | Reviewed, checks passed, approvals are in | **Merge**. Yak merges only when a person asks |

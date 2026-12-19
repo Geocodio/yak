@@ -122,14 +122,22 @@ class CheckArmedMergeJob implements ShouldQueue
             return;
         }
 
+        // Which commits are the fix turn's is stored when it ends, so a new head is judged only after that.
+        if ($state['headSha'] !== $armed->head_sha && ! $armed->tells_only && ThreadRepository::query()->where('pull_request_url', $row->pull_request_url)->whereNotNull('review_fix_run_id')->exists()) {
+            return;
+        }
+
         if ($state['headSha'] !== $armed->head_sha && ! $armed->tells_only && ($reviewStatus === null || ! $this->isOnlyReviewFixesSince($armed, $row))) {
             $armedMerges->move($armed, 'paused', 'commit', ['fromSha' => $armed->head_sha, 'toSha' => $state['headSha']]);
 
             return;
         }
 
-        // Yak still works on the review, or a person must answer or act: the merge waits for it.
-        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], ['ready', 'reviewed'], true)) {
+        // Yak still works on the review, or a person must answer or act: the merge waits for it. Where Yak reviews
+        // nothing, a person who only wants to be told waits for the checks alone.
+        $settled = ['ready', 'reviewed', ...($armed->tells_only ? ['off', 'skipped'] : [])];
+
+        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], $settled, true)) {
             return;
         }
 

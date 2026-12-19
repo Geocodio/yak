@@ -539,3 +539,27 @@ it('keeps waiting for the review, and never tells the agent to merge, when Yak a
     $rearmed = app(ArmedMerges::class)->arm($world['thread'], $world['row'], $world['user'], null, null, 'menu');
     expect($rearmed->waits_for_review)->toBeTrue();
 });
+
+it('judges a head a fix turn pushed only after the turn has ended', function () {
+    [$world, $armed] = armedMergeWithFixes();
+    ReviewAddressRound::query()->update(['pushed_shas' => null]);
+    $world['row']->update(['review_fix_run_id' => TaskRun::factory()->create(['thread_id' => $world['thread']->id])->id]);
+    Http::fake([...armedMergeCommits(['abc123def', 'fff999000']), 'api.github.com/graphql' => Http::response(armedMergePullRequest(['headRefOid' => 'fff999000'], [armedMergeCheck('tests')]))]);
+
+    expect(runArmedCheck($armed)->state)->toBe('armed');
+
+    $world['row']->update(['review_fix_run_id' => null]);
+
+    expect(runArmedCheck($armed))->state->toBe('paused')->reason->toBe('commit');
+});
+
+it('tells the person when the checks pass on a pull request Yak does not review', function () {
+    $world = armedMergeWorld();
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => false]);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+    $armed = armIt($world);
+    $armed->update(['tells_only' => true]);
+
+    expect(runArmedCheck($armed))->state->toBe('cancelled')->reason->toBe('ready');
+    Http::assertNotSent(isMergeCall(...));
+});

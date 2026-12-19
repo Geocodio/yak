@@ -106,7 +106,7 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                         <StateDot key={pullRequest.url} pullRequest={pullRequest} />
                     ))}
                 </span>
-                {review !== null && <ReviewStatusChip status={review} testId={`${testId}-review`} />}
+                {review !== null && <ReviewStatusChip status={review} testId={`${testId}-review`} className={cn(['not_reviewed', 'off', 'skipped'].includes(review.key) && 'lg:@max-[62rem]:hidden')} />}
                 <ChevronDown size={13} aria-hidden className="text-muted" />
             </Popover.Trigger>
             <Popover.Portal>
