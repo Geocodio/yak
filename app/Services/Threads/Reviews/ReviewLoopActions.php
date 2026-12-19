@@ -61,6 +61,10 @@ class ReviewLoopActions
             throw self::refused('Yak is not stopped.');
         }
 
+        if ($row->thread !== null && $this->loop->blockedBecause($row->thread) === 'usage_limit') {
+            throw self::refused('Claude is still at its usage limit. Continue after the reset.');
+        }
+
         $resetsAt = $next['reason'] === 'usage_limit' ? ($review['failure']['resetsAt'] ?? null) : null;
 
         if ($resetsAt !== null && now()->lessThan(CarbonImmutable::parse($resetsAt))) {

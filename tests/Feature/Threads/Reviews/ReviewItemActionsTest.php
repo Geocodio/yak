@@ -112,10 +112,12 @@ it('lifts a stop and starts the loop on fix_all and continue, but refuses contin
     pressLoop($this, 'continue')->assertRedirect();
 
     expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBeNull();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+});
 
+it('starts the loop on fix_all', function (): void {
     pressLoop($this, 'fix_all')->assertRedirect();
     Queue::assertPushed(AdvanceReviewLoopJob::class);
-
 });
 
 it('refuses continue while the usage limit has not reset', function (): void {

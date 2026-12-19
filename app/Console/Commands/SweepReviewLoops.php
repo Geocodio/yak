@@ -3,15 +3,20 @@
 namespace App\Console\Commands;
 
 use App\Enums\RepositoryRole;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\PrReview;
+use App\Models\PrTeammateReview;
+use App\Models\PrTeammateReviewThread;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Every minute: looks at the pull requests whose loop waits on time or missed an event, and releases the backlog.
@@ -26,6 +31,13 @@ class SweepReviewLoops extends Command
 
     /** The after-turn work of a fix turn has its own time limit; past it, the job that finishes the turn was lost. */
     private const FINISH_MINUTES = 35;
+
+    private const BACKLOG_KEY = 'review-loops:backlog';
+
+    /** How long a backlog pull request gets to start before the next one does. */
+    private const BACKLOG_START_MINUTES = 5;
+
+    private const BACKLOG_RETRY_HOURS = 6;
 
     /** Nothing happened on the pull request since the loop exists: its head never moved, no round, no person. */
     private function isBacklog(ThreadRepository $row): bool
@@ -48,6 +60,7 @@ class SweepReviewLoops extends Command
             ->values();
 
         $this->finishLostTurns();
+        $this->syncTeammates($rows);
         $steps = [];
 
         foreach ($rows as $row) {
@@ -55,10 +68,14 @@ class SweepReviewLoops extends Command
         }
 
         $isBacklogBusy = $rows->contains(fn (ThreadRepository $row): bool => ($this->isBacklog($row) || $row->review_rounds !== null) && $steps[$row->id]['step'] === 'wait' && in_array($steps[$row->id]['reason'], ['review_running', 'turn_running', 'finishing'], true));
-        $hasStartedBacklog = false;
 
         foreach ($rows as $row) {
             $step = $steps[$row->id]['step'];
+
+            // The loop stores this stop, so it holds when the thread goes on after the reset.
+            if ($step === 'stop' && $row->thread !== null && $loop->isStoppedByUsageLimit($row->thread, $steps[$row->id])) {
+                AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
+            }
 
             if (! in_array($step, ['fix', 'review'], true)) {
                 continue;
@@ -73,15 +90,39 @@ class SweepReviewLoops extends Command
             // Only a pull request Yak opened, and not one that ended after its last review.
             $endedAfterReview = $row->pull_request_closed_at !== null && ($row->pull_request_closed_at->greaterThan(PrReview::query()->withoutGlobalScopes()->where('pr_url', $row->pull_request_url)->max('created_at') ?? '1970-01-01'));
 
-            if ($endedAfterReview || ! $row->pull_request_opened_by_yak || $isBacklogBusy || $hasStartedBacklog) {
+            if ($endedAfterReview || ! $row->pull_request_opened_by_yak || $isBacklogBusy) {
                 continue;
             }
 
-            $hasStartedBacklog = true;
+            // One that does not start stays a backlog row: it gets its next turn later, so the ones behind it go on.
+            if (Cache::has(self::BACKLOG_KEY) || ! Cache::add(self::BACKLOG_KEY . ":{$row->id}", true, now()->addHours(self::BACKLOG_RETRY_HOURS))) {
+                continue;
+            }
+
+            Cache::put(self::BACKLOG_KEY, true, now()->addMinutes(self::BACKLOG_START_MINUTES));
             AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Teammate feedback without a stored verdict on its author starts nothing, such as feedback stored before the loop
+     * existed: it is read from GitHub again.
+     *
+     * @param  Collection<int, ThreadRepository>  $rows
+     */
+    private function syncTeammates(Collection $rows): void
+    {
+        $urls = $rows->pluck('pull_request_url');
+        $unknown = PrTeammateReview::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url')
+            ->merge(PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url'))->unique();
+
+        foreach ($rows->whereIn('pull_request_url', $unknown) as $row) {
+            if (Cache::add("review-loops:teammates:{$row->id}", true, now()->addHour())) {
+                SyncPullRequestReviewThreadsJob::dispatch(Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+            }
+        }
     }
 
     private function finishLostTurns(): void

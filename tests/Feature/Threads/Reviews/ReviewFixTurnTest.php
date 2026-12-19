@@ -47,6 +47,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request as McpRequest;
 
 require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
@@ -445,3 +446,38 @@ it('counts a fix a teammate asked for as a review fix, and not one the author of
     'the author, whose comment is gone by now' => [[['priya-shah', 'jane-cooper'], ['priya-shah']], false],
     'nobody on record' => [[], false],
 ]);
+
+it('stores no pushed commits when a person may have steered the turn or a commit is older than it', function (Closure $change, ?string $committedAt = null): void {
+    fakeGitHubAfterFixTurn(committedAt: $committedAt);
+    $this->item->update(['status' => 'fixed']);
+    $change($this);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+})->with([
+    'a thread comment came along' => [fn ($test) => ThreadComment::factory()->create(['thread_id' => $test->thread->id, 'delivered_task_run_id' => $test->run->id])],
+    'a note came along' => [fn ($test) => ThreadTurnMessage::query()->create(['task_run_id' => $test->run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => 'sent', 'text' => 'Also rename it', 'pending_steering_message_id' => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Also rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])->id])],
+    'an older commit' => [fn ($test) => null, '2020-01-01T00:00:00Z'],
+]);
+
+it('leaves a press made while the turn starts to the next turn', function (): void {
+    endFirstFixTurnWithoutFinishing($this);
+    $other = addressFinding($this->review, 'should_fix');
+    $this->fakes['commands']->shouldReceive('turn')->andReturnUsing(function () use ($other): void {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => null, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$other->id}", 'request' => 'revert', 'status' => 'queued']);
+    });
+
+    expect(app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE))->not->toBeNull()
+        ->and(ReviewAddressItem::query()->where('item_key', "finding:{$other->id}")->sole()->task_run_id)->toBeNull();
+});
+
+it('lifts the stop of the answered pull request only', function (): void {
+    addressPullRequest($this->thread, 215, 'acme/web')->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+
+    sendAnswerDuringFixTurn($this);
+
+    expect(($this->row)()->review_stopped_for)->toBeNull()
+        ->and(ThreadRepository::query()->where('pull_request_number', 215)->sole())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+});

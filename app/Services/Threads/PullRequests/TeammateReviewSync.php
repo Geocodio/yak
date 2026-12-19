@@ -10,6 +10,7 @@ use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 
@@ -49,20 +50,32 @@ class TeammateReviewSync
         $botLogin = $this->github->appBotLogin();
         $prUrl = (string) $row->pull_request_url;
 
-        $this->storeReviews($slug, $repoFullName, $prNumber, $prUrl, $reviews, $botLogin);
-        $this->storeThreads($slug, $repoFullName, $prNumber, $prUrl, $threads, $botLogin);
+        // Rows from before authors were checked are completed here. That is no news, so the sweep takes them up in its order.
+        $isCompletion = PrTeammateReview::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists()
+            || PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists();
+        $hasNewReview = $this->storeReviews($slug, $repoFullName, $prNumber, $prUrl, $reviews, $botLogin);
+        $hasNewThread = $this->storeThreads($slug, $repoFullName, $prNumber, $prUrl, $threads, $botLogin);
 
         ThreadPageRevision::bumpForPullRequest($prUrl);
         rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
-        rescue(fn () => AdvanceReviewLoopJob::dispatch($prUrl));
+
+        if ($hasNewReview || $hasNewThread) {
+            rescue(fn () => app(ReviewLoop::class)->teammateActed($prUrl));
+        }
+
+        if (! $isCompletion || $hasNewReview || $hasNewThread) {
+            rescue(fn () => AdvanceReviewLoopJob::dispatch($prUrl));
+        }
     }
 
     /**
      * @param  array<int, array<string, mixed>>  $reviews
+     * @return bool whether somebody who may start Yak asked for changes in a review that was not stored yet
      */
-    private function storeReviews(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $reviews, string $botLogin): void
+    private function storeReviews(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $reviews, string $botLogin): bool
     {
         $kept = [];
+        $hasNew = false;
 
         foreach ($reviews as $review) {
             $login = (string) data_get($review, 'user.login', '');
@@ -75,7 +88,7 @@ class TeammateReviewSync
             $kept[] = (int) $review['id'];
             $author = $this->author($repoFullName, $login, data_get($review, 'user.id'), data_get($review, 'user.type'));
 
-            PrTeammateReview::query()->updateOrCreate(
+            $stored = PrTeammateReview::query()->updateOrCreate(
                 ['pr_url' => $prUrl, 'github_review_id' => (int) $review['id']],
                 [
                     'repo' => $slug,
@@ -90,17 +103,22 @@ class TeammateReviewSync
                     'submitted_at' => isset($review['submitted_at']) ? CarbonImmutable::parse((string) $review['submitted_at']) : null,
                 ],
             );
+            $hasNew = $hasNew || ($stored->wasRecentlyCreated && $author['permitted'] === true && $state === 'changes_requested');
         }
 
         PrTeammateReview::query()->where('pr_url', $prUrl)->whereNotIn('github_review_id', $kept)->delete();
+
+        return $hasNew;
     }
 
     /**
      * @param  list<array<string, mixed>>  $threads
+     * @return bool whether somebody who may start Yak opened a thread that was not stored yet
      */
-    private function storeThreads(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $threads, string $botLogin): void
+    private function storeThreads(string $slug, string $repoFullName, int $prNumber, string $prUrl, array $threads, string $botLogin): bool
     {
         $kept = [];
+        $hasNew = false;
 
         foreach ($threads as $thread) {
             $comments = $thread['comments'];
@@ -115,7 +133,7 @@ class TeammateReviewSync
             $comments = array_map(fn (array $comment): array => [...$comment, ...$this->commentAuthor($repoFullName, $comment['author'], $comment['authorId'], $comment['authorType'])], $comments);
             $firstAuthor = $this->author($repoFullName, $first['author'], $first['authorId'], $first['authorType']);
 
-            PrTeammateReviewThread::query()->updateOrCreate(
+            $stored = PrTeammateReviewThread::query()->updateOrCreate(
                 ['pr_url' => $prUrl, 'github_thread_id' => $thread['id']],
                 [
                     'repo' => $slug,
@@ -148,9 +166,12 @@ class TeammateReviewSync
                     'last_commented_at' => $last['createdAt'] === null ? null : CarbonImmutable::parse($last['createdAt']),
                 ],
             );
+            $hasNew = $hasNew || ($stored->wasRecentlyCreated && $firstAuthor['permitted'] === true && ! $thread['isResolved']);
         }
 
         PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNotIn('github_thread_id', $kept)->delete();
+
+        return $hasNew;
     }
 
     /**

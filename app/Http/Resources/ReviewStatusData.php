@@ -38,6 +38,7 @@ final class ReviewStatusData
 
     private const BLOCKED_REASONS = [
         'closed' => 'The thread is closed',
+        'account' => 'Waits for a Claude account',
         'on_computer' => 'The thread runs on a computer',
         'no_push_access' => 'Yak cannot push',
         'paused' => 'The queue is paused',
@@ -94,8 +95,7 @@ final class ReviewStatusData
                 'request_waits' => $make('fixing', why: 'After your message'),
                 'busy' => $make('fixing'),
                 'question' => $hasOpenQuestion ? $make('needs_you') : $make('blocked', why: self::BLOCKED_REASONS['question']),
-                'account' => $make('paused', $resetsAt),
-                'closed', 'on_computer', 'no_push_access', 'paused' => $make('blocked', why: self::BLOCKED_REASONS[$reason]),
+                'closed', 'account', 'on_computer', 'no_push_access', 'paused' => $make('blocked', why: self::BLOCKED_REASONS[$reason]),
                 default => null,
             };
 

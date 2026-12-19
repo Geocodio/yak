@@ -4,14 +4,19 @@ use App\Actions\EnqueuePrReview;
 use App\Enums\ConflictFixState;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
+use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ReviewStatusData;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReviewFinding;
+use App\Models\PrTeammateReview;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -19,6 +24,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -337,3 +343,55 @@ it('stores the head of GitHub and reviews nothing when the last review covers it
     expect(($this->loop)()->advance($this->url))->toBeNull()
         ->and(YakTask::query()->where('mode', 'review')->count())->toBe($reviews);
 });
+
+it('lets the backlog behind a pull request that does not start go on', function (): void {
+    ThreadRepository::query()->where('pull_request_url', $this->url)->update(['review_stopped_for' => 'person']);
+
+    foreach ([301, 302] as $number) {
+        $owner = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
+        YakTask::factory()->create(['thread_id' => $owner->id, 'repo' => 'acme/app', 'pr_url' => "https://github.com/acme/app/pull/{$number}"]);
+        addressPullRequest($owner, $number)->update(['pull_request_head_moved_at' => null]);
+        addressFinding(addressReview($number), 'must_fix');
+    }
+
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertPushed(AdvanceReviewLoopJob::class, 1);
+
+    $this->travel(6)->minutes();
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === 'https://github.com/acme/app/pull/301');
+});
+
+it('reads teammate feedback from before authors were checked again, once', function (): void {
+    PrTeammateReview::factory()->create(['repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'state' => 'changes_requested', 'author_permitted' => null]);
+
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+
+    Queue::assertPushed(SyncPullRequestReviewThreadsJob::class, 1);
+});
+
+it('waits for a person after the usage limit of the thread, also when the thread goes on', function (): void {
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+    ($this->loop)()->advance($this->url);
+    expect(ReviewStatusData::for(($this->row)()))->key->toBe('paused');
+
+    expect(fn () => app(ReviewLoopActions::class)->run($this->thread->refresh(), ($this->row)(), 'continue'))->toThrow(ThreadActionRefused::class, 'usage limit');
+
+    $this->thread->update(['blocked_reason' => null, 'blocked_at' => null]);
+    expect(($this->loop)()->advance($this->url))->toBeNull()->and(loopRuns($this->thread))->toBe(0);
+
+    app(ReviewLoopActions::class)->run($this->thread->refresh(), ($this->row)(), 'continue');
+    expect(($this->loop)()->advance($this->url))->toBe('fix');
+});
+
+it('starts the count again for a teammate and leaves the stop of a person', function (string $stop, ?string $left): void {
+    ($this->row)()->update(['review_stopped_for' => $stop, 'review_rounds' => 3]);
+
+    ($this->loop)()->teammateActed($this->url);
+
+    expect(($this->row)())->review_rounds->toBeNull()->review_stopped_for->toBe($left);
+})->with([['rounds', null], ['person', 'person']]);
