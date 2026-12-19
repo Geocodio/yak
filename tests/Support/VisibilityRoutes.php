@@ -306,6 +306,8 @@ class VisibilityRoutes
             'settings.notifications.devices.update', 'settings.notifications.devices.destroy', 'settings.notifications.devices.test',
             // The team file, which everyone may read, and the viewer's own file; no thread data.
             'settings.agents-md', 'settings.agents-md.update',
+            // The viewer's own writing style; no thread data.
+            'settings.writing-style.update',
             // The viewer's own sidebar grouping preference; no thread data.
             'settings.thread-list.update',
             // Broker-only SSH protocol behind the internal token: no signed-in user exists to filter for.

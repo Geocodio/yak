@@ -100,3 +100,9 @@ test('it turns the SDK attribution off unless the caller sets it', () => {
   assert.deepEqual(buildOptions(start(), {}).settings.attribution, { commit: '', pr: '', sessionUrl: false });
   assert.equal(buildOptions(start({ settings: { attribution: false } }), {}).settings.attribution, false);
 });
+
+test('it selects the thread writing style through options.settings only when the start line names one', () => {
+  assert.equal(buildOptions(start({ outputStyle: { name: 'Concise', file: null } }), {}).settings.outputStyle, 'Concise');
+  assert.equal('outputStyle' in buildOptions(start({ outputStyle: null }), {}).settings, false);
+  assert.equal('outputStyle' in buildOptions(start(), {}).settings, false);
+});

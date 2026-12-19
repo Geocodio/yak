@@ -3,10 +3,15 @@ import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight, BookMarked, ChevronRight, User, Users } from 'lucide-react';
 import { lineCount } from '@/lib/agentsMd';
 import { repos } from '@/routes';
-import type { AgentsMdScope, AgentsMdSettings } from '@/types/agentsMd';
+import type { AgentsMdScope, AgentsMdSettings, WritingStyleChoice, WritingStyleSettings } from '@/types/agentsMd';
 
 const TILE = 'flex min-w-0 flex-col gap-0.5 rounded-card border px-3.5 py-3 text-left text-[12.5px] sm:flex-1';
 const NAME = 'flex items-center gap-2 text-[13px] font-semibold';
+
+const BUILT_IN_NAMES: Record<WritingStyleChoice, string | null> = { default: null, concise: 'Concise', explanatory: 'Explanatory', learning: 'Learning', custom: null };
+
+/** The name of the saved writing style, or null for the default one. */
+const styleName = (saved: WritingStyleSettings): string | null => (saved.style === 'custom' ? saved.name || null : BUILT_IN_NAMES[saved.style]);
 
 const Arrow = () => <ChevronRight size={16} aria-hidden className="shrink-0 rotate-90 self-center text-muted sm:rotate-0" />;
 
@@ -22,7 +27,7 @@ export function AgentsMdTiles({ files, selected, onSelect }: { files: AgentsMdSe
         >
             <span className={NAME}><Icon size={15} aria-hidden /> {name}</span>
             <span>{where}</span>
-            <span className="text-[12px] text-muted">{lineCount(files[scope].text)}</span>
+            <span className="text-[12px] text-muted">{lineCount(files[scope].text)}{scope === 'personal' && styleName(files.writingStyle) !== null && ` · writing style: ${styleName(files.writingStyle)}`}</span>
         </button>
     );
 

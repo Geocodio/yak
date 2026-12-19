@@ -11,6 +11,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
+use App\Services\Settings\WritingStyles;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
@@ -93,6 +94,8 @@ class ThreadCommands
                 'connections' => $thread->hasPublicRepoLimits() ? [] : $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
+                // The writing style of the person who started the thread, like their AGENTS.md.
+                'outputStyle' => app(WritingStyles::class)->forThread($thread),
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),
                 'resume' => $resumeSessionId,
                 'partial' => (bool) config('yak.threads.stream_replies'),

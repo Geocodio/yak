@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\PushTokenKind;
 use App\Enums\ThreadVisibility;
+use App\Enums\WritingStyle;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Push\Apns\ApnsConfig;
 use App\Services\Push\PushEvent;
@@ -41,10 +42,14 @@ use Throwable;
  * @property ThreadVisibility $default_thread_visibility where the visibility switch of the new-thread form starts
  * @property string|null $agents_md the standing rules for the threads this person starts
  * @property Carbon|null $agents_md_edited_at
+ * @property WritingStyle|null $writing_style how Yak writes its replies in the threads this person starts; null is Claude Code's default
+ * @property string|null $writing_style_name the name of this person's own style, kept when they pick a built-in one
+ * @property string|null $writing_style_text
+ * @property Carbon|null $writing_style_edited_at
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'default_thread_visibility', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
-#[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token', 'agents_md'])]
+#[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token', 'agents_md', 'writing_style_text'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -69,6 +74,8 @@ class User extends Authenticatable
             'has_seen_setup_card_at' => 'datetime',
             'has_seen_pr_review_intro_at' => 'datetime',
             'agents_md_edited_at' => 'datetime',
+            'writing_style' => WritingStyle::class,
+            'writing_style_edited_at' => 'datetime',
             'changelog_seen_at' => 'datetime',
             'changelog_popout_dismissed_at' => 'datetime',
             'direct_messages_enabled' => 'boolean',

@@ -18,6 +18,7 @@ use App\Http\Controllers\Settings\PushDeviceController;
 use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
 use App\Http\Controllers\Settings\VideoThemeController;
+use App\Http\Controllers\Settings\WritingStyleController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
@@ -47,6 +48,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('settings/agents-md', [AgentsMdController::class, 'edit'])->name('settings.agents-md');
     Route::put('settings/agents-md/{scope}', [AgentsMdController::class, 'update'])->whereIn('scope', ['team', 'personal'])->name('settings.agents-md.update');
+    Route::put('settings/writing-style', [WritingStyleController::class, 'update'])->name('settings.writing-style.update');
 
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');

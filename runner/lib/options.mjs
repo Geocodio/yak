@@ -53,6 +53,8 @@ function buildSettings(start) {
     matcher: 'resume',
     hooks: [{ type: 'command', command: start.environmentNoteHookCommand || ENVIRONMENT_NOTE_HOOK_COMMAND }],
   };
+  // The writing style of the person who started the thread; without one Claude Code writes in its default style.
+  const outputStyle = typeof start.outputStyle?.name === 'string' ? { outputStyle: start.outputStyle.name } : {};
   // Commits and pull requests carry no SDK attribution text.
-  return { attribution: { commit: '', pr: '', sessionUrl: false }, ...caller, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
+  return { attribution: { commit: '', pr: '', sessionUrl: false }, ...outputStyle, ...caller, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
 }
