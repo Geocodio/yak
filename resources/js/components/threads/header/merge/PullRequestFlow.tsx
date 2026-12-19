@@ -56,7 +56,7 @@ export type PullRequestFlow = {
     isAsked: (row: PullRequestRow) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
     /** "Merge when checks pass": arms a merge of the commit the menu shows, or asks for a token first. */
-    armMerge: (row: PullRequestRow, method: MergeMethod | null) => void;
+    armMerge: (row: PullRequestRow, method: MergeMethod | null, tellsOnly?: boolean) => void;
     isArming: (row: PullRequestRow) => boolean;
 };
 
@@ -227,7 +227,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         });
     }, [thread.id, reload]);
 
-    const arm = useCallback((row: PullRequestRow, method: MergeMethod | null) => {
+    const arm = useCallback((row: PullRequestRow, method: MergeMethod | null, tellsOnly = false) => {
         if (row.headSha === null || data === null) {
             return;
         }
@@ -240,7 +240,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         }
 
         setArming((previous) => [...previous, row.rowId]);
-        armMerge(thread.id, row.rowId, row.headSha, method)
+        armMerge(thread.id, row.rowId, row.headSha, method, tellsOnly)
             .then(() => reload())
             .catch(fail('Could not arm the merge'))
             .finally(() => setArming((previous) => previous.filter((id) => id !== row.rowId)));

@@ -30,11 +30,12 @@ class ArmedMerges
     /**
      * Arms a merge of the pull request on `$row` as `$user`. Without a head commit it waits for the next push after
      * the one the row knows, which is how Yak merges what it is about to push. An open merge of the same pull request
-     * is replaced. Queues the first check at once.
+     * is replaced. Queues the first check at once. With `$tellsOnly` it never merges: it says when the pull request is
+     * ready.
      *
      * @param  'menu'|'thread'  $source
      */
-    public function arm(Thread $thread, ThreadRepository $row, User $user, ?string $headSha, ?string $method, string $source): ArmedMerge
+    public function arm(Thread $thread, ThreadRepository $row, User $user, ?string $headSha, ?string $method, string $source, bool $tellsOnly = false): ArmedMerge
     {
         $method ??= RepositoryMergeSettings::defaultMethod(RepositoryMergeSettings::forPage($row->repo, $thread), $user);
 
@@ -50,6 +51,7 @@ class ArmedMerges
             'head_sha' => $headSha,
             'waits_for_push_from' => $headSha === null ? $row->pull_request_head_sha : null,
             'method' => $method,
+            'tells_only' => $tellsOnly,
             'state' => 'armed',
             'armed_at' => now(),
         ]);

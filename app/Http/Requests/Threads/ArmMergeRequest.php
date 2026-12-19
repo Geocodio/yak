@@ -20,6 +20,7 @@ class ArmMergeRequest extends FormRequest
         return [
             'head_sha' => ['required', 'string', 'regex:/^[0-9a-f]{7,64}$/i'],
             'method' => ['nullable', Rule::in(RepositoryMergeSettings::METHODS)],
+            'tells_only' => ['sometimes', 'boolean'],
         ];
     }
 }

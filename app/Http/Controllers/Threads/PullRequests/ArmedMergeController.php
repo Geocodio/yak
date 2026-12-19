@@ -29,7 +29,7 @@ class ArmedMergeController extends Controller
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
         $method = $request->validated('method');
-        $armed = $armedMerges->arm($thread, $pullRequest, $user, (string) $request->validated('head_sha'), is_string($method) ? $method : null, 'menu');
+        $armed = $armedMerges->arm($thread, $pullRequest, $user, (string) $request->validated('head_sha'), is_string($method) ? $method : null, 'menu', $request->boolean('tells_only'));
 
         return response()->json(ArmedMergeData::for($armed), 201);
     }
@@ -59,7 +59,7 @@ class ArmedMergeController extends Controller
             return response()->json(['message' => $refusal->getMessage()], 422);
         }
 
-        $rearmed = $armedMerges->arm($thread, $pullRequest->refresh(), $user, null, $armed->method, $armed->source);
+        $rearmed = $armedMerges->arm($thread, $pullRequest->refresh(), $user, null, $armed->method, $armed->source, $armed->tells_only);
 
         return response()->json(ArmedMergeData::for($rearmed), 201);
     }

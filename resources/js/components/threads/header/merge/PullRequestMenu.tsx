@@ -151,7 +151,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     }
 
     if (prefersArming(row)) {
-        const arm = <MergeSplit label={armLabel(methodLabel(row, method), isYakWorking(row))} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method)} testId="arm-button" />;
+        const arm = <MergeSplit label={armLabel(methodLabel(row, method), isYakWorking(row))} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, isYakWorking(row))} testId="arm-button" />;
 
         return !isYakWorking(row) ? (
             arm
@@ -294,7 +294,7 @@ function RowMenu({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) 
 const SUB_TONE = { ok: 'text-ok', muted: 'text-muted', fail: 'text-fail' } as const;
 
 function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRepository }: { row: PullRequestRow; index: number; flow: PullRequestFlow; canDrive: boolean; isFirstMergeable: boolean; showRepository: boolean }) {
-    const armedSummary = row.armedMerge === null ? null : { text: row.armedMerge.state === 'armed' ? armLabel(row.armedMerge.methodLabel, isYakWorking(row)) : armedTitle(row.armedMerge).title.replace(/ of #\d+/, ''), tone: row.armedMerge.state === 'armed' ? ('muted' as const) : ('fail' as const) };
+    const armedSummary = row.armedMerge === null ? null : { text: row.armedMerge.state === 'armed' ? armLabel(row.armedMerge.methodLabel, row.armedMerge.tellsOnly) : armedTitle(row.armedMerge).title.replace(/ of #\d+/, ''), tone: row.armedMerge.state === 'armed' ? ('muted' as const) : ('fail' as const) };
     const summary = row.state === 'open' ? (armedSummary ?? rowSummary(row)) : { text: row.state === 'merged' ? 'Merged' : 'Closed', tone: row.state === 'merged' ? ('ok' as const) : ('muted' as const) };
     const isMerging = flow.isMerging(row);
     const method = defaultMethod(row);

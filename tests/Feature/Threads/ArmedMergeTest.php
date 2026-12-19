@@ -439,7 +439,7 @@ it('does not merge a head Yak pushed after the person armed the merge, and says 
     $bot = (string) config('yak.channels.github.app_bot_login');
     Http::fake([
         ...armedMergeCommits(['abc123def', 'fff999000']),
-        'api.github.com/graphql' => Http::response(armedMergePullRequest(['headRefOid' => 'fff999000'], [armedMergeCheck('tests')], [['createdAt' => now()->addMinute()->toIso8601String(), 'author' => ['login' => $bot], 'url' => 'https://github.com/c', 'bodyText' => 'Fixed in fff9990']])),
+        'api.github.com/graphql' => Http::response(armedMergePullRequest(['headRefOid' => 'fff999000'], [armedMergeCheck('tests')], [['createdAt' => now()->addMinute()->toIso8601String(), 'author' => ['__typename' => 'Bot', 'login' => str_replace('[bot]', '', $bot)], 'url' => 'https://github.com/c', 'bodyText' => 'Fixed in fff9990']])),
     ]);
 
     $armed = runArmedCheck($armed);
@@ -500,3 +500,31 @@ it('keeps merging a pull request without a review loop as before', function () {
 
     expect(runArmedCheck($armed)->state)->toBe('merged');
 });
+
+it('never merges when the person only asked to be told', function () {
+    $world = armedMergeWorld();
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    addressReview(598, ['commit_sha_reviewed' => 'abc123def', 'verdict' => 'Approve'], 'acme/api');
+    $world['row']->update(['pull_request_url' => 'https://github.com/acme/api/pull/598', 'ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean']);
+
+    $this->actingAs($world['user'])
+        ->postJson(route('threads.pull-requests.armed-merge.store', ['thread' => $world['thread'], 'row' => $world['row']->id]), ['head_sha' => 'abc123def', 'tells_only' => true])
+        ->assertCreated()->assertJsonPath('tellsOnly', true);
+
+    expect(runArmedCheck(ArmedMerge::query()->sole()))->state->toBe('cancelled')->reason->toBe('ready');
+    Http::assertNotSent(isMergeCall(...));
+});
+
+it('keeps waiting when the fix turn it waited for stopped or failed', function (string $stop) {
+    [$world, $armed] = armedMergeWithFixes('abc123def');
+    ReviewAddressRound::query()->delete();
+    addressFinding(PrReview::query()->latest('id')->first(), 'must_fix');
+    Http::fake([...armedMergeCommits(['abc123def']), 'api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+    expect(runArmedCheck($armed))->state->toBe('armed')->waits_for_review->toBeTrue();
+
+    $world['row']->update(['review_stopped_for' => $stop]);
+
+    expect(runArmedCheck($armed)->state)->toBe('armed');
+    Http::assertNotSent(isMergeCall(...));
+})->with(['failed', 'no_push', 'person', 'rounds']);

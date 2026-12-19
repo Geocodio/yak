@@ -97,6 +97,7 @@ export type ArmedMerge = {
     methodLabel: string;
     headSha: string | null;
     waitsForPush: boolean;
+    tellsOnly: boolean;
     source: 'menu' | 'thread';
     armedBy: { id: number; name: string };
     armedAt: string;

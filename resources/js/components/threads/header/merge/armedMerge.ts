@@ -53,7 +53,7 @@ export function armedTitle(armed: ArmedMerge): { tone: ArmedTone; title: string 
 
     switch (armed.state) {
         case 'armed':
-            return { tone: 'info', title: `${armLabel(armed.methodLabel)}: ${number}` };
+            return { tone: 'info', title: `${armLabel(armed.methodLabel, armed.tellsOnly)}: ${number}` };
         case 'paused':
             return { tone: 'warn', title: `Merge of ${number} paused` };
         case 'held': {
@@ -77,6 +77,10 @@ export function armedBody(armed: ArmedMerge): string {
 
     switch (armed.state) {
         case 'armed':
+            if (armed.tellsOnly) {
+                return `Asked by ${who}. Yak does not merge it.`;
+            }
+
             return armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who} · commit ${short(armed.headSha)}. Merges as ${who} once the checks pass.`;
         case 'paused':
             if (armed.reason === 'commit') {
@@ -112,7 +116,7 @@ export function armedBody(armed: ArmedMerge): string {
                 closed: 'The pull request was closed.',
                 merged_elsewhere: 'Someone merged the pull request.',
                 expired: 'Nothing passed within a day, so Yak stopped waiting.',
-                ready: `Yak pushed review fixes after ${who} asked to merge, so it has not merged. Look at them, then merge.`,
+                ready: armed.tellsOnly ? `Yak told ${who}.` : `Yak pushed review fixes after ${who} asked to merge, so it has not merged. Look at them, then merge.`,
             };
 
             return why[armed.reason ?? ''] ?? 'Cancelled.';
@@ -121,10 +125,10 @@ export function armedBody(armed: ArmedMerge): string {
 }
 
 /** The buttons of an open armed merge, the main one last. */
-export function armedActions(armed: Pick<ArmedMerge, 'state' | 'reason'>): ArmedAction[] {
+export function armedActions(armed: Pick<ArmedMerge, 'state' | 'reason'> & Partial<Pick<ArmedMerge, 'tellsOnly'>>): ArmedAction[] {
     switch (armed.state) {
         case 'armed':
-            return [{ key: 'cancel', label: 'Cancel merge' }];
+            return [{ key: 'cancel', label: armed.tellsOnly === true ? 'Cancel' : 'Cancel merge' }];
         case 'paused':
             return [
                 { key: 'cancel', label: 'Cancel' },

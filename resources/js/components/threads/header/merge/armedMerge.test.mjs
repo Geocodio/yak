@@ -4,7 +4,7 @@ import { armedActions, armedBody, armedTitle, armLabel, mergeAnywayHead, prefers
 
 const row = (overrides = {}) => ({ isDraft: false, ci: { status: 'running', passedChecks: 2, totalChecks: 4 }, requiredChecks: { passed: 2, total: 4 }, optionalFailures: [], yakReview: { status: 'none' }, mergeableState: 'blocked', hasConflicts: false, approval: { approvedBy: [], changesRequestedBy: [], requestedReviewers: [], isReviewedByYou: false, canMarkReviewed: false }, merge: { isMergeable: false }, ...overrides });
 
-const armed = (overrides = {}) => ({ id: 1, rowId: 3, repo: 'acme/api', number: 598, url: null, state: 'armed', reason: null, detail: null, method: 'squash', methodLabel: 'Squash and merge', headSha: 'a1f93c2aa', waitsForPush: false, source: 'menu', armedBy: { id: 9, name: 'Mathias' }, armedAt: '2026-12-17T10:00:00Z', resolvedAt: null, resolvedBy: null, ...overrides });
+const armed = (overrides = {}) => ({ id: 1, rowId: 3, repo: 'acme/api', number: 598, url: null, state: 'armed', reason: null, detail: null, method: 'squash', methodLabel: 'Squash and merge', headSha: 'a1f93c2aa', waitsForPush: false, tellsOnly: false, source: 'menu', armedBy: { id: 9, name: 'Mathias' }, armedAt: '2026-12-17T10:00:00Z', resolvedAt: null, resolvedBy: null, ...overrides });
 
 test('the arming label keeps the method and the word merge', () => {
     assert.equal(armLabel('Squash and merge'), 'Squash and merge when ready');
@@ -13,6 +13,8 @@ test('the arming label keeps the method and the word merge', () => {
 
 test('while Yak works the arming button only tells the person', () => {
     assert.equal(armLabel('Squash and merge', true), 'Tell me when ready');
+    assert.equal(armedTitle(armed({ tellsOnly: true })).title, 'Tell me when ready: #598');
+    assert.doesNotMatch(armedBody(armed({ tellsOnly: true })), /Merges as/);
 });
 
 test('Yak working keeps arming the main button, also when the pull request could merge now', () => {
