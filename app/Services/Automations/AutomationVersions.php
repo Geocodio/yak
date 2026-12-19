@@ -358,8 +358,27 @@ class AutomationVersions
             }
         }
 
-        return (int) $new['same_work_days'] < (int) $old['same_work_days']
-            || (self::BATCHES[$new['event_batch']] ?? 0) > (self::BATCHES[$old['event_batch']] ?? 0);
+        if ((int) $new['same_work_days'] < (int) $old['same_work_days']
+            || (self::BATCHES[$new['event_batch']] ?? 0) > (self::BATCHES[$old['event_batch']] ?? 0)) {
+            return true;
+        }
+
+        // A repository's own limit wins over the automation's, so compare what each repository ends up with.
+        $oldRepositories = (array) ($old[Guardrails::REPOSITORIES] ?? []);
+        $newRepositories = (array) ($new[Guardrails::REPOSITORIES] ?? []);
+
+        foreach (array_keys([...$oldRepositories, ...$newRepositories]) as $slug) {
+            foreach (['runs_per_day', 'open_at_once'] as $key) {
+                $before = (int) (((array) ($oldRepositories[$slug] ?? []))[$key] ?? $old[$key]);
+                $after = (int) (((array) ($newRepositories[$slug] ?? []))[$key] ?? $new[$key]);
+
+                if ($after > $before) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

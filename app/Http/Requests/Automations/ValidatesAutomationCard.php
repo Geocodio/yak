@@ -72,6 +72,8 @@ trait ValidatesAutomationCard
             'repository_notes.*' => ['nullable', 'string', 'max:2000'],
             'guardrails' => ['sometimes', 'nullable', 'array'],
             'guardrails.*' => ['nullable'],
+            'guardrails.repositories' => ['sometimes', 'nullable', 'array', 'max:200'],
+            'guardrails.repositories.*' => ['array'],
             'start_mode' => ['sometimes', Rule::enum(StartMode::class)],
             'outcomes' => ['sometimes', 'nullable', 'array'],
             'outcomes.*' => [Rule::enum(StartMode::class)],
@@ -107,6 +109,16 @@ trait ValidatesAutomationCard
 
             if ($mode === RepositoryMode::All->value && ! ($user instanceof User && $user->isAdmin())) {
                 $validator->errors()->add('repository_mode', 'Only an admin can pick all repositories.');
+            }
+
+            $ownLimits = array_keys((array) $this->input('guardrails.repositories', []));
+            $listed = $mode === RepositoryMode::List->value ? (array) $this->input('repositories', []) : null;
+            $known = Repository::query()->whereIn('slug', $ownLimits)->pluck('slug')->all();
+
+            foreach ($ownLimits as $slug) {
+                if (! in_array($slug, $known, true) || ($listed !== null && ! in_array($slug, $listed, true))) {
+                    $validator->errors()->add('guardrails.repositories', "A limit names {$slug}, which this automation does not run in.");
+                }
             }
 
             if ($mode === RepositoryMode::List->value && $this->has('repositories') && $this->input('repositories') === []) {

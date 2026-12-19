@@ -57,6 +57,8 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'a new outcome kind at the default' => [['outcomes' => ['threads' => 'draft', 'plans' => 'draft']], false],
     'a new outcome kind by itself' => [['outcomes' => ['threads' => 'draft', 'plans' => 'by_itself']], true],
     'a never level removed' => [['outcomes' => []], false],
+    'a repository allowed more runs' => [['guardrails' => ['runs_per_day' => 4, 'repositories' => ['a/one' => ['runs_per_day' => 6]]]], true],
+    'a repository allowed fewer runs' => [['guardrails' => ['runs_per_day' => 4, 'repositories' => ['a/one' => ['runs_per_day' => 2]]]], false],
     'another write' => [['allowed_writes' => ['x.y', 'x.z']], true],
     'fewer writes' => [['allowed_writes' => []], false],
     'raised guardrail' => [['guardrails' => ['runs_per_day' => 6]], true],
