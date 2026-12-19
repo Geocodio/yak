@@ -70,7 +70,8 @@ test('keeps each pull request chip on one line: a long title or repository name 
     await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
         const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
         const passing = { status: 'passing', passedChecks: 3, totalChecks: 3, checks: [] };
-        Object.assign(rows[0], { title: 'Typing a team or user ID (digits only, for example 353564) into the command palette or the search box now finds it', ci: passing });
+        const title = 'Typing a team or user ID (digits only, for example 353564) into the command palette or the search box now finds it';
+        Object.assign(rows[0], { title, titleHtml: title, ci: passing });
         Object.assign(rows[1], { repo: 'acme/customer-notifications-service', number: 12345, ci: passing });
     });
 
@@ -100,8 +101,8 @@ test('shows the full reference and title of a cut-off pull request chip on hover
     await page.setViewportSize({ width: 390, height: 844 });
     await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
         const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
-        Object.assign(rows[0], { title: longTitle });
-        Object.assign(rows[1], { title: 'Fix', ci: null });
+        Object.assign(rows[0], { title: longTitle, titleHtml: longTitle });
+        Object.assign(rows[1], { title: 'Fix', titleHtml: 'Fix', ci: null });
     });
 
     await page.getByTestId('conversation-pr-chip-acme/api').hover();
@@ -109,6 +110,24 @@ test('shows the full reference and title of a cut-off pull request chip on hover
 
     await page.getByTestId('conversation-pr-chip-acme/web').hover();
     await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
+test('shows a title and the related pull requests note formatted from their Markdown, without the heading', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests-of-repositories', undefined, undefined, (saved) => {
+        const rows = (saved.answers!['/threads/thread01/pull-requests'] as { pullRequests: Array<Record<string, unknown>> }).pullRequests;
+        Object.assign(rows[0], { title: 'Look up `353564` by ID', titleHtml: 'Look up <code>353564</code> by ID' });
+    });
+
+    const card = page.getByTestId('pull-request-card-acme/api');
+    await expect(card.locator('code', { hasText: '353564' })).toBeVisible();
+    await expect(card).not.toContainText('`');
+    await expect(page.getByTestId('conversation-pr-chip-acme/api').locator('code', { hasText: '353564' })).toBeVisible();
+
+    await page.getByTestId('sibling-block-acme/api').click();
+    await expect(card.locator('ol li')).toHaveCount(2);
+    await expect(card).toContainText('Merge order is a suggestion.');
+    await expect(card).not.toContainText('Related pull requests');
+    await expect(card).not.toContainText('###');
 });
 
 test('says who opened each pull request and offers the starter to connect GitHub when Yak opened it', async ({ yak, page }) => {
@@ -317,11 +336,21 @@ test('hides the .yak strip actions from a member', async ({ yak, page }) => {
 test('keeps the account choice of a member editable while the settings are read-only', async ({ yak, page }) => {
     await yak.open('repositories/settings/accounts', (props) => {
         props.header.canEdit = false;
-        props.claudeAccounts.canChangeUnattended = false;
+        props.claudeAccounts.routing.canRouteTeamWork = false;
     });
 
     await expect(page.getByTestId('settings-read-only')).toHaveCount(0);
     await expect(page.locator('fieldset[disabled]')).toHaveCount(0);
     await expect(page.getByTestId('no-accounts')).toBeVisible();
-    await expect(page.getByTestId('unattended-readonly')).toBeVisible();
+    await expect(page.getByTestId('route-acme/site-reviews')).toBeDisabled();
+});
+
+test('the settings name the shared account that a person put their threads on', async ({ yak, page }) => {
+    await yak.open('repositories/settings/accounts', (props) => {
+        const shared = props.claudeAccounts.accounts[0];
+        props.claudeAccounts.accounts = [{ ...shared, id: 2, name: 'Personal', isSystem: false, isDefault: true }, shared];
+        props.claudeAccounts.mySetting.accountId = shared.id;
+    });
+
+    await expect(page.getByTestId('resolved')).toContainText('Yak Acme');
 });

@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -46,7 +47,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -87,6 +89,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -97,7 +100,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -138,6 +142,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -148,7 +153,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -189,6 +195,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [
                         {
@@ -199,7 +206,8 @@
                             "repo": "acme/site",
                             "additions": null,
                             "deletions": null,
-                            "changedFiles": null
+                            "changedFiles": null,
+                            "review": null
                         }
                     ],
                     "isPrivate": false,
@@ -287,7 +295,8 @@
             },
             "deploymentsRunning": 0,
             "prReviewsOpen": 0,
-            "observationsNew": 0
+            "observationsNew": 0,
+            "tuningSuggestions": 0
         },
         "setup": {
             "hasOwnAccount": false,
@@ -372,6 +381,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -434,6 +444,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -494,6 +505,7 @@
                         "needsYouLabel": null,
                         "needsYouDetail": null,
                         "isFailed": false,
+                        "isPausedForUpdate": false,
                         "failureCount": 1,
                         "pullRequests": [
                             {
@@ -504,7 +516,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -565,6 +578,7 @@
                         "needsYouLabel": null,
                         "needsYouDetail": null,
                         "isFailed": false,
+                        "isPausedForUpdate": false,
                         "failureCount": 1,
                         "pullRequests": [
                             {
@@ -575,7 +589,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -636,6 +651,7 @@
                         "needsYouLabel": null,
                         "needsYouDetail": null,
                         "isFailed": false,
+                        "isPausedForUpdate": false,
                         "failureCount": 1,
                         "pullRequests": [
                             {
@@ -646,7 +662,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,
@@ -707,6 +724,7 @@
                         "needsYouLabel": null,
                         "needsYouDetail": null,
                         "isFailed": false,
+                        "isPausedForUpdate": false,
                         "failureCount": 1,
                         "pullRequests": [
                             {
@@ -717,7 +735,8 @@
                                 "repo": "acme/site",
                                 "additions": null,
                                 "deletions": null,
-                                "changedFiles": null
+                                "changedFiles": null,
+                                "review": null
                             }
                         ],
                         "isPrivate": false,

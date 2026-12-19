@@ -105,11 +105,14 @@ export default function Create({ options, currentUserId, installationUrl, added,
     const isAllShownSelected = shown.length > 0 && shown.every((repository) => selected.has(repository.fullName));
 
     // A partly failed batch created some repositories: they leave the selection, and the list no longer offers them.
+    const addedKey = added.join('\n');
+
     useEffect(() => {
         if (added.length > 0) {
             setChoices((current) => Object.fromEntries(Object.entries(current).filter(([fullName]) => !added.includes(fullName))));
         }
-    }, [added.join('\n')]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined names, the array is new every render
+    }, [addedKey]);
 
     const rowErrors = useMemo(() => {
         const byRepository: Record<string, string[]> = {};
@@ -207,6 +210,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
 
         isPrefilled.current = true;
         selectMany([linked]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- prefills once when the list is ready; selectMany is new every render
     }, [repositories, sentryProjects.state]);
 
     const change = (fullName: string, patch: Partial<RowChoice> | ((choice: RowChoice) => Partial<RowChoice>)) =>

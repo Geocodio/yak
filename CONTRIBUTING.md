@@ -56,7 +56,7 @@ vendor/bin/pint
 vendor/bin/phpstan analyse
 ```
 
-All PHP code must pass Pint and PHPStan (level 8) before merging.
+All PHP code must pass Pint and PHPStan (level 8) before merging. Frontend code must pass `npx tsc --noEmit` and `npm run lint` (oxlint, including the React hooks rules).
 
 ## Pull Request Process
 
@@ -65,6 +65,7 @@ All PHP code must pass Pint and PHPStan (level 8) before merging.
 3. Ensure all checks pass:
    - `vendor/bin/pint --test` (code style)
    - `vendor/bin/phpstan analyse` (static analysis)
+   - `npx tsc --noEmit` and `npm run lint` (frontend types and lint)
    - `php artisan test` (test suite)
 4. Submit a pull request with a clear description of the change.
 

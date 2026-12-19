@@ -1,8 +1,10 @@
 <?php
 
+use App\Channels\Slack\UserLookup;
 use App\Enums\JointTestState;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Listeners\PushTurnFinished;
@@ -19,6 +21,8 @@ use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\StackReadyNotifier;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 
 /**
@@ -94,6 +98,51 @@ it('names a sub-thread without a change like every other place does', function (
 
         return true;
     });
+});
+
+it('the Slack message carries the context and buttons to the thread and each pull request', function () {
+    Mail::fake();
+    Http::fake(['slack.com/api/chat.postMessage' => Http::response(['ok' => true])]);
+    config(['yak.channels.slack.bot_token' => 'xoxb-test']);
+    $lookup = Mockery::mock(UserLookup::class);
+    $lookup->shouldReceive('slackUserIdFor')->andReturn('U123');
+    app()->instance(UserLookup::class, $lookup);
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root, , , $rows] = readyStack();
+    $rows[0]->update(['pull_request_title' => 'Add <the> pricing page', 'additions' => 40, 'deletions' => 3]);
+
+    app(StackReadyNotifier::class)->check($root);
+
+    Http::assertSent(function (HttpRequest $request) use ($root): bool {
+        $blocks = collect($request['blocks']);
+        $text = $blocks->where('type', 'section')->pluck('text.text')->implode("\n");
+        $buttons = collect($blocks->firstWhere('type', 'actions')['elements']);
+
+        return $request['text'] === "{$root->title}: all of it is ready"
+            && str_contains($text, "*{$root->title}: all of it is ready*")
+            && str_contains($text, '2 pull requests are open and CI is green.')
+            && str_contains($text, '<https://github.com/acme/website/pull/11|Add &lt;the&gt; pricing page>')
+            && str_contains($text, "acme/website #11 · +40 \u{2212}3 · CI passed")
+            && $buttons->pluck('text.text')->all() === ['Open thread', 'View acme/website #11', 'View acme/docs #12']
+            && $buttons->pluck('url')->all() === [route('threads.show', $root), 'https://github.com/acme/website/pull/11', 'https://github.com/acme/docs/pull/12'];
+    });
+});
+
+it('the Slack message of a private stack carries no blocks', function () {
+    Mail::fake();
+    Http::fake(['slack.com/api/chat.postMessage' => Http::response(['ok' => true])]);
+    config(['yak.channels.slack.bot_token' => 'xoxb-test']);
+    $lookup = Mockery::mock(UserLookup::class);
+    $lookup->shouldReceive('slackUserIdFor')->andReturn('U123');
+    app()->instance(UserLookup::class, $lookup);
+    app()->instance(ThreadPush::class, Mockery::mock(ThreadPush::class)->shouldIgnoreMissing(0));
+    [$root] = readyStack();
+    $root->forceFill(['visibility' => ThreadVisibility::Private])->save();
+
+    app(StackReadyNotifier::class)->check($root);
+
+    Http::assertSent(fn (HttpRequest $request): bool => $request['text'] === 'A sub-thread of a private thread needs you. Open Yak to see it.');
+    Http::assertNotSent(fn (HttpRequest $request): bool => isset($request['blocks']) || str_contains((string) $request['text'], $root->title));
 });
 
 it('new work can trigger it again', function () {

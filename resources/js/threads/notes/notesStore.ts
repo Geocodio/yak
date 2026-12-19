@@ -10,7 +10,7 @@ export type NewNoteInput =
 /** The HTTP layer of the store; every method throws an `Error` whose message a person can read. */
 export type NotesFetcher = {
     list(threadId: string): Promise<ThreadNotesResponse>;
-    add(threadId: string, input: NewNoteInput): Promise<ThreadNote>;
+    add(threadId: string, input: NewNoteInput, files: File[]): Promise<ThreadNote>;
     update(threadId: string, id: number, body: string): Promise<ThreadNote>;
     remove(threadId: string, id: number): Promise<void>;
     /** Puts a note its author removed moments ago back, with its id and number. */
@@ -96,8 +96,8 @@ export function createNotesStore(fetcher: NotesFetcher, timers: NotesTimers = gl
             }
         },
 
-        async add(threadId: string, input: NewNoteInput): Promise<ThreadNote> {
-            const note = await fetcher.add(threadId, input);
+        async add(threadId: string, input: NewNoteInput, files: File[] = []): Promise<ThreadNote> {
+            const note = await fetcher.add(threadId, input, files);
             ifShown(threadId, () => ({ notes: byNumber([...snapshot.notes.filter((known) => known.id !== note.id), note]) }));
 
             return note;

@@ -109,6 +109,21 @@ it('records the default head as fix_merge_sha on already_fixed', function () {
         ->and($claim->fresh()->attempt_count)->toBe(0);
 });
 
+it('lifts the backoff of an interrupted attempt when the task then finds the job already fixed', function () {
+    $this->mock(AppService::class)->shouldReceive('getBranchHeadSha')->once()->andReturn('default-head');
+    [$task, $claim] = ciFailureTaskWithClaim();
+
+    finishCiFailureTask($task, TaskStatus::Failed, 'You have hit your usage limit.');
+    expect($claim->fresh()->blocked_until)->not->toBeNull();
+
+    $this->travelTo(now()->addMinute());
+    finishCiFailureTask($task->fresh(), TaskStatus::Success, outcomeLine('already_fixed'));
+
+    expect($claim->fresh()->blocked_until)->toBeNull()
+        ->and($claim->fresh()->fix_merge_sha)->toBe('default-head')
+        ->and(CiFailureClaim::liveFor('acme/widgets')->first()?->isLiveOnlyByFixMergeSha())->toBeTrue();
+});
+
 it('resolves evidence rows on not_shared', function () {
     [$task] = ciFailureTaskWithClaim();
     $evidence = CiJobFailure::factory()->create(['repo' => 'acme/widgets', 'job_url' => 'https://github.com/acme/widgets/actions/runs/1/job/10']);

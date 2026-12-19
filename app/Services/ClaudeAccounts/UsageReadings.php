@@ -38,6 +38,11 @@ class UsageReadings
                 $rows[] = $fable;
             }
 
+            // The readings come out of a sandbox, so a reset later than the window is long is never believed.
+            $latest = [UsageWindow::FiveHour->value => CarbonImmutable::now('UTC')->addHours(6)->toDateTimeString()];
+            $longest = ClaudeAccount::latestReset()->utc()->toDateTimeString();
+            $rows = array_values(array_filter($rows, fn (array $row): bool => $row['resets_at'] <= ($latest[$row['window']] ?? $longest)));
+
             if ($rows !== []) {
                 ClaudeAccountUsageSample::query()->upsert(
                     $rows,
@@ -48,6 +53,29 @@ class UsageReadings
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Usage reading failed', ['error' => $exception->getMessage()]);
         }
+    }
+
+    /**
+     * When the limit the account is at resets, by its latest readings, or null when they show no limit reached.
+     */
+    public function limitResetsAt(ClaudeAccount $account, ?CarbonImmutable $now = null): ?CarbonImmutable
+    {
+        $now ??= CarbonImmutable::now();
+        $resets = [];
+
+        foreach ([UsageWindow::FiveHour, UsageWindow::SevenDay] as $window) {
+            $latest = ClaudeAccountUsageSample::query()
+                ->where('claude_account_id', $account->id)
+                ->where('window', $window)
+                ->latest('recorded_at')
+                ->first();
+
+            if ($latest !== null && $latest->resets_at->gt($now) && ($latest->utilisation >= 1.0 || $latest->status === 'rejected')) {
+                $resets[] = $latest->resets_at;
+            }
+        }
+
+        return $resets === [] ? null : max($resets);
     }
 
     /**

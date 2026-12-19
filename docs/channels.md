@@ -21,7 +21,8 @@ Channels are enabled by the presence of credentials. No credentials, no channel.
 A thread runs on one Claude account (see [Claude accounts](claude-accounts.md)). For a channel-started task, Yak looks for the person who started it:
 
 - **Email** and **Linear** (when the issue's creator has a Yak user with the same email address) use that person's default account for the repository, then their overall default.
-- **Slack**, **Sentry**, **GitHub** comments and other work nobody started in Yak run on the repository's unattended account, then the global Yak account. Set the unattended account in the repository's **Accounts** section.
+- **Sentry** alerts, flaky tests and other threads Yak opens by itself run on the account of the repository's **Observations** route (see [Claude accounts](claude-accounts.md#routing)).
+- **Slack** messages and **GitHub** comments from someone without a Yak user run on a shared account: the one the repository has its own **Observations** route to, else the default Yak account.
 
 A follow-up in the same conversation stays on the thread's account.
 
@@ -135,13 +136,14 @@ The GitHub App subscribes to:
 - `issue_comment.created`: `/yak` follow-up comments on an open PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
+- `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak. Pull requests that were already open get their teammates' reviews synced automatically: the deploy's migrations run `php artisan yak:sync-teammate-reviews` once. Run it again by hand to resync
 - `push`: refreshes branch preview deployments and re-reads `.yak/` when the default branch moves
 - `delete`: tears down branch preview deployments
 - `repository.renamed` / `repository.transferred`: keeps Yak's record of where the repo lives on GitHub current
 
 Webhook URL: `https://{your-domain}/webhooks/ci/github` for CI; `https://{your-domain}/webhooks/github` for PR review and follow-up events.
 
-> **Subscribing an existing app.** Freshly provisioned apps include these events and permissions via the Ansible manifest. If you reuse a pre-existing GitHub App, add **Workflow jobs** (or shared CI failures go unnoticed), **Issue comments**, **Pull request reviews**, and **Pull request review comments** to its event subscriptions (or follow-ups won't fire) and bump **Issues** to **Read & Write** (or the 👀 acknowledgement on PR conversation comments will 403). Grant **Workflows: Read & Write** too, or GitHub rejects any push whose commits change a file under `.github/workflows/`. GitHub will prompt installations to re-accept the new permission.
+> **Subscribing an existing app.** Freshly provisioned apps include these events and permissions via the Ansible manifest. If you reuse a pre-existing GitHub App, add **Workflow jobs** (or shared CI failures go unnoticed), **Issue comments**, **Pull request reviews**, **Pull request review comments**, and **Pull request review threads** to its event subscriptions (or follow-ups won't fire) and bump **Issues** to **Read & Write** (or the 👀 acknowledgement on PR conversation comments will 403). Grant **Workflows: Read & Write** too, or GitHub rejects any push whose commits change a file under `.github/workflows/`. GitHub will prompt installations to re-accept the new permission.
 
 ### Accepting new permissions
 

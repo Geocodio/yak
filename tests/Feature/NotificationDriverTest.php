@@ -147,6 +147,7 @@ it('Slack: @-mentions requester on Clarification/Error/Expiry but not on Progres
         'expiry' => false,
         'reminder' => true,
         'cancelled' => true,
+        'tuning-suggestions' => false,
     ];
 
     foreach (NotificationType::cases() as $type) {

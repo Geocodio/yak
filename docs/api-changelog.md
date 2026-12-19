@@ -97,3 +97,7 @@ New fields, so the protocol stays 1. `GET threads/new/repository-access` and `GE
 While `state` is `loading`, repository access answers `allowed: false` with a reason that says Yak is still checking, and the existing-work list is empty; ask again in a moment. `existing-work` also carries `data` (the list), `updatedAt` and `error`, and still answers 503 with `error: github_unavailable` when GitHub could not be reached and nothing was read before.
 
 `POST threads` no longer asks GitHub about `pull_request` or `branch` before it answers. The thread is created and returned as before (201 with `id`). Refusals that need no GitHub call (a pull request together with a branch, the default branch, a branch name Yak cannot use) stay 422. Whether the pull request or branch can be continued is checked afterwards: a failure shows on the thread page (which the app embeds) with Retry and "Start on a new branch instead". The 503 `github_unavailable` and the 422 "not open", "from a fork" and "does not exist" answers of this endpoint no longer happen.
+
+#### Formatted pull request text (2026-12-17)
+
+New fields on `GET threads/{thread}/pull-requests` rows, so the protocol stays 1: `titleHtml`, the title as HTML with its code spans as `<code>` and every other character escaped (no links), and `siblingBlockHtml`, the `siblingBlock` text rendered to HTML without its "Related pull requests" heading (null when `siblingBlock` is null). `title` and `siblingBlock` keep their raw text.

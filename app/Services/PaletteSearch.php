@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
 use App\Services\Threads\ThreadList;
@@ -26,6 +27,7 @@ class PaletteSearch
     public function __construct(
         private ThreadPreviewPanelState $previews,
         private ThreadPreviewDevServer $devServer,
+        private OpenWorkList $openWork,
     ) {}
 
     /**
@@ -40,9 +42,9 @@ class PaletteSearch
         }
 
         $pattern = ThreadList::likePattern($query);
-        $number = preg_match('/^#?(\d+)$/', $query, $matches) === 1 ? (int) $matches[1] : null;
+        $number = self::pullRequestNumber($query);
 
-        $threads = $this->threads($user, $pattern);
+        $threads = $this->threads($user, $pattern, $this->publicId($query));
 
         return [
             'threads' => $threads,
@@ -50,6 +52,40 @@ class PaletteSearch
             'repositories' => $this->repositories($pattern),
             'pullRequests' => $this->pullRequests($user, $pattern, $number),
         ];
+    }
+
+    /**
+     * Open pull requests on GitHub with the number in the query that the search did not find in Yak, so a person can
+     * start a thread on one. GitHub is read in a queued job: the first answer is `loading` and the palette asks again.
+     *
+     * @param  list<array{repo: string, number: int}>  $found  the pull requests the search already has
+     * @return array{state: string, pullRequests: list<array{number: int, title: string, repo: string, url: string, isDraft: bool}>}|null
+     */
+    public function pullRequestsOnGitHub(User $user, string $query, array $found): ?array
+    {
+        $number = self::pullRequestNumber(trim($query));
+
+        if ($number === null || $number < 1) {
+            return null;
+        }
+
+        $fetched = $this->openWork->readByNumber($user, $number);
+        $known = array_map(fn (array $pullRequest): string => strtolower("{$pullRequest['repo']}#{$pullRequest['number']}"), $found);
+        $pullRequests = [];
+
+        foreach ((array) $fetched['data'] as $pullRequest) {
+            if (! in_array(strtolower("{$pullRequest['repo']}#{$pullRequest['number']}"), $known, true)) {
+                $pullRequests[] = ['number' => $pullRequest['number'], 'title' => $pullRequest['title'], 'repo' => $pullRequest['repo'], 'url' => $pullRequest['url'], 'isDraft' => $pullRequest['isDraft']];
+            }
+        }
+
+        return ['state' => $fetched['state'], 'pullRequests' => $pullRequests];
+    }
+
+    /** The number in a query that is only a pull request number, such as `695` or `#695`. */
+    private static function pullRequestNumber(string $query): ?int
+    {
+        return preg_match('/^#?(\d{1,9})$/', $query, $matches) === 1 ? (int) $matches[1] : null;
     }
 
     /**
@@ -73,9 +109,18 @@ class PaletteSearch
     }
 
     /**
+     * The thread id in a query that is an id, or a thread address ending in one (before any query or fragment), so a person can jump to a thread
+     * without typing its URL.
+     */
+    private function publicId(string $query): ?string
+    {
+        return preg_match('~(?:^|/)([0-9a-hjkmnp-tv-z]{8})/?(?:[?#].*)?$~', mb_strtolower($query), $matches) === 1 ? $matches[1] : null;
+    }
+
+    /**
      * @return list<Thread>
      */
-    private function threads(User $user, string $pattern): array
+    private function threads(User $user, string $pattern, ?string $publicId): array
     {
         $threads = Thread::query()
             ->withoutVisibilityScope()
@@ -85,8 +130,10 @@ class PaletteSearch
             ->where(fn (Builder $match) => $match
                 ->whereRaw("lower(threads.title) like ? escape '!'", [$pattern])
                 ->orWhereRaw("lower(threads.repo) like ? escape '!'", [$pattern])
-                ->orWhereRaw("lower(threads.branch) like ? escape '!'", [$pattern]))
+                ->orWhereRaw("lower(threads.branch) like ? escape '!'", [$pattern])
+                ->when($publicId !== null, fn (Builder $query) => $query->orWhere('threads.public_id', $publicId)))
             ->with(['root', 'repositories' => fn ($repositories) => $repositories->where('role', '!=', RepositoryRole::Context->value)->whereNotNull('pull_request_url')->orderBy('id')])
+            ->when($publicId !== null, fn (Builder $query) => $query->orderByRaw('threads.public_id = ? desc', [$publicId]))
             ->orderByRaw("threads.status = 'open' desc")
             ->orderByRaw('threads.last_activity_at is null')
             ->orderByDesc('threads.last_activity_at')

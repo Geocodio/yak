@@ -4,6 +4,7 @@ namespace App\Jobs\Concerns;
 
 use App\Contracts\SandboxShell;
 use App\Exceptions\ExternalBranchPushException;
+use App\GitOperations;
 use App\Models\Repository;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\ThreadPublishGuard;
@@ -42,15 +43,15 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, $containerName, $repository, withIdentity: true);
 
-        $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 300);
+        GitOperations::runRetryingNetworkErrors($sandbox, $containerName, "cd {$workspacePath} && git fetch origin {$repository->default_branch}", 300);
         $escapedBranch = escapeshellarg($branchName);
-        $lookup = $sandbox->run($containerName, "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30);
+        $lookup = GitOperations::runRetryingNetworkErrors($sandbox, $containerName, "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", 30);
 
         // Exit 2 means the remote has no such branch: a run that stopped to ask questions never pushed it.
         if ($lookup->exitCode() === 2) {
             $checkout = "git checkout -b {$branchName} origin/{$repository->default_branch}";
         } elseif ($lookup->exitCode() === 0) {
-            $sandbox->run($containerName, "cd {$workspacePath} && git fetch origin {$branchName}", timeout: 300);
+            GitOperations::runRetryingNetworkErrors($sandbox, $containerName, "cd {$workspacePath} && git fetch origin {$branchName}", 300);
             $checkout = "git checkout {$branchName}";
         } else {
             throw new \RuntimeException("Could not check whether branch '{$branchName}' exists on the remote: {$lookup->errorOutput()}");
@@ -70,14 +71,14 @@ trait ResumesAgentOnExistingBranch
 
         $this->configureGitAccess($sandbox, '', $repository, withIdentity: true);
 
-        $sandbox->run('', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", timeout: 300);
+        GitOperations::runRetryingNetworkErrors($sandbox, '', "cd {$workspacePath} && git fetch origin {$repository->default_branch}", 300);
 
-        if ($sandbox->run('', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", timeout: 30)->exitCode() === 2) {
+        if (GitOperations::runRetryingNetworkErrors($sandbox, '', "cd {$workspacePath} && git ls-remote --exit-code --heads origin {$escapedBranch}", 30)->exitCode() === 2) {
             throw new \RuntimeException("The branch {$branchName} is no longer on GitHub, so Yak cannot continue it.");
         }
 
         foreach (["git fetch origin {$escapedBranch}" => 300, "git checkout -B {$escapedBranch} " . escapeshellarg("origin/{$branchName}") => 300] as $command => $timeout) {
-            $result = $sandbox->run('', "cd {$workspacePath} && {$command}", timeout: $timeout);
+            $result = GitOperations::runRetryingNetworkErrors($sandbox, '', "cd {$workspacePath} && {$command}", $timeout);
 
             if ($result->exitCode() !== 0) {
                 throw new \RuntimeException("Could not check out the branch {$branchName}: " . trim($result->errorOutput()));

@@ -32,6 +32,8 @@ export type MergeResult = {
     canMergeAnyway: boolean;
     bypassRole: string | null;
     url: string | null;
+    /** The merge ends the thread: its close is queued, and the page leaves it at once. */
+    closesThread?: boolean;
 };
 
 /** The result of a merge all run (`MergeAllPullRequestsJob`). */
@@ -39,6 +41,7 @@ export type MergeAllResult = {
     outcome: 'merged' | 'stopped' | 'needs_token';
     merged: { rowId: number; number: number | null; repo: string; method: MergeMethod | null; branchDeleted: boolean }[];
     stoppedAt: { rowId: number; number: number | null; repo: string; result: MergeResult } | null;
+    closesThread?: boolean;
 };
 
 export type PullRequestActionRun<Result = Record<string, unknown>> = Omit<ActionRun, 'result'> & { result: Result | null; startedBy: { name: string; isYou: boolean } | null };
@@ -58,6 +61,46 @@ export type PullRequestMergeFacts = {
     actionRuns: { merge?: PullRequestActionRun<MergeResult>; draft?: PullRequestActionRun; ready?: PullRequestActionRun; 'update-branch'?: PullRequestActionRun; 'request-review'?: PullRequestActionRun } | [];
 };
 
+/** Why an armed merge stopped or ended. `comment`, `review` and `commit` pause it; the rest of the stops hold it. */
+export type ArmedMergeReason = 'comment' | 'review' | 'commit' | 'check_failed' | 'changes_requested' | 'conflicts' | 'behind' | 'draft' | 'approval_needed' | 'blocked' | 'merged' | 'by_person' | 'replaced' | 'closed' | 'merged_elsewhere' | 'expired' | 'needs_token' | 'refused';
+
+/** A merge Yak makes as a person once the checks pass (`ArmedMergeData`). `detail` depends on `reason`. */
+export type ArmedMerge = {
+    id: number;
+    rowId: number;
+    repo: string;
+    number: number | null;
+    url: string | null;
+    state: 'armed' | 'paused' | 'held' | 'merged' | 'cancelled' | 'failed';
+    reason: ArmedMergeReason | null;
+    detail: {
+        author?: string;
+        excerpt?: string;
+        url?: string | null;
+        reviewState?: string | null;
+        count?: number;
+        fromSha?: string;
+        toSha?: string | null;
+        checks?: string[];
+        by?: string[];
+        sha?: string;
+        branchDeleted?: boolean;
+        message?: string;
+        approvals?: string[];
+        required?: number | null;
+        blockers?: string[];
+    } | null;
+    method: MergeMethod | null;
+    methodLabel: string;
+    headSha: string | null;
+    waitsForPush: boolean;
+    source: 'menu' | 'thread';
+    armedBy: { id: number; name: string };
+    armedAt: string;
+    resolvedAt: string | null;
+    resolvedBy: string | null;
+};
+
 export type PullRequestRow = {
     rowId: number;
     repo: string;
@@ -66,16 +109,20 @@ export type PullRequestRow = {
     number: number | null;
     url: string;
     title: string;
+    titleHtml: string;
     state: 'open' | 'merged' | 'closed';
     closedAt: string | null;
     ci: { status: string; passedChecks: number; totalChecks: number; checks: PullRequestCheck[] } | null;
     hasUnansweredChecks: boolean;
     mergeAfter: { repo: string; number: number | null; reason: string | null } | null;
     siblingBlock: string | null;
+    siblingBlockHtml: string | null;
     canAskToFix: boolean;
     authorLogin: string | null;
     authorIsYak: boolean;
     canConnectGitHub: boolean;
+    /** The merge that waits for checks or for a person, when one is open. */
+    armedMerge: ArmedMerge | null;
 } & PullRequestMergeFacts;
 
 export type RepositoryWithoutPullRequest = {

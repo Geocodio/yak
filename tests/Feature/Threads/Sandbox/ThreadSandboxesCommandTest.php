@@ -17,6 +17,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -301,4 +302,21 @@ test('the sweep retries a failed push, clears the flag on success and stops at t
         ->and($due->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
         ->and($tooSoon->fresh()->unpushed_commits_error)->toBe('push failed')
         ->and($gaveUp->fresh()->unpushed_commits_error)->toBe('push failed');
+});
+
+test('the sweep leaves a thread with a turn in progress alone and opens the pull request a failed push held back', function () {
+    $pushedBranch = Mockery::mock(EnsurePushedBranch::class);
+    $pushedBranch->shouldReceive('pushPrimaryIfBehind')->once()->andReturn(true);
+    app()->instance(EnsurePushedBranch::class, $pushedBranch);
+    $flagged = ['last_activity_at' => now(), 'unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)];
+    $busy = Thread::factory()->paused()->create($flagged);
+    TaskRun::factory()->create(['thread_id' => $busy->id, 'turn_state' => TurnState::Running]);
+    $held = Thread::factory()->paused()->create($flagged);
+    Cache::put("open-pull-request:waits-for-push:{$held->id}", true);
+
+    sweep();
+
+    expect($busy->fresh()->unpushed_commits_error)->toBe('push failed')
+        ->and($held->fresh()->unpushed_commits_error)->toBeNull()
+        ->and(Cache::has("open-pull-request:waits-for-push:{$held->id}"))->toBeFalse();
 });

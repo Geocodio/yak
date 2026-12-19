@@ -142,7 +142,7 @@ Messages are listed in the [teleport troubleshooting table](teleport.md#troubles
 ## yak ssh
 
 ```
-yak ssh [--config] <thread>
+yak ssh [--config] [-A] <thread>
 ```
 
 Opens a shell in the thread's sandbox through Yak's jump host. See [ssh.md](ssh.md).
@@ -150,8 +150,9 @@ Opens a shell in the thread's sandbox through Yak's jump host. See [ssh.md](ssh.
 | Flag | Meaning |
 | --- | --- |
 | `--config` | Print an `~/.ssh/config` entry instead of connecting. |
+| `-A`, `--forward-agent` | Forward your SSH agent, so git in the sandbox pushes to GitHub over SSH with your own key. With `--config`, adds `ForwardAgent yes`. |
 
-Exit code: the exit code of `ssh`, 1 on a Yak error, 2 on a usage error (`Usage: yak ssh [--config] <thread>`).
+Exit code: the exit code of `ssh`, 1 on a Yak error, 2 on a usage error (`Usage: yak ssh [--config] [-A] <thread>`).
 
 Error messages:
 

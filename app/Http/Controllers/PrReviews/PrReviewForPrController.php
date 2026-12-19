@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActionRunData;
 use App\Http\Resources\PrReviewRunData;
+use App\Http\Resources\PullRequestThreadHoldData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Jobs\Repositories\RerunPullRequestReviewJob;
 use App\Models\PrReview;
@@ -37,6 +38,7 @@ class PrReviewForPrController extends Controller
             'pullRequest' => fn () => $page()['panel'],
             'description' => fn () => $page()['description'],
             'modelLabels' => fn () => app(ClaudeModelCatalog::class)->labels(),
+            'threadHold' => fn (): array => PullRequestThreadHoldData::for($repoSlug, $prNumber, request()->user()),
         ]);
     }
 

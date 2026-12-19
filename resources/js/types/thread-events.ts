@@ -1,6 +1,7 @@
 import type { ThreadAgent } from '@/types/thread-agents';
 import type { PersonRef } from '@/types/people';
 import type { ThreadDecision } from '@/types/thread-decisions';
+import type { ArmedMerge } from '@/types/thread-pull-requests';
 
 export type CutReason = 'stopped' | 'restarted';
 
@@ -46,6 +47,8 @@ export type TranscriptEntry = (
     | { role: 'assistant'; messageId: string; blocks: AssistantBlock[]; blockIndex?: number; startedAt?: string; cutOff?: boolean; cutReason?: CutReason }
     | { role: 'tool_result'; toolUseId: string; isError: boolean; text: string; truncated?: boolean }
     | { role: 'system'; subtype: 'init'; model?: string; sessionId?: string }
+    | { role: 'system'; subtype: 'compacting' }
+    | { role: 'system'; subtype: 'compact_boundary'; trigger: 'manual' | 'auto'; preTokens: number | null; postTokens: number | null; durationMs: number | null }
     | { role: 'user'; uuid?: string; text: string; kind: 'prompt' | 'steer' }
     | {
           role: 'result';
@@ -175,7 +178,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -215,13 +218,15 @@ export type ThreadEventDataMap = {
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
     /** A person's attributed action: stopping Claude or changing the queue. */
-    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number; via?: ActionVia };
+    action: { kind: 'turn.stopped' | 'queue.removed' | 'queue.steered' | 'queue.queued' | 'queue.resumed' | 'queue.reordered' | 'queue.started' | 'queue.run_next' | 'stack.stopped' | 'stack.limit' | 'stack.taken_over' | 'stack.split' | 'stack.dropped' | 'stack.rerun' | 'plan.started' | 'plan.part_changed' | 'plan.part_left_out' | 'plan.part_retried' | 'checklist.ticked' | 'checklist.cleared' | 'connection.read' | 'question.answered' | 'question.put_away' | 'thread.closed' | 'review.requested' | 'walkthrough.requested' | 'preview.requested' | 'ci.fix_requested' | 'conflicts.fix_requested' | 'conflicts.found' | 'conflicts.none_left' | 'refresh.requested' | 'automation.run' | 'decision.chosen' | 'message.sent'; actor: PersonRef; forPerson: PersonRef | null; text: string | null; waitedSeconds?: number; via?: ActionVia };
     /** A teammate's comment: context for the team that Claude reads and never acts on. */
     comment: { id: number; author: PersonRef; html: string; mentions: PersonRef[]; isFirst: boolean };
     /** What Yak wanted from a connection that is off in a public repo. Plain text written by the agent; never rendered as Markdown or HTML. */
     public_limit: { source: string; needed: string };
     /** A decision, whole: each update of it republishes the record and the client replaces it by id. */
     decision: ThreadDecision;
+    /** A merge that waits for checks, whole: each change of state republishes it and the client replaces it by id. */
+    armed_merge: ArmedMerge;
     /** A step of a thread's first setup began: the sandbox, the checkout of `branch` (the base), or Claude reading the request on `branch` (the thread's own). `at` is when, to the millisecond; older events have only the envelope's time. */
     setup: { step: SetupStep; branch: string | null; at?: string };
 };
@@ -262,6 +267,8 @@ export type ThreadEventState = {
     comments: { sequence: number; at: string; data: ThreadEventDataMap['comment'] }[];
     /** Every decision, in the order its first event arrived, with the latest record and the sequences at which its variants and its pick first showed. */
     decisions: { sequence: number; at: string; data: ThreadDecision; variantsSequence: number | null; pickSequence: number | null }[];
+    /** Every armed merge, in the order its first event arrived, with its latest record. */
+    armedMerges: { sequence: number; at: string; data: ArmedMerge }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
     /** Every step of the first setup that began, in order, with the time it began. */

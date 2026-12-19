@@ -7,11 +7,15 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\TurnState;
 use App\Models\ActionRun;
 use App\Models\TaskAttachment;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
+use App\Models\ThreadRepository;
+use App\Models\ThreadSession;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
@@ -46,7 +50,7 @@ final class ThreadComposerData
     }
 
     /**
-     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, draft: string}
+     * @return array{state: 'idle'|'working'|'stopped'|'disabled_closed'|'legacy'|'disabled_computer'|'disabled_blocked'|'readonly', model: ?string, effort: ?string, models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>, accountName: ?string, nextAttachmentNumber: int, context: ?array{tokens: int, input: int, cacheRead: int, cacheCreation: int}, autoCompact: ?array{threshold: int|null, enabled: bool, model: string|null}, contextWindows: array<string, int>, turn: ?array{steps: int, limit: ?int, canAddSteps: bool, stepsToAdd: int, startedAt: string, isRunning: bool}, conflicts: ?array{rowId: int, number: int, base: string, state: 'none'|'waiting'|'fixing'|'pushing', since: ?string, canFix: bool}, draft: string}
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
@@ -69,16 +73,20 @@ final class ThreadComposerData
                 ->orWhereIn('pending_steering_message_id', fn ($pending) => $pending->select('id')->from('pending_steering_messages')->whereIn('root_task_id', $taskIds)))
             ->count();
 
+        $session = $thread->activeSession();
+
         return [
             'state' => $state,
             'model' => $thread->model,
             'effort' => $thread->effort,
             'models' => app(ClaudeModelCatalog::class)->families(),
-            'accountName' => $thread->claudeAccount?->name,
+            'accountName' => $thread->claudeAccount?->nameFor($viewer),
             'nextAttachmentNumber' => $attachments + 1,
-            'context' => self::context($thread),
+            'context' => self::context($session),
+            'autoCompact' => $session?->auto_compact,
             'contextWindows' => self::contextWindows(),
             'turn' => $state === 'working' ? self::turn($thread) : null,
+            'conflicts' => self::conflicts($thread, in_array($state, ['idle', 'working', 'stopped'], true)),
             'draft' => ThreadDraft::bodyFor($viewer, $thread),
         ];
     }
@@ -110,6 +118,44 @@ final class ThreadComposerData
     }
 
     /**
+     * The merge conflicts of the thread's pull request and how far their fix is; `none` when nobody works on them. A
+     * fix under way comes before the conflicts of another pull request. `since` is when the push began.
+     *
+     * @return array{rowId: int, number: int, base: string, state: 'none'|'waiting'|'fixing'|'pushing', since: ?string, canFix: bool}|null
+     */
+    private static function conflicts(Thread $thread, bool $canDrive): ?array
+    {
+        $rows = $thread->repositories->filter(fn (ThreadRepository $row): bool => $row->pull_request_state === 'open' && $row->pull_request_number !== null && $row->isChangesRepo()
+            && ($row->pull_request_mergeable_state === 'dirty' || $row->conflict_fix_state !== null));
+        $found = null;
+
+        foreach ($rows as $row) {
+            $state = $row->conflict_fix_state?->isWaiting() === true ? 'waiting' : ConflictFixes::progressOf($row) ?? 'none';
+
+            if ($state === 'none' && $row->pull_request_mergeable_state !== 'dirty') {
+                continue;
+            }
+
+            $one = [
+                'rowId' => $row->id,
+                'number' => (int) $row->pull_request_number,
+                'base' => app(ConflictFixes::class)->baseOf($row),
+                'state' => $state,
+                'since' => $state === 'pushing' ? TaskRun::query()->find($row->conflict_fix_run_id)?->finished_at?->toIso8601String() : null,
+                'canFix' => $canDrive && $state === 'none',
+            ];
+
+            if ($state === 'fixing' || $state === 'pushing') {
+                return $one;
+            }
+
+            $found = $found === null || ($found['state'] === 'none' && $state === 'waiting') ? $one : $found;
+        }
+
+        return $found;
+    }
+
+    /**
      * Whether the head task stopped without a pull request, so a message retries it with the message as a note.
      */
     private static function isStopped(Thread $thread): bool
@@ -124,9 +170,9 @@ final class ThreadComposerData
      *
      * @return array{tokens: int, input: int, cacheRead: int, cacheCreation: int}|null
      */
-    private static function context(Thread $thread): ?array
+    private static function context(?ThreadSession $session): ?array
     {
-        $usage = $thread->activeSession()?->context_usage;
+        $usage = $session?->context_usage;
 
         return $usage === null ? null : ['tokens' => array_sum($usage)] + $usage;
     }

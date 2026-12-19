@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -116,8 +117,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -325,9 +327,9 @@
                 "isReply": false,
                 "author": {
                     "id": 1,
-                    "name": "Yak",
-                    "firstName": "Yak",
-                    "initials": "Y",
+                    "name": "Jane Cooper",
+                    "firstName": "Jane",
+                    "initials": "JC",
                     "avatarUrl": null,
                     "colour": null
                 },
@@ -425,6 +427,7 @@
             "accountName": null,
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -441,9 +444,10 @@
                 "limit": null,
                 "canAddSteps": false,
                 "stepsToAdd": 300,
-                "startedAt": "2026-03-02T09:10:00+00:00",
+                "startedAt": "2026-03-02T09:11:00+00:00",
                 "isRunning": false
             },
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -558,7 +562,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "4hqzf2j3": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+            "bb1mtnnx": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -587,6 +591,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -599,6 +604,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -609,7 +618,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -622,6 +631,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

@@ -1,8 +1,8 @@
 # Claude accounts
 
-A Claude account is the credential Yak uses to talk to Claude. Every thread runs on exactly one account, for its whole life. Add your own account so your work counts against your plan, and read this page when a thread shows "Usage limit reached" or "Token problem".
+A Claude account is the credential Yak uses to talk to Claude. Every thread runs on exactly one account, for its whole life. Reviews, observations and repository setup run on the account an admin routes them to. Add your own account so your work counts against your plan, and read this page when a thread shows "Usage limit reached" or "Token problem".
 
-Yak opens pull requests for human review and serves previews. It never merges and never deploys, whichever account it runs on.
+Yak opens pull requests for human review and serves previews. It never merges on its own and never deploys, whichever account it runs on.
 
 ## Your accounts and Yak accounts
 
@@ -11,11 +11,11 @@ There are two kinds of account owner.
 | | Your account | Yak account |
 |---|---|---|
 | Who can add it | Anyone who signs in to Yak | Yak admins only |
-| Who can use it | Only you | Everyone, when they pick it on the new thread page |
+| Who can use it | Only you. An admin can route team work to their own account (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
 | Who replaces or removes it | You | Yak admins |
-| Used for | Threads you start | Work nobody started (Sentry alerts, Linear automation, flaky tests) and people with no account of their own |
+| Used for | Threads you start | Team work without another route, and people with no account of their own |
 
-Admins manage the Yak accounts (see [Admins](#admins)). Anyone else sees the Yak accounts section with an "Admins only" badge and can read it but not change it.
+Admins manage the Yak accounts (see [Admins](#admins)). Anyone else sees them marked **Shared** and can read them but not change them.
 
 There are two secret types:
 
@@ -25,7 +25,7 @@ There are two secret types:
 ## Add an account
 
 1. On your own computer, run `claude setup-token` and copy the token it prints. For an API key, copy the key from the Anthropic Console.
-2. Open Settings > Claude accounts and choose **Add account**. (Yak admins use **Add Yak account** in the Yak accounts section.)
+2. Open Settings > Claude accounts and choose **Add account**. (Yak admins use **Add shared account** for a Yak account.)
 3. Paste the secret into the one box. It takes a setup token or an API key, and Yak detects which one it is. Line breaks and spaces from your terminal are removed for you.
 4. Give the account a name and choose **Connect**.
 5. Optionally open **Model, icon and colour** before you connect (table below).
@@ -44,11 +44,11 @@ When the account is connected, the dialog confirms it and offers to set up [Tele
 
 ### The shared Yak account
 
-Admins add the shared Yak account the same way, from Settings > Claude accounts > **Add Yak account** (a new install also shows it in the setup bar). The first usable Yak account you add becomes the default for unattended work.
+Admins add the shared Yak account the same way, from Settings > Claude accounts > **Add shared account** (a new install also shows it in the setup bar). The first usable Yak account you add becomes the default for team work.
 
 Use a Claude seat that belongs to the team, not your personal one. `claude setup-token` only prints a token and leaves your own Claude login alone, but its sign-in page uses your browser's current Claude session. Copy the page's address into a private browser window and sign in to the team seat there. To run the command on the Yak server instead, see [Setup](setup.md#first-sign-in).
 
-Before saving, Yak checks the secret with a one-word test message on Haiku ("Sending a one-word test message on Haiku..."). If Claude rejects it, nothing is saved and the dialog shows the reason. A setup token is marked to expire one year after you add it. The **Secret expires** column shows the date. Yak sets no spending cap on an API key.
+Before saving, Yak checks the secret with a one-word test message on Haiku ("Sending a one-word test message on Haiku..."). If Claude rejects it, nothing is saved and the dialog shows the reason. A setup token is marked to expire one year after you add it. The account's card shows the date. Yak sets no spending cap on an API key.
 
 ## Which account a thread uses
 
@@ -57,10 +57,9 @@ When a thread starts, Yak uses the first of these that applies:
 1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
-4. The repository's unattended account.
-5. The global Yak account (the Yak account marked as the default).
+4. A shared account: the one this repository has its own Observations route to, else the default Yak account.
 
-Yak skips any account that is not usable (invalid, expired) and never uses another person's account. Threads that nobody started, such as Sentry alerts and flaky tests, begin at step 4. A thread started from Slack, Linear or email uses the account of the person who started it.
+Yak skips any account that is not usable (invalid, expired) and never uses another person's account. Threads that nobody started, such as Sentry alerts and flaky tests, run on the account of the **Observations** route. A thread started from Slack, Linear or email uses the account of the person who started it.
 
 The account is fixed for the life of the thread. Every turn runs on it, including turns sent by other people. This keeps Claude's prompt cache warm and means a teammate cannot spend your plan on a thread you did not start. To continue on a different account, start a new thread.
 
@@ -75,15 +74,55 @@ The model follows a similar order:
 3. The account's default model.
 4. `YAK_DEFAULT_MODEL` (default `opus`).
 
-### Per repository and unattended work
+### Per repository
 
-On a repository's page, "Your Claude account for this repo" sets your own account and model for that repository. Only you see and use it. The Unattended account section sets the Yak account that runs work nobody started. Only admins change it, and when it is unset the global Yak account is used. See [Repositories](repositories.md).
+On a repository's page, "Your Claude account for this repo" sets your own account and model for that repository. Only you see and use it. **Team work** shows the routes of that repository, the same ones as in [Routing](#routing). See [Repositories](repositories.md).
+
+## Routing
+
+The **Routing** table under Settings > Claude accounts says which account runs each kind of work, per repository.
+
+| Column | Work | Who sets it | Which accounts |
+|---|---|---|---|
+| Reviews | Fast and deep reviews of pull requests | Admins | A Yak account, or the admin's own |
+| Observations | Threads Yak opens by itself, such as Sentry alerts and flaky tests | Admins | A Yak account, or the admin's own |
+| Setup | Repository setup | Admins | A Yak account, or the admin's own |
+| Your threads | Threads you start | You | Your own, or a Yak account |
+
+The first row, **All repositories**, is the default. A repository follows it until you give the repository its own route. Without any route, team work runs on the default Yak account.
+
+There are two ways to change a route:
+
+- Click the account in a cell and pick another one. **Same as all repositories** removes the route.
+- Click an account card, then click every cell that account must run. Choose **Done** when you finish.
+
+Each change saves at once, and the message offers **Undo**. The amounts are the recorded cost of the last 7 days.
+
+When an admin routes work to their own account, only that work runs on it. Nobody else can pick the account for their threads. Other people see it as, for example, "Jane's account", without its name, usage or cost, here and in threads and reviews. A thread that Yak opened on it keeps it, also when a teammate replies.
+
+### When a routed account stops
+
+Team work never moves to another account by itself. When the routed account reaches a usage limit or needs a new secret, the work stops and Yak tells you:
+
+- The owner gets a notification, once per limit. For a Yak account, the admins get it.
+- The `Yak review` check on the pull request says that the review stopped, and when the limit resets.
+- The Claude accounts page shows a banner with the work that stopped.
+
+From the banner you can:
+
+- Choose **Use <shared account> until the reset**. Reviews, observations and setup of that account run on the default Yak account until then. Threads you started stay on your account.
+- Choose **Change account** to move all its team work for good.
+- Choose **Replace secret**, when the secret is the problem.
+
+Stopped reviews do not run again by themselves. When the account can work again, or another one stands in, choose **Run N reviews**, or comment `/yak review` on the pull request.
 
 ## Turn limit per account
 
 Each account runs at most 1 to 64 turns at once (default 16). To change it for one account, open its menu, choose **Edit name and appearance** and set **Concurrent turns**.
 
 A turn that arrives when the account is full waits. The thread shows **Waiting for the account** with your place in line ("You are number 2 in line"). Your message is saved, nothing needs doing, and the turn starts when a slot frees up.
+
+**Deep reviews at once** in the same dialog limits how many [deep reviews](pr-review.md#deep-review) run on the account at the same time (1 to 64, default 2). Several at once can use up a 5-hour window in minutes. Others wait and start by themselves. Raise it for an account with higher limits.
 
 ## Usage limits
 
@@ -157,7 +196,7 @@ When you teleport a thread to your computer, Yak runs no turns on it. Turns you 
 ## Rotate and remove
 
 - **Replace secret**: open the account, choose **Replace secret** and paste a new one. Yak checks it the same way as when you add it. If the check fails, the old secret stays.
-- **Remove account**: open the account's menu and choose **Remove account**. The secret is deleted and cannot be recovered. Resting runners on it end. Threads keep their history, are blocked, and their owner starts a new thread on another account to continue. Repositories that used a removed Yak account fall back to the global Yak account.
+- **Remove account**: open the account's menu and choose **Remove account**. The secret is deleted and cannot be recovered. Resting runners on it end. Threads keep their history, are blocked, and their owner starts a new thread on another account to continue. Work that was routed to it follows the **All repositories** row again, or the default Yak account.
 
 Only the owner of an account can replace or remove it. Admins manage the Yak accounts. Admins also see an **Awake share** card on this page with how many sandboxes each person has awake.
 

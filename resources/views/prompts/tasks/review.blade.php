@@ -15,13 +15,18 @@ For each finding below, decide its status by reading the new code:
 - **FIXED** — the concern is addressed in this push. Reply on the thread with `Fixed in <SHA>` and one short sentence pointing to where.
 - **STILL_OUTSTANDING** — the file was changed in this push but the concern persists or only partially landed. Reply explaining what's still off.
 - **UNTOUCHED** — the file was not changed in this push. Stay silent (no reply).
-- **WITHDRAWN** — on re-reading you now think the original finding was wrong. Reply retracting it and asking the author to resolve.
+- **WITHDRAWN** — on re-reading you now think the original finding was wrong. Reply with a short retraction. Yak resolves the thread itself.
+
+When the code a finding pointed at is gone, it no longer applies: use FIXED when the concern went away with that code, otherwise WITHDRAWN. Yak resolves the threads of FIXED and WITHDRAWN findings; STILL_OUTSTANDING and UNTOUCHED stay open.
 
 Findings:
 
 @foreach ($priorFindings as $pf)
 - id={{ $pf['comment_id'] }} file={{ $pf['file'] }}:{{ $pf['line'] }} severity={{ $pf['severity'] }} category={{ $pf['category'] }}
   File changed in this push: {{ $pf['file_changed_in_this_push'] ? 'yes' : 'no' }}
+@if (! empty($pf['already_answered']))
+  Already answered on the thread: yes. Write no `Reply:` line for FIXED or UNTOUCHED. Reply only when you disagree with that answer (STILL_OUTSTANDING or WITHDRAWN).
+@endif
   Original comment:
   {!! $pf['body'] !!}
 
@@ -36,6 +41,17 @@ When you write your output, include a `## Prior Findings Resolution` section wit
 
 Omit the `Reply:` line for UNTOUCHED entries. The pipeline lowercases the status when persisting.
 
+@endif
+@if (! empty($deepReviewHints ?? []))
+## An earlier deep review proved these
+
+A deep review of an earlier commit reproduced or traced the claims below. Check whether each still holds on the code you are reviewing, and report it as a finding if it does.
+
+@foreach ($deepReviewHints as $hint)
+- {{ $hint['file'] }}:{{ $hint['line'] }} severity={{ $hint['severity'] }} ({{ $hint['outcome'] }})
+  {!! $hint['claim'] !!}
+
+@endforeach
 @endif
 **Changed files (already filtered through path excludes):**
 ```

@@ -27,7 +27,7 @@ func TestRedeemSendsBodyAndBearerAndParsesGrant(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = r.Header.Get("Authorization")
 		json.NewDecoder(r.Body).Decode(&seen)
-		w.Write([]byte(`{"thread_id":7,"address":"127.16.0.7","container":"c-7","ttl":900}`))
+		w.Write([]byte(`{"thread_id":7,"address":"127.16.0.7","container":"c-7","user":"jane-cooper","ttl":900}`))
 	}))
 	defer server.Close()
 
@@ -40,7 +40,7 @@ func TestRedeemSendsBodyAndBearerAndParsesGrant(t *testing.T) {
 	if auth != "Bearer secret-bearer" || seen["token"] != "tok" || seen["public_key"] != "ssh-ed25519 AAAA key" || seen["origin"] != "https://yak.test" {
 		t.Fatalf("request %q %v", auth, seen)
 	}
-	if grant.ThreadID != 7 || grant.Address != "127.16.0.7" || grant.Container != "c-7" || grant.TTL != 15*time.Minute {
+	if grant.ThreadID != 7 || grant.Address != "127.16.0.7" || grant.Container != "c-7" || grant.User != "jane-cooper" || grant.TTL != 15*time.Minute {
 		t.Fatalf("grant %+v", grant)
 	}
 }
@@ -155,5 +155,13 @@ func TestCheckServerErrorIsNotDenied(t *testing.T) {
 	err := (&YakClient{BaseURL: server.URL, TokenFile: tokenFile(t)}).Check(context.Background(), Grant{ThreadID: 1, UserID: 1})
 	if err == nil || errors.Is(err, ErrDenied) {
 		t.Fatalf("err %v", err)
+	}
+}
+
+func TestShellUserKeepsOnlyAPersonsUser(t *testing.T) {
+	for name, want := range map[string]string{"dev12": "dev12", "mathias": "mathias", "jane-cooper_2": "jane-cooper_2", "": "dev", "root": "dev", "yak": "dev", "-oProxyCommand=x": "dev", "jane cooper": "dev", "Jane": "dev", "2jane": "dev", "jane@host": "dev", "abcdefghijklmnopqrstuvwxyzabcdefg": "dev"} {
+		if got := shellUser(name); got != want {
+			t.Errorf("shellUser(%q) = %q, want %q", name, got, want)
+		}
 	}
 }

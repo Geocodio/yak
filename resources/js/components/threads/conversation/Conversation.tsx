@@ -5,6 +5,8 @@ import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
 import type { MediaItem } from '@/types/tasks';
 import type { PersonRef } from '@/types/people';
+import { placeByTime } from '@/components/threads/reviews/reviewWords';
+import type { AddressPlan, AddressRound, ReviewAddress, ReviewEvent } from '@/types/reviews';
 import type { EarlierWalkthrough, LocalTurnsData, ResearchReport, SharedFile, ThreadMessage, ThreadMilestone, ThreadNotice as ThreadNoticeData, ThreadResearchReport, ThreadRunSummary, ThreadWalkthrough } from '@/types/threads';
 import { useEmbed, useEmbedMessage, useEmbedUnsent } from '@/embed/useEmbed';
 import { visibleOutbox } from '@/embed/outboxSource';
@@ -14,6 +16,7 @@ import { AgentContinuedRow, AgentItemCard } from './AgentCard';
 import { ChildCard } from './ChildCard';
 import { ActionRow } from './ActionRow';
 import { CommentMessage } from './CommentMessage';
+import { ArmedMergeCard } from './ArmedMergeCard';
 import { PublicLimitCard } from './PublicLimitCard';
 import { DecisionCard, DecisionOutcomeRow, VariantsCard } from './DecisionCard';
 import { chooseDecision, pickVariant, refusalOf, withdrawDecision } from '@/threads/decisions/decisionsApi';
@@ -47,6 +50,8 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { PinnedRequest } from './PinnedRequest';
+import { endsPinnedRequest, isPinnableRequest } from './pinnedRequestRules';
 import { SandboxMemoryNotice } from './SandboxMemoryNotice';
 import { PullRequestChips } from './PullRequestChip';
 import { MilestoneRow } from './MilestoneRow';
@@ -56,7 +61,10 @@ import { runOfReply } from './runOfReply';
 import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
+import { AddressPlanLine, AddressRoundLine, ReviewEventLine } from './ReviewEventLine';
+import { ReviewResultCard } from './ReviewResultCard';
 import { SideSwitchDivider } from './SideSwitchDivider';
+import { CompactionDivider } from './CompactionDivider';
 import { switchPosition } from './switchPosition';
 import { ThreadNotice } from './ThreadNotice';
 import { ToolSteps } from './ToolSteps';
@@ -100,6 +108,15 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
         return item.action && item.at ? <ActionRow action={item.action} at={item.at} /> : null;
     }
 
+    if (item.kind === 'compaction') {
+        return item.compaction ? <CompactionDivider compaction={item.compaction} /> : null;
+    }
+
+    // A compaction that runs shows in the waiting row.
+    if (item.kind === 'compacting') {
+        return null;
+    }
+
     if (item.decision !== undefined && decisions !== null && (item.kind === 'decision' || item.kind === 'decisionVariants' || item.kind === 'decisionOutcome')) {
         const decision = item.decision;
 
@@ -112,6 +129,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
         }
 
         return <DecisionOutcomeRow decision={decision} isShared={decisions.isShared} onView={(variant) => decisions.viewVariant(decision, variant)} />;
+    }
+
+    if (item.kind === 'armedMerge') {
+        return item.armedMerge ? <ArmedMergeCard armed={item.armedMerge} threadId={threadId} canAct={canDrive} /> : null;
     }
 
     if (item.kind === 'publicLimit') {
@@ -167,12 +188,13 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 /** Items Claude writes: the first of them ends a thread's setup. */
 const claudeKinds = new Set<ConversationItem['kind']>(['text', 'thinking', 'tools', 'edits', 'agent', 'steps']);
 
-type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking'; since: string | null };
+type WaitingRowView = { kind: 'queued' | 'waking' | 'thinking' | 'compacting'; since: string | null };
 
 const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: string }> = {
     queued: { label: 'Queued. Yak picks this up next.', testId: 'thread-queued' },
     waking: { label: 'Waking the sandbox', testId: 'thread-waking' },
     thinking: { label: 'Thinking…', testId: 'thread-thinking' },
+    compacting: { label: 'Compacting conversation…', testId: 'thread-compacting' },
 };
 
 /**
@@ -221,19 +243,24 @@ function CollapsingWaitingRow({ waiting: waitingRow }: { waiting: WaitingRowView
     );
 }
 
-export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, lastActivityAt = null, title = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; lastActivityAt?: string | null }) {
+/** A review event, or the plan or a round of addressing the feedback, placed in the conversation by its time. */
+type ConversationReviewEntry = ReviewEvent | { kind: 'address_plan'; key: string; at: string; plan: AddressPlan } | { kind: 'address_round'; key: string; at: string; round: AddressRound };
+
+export function Conversation({ canAddDetails = true, working = false, isQueued = false, modelLabels = {}, threadId, repo, branch, messages, walkthrough = null, earlierWalkthroughs = [], researchReport = null, sharedFiles = [], isTeamThread = false, canShareFiles = false, localTurns = [], notice, readonly, pullRequestCount = 0, reviewEvents = [], reviewAddress, lastActivityAt = null, environmentNote = null, environmentSwitches = [], lastReadSequence = null, runs = [], milestones = [], walkthroughStartAt = null, walkthroughStartNumber = null, onOpenRunLog, onLinkChange, onAgentsChange, onLiveStepsChange, onEditUnsent, onOpenChanges, footer = null, isWaitingForRepository = false, unread = null, onUnreadLineChange, serverMessages = messages, onNotesChange, onApiRequestsChange, onShowNotePin, onOpenSharedFile, notes = [], isLayerOn = false, onDecisionsChange, canAnswerDecisions = false, board = null, work = null, sandboxState = null }: { /** The sandbox's state as the page loaded it; the live one wins. */ sandboxState?: string | null; canAddDetails?: boolean; board?: { card: ReactNode; anchorSequence: number | null; threadIds: string[] } | null; work?: ReactNode; /** The newest event this person had read before this visit; null on a first visit, which shows everything. */ lastReadSequence?: number | null; onDecisionsChange?: (decisions: ThreadDecision[]) => void; canAnswerDecisions?: boolean; onOpenSharedFile?: (fileId: string) => void; onNotesChange?: (version: number) => void; onApiRequestsChange?: (version: number) => void; onShowNotePin?: (number: number) => void; notes?: ThreadNote[]; isLayerOn?: boolean; unread?: { afterSequence: number; since: string } | null; onUnreadLineChange?: (isShown: boolean) => void; serverMessages?: { sendKey: string | null }[]; isWaitingForRepository?: boolean; footer?: ReactNode; runs?: ThreadRunSummary[]; milestones?: ThreadMilestone[]; walkthroughStartAt?: number | null; walkthroughStartNumber?: number | null; onOpenRunLog?: (runId: string) => void; working?: boolean; /** The request waits for a worker, such as right after a retry. */ isQueued?: boolean; onOpenChanges?: (path?: string) => void; modelLabels?: Record<string, string>; onLinkChange?: (kind: LinkState['kind']) => void; onAgentsChange?: (agents: Record<string, ThreadAgent>, children: ThreadEventState['children']) => void; onLiveStepsChange?: (steps: number) => void; onEditUnsent?: (text: string) => void; title?: string | null; environmentNote?: { text: string; from: string; to: string; at: string } | null; environmentSwitches?: { from: string; to: string; at: string }[]; threadId: string; repo: string; branch: string | null; messages: ThreadMessage[]; walkthrough?: ThreadWalkthrough | null; earlierWalkthroughs?: EarlierWalkthrough[]; researchReport?: ThreadResearchReport | null; sharedFiles?: SharedFile[]; isTeamThread?: boolean; canShareFiles?: boolean; localTurns?: LocalTurnsData[]; notice: ThreadNoticeData | null; readonly: boolean; pullRequestCount?: number; /** What happened in the reviews of the thread's pull requests; each is placed by its time. */ reviewEvents?: ReviewEvent[]; /** Addressing the review feedback: the live plan and the finished rounds. */ reviewAddress?: ReviewAddress; lastActivityAt?: string | null }) {
     // The feed knows where the turn started; the run before the active one is the fallback.
     const { entries: allEntries, liveSteps, lastSequence, connection, link, agents: liveAgents, children: liveChildren, notesVersion, apiRequestsVersion, decisions, setup: setupEvents, sandboxState: liveSandboxState } = useConversation(threadId, messages, runs.at(-2)?.afterSequence ?? 0);
     const agents = useAgents();
     // A limit card is announced to a screen reader only when it arrives after the history has loaded.
     const missingRequests = useMissingRequests(threadId, [...new Set(allEntries.flatMap((entry) => (entry.type === 'event' ? (entry.item.apiRequests?.lines.map((line) => line.requestId) ?? []) : [])))], apiRequestsVersion);
     const limitKeys = allEntries.flatMap((entry) => (entry.type === 'event' && entry.item.kind === 'publicLimit' ? [entry.item.key] : []));
+    const limitKey = limitKeys.join();
     const [baselineLimitKeys, setBaselineLimitKeys] = useState<Set<string> | null>(null);
     useEffect(() => {
         if (baselineLimitKeys === null && connection === 'live') {
             setBaselineLimitKeys(new Set(limitKeys));
         }
-    }, [baselineLimitKeys, connection, limitKeys.join()]);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined keys, the array is new every render
+    }, [baselineLimitKeys, connection, limitKey]);
     const liveLimitKeys = new Set(baselineLimitKeys === null ? [] : limitKeys.filter((key) => !baselineLimitKeys.has(key)));
     // A sub-thread with a row on the board has no card of its own.
     const isOnBoard = (item: ConversationItem) => item.child !== undefined && board !== null && board.threadIds.includes(item.child.childThreadId);
@@ -252,7 +279,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         setLatch((previous) => ({ threadId, isOn: nextStreamingLatch({ previous: previous.isOn, threadChanged: previous.threadId !== threadId, working, anyStreaming: isStreamingNow }) }));
     }, [threadId, working, isStreamingNow]);
     const isStreaming = isStreamingNow || (latch.isOn && latch.threadId === threadId);
-    const { scroller, content, footer: footerRef, hasNew, jumpToNewest } = useStickToBottom(threadId, true, latestKey, isStreaming);
+    const { scroller, content, footer: footerRef, hasNew, jumpToNewest, leaveBottom } = useStickToBottom(threadId, true, latestKey, isStreaming);
 
     useEmbedMessage('scrollToBottom', jumpToNewest);
     useEffect(() => onLinkChange?.(link.kind), [link.kind, onLinkChange]);
@@ -356,6 +383,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const [lightboxMedia, setLightboxMedia] = useState<MediaItem[] | null>(null);
     const [lightboxIndex, setLightboxIndex] = useState(0);
     const firstPerson = entries.find((entry) => entry.type === 'person');
+    const pinnableRequests = useMemo(() => entries.flatMap((entry) => (entry.type === 'person' && (isPinnableRequest(entry.message) || endsPinnedRequest(entry.message)) ? [entry.message] : [])), [entries]);
     const unreadIndex = unread === null ? null : unreadPosition(entries, unread.afterSequence, unread.since);
     const isUnreadLineShown = unreadIndex !== null;
     useEffect(() => onUnreadLineChange?.(isUnreadLineShown), [isUnreadLineShown, onUnreadLineChange]);
@@ -411,7 +439,8 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     }
     wasStreaming.current = isStreamingNow;
     const isDelayable = wantedWaiting !== null && wantedWaiting.kind === 'thinking' && entries.at(-1)?.type === 'event';
-    const waiting = wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null;
+    const compactingRow: WaitingRowView | null = working && last?.type === 'event' && last.item.kind === 'compacting' ? { kind: 'compacting', since: last.item.at ?? null } : null;
+    const waiting = compactingRow ?? (wantedWaiting !== null && shouldShowWaitingRow({ wantsRow: true, lastStreamEndedAt: isDelayable ? streamEndedAt.current : null, now: Date.now() }) ? wantedWaiting : null);
     const isHeldBack = wantedWaiting !== null && waiting === null;
     useEffect(() => {
         if (!isHeldBack || streamEndedAt.current === null) {
@@ -443,6 +472,50 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const movedAts = new Set(environmentSwitches.map((switched) => switched.at));
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
+
+    // Each review event stands where its time puts it: after the last entry at or before it. The plan and the rounds of
+    // addressing the feedback are placed the same way.
+    const reviewsAfter = new Map<number, ConversationReviewEntry[]>();
+    const leadingReviews: ConversationReviewEntry[] = [];
+    const reviewEntries: ConversationReviewEntry[] = [
+        ...reviewEvents,
+        ...(reviewAddress?.plan ? [{ kind: 'address_plan' as const, key: `plan-${reviewAddress.plan.runId}`, at: reviewAddress.plan.at, plan: reviewAddress.plan }] : []),
+        ...(reviewAddress?.rounds ?? []).map((round) => ({ kind: 'address_round' as const, key: `round-${round.id}`, at: round.at, round })),
+    ];
+    reviewEntries.forEach((event) => {
+        const index = placeByTime(entries, (entry) => { const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt; return at === undefined ? null : Date.parse(at); }, event.at);
+
+        if (index === -1) {
+            leadingReviews.push(event);
+        } else {
+            reviewsAfter.set(index, [...(reviewsAfter.get(index) ?? []), event]);
+        }
+    });
+    // Each posted review is a round of its pull request, and a deep review belongs to the round before it.
+    const roundKeys = new Map<string, string>();
+    const roundsSoFar = new Map<string, number>();
+    reviewEvents.forEach((event) => {
+        if (event.kind === 'review_posted') {
+            roundsSoFar.set(event.pullRequest.url, (roundsSoFar.get(event.pullRequest.url) ?? 0) + 1);
+            roundKeys.set(event.key, `r${roundsSoFar.get(event.pullRequest.url)}`);
+        } else if (event.kind === 'deep_finished') {
+            roundKeys.set(event.key, `deep${roundsSoFar.get(event.pullRequest.url) ?? 1}`);
+        }
+    });
+    const renderReviewEvents = (events: ConversationReviewEntry[]) =>
+        events.map((event) => {
+            switch (event.kind) {
+                case 'address_plan':
+                    return <AddressPlanLine key={event.key} plan={event.plan} />;
+                case 'address_round':
+                    return <AddressRoundLine key={event.key} round={event.round} />;
+                case 'review_posted':
+                    // A clean review keeps its LGTM card; every other review is one line of history.
+                    return event.findings.length === 0 && event.totalFindings === 0 ? <ReviewResultCard key={event.key} event={event} /> : <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
+                default:
+                    return <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
+            }
+        });
 
     const decisionRows: DecisionRows = {
         canAnswer: canAnswerDecisions && !readonly,
@@ -480,7 +553,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     };
 
     const [fieldHost, setFieldHost] = useState<HTMLDivElement | null>(null);
-    const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file.url])), [sharedFiles]);
+    const sharedImages = useMemo(() => new Map(sharedFiles.map((file) => [file.name, file])), [sharedFiles]);
 
     return (
         <SharedImagesContext.Provider value={sharedImages}>
@@ -488,14 +561,16 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         <TerrainFieldHost value={fieldHost}>
         <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <TerrainFieldLayer onHost={setFieldHost} />
+            <PinnedRequest scroller={scroller} requests={pinnableRequests} onLeaveBottom={leaveBottom} />
             <div ref={content} className="@container relative z-[1] mx-auto flex max-w-[760px] flex-col gap-4">
                 {openingStints.map((stint) => (
                     <LocalTurnsFold key={stint.stintId} threadId={threadId} localTurns={stint} modelLabels={modelLabels} />
                 ))}
+                {renderReviewEvents(leadingReviews)}
                 {entries.map((entry, index) => {
                     // The pick or the mix a decision sent to Claude stands behind its outcome line.
                     if (entry.type === 'person' && (entry.message.decision?.role === 'pick' || entry.message.decision?.role === 'mix')) {
-                        return null;
+                        return <Fragment key={entry.message.uuid ?? entry.message.id}>{renderReviewEvents(reviewsAfter.get(index) ?? [])}</Fragment>;
                     }
 
                     const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt;
@@ -540,6 +615,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 ))}
                                 {(updatesAfter.get(index) ?? []).map(renderUpdate)}
                                 {(walkthroughsAfter.get(index) ?? []).map(renderWalkthrough)}
+                                {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
                         );
                     }
@@ -549,6 +625,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                             <Fragment key={entry.message.id}>
                                 {before}
                                 <SandboxMemoryNotice notice={entry.message.sandboxMemory} />
+                                {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                             </Fragment>
                         );
                     }
@@ -571,6 +648,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                 }}
                             />
                             {entry === firstPerson && setupBand}
+                            {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                         </Fragment>
                     );
                 })}

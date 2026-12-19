@@ -30,6 +30,9 @@ async function post(threadId: string, message: UnsentMessage, signal: AbortSigna
         if (message.effort !== null) {
             form.append('effort', message.effort);
         }
+        if (message.delivery !== undefined) {
+            form.append('delivery', message.delivery);
+        }
         message.files.forEach((file, index) => {
             form.append('attachments[]', file);
             form.append(`attachment_refs[${index}]`, message.refs[index] ?? '');
@@ -37,7 +40,7 @@ async function post(threadId: string, message: UnsentMessage, signal: AbortSigna
         payload = form;
     } else {
         headers['Content-Type'] = 'application/json';
-        payload = JSON.stringify({ message: message.text, model: message.model, effort: message.effort, send_key: message.key });
+        payload = JSON.stringify({ message: message.text, model: message.model, effort: message.effort, delivery: message.delivery, send_key: message.key });
     }
 
     const response = await fetch(url, {

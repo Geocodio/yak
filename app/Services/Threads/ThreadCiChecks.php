@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\DefaultBranchCi;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -131,7 +132,18 @@ final class ThreadCiChecks
     public static function fetchRuns(int $installationId, string $slug, string $branch, string $defaultBranch): array
     {
         $github = app(GitHubAppService::class);
-        $runs = $github->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true);
+
+        try {
+            $runs = $github->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true);
+        } catch (RequestException $unknownBranch) {
+            // A turn names its branch before it pushes anything; GitHub answers 422 for a branch it has not seen yet. Nothing ran on it.
+            if ($unknownBranch->response->status() !== 422) {
+                throw $unknownBranch;
+            }
+
+            return ['runs' => [], 'defaultFailures' => null];
+        }
+
         $isRunning = collect($runs)->contains(fn (array $run): bool => $run['status'] !== 'completed');
         $hasFailure = collect($runs)->contains(fn (array $run): bool => self::resultOf($run) === 'failed');
         $defaultFailures = null;

@@ -332,3 +332,32 @@ it('removes the deep state on discard and keeps the rest of the pipeline', funct
 
     expect($this->review->fresh()->pipeline)->toBe(['first' => ['state' => 'done'], 'decision' => 'x']);
 });
+
+it('adds up tokens per part and model, counting a message once', function () {
+    $usage = fn (int $output): array => ['input_tokens' => 2, 'output_tokens' => $output, 'cache_read_input_tokens' => 100, 'cache_creation_input_tokens' => 10];
+    $message = fn (string $id, string $model, int $output, array $content = []): array => ['id' => $id, 'model' => $model, 'role' => 'assistant', 'usage' => $usage($output), 'content' => $content];
+    $dispatch = ['type' => 'tool_use', 'id' => 'toolu_logic_1', 'name' => 'Agent', 'input' => ['subagent_type' => 'review-logic', 'prompt' => 'Run 1 of 1.']];
+
+    foreach ([
+        ['type' => 'assistant', 'message' => $message('m1', 'claude-opus-5-5', 5, [['type' => 'text', 'text' => 'Planning.']])],
+        ['type' => 'assistant', 'message' => $message('m2', 'claude-opus-5-5', 7, [$dispatch])],
+        ['type' => 'assistant', 'message' => $message('m2', 'claude-opus-5-5', 7, [['type' => 'text', 'text' => 'Same message again.']])],
+        ['type' => 'assistant', 'parent_tool_use_id' => 'toolu_logic_1', 'message' => $message('m3', 'claude-fable-5-2', 40)],
+        ['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_logic_1']]]],
+        ['type' => 'assistant', 'message' => $message('m4', 'claude-opus-5-5', 3, [['type' => 'text', 'text' => 'Merging.']])],
+        ['type' => 'assistant', 'message' => $message('m5', 'claude-opus-5-5', 11, [['type' => 'tool_use', 'id' => 'toolu_bash', 'name' => 'Bash', 'input' => []]])],
+        ['type' => 'assistant', 'message' => $message('m6', 'claude-opus-5-5', 13, [['type' => 'text', 'text' => 'Proved.']])],
+        ['type' => 'assistant', 'message' => ['id' => 'm7', 'model' => '<script>', 'usage' => $usage(99), 'content' => []]],
+    ] as $line) {
+        $this->progress->observe($line);
+    }
+
+    $tokens = fn (int $output, int $times = 1): array => ['input' => 2 * $times, 'output' => $output, 'cache_read' => 100 * $times, 'cache_creation' => 10 * $times];
+
+    expect($this->progress->partUsage())->toBe([
+        'planning' => ['claude-opus-5-5' => $tokens(12, 2)],
+        'logic' => ['claude-fable-5-2' => $tokens(40)],
+        'merge' => ['claude-opus-5-5' => $tokens(14, 2)],
+        'proving' => ['claude-opus-5-5' => $tokens(13)],
+    ]);
+});

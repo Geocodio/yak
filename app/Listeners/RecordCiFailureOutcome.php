@@ -69,7 +69,8 @@ class RecordCiFailureOutcome
             if ($backsOff) {
                 $claim->recordFailedAttempt($outcome->value);
             } else {
-                $claim->update(['last_outcome' => $outcome->value]);
+                // A definite answer replaces the backoff an earlier, interrupted attempt of this task left behind.
+                $claim->update(['last_outcome' => $outcome->value, 'blocked_until' => null]);
             }
         }
 

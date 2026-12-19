@@ -133,7 +133,7 @@ class ReapLostPendingCommand extends Command
     }
 
     /**
-     * Checks the yak-claude queue, where every claiming agent job runs,
+     * Checks the yak-claude and yak-one-shots queues, where every claiming agent job runs,
      * for a job still carrying this task's queue uuid: pending, delayed
      * or reserved, it is still tracked by the queue.
      *
@@ -150,7 +150,9 @@ class ReapLostPendingCommand extends Command
             return false;
         }
 
-        return app(QueuedJobLocator::class)->contains('yak-claude', $uuid);
+        $locator = app(QueuedJobLocator::class);
+
+        return $locator->contains('yak-claude', $uuid) || $locator->contains('yak-one-shots', $uuid);
     }
 
     /**

@@ -46,6 +46,13 @@ test('it reads mcp servers from the file named by mcpConfigPath', () => {
   assert.deepEqual(options.mcpServers, { inline: { command: 'y' }, linear: { command: 'x' }, yak: { type: 'sdk' } });
 });
 
+test('it passes local plugins to the SDK only when the start line lists some', () => {
+  const plugins = [{ type: 'local', path: '/opt/yak-plugins/security-guidance' }];
+  assert.deepEqual(buildOptions(start({ plugins }), {}).plugins, plugins);
+  assert.equal('plugins' in buildOptions(start({ plugins: [] }), {}), false);
+  assert.equal('plugins' in buildOptions(start(), {}), false);
+});
+
 test('it sets systemPrompt preset claude_code with the append text and no snapshot', () => {
   assert.deepEqual(buildOptions(start({ appendSystemPrompt: 'extra' }), {}).systemPrompt, { type: 'preset', preset: 'claude_code', snapshot: false, append: 'extra' });
 });

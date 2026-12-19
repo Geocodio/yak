@@ -52,7 +52,9 @@ function useLinearSearch(threadId: string, text: string): { answer: LinearIssueS
                         setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null });
                     } else {
                         setAnswer(next);
-                        isWaiting && (timer = setTimeout(ask, SEARCH_RETRY_MS));
+                        if (isWaiting) {
+                            timer = setTimeout(ask, SEARCH_RETRY_MS);
+                        }
                     }
                 })
                 .catch(() => isCurrent && setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null }));

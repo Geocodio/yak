@@ -28,6 +28,7 @@ export function EmbedAgentsReporter() {
         }, SETTLE_MS);
 
         return () => window.clearTimeout(timer);
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- summary is a new object every render; keyed on its two values
     }, [embed, threadId, summary.running, summary.newest]);
 
     return null;

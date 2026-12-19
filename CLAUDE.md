@@ -208,6 +208,11 @@ This project has domain-specific skills available. You MUST activate the relevan
 - `resources/js/routes` and `resources/js/actions` -- Wayfinder-generated typed route/action helpers; run `php artisan wayfinder:generate` after route changes, never hand-edit
 - `docker/` -- production Docker config; root Dockerfile for builds
 
+## Static checks
+
+- CI runs these and fails on any error: `vendor/bin/pint --test`, `vendor/bin/phpstan analyse` (level 8 over `app/`, `bootstrap/`, `config/`, `database/`, `routes/`), `npx tsc --noEmit` (strict, plus no unused locals or parameters, no implicit returns, `override` required), and `npm run lint` (oxlint, with the React hooks rules)
+- Fix the cause. Suppress an `exhaustive-deps` finding only when leaving the dependency out is deliberate, as `// oxlint-disable-next-line react-hooks/exhaustive-deps -- <why>`
+
 ## Test Patterns
 
 - Feature tests use `RefreshDatabase` globally (configured in `tests/Pest.php`)
@@ -247,10 +252,15 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 - Auth is Google-only. In a `local` environment, visit `/letmein` to sign in as the first user (creates one if none exists). Use it when you need to view a page in a browser during development; never in production.
 
+## Two releases at once
+
+- A migration must work with the previous release's code for one deploy: add a column in one release, drop or rename it a release later.
+- Queued job classes and their constructor arguments must stay readable by both releases for one deploy.
+
 ## Do-Not-Touch List
 
-- `phpstan-baseline.neon` -- pre-existing Livewire errors, do not clear
-- `docker/supervisord.conf` -- production config, do not modify without approval
+- `phpstan-baseline.neon` -- never add entries; fix the error instead
+- `docker/cbox-init/*.yaml`, `docker/run-logged.sh` -- production process config, do not modify without approval
 - `.chief/` -- local working files, never commit
 
 ## Changelog

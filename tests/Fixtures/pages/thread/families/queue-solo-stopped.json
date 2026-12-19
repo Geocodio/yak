@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "shaylee52@example.org",
+                "email": "wilfrid40@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -18,7 +18,7 @@
             "link": null,
             "connectedAccount": null,
             "startedThreadId": null,
-            "id": "417d8b72-d588-4c19-9ca1-71261b5e554b"
+            "id": "791394f9-354f-49da-9711-badc8ec32351"
         },
         "embed": null,
         "threadList": {
@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -203,7 +205,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "sint-aut-iure-voluptates",
+            "name": "aut-ipsam-molestiae",
             "title": "Add the export to the reports page",
             "repo": "acme/widgets",
             "kind": "general",
@@ -296,7 +298,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "non quibusdam",
+            "accountName": "quis numquam",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -325,8 +327,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "39fbb44c-e615-4a99-a565-61af0e9855a0",
-                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
+                "uuid": "4d821373-191a-4782-9333-14a8b5d219c3",
+                "text": "Explicabo explicabo aut libero.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -355,7 +357,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 4,
-                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
+                "bodyHtml": "<p>Explicabo explicabo aut libero.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -364,7 +366,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "306838e8-96ce-4e0e-b10d-14881f8f8466",
+                "uuid": "3a9da583-1425-470a-899e-61f5cbf2dd68",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -385,7 +387,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "39931c4b-a6e7-47a4-b869-b88d2def5e85",
+                "sendKey": "d8681dd6-f43c-4d00-8c80-481019c282eb",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -469,9 +471,10 @@
                     "older": []
                 }
             ],
-            "accountName": "non quibusdam",
+            "accountName": "quis numquam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -484,6 +487,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -598,7 +602,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "q11y1vm7": "message-39fbb44c-e615-4a99-a565-61af0e9855a0"
+            "j7hed1n9": "message-4d821373-191a-4782-9333-14a8b5d219c3"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -652,6 +656,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -664,6 +669,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -674,7 +683,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "068b47ba9ba7e2011fbfc1d5472d6907",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -687,6 +696,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"
@@ -735,7 +745,7 @@
                     "sequence": 4,
                     "type": "message.state",
                     "data": {
-                        "uuid": "39fbb44c-e615-4a99-a565-61af0e9855a0",
+                        "uuid": "4d821373-191a-4782-9333-14a8b5d219c3",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -753,7 +763,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "non quibusdam",
+                "name": "quis numquam",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -848,7 +858,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "non quibusdam",
+            "parentAccountName": "quis numquam",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

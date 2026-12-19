@@ -2,7 +2,6 @@
 
 namespace App\Jobs;
 
-use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
@@ -75,8 +74,7 @@ class FlushSteeringMessagesJob implements ShouldBeUnique, ShouldQueue
         // or finishes, which dispatches this job again. Answer-only runs never
         // touch the branch, so they do not hold the messages back.
         $conversation = $root->conversation();
-        $isCodeRunActive = $conversation->contains(fn (YakTask $member): bool => ! $member->answer_only
-            && in_array($member->status, [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying], true));
+        $isCodeRunActive = $conversation->contains(fn (YakTask $member): bool => $member->isWorking());
 
         if ($isCodeRunActive) {
             return;

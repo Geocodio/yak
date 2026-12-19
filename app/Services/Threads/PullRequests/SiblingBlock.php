@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use Illuminate\Support\Str;
 
 /**
  * The "Related pull requests" text written into every pull request of a
@@ -12,6 +13,25 @@ use App\Models\ThreadRepository;
  */
 class SiblingBlock
 {
+    private const string HEADING = '### Related pull requests';
+
+    /**
+     * The block as HTML for the pull request panel, without its heading: the panel's own label already names it.
+     * Line breaks stay, so each "Merge after" sits on its own line under its pull request.
+     */
+    public static function toPanelHtml(?string $block): ?string
+    {
+        if ($block === null) {
+            return null;
+        }
+
+        return Str::markdown(ltrim(Str::after($block, self::HEADING)), [
+            'html_input' => 'strip',
+            'allow_unsafe_links' => false,
+            'renderer' => ['soft_break' => "<br>\n"],
+        ]);
+    }
+
     public function render(Thread $thread, ThreadRepository $forRow): ?string
     {
         $rows = app(MergeOrder::class)->forStack($thread);
@@ -31,7 +51,7 @@ class SiblingBlock
 
         $showTitles = ! $isPublic && ! $thread->isPrivate();
         $spans = $rows->pluck('repo')->unique()->count() === $rows->count() ? "{$rows->count()} repositories" : "{$rows->count()} pull requests";
-        $lines = ['### Related pull requests', '', ...($isPart && $showTitles ? ['Part of [a larger change in Yak](' . route('threads.show', $thread) . ')', ''] : []), "This change spans {$spans}. Merge in this order:", ''];
+        $lines = [self::HEADING, '', ...($isPart && $showTitles ? ['Part of [a larger change in Yak](' . route('threads.show', $thread) . ')', ''] : []), "This change spans {$spans}. Merge in this order:", ''];
 
         $previous = null;
 

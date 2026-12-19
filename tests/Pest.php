@@ -36,6 +36,7 @@ use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
 use Pest\Browser\Api\AwaitableWebpage;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\Yaml\Yaml;
 use Tests\Support\FakeSessionFileSync;
 use Tests\TestCase;
 
@@ -681,4 +682,14 @@ function primedRepositoryGet(string $url): TestResponse
 function shellsReadyForNewThreads(): void
 {
     Thread::created(fn (Thread $thread) => Cache::put(SandboxShellUser::readyCacheKey($thread), true, 3600));
+}
+
+/**
+ * The processes cbox-init starts in a container of the given role (docker/cbox-init/{role}.yaml).
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function containerProcesses(string $role = 'all'): array
+{
+    return Yaml::parseFile(base_path("docker/cbox-init/{$role}.yaml"))['processes'];
 }

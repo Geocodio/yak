@@ -1,10 +1,10 @@
 import { rankActions } from './score.ts';
 import { threadDataActions } from './threadDataActions.ts';
-import type { PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchThread } from '../types/paletteSearch.ts';
+import type { PaletteGitHubPullRequest, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchThread } from '../types/paletteSearch.ts';
 import type { PaletteAction, PaletteStep } from './types.ts';
 
 /** What a result needs from the app: the thread page URL and the new-thread dialog. */
-export type ResultEnvironment = { threadUrl: (threadId: string) => string; openNewThread: (options: { repository: string }) => void };
+export type ResultEnvironment = { threadUrl: (threadId: string) => string; openNewThread: (options: { repository: string } | { pullRequest: { repo: string; number: number } }) => void };
 
 const moreStep = (title: string, actions: PaletteAction[]): PaletteStep => ({ title, placeholder: 'Search actions…', items: (query) => rankActions(query, actions) });
 
@@ -55,5 +55,22 @@ export function pullRequestResultAction(row: PaletteSearchPullRequest, environme
         hint: `${row.repo} #${row.number}`,
         run: () => openInNewWindow(row.url),
         ...(children.length === 0 ? {} : { more: moreStep(row.title, children) }),
+    };
+}
+
+/** A pull request with no thread yet: picking it starts a thread that continues it. */
+export function gitHubPullRequestResultAction(row: PaletteGitHubPullRequest, environment: ResultEnvironment): PaletteAction {
+    const start = () => environment.openNewThread({ pullRequest: { repo: row.repo, number: row.number } });
+
+    return {
+        id: `github-pull-request:${row.repo}#${row.number}`,
+        label: row.title,
+        keywords: [],
+        hint: `${row.repo} #${row.number}${row.isDraft ? ' · draft' : ''} · no thread`,
+        run: start,
+        more: moreStep(row.title, [
+            { id: 'github-pull-request-start', label: 'Start a thread from this pull request', keywords: [], run: start },
+            { id: 'github-pull-request-open', label: 'Open on GitHub', keywords: [], hint: 'new window', run: () => openInNewWindow(row.url) },
+        ]),
     };
 }

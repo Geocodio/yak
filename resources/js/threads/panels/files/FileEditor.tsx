@@ -16,7 +16,7 @@ import { changedLines } from './changedLines';
 import { languageLabel } from './languageLabel';
 
 class ChangedMarker extends GutterMarker {
-    toDOM(): HTMLElement {
+    override toDOM(): HTMLElement {
         const element = document.createElement('div');
         element.style.cssText = 'width:3px;height:100%;background:var(--color-ok)';
         element.dataset.testid = 'file-changed-line';

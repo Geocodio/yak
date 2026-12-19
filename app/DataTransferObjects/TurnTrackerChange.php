@@ -9,6 +9,7 @@ final readonly class TurnTrackerChange
 {
     /**
      * @param  array<string, TurnMessageState>  $uuidStates  only the UUIDs whose state moved in this call
+     * @param  array<string, array{input: int, output: int, cache_read: int, cache_creation: int, cost_usd: float}>  $modelUsage  tokens and cost per model since the last result
      */
     public function __construct(
         public bool $ended = false,
@@ -17,6 +18,7 @@ final readonly class TurnTrackerChange
         public ?AccountFailure $failure = null,
         public float $costDeltaUsd = 0.0,
         public bool $waitingOnBackgroundTask = false,
+        public array $modelUsage = [],
     ) {}
 
     public static function none(): self

@@ -30,6 +30,30 @@ class Markdown
     }
 
     /**
+     * Render a one-line title the way GitHub shows a pull request title: code spans become `<code>`, and every
+     * other character is escaped and kept as typed, so `__init__.py` or `Array<string>` stay intact and no link
+     * appears. Whitespace runs become one space.
+     */
+    public static function titleToHtml(?string $title): string
+    {
+        $title = trim((string) preg_replace('/\s+/u', ' ', (string) $title));
+        $html = '';
+        $offset = 0;
+
+        preg_match_all('/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/u', $title, $spans, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+
+        foreach ($spans as $span) {
+            [$whole, $start] = $span[0];
+            $code = $span[2][0];
+            $code = str_starts_with($code, ' ') && str_ends_with($code, ' ') && trim($code) !== '' ? substr($code, 1, -1) : $code;
+            $html .= e(substr($title, $offset, $start - $offset)) . '<code>' . e($code) . '</code>';
+            $offset = $start + strlen($whole);
+        }
+
+        return $html . e(substr($title, $offset));
+    }
+
+    /**
      * Flatten Markdown to a single line of plain text — no syntax, no tags,
      * no line breaks. For headings, badges, and other one-line surfaces.
      */

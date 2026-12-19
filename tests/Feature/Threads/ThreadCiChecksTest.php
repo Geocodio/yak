@@ -12,13 +12,17 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadShowChanged;
+use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
+use Laravel\SerializableClosure\SerializableClosure;
 
 beforeEach(function () {
     $this->withoutVite();
@@ -150,6 +154,23 @@ it('shows nothing when GitHub cannot be read, nothing ran, or everything passed'
     Cache::flush();
     fakeChecks([checkRun('Tests')]);
     expect(readThreadChecks($thread, $this->user))->toBeNull();
+});
+
+it('shows nothing for a branch Yak has not pushed yet, without reporting an error', function () {
+    $thread = ciThread($this->user, 'success', ['pr_url' => null]);
+    Http::fake(['api.github.com/repos/org/app/commits/yak*' => Http::response(['message' => 'No commit found for SHA: yak/ci-1', 'status' => '422'], 422)]);
+    $this->spy(ExceptionHandler::class);
+
+    ThreadCiChecks::sync($thread);
+    $fetched = ThreadCiChecks::for($thread, $this->user);
+    (new RefreshRemoteReadJob('thread-ci-checks:org/app:yak/ci-1', new SerializableClosure(static fn (): array => ThreadCiChecks::fetchRunsOrFail(99999, 'org/app', 'yak/ci-1', 'main')), RemoteAudience::forThread($thread)))->handle();
+
+    expect($fetched['state'])->toBe('ready')
+        ->and($fetched['data'])->toBeNull()
+        ->and(ThreadCiChecks::for($thread, $this->user)['state'])->toBe('ready');
+    $this->app->make(ExceptionHandler::class)->shouldNotHaveReceived('report', [Mockery::type(RequestException::class)]);
+
+    $this->actingAs($this->user)->get("/threads/{$thread->public_id}")->assertInertia(fn (Assert $page) => $page->where('ciChecks', null));
 });
 
 it('shows nothing for a repository that does not use GitHub Actions', function () {

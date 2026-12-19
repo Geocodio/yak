@@ -4,6 +4,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Jobs\PlaceShellGitHubTokenJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -11,11 +12,13 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Ssh\SandboxAuthorizedKeys;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\SshAccess;
 use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 const TERMINAL_ORIGIN = 'https://yak.example.test';
 
@@ -132,7 +135,8 @@ it('refuses an origin that is not allowed', function () {
     openTerminal($user, $thread->public_id, 'https://alt.example.test')->assertOk();
 });
 
-it('redeems a token once and installs the key', function () {
+it('redeems a token once, installs the key for the person\'s own shell user and queues their GitHub token', function () {
+    Queue::fake([PlaceShellGitHubTokenJob::class]);
     $thread = liveTeamThread();
     $driver = User::factory()->create();
     $token = openTerminal($driver, $thread->public_id)->json('token');
@@ -144,10 +148,12 @@ it('redeems a token once and installs the key', function () {
         'address' => SandboxSshAddress::for($thread),
         'container' => $thread->sandbox_container,
         'ttl' => 900,
+        'user' => SandboxShellUser::nameFor($driver),
     ]);
 
     $installed = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->last()['arguments']['stdin'];
-    expect($installed)->toContain("restrict,pty {$line}");
+    expect($installed)->toContain(SandboxShellUser::nameFor($driver) . " restrict,pty {$line}");
+    Queue::assertPushed(PlaceShellGitHubTokenJob::class, fn (PlaceShellGitHubTokenJob $job): bool => $job->threadId === $thread->id && $job->userId === $driver->id);
 
     redeemTerminal($token)->assertForbidden();
 });

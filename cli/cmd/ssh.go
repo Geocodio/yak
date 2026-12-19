@@ -32,41 +32,51 @@ func (t sshTarget) jump() string {
 	return fmt.Sprintf("%s@%s:%d", t.JumpHost.User, t.JumpHost.Host, t.JumpHost.Port)
 }
 
-func (t sshTarget) argv() []string {
+// argv is the ssh command; forwardAgent lets git in the sandbox push over SSH with the person's own key.
+func (t sshTarget) argv(forwardAgent bool) []string {
 	argv := []string{"ssh", "-J", t.jump(), "-o", "HostKeyAlias=" + t.Alias,
 		"-o", "StrictHostKeyChecking=accept-new", "-o", "ConnectTimeout=60", "-l", t.Target.User}
+	if forwardAgent {
+		argv = append(argv, "-A")
+	}
 	if t.Target.Port != 0 && t.Target.Port != 22 {
 		argv = append(argv, "-p", fmt.Sprint(t.Target.Port))
 	}
 	return append(argv, t.Target.Host)
 }
 
-func (t sshTarget) configSnippet(thread string) string {
+func (t sshTarget) configSnippet(thread string, forwardAgent bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Yak thread %s\nHost %s\n  HostName %s\n  User %s\n", thread, t.Alias, t.Target.Host, t.Target.User)
 	if t.Target.Port != 0 && t.Target.Port != 22 {
 		fmt.Fprintf(&b, "  Port %d\n", t.Target.Port)
 	}
 	fmt.Fprintf(&b, "  ProxyJump %s\n  HostKeyAlias %s\n  StrictHostKeyChecking accept-new\n  ServerAliveInterval 15\n", t.jump(), t.Alias)
+	if forwardAgent {
+		b.WriteString("  ForwardAgent yes\n")
+	}
 	return b.String()
 }
 
 func runSSH(ctx *Context, args []string) int {
 	var thread string
 	snippet := false
+	forwardAgent := false
 	for _, a := range args {
 		switch {
 		case a == "--config":
 			snippet = true
+		case a == "-A" || a == "--forward-agent":
+			forwardAgent = true
 		case thread == "" && !strings.HasPrefix(a, "-"):
 			thread = a
 		default:
-			fmt.Fprintln(ctx.Stderr, "Usage: yak ssh [--config] <thread>")
+			fmt.Fprintln(ctx.Stderr, "Usage: yak ssh [--config] [-A] <thread>")
 			return 2
 		}
 	}
 	if !link.ValidThreadID(thread) {
-		fmt.Fprintln(ctx.Stderr, "Usage: yak ssh [--config] <thread>")
+		fmt.Fprintln(ctx.Stderr, "Usage: yak ssh [--config] [-A] <thread>")
 		return 2
 	}
 	client, _, err := authedClient(ctx)
@@ -81,14 +91,14 @@ func runSSH(ctx *Context, args []string) int {
 		fmt.Fprintf(ctx.Stderr, "Host key fingerprints Yak expects for the jump host %s: %s\n", target.JumpHost.Host, strings.Join(target.HostKeyFingerprints, ", "))
 	}
 	if snippet {
-		fmt.Fprint(ctx.Stdout, target.configSnippet(thread))
+		fmt.Fprint(ctx.Stdout, target.configSnippet(thread, forwardAgent))
 		return 0
 	}
 	if ctx.Exec == nil {
-		fmt.Fprintf(ctx.Stdout, "Run: %s\n", strings.Join(target.argv(), " "))
+		fmt.Fprintf(ctx.Stdout, "Run: %s\n", strings.Join(target.argv(forwardAgent), " "))
 		return 0
 	}
-	if err := ctx.Exec(ctx.Cwd, target.argv()); err != nil {
+	if err := ctx.Exec(ctx.Cwd, target.argv(forwardAgent)); err != nil {
 		var exited interface{ ExitCode() int }
 		if errors.As(err, &exited) {
 			return exited.ExitCode()

@@ -2,6 +2,7 @@ import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { Button, EmptyState, PageHeader } from '@geocodio/console-ui';
 import { Gauge, Info, Plus, Settings } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { UsageBreakdown } from '@/components/usageLimits/UsageBreakdown';
 import { UsageCard } from '@/components/usageLimits/UsageCard';
 import { ChartCard, ComparisonTable, ThresholdPicker, WeeksTable } from '@/components/usageLimits/UsageHistory';
 import { AppLayout } from '@/layouts/AppLayout';
@@ -28,8 +29,8 @@ function useNow(): number {
     return now;
 }
 
-export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount, coverAccountIds }: Props) {
-    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds'] });
+export default function Index({ now: serverNow, accounts, firstSampleAt, historyDays, hasOwnAccount, coverAccountIds, breakdown, usageDetail }: Props) {
+    usePoll(POLL_MS, { only: ['now', 'accounts', 'firstSampleAt', 'hasOwnAccount', 'coverAccountIds', 'breakdown'] });
 
     const now = useNow();
     const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -76,6 +77,8 @@ export default function Index({ now: serverNow, accounts, firstSampleAt, history
                                     </div>
                                 )}
                             </section>
+
+                            <UsageBreakdown accounts={accounts} periods={breakdown} detail={usageDetail} />
 
                             <section aria-labelledby="history-heading" className="flex flex-col gap-3">
                                 <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

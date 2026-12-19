@@ -13,6 +13,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\ThreadCommands;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 
 function commandsThread(): Thread
@@ -61,6 +62,21 @@ it('sends start_runner with the placeholder and never a credential', function ()
     expect($thread->runner_state)->toBe(RunnerState::Starting)
         ->and($thread->getAttribute('runner_model'))->toBe('opus')
         ->and($thread->getAttribute('append_system_prompt'))->toBe('Be brief.');
+});
+
+it('holds start_runner back until the transaction that issued its placeholder commits', function () {
+    $thread = commandsThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $channel = 'threads:' . $thread->id;
+
+    DB::transaction(function () use ($thread, $channel): void {
+        app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+        app(ThreadCommands::class)->turn($thread, 'uuid-1', 'Continue.');
+
+        expect(app(BrokerStreams::class)->commands($channel))->toBe([]);
+    });
+
+    expect(array_column(app(BrokerStreams::class)->commands($channel), 'type'))->toBe(['start_runner', 'turn']);
 });
 
 it('sends the Yak tools of this kind of thread and leaves out the ones that refuse every call', function (Closure $makeThread, array $hidden) {

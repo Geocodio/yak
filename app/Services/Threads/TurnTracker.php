@@ -38,6 +38,18 @@ class TurnTracker
 
     private int $resultCount = 0;
 
+    /**
+     * Claude wrote after its last result, so a reply is under way. A message the runner pushes with
+     * priority `now` interrupts the work and draws a result mid-reply; the reply goes on after it.
+     */
+    private bool $isReplying = false;
+
+    /**
+     * The runner sent a memory warning with priority `now`. The result of the reply it interrupts is not the end:
+     * Claude answers the warning next.
+     */
+    private bool $isAwaitingInterruptResult = false;
+
     private ?CarbonImmutable $lastActivityAt = null;
 
     private bool $ended = false;
@@ -102,6 +114,8 @@ class TurnTracker
         }
 
         $this->openToolUses = [];
+        $this->isReplying = false;
+        $this->isAwaitingInterruptResult = false;
         $this->ended = false;
         $this->runnerExited = false;
         $this->lastActivityAt = $at;
@@ -124,6 +138,7 @@ class TurnTracker
 
         $moved = [];
         $costDelta = 0.0;
+        $modelUsage = [];
         $failure = null;
         $ends = false;
         $type = $line['type'] ?? null;
@@ -139,6 +154,11 @@ class TurnTracker
                 $this->lastActivityAt = $at;
                 break;
             case $type === 'assistant':
+                if (! isset($line['agent_id']) && ! isset($line['parent_tool_use_id'])) {
+                    $this->isReplying = true;
+                    $this->isAwaitingInterruptResult = false;
+                    $this->lastActivityAt = $at;
+                }
                 foreach ($this->contentBlocks($line, 'tool_use') as $block) {
                     if (isset($block['id'])) {
                         $this->openToolUses[(string) $block['id']] = true;
@@ -160,15 +180,18 @@ class TurnTracker
                 break;
             case $type === 'result':
                 $this->resultCount++;
+                $this->isReplying = $this->isAwaitingInterruptResult;
+                $this->isAwaitingInterruptResult = false;
                 $this->openToolUses = [];
                 $this->lastActivityAt = $at;
                 $sessionId = (string) ($line['session_id'] ?? '');
                 $recorded = $this->sessionTotals[$sessionId] ?? 0.0;
                 $costDelta = TurnCost::deltaUsd($line, $recorded);
+                $modelUsage = TurnCost::modelUsage($line);
                 $this->sessionTotals[$sessionId] = TurnCost::sessionTotalUsd($line, $recorded);
                 $this->costUsd += $costDelta;
                 $classified = (new AccountFailureClassifier)->classify($line);
-                if ($classified !== null && $classified->isBlocking()) {
+                if ($classified !== null && $classified->endsTurn()) {
                     $failure = $classified->withRateLimit($this->rateLimitResetsAt, $this->rateLimitType);
                     $this->failure = $failure;
                     $ends = true;
@@ -176,8 +199,14 @@ class TurnTracker
                 break;
             case $type === 'runner' && ($line['event'] ?? null) === 'memory_pressure':
                 $this->ignore((string) ($line['uuid'] ?? ''));
+                $this->isReplying = true;
+                $this->isAwaitingInterruptResult = true;
+                $this->lastActivityAt = $at;
                 break;
             case $type === 'runner' && ($line['event'] ?? null) === 'interrupted':
+                // A stop cancels the queued warning too, so no reply follows.
+                $this->isReplying = false;
+                $this->isAwaitingInterruptResult = false;
                 $this->interrupted = true;
                 break;
             case $type === 'broker.runner_exited':
@@ -196,6 +225,7 @@ class TurnTracker
             resultCount: $this->resultCount,
             failure: $failure,
             costDeltaUsd: $costDelta,
+            modelUsage: $modelUsage,
             waitingOnBackgroundTask: ! $ends && $this->isWaitingOnBackgroundTask($at),
         );
     }
@@ -234,6 +264,8 @@ class TurnTracker
             'background_task_count' => $this->backgroundTaskCount,
             'open_tool_uses' => array_keys($this->openToolUses),
             'result_count' => $this->resultCount,
+            'is_replying' => $this->isReplying,
+            'is_awaiting_interrupt_result' => $this->isAwaitingInterruptResult,
             'last_activity_at' => $this->lastActivityAt?->toIso8601String(),
             'ended' => $this->ended,
             'failure' => $this->failure === null ? null : [
@@ -262,6 +294,8 @@ class TurnTracker
         $tracker->agentTaskCount = (int) ($state['agent_task_count'] ?? 0);
         $tracker->openToolUses = array_fill_keys($state['open_tool_uses'] ?? [], true);
         $tracker->resultCount = (int) ($state['result_count'] ?? 0);
+        $tracker->isReplying = (bool) ($state['is_replying'] ?? false);
+        $tracker->isAwaitingInterruptResult = (bool) ($state['is_awaiting_interrupt_result'] ?? false);
         $tracker->lastActivityAt = self::parse($state['last_activity_at'] ?? null);
         $tracker->ended = (bool) ($state['ended'] ?? false);
         $failure = $state['failure'] ?? null;
@@ -322,7 +356,7 @@ class TurnTracker
      */
     private function othersSettled(CarbonImmutable $now): bool
     {
-        if ($this->resultCount < 1 || $this->openToolUses !== [] || $this->lastActivityAt === null) {
+        if ($this->resultCount < 1 || $this->isReplying || $this->openToolUses !== [] || $this->lastActivityAt === null) {
             return false;
         }
 

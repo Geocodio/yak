@@ -10,28 +10,27 @@ export function validScript(): any {
   return {
     version: 3,
     title: 'ZIP-level demographics and national benchmarks in the Census guide',
-    intro: 'The Census demographics guide now documents every ACS geography level and shows how to benchmark against national averages.',
     summary: ['Eleven geography levels documented', 'ZIP vs ZCTA explained', 'Worked benchmark example'],
-    outro: 'Four new geography levels and a worked benchmark. Ready for review.',
+    outro: 'Not shown: the update email, which goes out on release.',
     shots: [
       {
         id: 'levels',
         chapter: 'Geography levels',
-        say: 'The guide now lists all eleven geography levels, with Region and Nation among the new ones.',
+        say: 'The guide now lists all eleven geography levels.',
         do: [{ navigate: '/guides/demographics-census/' }, { scroll_to: 'ul.levels' }],
         focus: 'ul.levels',
       },
       {
         id: 'zcta',
         chapter: 'Geography levels',
-        say: 'ZIP codes resolve to ZCTAs, and the guide is explicit about the addresses that have none.',
+        say: 'ZIP codes resolve to ZCTAs, with a warning for addresses without one.',
         do: [{ scroll_to: 'section#zcta' }],
         focus: 'section#zcta',
       },
       {
         id: 'benchmark',
         chapter: 'Benchmarks',
-        say: 'The worked example compares a county against the national average side by side.',
+        say: 'The worked example compares a county with the national average.',
         do: [{ click: 'a#benchmark' }],
         focus: 'table.benchmark',
       },
@@ -60,16 +59,19 @@ test('rejects a title over 90 characters', () => {
   assert.ok(lintScriptStatic(s).some((e) => /title/.test(e) && /90/.test(e)));
 });
 
-test('rejects an intro over 240 characters', () => {
+test('accepts a script with no outro, and an old script that still has an intro', () => {
   const s = validScript();
-  s.intro = 'x'.repeat(241);
-  assert.ok(lintScriptStatic(s).some((e) => /intro/.test(e) && /240/.test(e)));
+  delete s.outro;
+  s.intro = 'An intro from an older script.';
+  assert.deepStrictEqual(lintScriptStatic(s), []);
 });
 
-test('rejects an outro over 160 characters', () => {
+test('rejects an outro that is not a Not shown line, or is over 120 characters', () => {
   const s = validScript();
-  s.outro = 'x'.repeat(161);
-  assert.ok(lintScriptStatic(s).some((e) => /outro/.test(e) && /160/.test(e)));
+  s.outro = 'Ready for review.';
+  assert.ok(lintScriptStatic(s).some((e) => /Not shown/.test(e)));
+  s.outro = `Not shown: ${'x'.repeat(111)}`;
+  assert.ok(lintScriptStatic(s).some((e) => /outro/.test(e) && /120/.test(e)));
 });
 
 test('rejects an empty summary', () => {
@@ -110,16 +112,16 @@ test('rejects a shot id that is not a slug', () => {
   assert.ok(lintScriptStatic(s).some((e) => /slug/.test(e)));
 });
 
-test('rejects a say over 180 characters', () => {
+test('rejects a say over 90 characters', () => {
   const s = validScript();
-  s.shots[0].say = 'word '.repeat(20) + 'x'.repeat(90);
-  assert.ok(lintScriptStatic(s).some((e) => /say/.test(e) && /180/.test(e)));
+  s.shots[0].say = 'word ' + 'x'.repeat(90);
+  assert.ok(lintScriptStatic(s).some((e) => /say/.test(e) && /90/.test(e)));
 });
 
-test('rejects a say over 32 words', () => {
+test('rejects a say over 14 words', () => {
   const s = validScript();
-  s.shots[0].say = new Array(33).fill('word').join(' ');
-  assert.ok(lintScriptStatic(s).some((e) => /32 words/.test(e)));
+  s.shots[0].say = new Array(15).fill('word').join(' ');
+  assert.ok(lintScriptStatic(s).some((e) => /14 words/.test(e)));
 });
 
 test('rejects an empty do list', () => {
@@ -203,7 +205,7 @@ test('rejects two consecutive shots with the same focus and identical do', () =>
 
 test('rejects localhost and preview hostnames in text fields', () => {
   const s = validScript();
-  s.intro = 'Visit http://localhost:8000 to see it.';
+  s.outro = 'Not shown: http://localhost:8000 itself.';
   assert.ok(lintScriptStatic(s).some((e) => /must not mention hostnames/.test(e)));
 
   const t = validScript();
@@ -213,32 +215,44 @@ test('rejects localhost and preview hostnames in text fields', () => {
 
 test('rejects the word Yak in text fields', () => {
   const s = validScript();
-  s.outro = 'Yak opened this pull request.';
+  s.outro = 'Not shown: what Yak did.';
   assert.ok(lintScriptStatic(s).some((e) => /must not mention "Yak"/.test(e)));
 });
 
-// The reading-time floors make an estimate under 10 s unreachable (one shot,
-// one chapter, shortest text is about 15 s), so the 10 s check is a guard only.
-test('the shortest possible script clears the 10 s floor', () => {
+// The renderer stretches a short cut to 10 s, so no script is too short.
+test('the shortest possible script passes', () => {
   const s = validScript();
   s.shots = [{ id: 'a', chapter: 'A', say: 'Short.', do: [{ scroll_to: 'body' }] }];
-  s.intro = 'Short.';
-  s.outro = 'Done.';
+  delete s.outro;
   s.summary = ['One'];
   s.screenshots = [{ id: 'a-shot', caption: 'It', after_shot: 'a' }];
   assert.deepStrictEqual(lintScriptStatic(s), []);
 });
 
-test('rejects a script whose estimated cut is over 150 seconds', () => {
+test('rejects a script whose estimated cut is over 90 seconds', () => {
   const s = validScript();
   s.shots = Array.from({ length: 12 }, (_, i) => ({
     id: `s${i}`,
     chapter: i < 6 ? 'A' : 'B',
-    say: new Array(32).fill('word').join(' '),
-    do: [{ scroll_to: `#s${i}` }],
+    say: 'The page shows it.',
+    do: [{ scroll_to: `#s${i}` }, { click: 'a' }, { click: 'b' }, { click: 'c' }, { click: 'd' }, { type: 'x'.repeat(40) }],
     focus: `#s${i}`,
   }));
-  assert.ok(lintScriptStatic(s).some((e) => /estimated cut length/.test(e)));
+  assert.ok(lintScriptStatic(s).some((e) => /estimated cut length .* at most 90 s/.test(e)));
+});
+
+test('warns, without failing, when the cut runs past 45 seconds', () => {
+  const s = validScript();
+  s.shots = Array.from({ length: 8 }, (_, i) => ({
+    id: `s${i}`,
+    chapter: 'A',
+    say: 'The page shows it.',
+    do: [{ scroll_to: `#s${i}` }, { click: 'a' }, { click: 'b' }],
+    focus: `#s${i}`,
+  }));
+  assert.ok(!lintScriptStatic(s).some((e) => /estimated cut length/.test(e)));
+  assert.ok(lintScriptWarnings(s).some((w) => /aim for 15-45 s/.test(w)));
+  assert.deepStrictEqual(lintScriptWarnings(validScript()), []);
 });
 
 test('requires between one and five screenshots', () => {
@@ -322,24 +336,14 @@ test('rejects a do entry that is not an object', () => {
 // estimatedCutSeconds() and throw — it must be reported as a lint error like
 // everything else. Regression coverage for src/v3/lint.ts:206-213.
 
-test('a missing intro produces lint errors instead of throwing', () => {
+test('a malformed outro produces lint errors instead of throwing', () => {
   const s = validScript();
-  delete s.intro;
+  s.outro = 42;
   let errors: string[] = [];
   assert.doesNotThrow(() => {
     errors = lintScriptStatic(s);
   });
-  assert.ok(errors.some((e) => /intro must be a non-empty string/.test(e)));
-});
-
-test('a missing outro produces lint errors instead of throwing', () => {
-  const s = validScript();
-  delete s.outro;
-  let errors: string[] = [];
-  assert.doesNotThrow(() => {
-    errors = lintScriptStatic(s);
-  });
-  assert.ok(errors.some((e) => /outro must be a non-empty string/.test(e)));
+  assert.ok(errors.some((e) => /outro is only for a "Not shown/.test(e)));
 });
 
 test('a missing summary produces lint errors instead of throwing', () => {
@@ -412,11 +416,8 @@ test('rejects code identifiers in spoken text', () => {
     const token = spoken.includes('_') ? 'free_tier_low' : 'X-Credits-Remaining';
     const say = withShots([{ say: spoken, do: [{ scroll_to: 'body' }] }]);
     assert.ok(lintScriptStatic(say).includes(`shots[0].say: say it in plain words; the narration reads this aloud: ${token}`));
-    const intro = validScript();
-    intro.intro = spoken;
-    assert.ok(lintScriptStatic(intro).includes(`intro: say it in plain words; the narration reads this aloud: ${token}`));
     const outro = validScript();
-    outro.outro = spoken;
+    outro.outro = `Not shown: ${spoken}`;
     assert.ok(lintScriptStatic(outro).includes(`outro: say it in plain words; the narration reads this aloud: ${token}`));
   }
 });

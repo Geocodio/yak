@@ -35,6 +35,8 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Support\SecretRedactor;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -199,6 +201,7 @@ class ThreadDriver
         $this->isolated(function (): void {
             app(ThreadBlockClearer::class)->clearResolved();
         });
+        $this->isolated(fn () => app(ThreadsAwaitingRepository::class)->rerunAfterUsageLimit());
         $this->isolated(fn () => app(ThreadTurns::class)->resumeWaiting());
     }
 
@@ -226,7 +229,7 @@ class ThreadDriver
             }
 
             $tracker = $this->trackerFor($run);
-            $tracker->requestWaiting($run->task !== null && PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task));
+            $tracker->requestWaiting($run->task !== null && (PendingSteeringMessage::hasQueuedRequestFor($thread, $run->task) || ConflictFixes::isWaitingIn($thread)));
             $this->isolated(function () use ($thread, $run, $tracker, &$events): void {
                 $this->applyChange($thread, $run, $tracker, $tracker->tick(CarbonImmutable::now()), $events);
             });
@@ -340,6 +343,14 @@ class ThreadDriver
 
         if (($line['type'] ?? null) === 'runner' && ($line['event'] ?? null) === 'commands') {
             app(SlashCommands::class)->capture($thread, $line);
+        }
+
+        if (($line['type'] ?? null) === 'runner' && ($line['event'] ?? null) === 'context_usage') {
+            $this->recordAutoCompact($thread, $line);
+        }
+
+        if (($line['type'] ?? null) === 'system' && ($line['subtype'] ?? null) === 'compact_boundary' && ($line['parent_tool_use_id'] ?? null) === null && ($line['agent_id'] ?? null) === null) {
+            $this->recordCompaction($thread, $line);
         }
 
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
@@ -701,6 +712,50 @@ class ThreadDriver
         }
     }
 
+    /**
+     * A compaction leaves the session holding its summary, so the meter shows that at once instead of waiting
+     * for the next assistant message. The page loads its props again to pick it up.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function recordCompaction(Thread $thread, array $line): void
+    {
+        $postTokens = $line['compact_metadata']['post_tokens'] ?? null;
+        $session = is_string($line['session_id'] ?? null)
+            ? ThreadSession::query()->where('thread_id', $thread->id)->where('session_id', $line['session_id'])->first()
+            : $thread->activeSession();
+
+        if (! is_int($postTokens) || $session === null) {
+            return;
+        }
+
+        $session->update(['context_usage' => ['input' => $postTokens, 'cacheRead' => 0, 'cacheCreation' => 0]]);
+        ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * When Claude Code compacts the session on its own, as the runner reads it after each turn. The page loads
+     * its props again only when that changed, which is rare: the first read and a change of model.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private function recordAutoCompact(Thread $thread, array $line): void
+    {
+        $session = $thread->activeSession();
+        $autoCompact = [
+            'threshold' => is_int($line['autoCompactThreshold'] ?? null) ? $line['autoCompactThreshold'] : null,
+            'enabled' => ($line['isAutoCompactEnabled'] ?? false) === true,
+            'model' => is_string($line['model'] ?? null) ? $line['model'] : null,
+        ];
+
+        if ($session === null || $session->auto_compact === $autoCompact) {
+            return;
+        }
+
+        $session->update(['auto_compact' => $autoCompact]);
+        ThreadPageRevision::bump($thread->id);
+    }
+
     private function trackerFor(TaskRun $run): TurnTracker
     {
         return ThreadTurns::trackerFor($run);
@@ -713,6 +768,10 @@ class ThreadDriver
     {
         $run->setAttribute('tracker_state', json_encode($tracker->state(), JSON_THROW_ON_ERROR));
         $run->setAttribute('recorded_cost_usd', round((float) $run->getAttribute('recorded_cost_usd') + $change->costDeltaUsd, 4));
+
+        if ($change->modelUsage !== []) {
+            $run->model_usage = TurnCost::addModelUsage($run->model_usage, $change->modelUsage);
+        }
 
         foreach ($change->uuidStates as $uuid => $state) {
             $this->moveMessage($run, (string) $uuid, $state);
@@ -743,6 +802,12 @@ class ThreadDriver
 
         $run->save();
 
+        if ($change->failure?->kind === AccountFailureKind::ProxyRejected) {
+            $this->recovery->recoverFromRefusedCredentials($thread, $events);
+
+            return;
+        }
+
         $reason = $change->failure === null ? null : $this->blockReasonFor($change->failure);
 
         if ($reason !== null) {
@@ -753,9 +818,7 @@ class ThreadDriver
             }
 
             if ($change->failure->kind === AccountFailureKind::UsageLimit) {
-                $thread->claudeAccount?->forceFill([
-                    'usage_limit_resets_at' => $change->failure->resetsAt ?? now()->addMinutes((int) config('yak.threads.usage_limit_fallback_minutes')),
-                ])->save();
+                $thread->claudeAccount?->recordUsageLimit($change->failure->resetsAt);
             }
 
             $this->commands->interrupt($thread);

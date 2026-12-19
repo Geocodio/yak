@@ -61,6 +61,23 @@ export type UsageLimitsPage = {
     /** The person's own accounts that can cover a shared one. */
     coverAccountIds: number[];
     accounts: UsageAccount[];
+    breakdown: UsagePeriod[];
+    /** Only sent on the partial reload that opens a row of the breakdown. */
+    usageDetail?: UsageDetail;
 };
 
 export type Threshold = 75 | 90 | 100;
+
+export type UsageGroup = 'deep' | 'fast' | 'thread' | 'setup';
+
+export type UsageTotals = { runs: number; costUsd: number };
+
+/** Mirrors the Period shape of App\Services\ClaudeAccounts\UsageBreakdown. */
+export type UsagePeriod = { accountId: number; days: number; groups: Record<UsageGroup, UsageTotals> };
+
+export type UsageShare = { name: string; costUsd: number };
+
+export type UsageItem = { title: string; detail: string; url: string | null; costUsd: number; lastAt: string };
+
+/** Mirrors the Detail shape of App\Services\ClaudeAccounts\UsageBreakdown. */
+export type UsageDetail = { accountId: number; group: UsageGroup; days: number; byPart: UsageShare[] | null; byModel: UsageShare[]; items: UsageItem[]; itemCount: number };

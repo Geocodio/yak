@@ -31,7 +31,6 @@ describe('scripts/timeline.ts', () => {
       version: 3,
       task: { id: 1, repo: 'acme/orders', pr: 7 },
       title: 'Orders list',
-      intro: 'The orders list now answers with totals.',
       summary: ['Totals added'],
       outro: 'Ready for review.',
       shots: [{ id: 'req', chapter: 'The request', say: 'Here is the answer for one order.' }],
@@ -76,9 +75,9 @@ describe('scripts/timeline.ts', () => {
 
     const shots = output.blocks.filter((b: { kind: string }) => b.kind === 'shot');
     expect(shots.length).toBeGreaterThan(0);
-    for (const shot of shots as { freezeSeconds: number; clipTruncatedSeconds: number }[]) {
-      expect(typeof shot.clipTruncatedSeconds).toBe('number');
-      expect(Math.min(shot.freezeSeconds, shot.clipTruncatedSeconds)).toBe(0);
+    for (const shot of shots as { playSeconds: number; holdSeconds: number }[]) {
+      expect(shot.playSeconds).toBeGreaterThan(0);
+      expect(shot.holdSeconds).toBeGreaterThanOrEqual(1);
     }
   }, 60_000);
 
@@ -127,7 +126,7 @@ describe('scripts/timeline.ts', () => {
         '--voiceover', `${fixtures}/voiceover.json`,
       ]).stdout,
     );
-    expect(with_.blocks[0].voiceover).toEqual({ file: 'v3/silence.mp3', startSeconds: 0.25 });
+    expect(with_.blocks[0].voiceover).toEqual({ file: 'v3/silence.mp3', startSeconds: 0.15 });
     expect(without.blocks[0].voiceover).toBeNull();
   }, 60_000);
 

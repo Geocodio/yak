@@ -16,6 +16,7 @@ class SavePromptRequest extends FormRequest
     {
         return [
             'content' => ['required', 'string'],
+            'suggestion' => ['nullable', 'integer'],
         ];
     }
 }

@@ -10,7 +10,7 @@ Commands assume the Yak container is named `yak`, Redis `yak-redis` and MariaDB 
 # 1. Health checks
 docker exec yak php artisan yak:healthcheck
 
-# 2. Recent application and worker logs (every supervisor program writes to stdout)
+# 2. Recent process manager, nginx and php-fpm output; every other program writes to its own file in storage/logs
 docker logs yak --tail 100
 
 # 3. Failed jobs
@@ -53,7 +53,7 @@ A thread shows no progress after you send a message. Work through the chain in o
 5. **Is Redis healthy?** The health page has a Redis row. See [Redis memory is full](#redis-memory-is-full).
 6. **Is the runner crash-looping?** Past `YAK_THREADS_RUNNER_RESTART_CAP` restarts (default 3) a turn fails. The broker also refuses more than 5 starts of one channel in 5 minutes (see [The broker refuses to start a runner](#the-broker-refuses-to-start-a-runner)).
 
-Supervisor program names in the container are `php-fpm`, `nginx`, `yak-claude-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`.
+Process names in the container (`docker exec yak cbox-init list`) are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`, and the queue workers `yak-claude-worker`, `yak-thread-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-interactive-worker`, `yak-poll-worker` and `yak-api-requests-worker`.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -293,14 +293,14 @@ Per-channel gotchas:
 - **Slack.** The `channels:history` scope is needed to match thread replies to tasks.
 - **Linear.** Subscribe the webhook to **Agent session events** and keep the OAuth connection active. If `linear_oauth_connections.installer_user_id` is null, re-authorize from Yak's settings. A non-admin install looks successful but delivers no agent session events.
 - **Sentry.** The issue must reach the webhook (Yak creates the alert when you link the project; check the status on the repository's General page and press **Try again** on a failure, which usually means the token lacks **Alerts: Read & Write**, or `sentry_app_slug` is missing) and clear the filters (not a CSP violation, not a transient infra error). Each rejection is logged to the `yak` channel with its reason. If `YAK_SENTRY_REQUIRED_TAG` is set, the event needs that tag.
-- **GitHub.** The App must be installed on the org and subscribed to `check_suite.completed`, `workflow_job.completed` and `pull_request.closed`.
+- **GitHub.** The App must be installed on the org and subscribed to `check_suite.completed`, `workflow_job.completed` and `pull_request.closed`. Yak asks GitHub again for deliveries that failed, for example during a restart, up to 3 times each. One that never arrives is logged as `GitHub webhook deliveries never reached Yak`. A delivery that timed out is not sent again, because Yak may have handled it; use **Redeliver** in the GitHub App settings.
 
 ## Claude errors
 
 There is no host-side `claude` login to fix. Each thread runs on a Claude account that a person added; see [Claude accounts](claude-accounts.md).
 
 - **Token problem or usage limit on a thread.** See the sections above.
-- **No usable account.** A task that cannot find an account for the repository fails with a message saying so. Add an account, or set the repository's unattended account.
+- **No usable account.** A task that cannot find an account for the repository fails with a message saying so. Add an account, or route the work to one under Settings > Claude accounts.
 - **Health row "Claude accounts".** Green when at least one Claude account is usable, the same test thread turns use to pick an account. When it is red, add an account or fix the token of an existing one under Settings > Claude accounts.
 
 Connections: open **Settings > Connections**. A row that says **Needs attention** shows the last error, for example that the server answered with a page instead of data. Use **Check connection** after you fix the address or sign in again. A row that says **Sign in** needs the sign-in of the person who sees it. If a call is refused as a private address, add the host to `YAK_CONNECTIONS_PRIVATE_HOSTS`. See [Connections](connections.md).
@@ -349,7 +349,7 @@ The `/health` page and the scheduled `yak:healthcheck` (every 15 minutes) run th
 
 | Check | What it tests | If failing |
 |---|---|---|
-| Queue Worker | `pgrep` finds an `artisan queue:work` process | Supervisor crash: `docker restart yak` |
+| Queue Worker | `pgrep` finds an `artisan queue:work` process | Process manager crash: `docker restart yak` |
 | Redis | Redis answers a ping | Check the `yak-redis` container and its password; see [Redis memory is full](#redis-memory-is-full) |
 | Last Task Completed | Time of the last task that ended | Informational: no traffic, or stuck work |
 | Video Render | Failed renders in the last 24 h | See [Walkthrough videos](#walkthrough-videos-are-raw-webm-instead-of-the-rendered-cut) |

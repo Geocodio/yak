@@ -2,6 +2,7 @@
 
 use App\Enums\TeleportDirection;
 use App\Enums\TeleportState;
+use App\Http\Controllers\Api\Cli\SessionFileController;
 use App\Models\Device;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -10,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 
 const TELEPORT_SESSION_ID = 'b1b1b1b1-0000-4000-8000-000000000002';
 
@@ -38,6 +40,21 @@ function teleportAppend(string $rel, int $offset, string $chunk, string $tail = 
         'chunk_sha256' => hash('sha256', $chunk),
         'tail_sha256' => hash('sha256', $tail),
     ];
+}
+
+/**
+ * Sends bytes as a raw body with the other fields in the query string, the way the CLI uploads.
+ *
+ * @param  array<string, mixed>  $query
+ */
+function teleportRaw(string $method, string $uri, array $query, string $bytes, string $token): TestResponse
+{
+    $headers = cliHeaders($token) + ['Content-Type' => 'application/octet-stream'];
+    $server = collect($headers)->mapWithKeys(fn (string $value, string $name): array => [
+        $name === 'Content-Type' ? 'CONTENT_TYPE' : 'HTTP_' . strtoupper(str_replace('-', '_', $name)) => $value,
+    ])->all();
+
+    return test()->call($method, $uri . '?' . http_build_query($query), [], [], [], $server, $bytes);
 }
 
 function teleportQuery(string $rel): string
@@ -142,10 +159,27 @@ it('answers 404 for an unknown file', function () {
     $this->get("{$this->base}/read" . teleportQuery($this->rel), cliHeaders($this->token))->assertNotFound();
 });
 
-it('answers 413 for a chunk over 1 MiB', function () {
-    $chunk = str_repeat('a', 1024 * 1024) . "a\n";
+it('appends a raw chunk with a line longer than 1 MiB', function () {
+    $chunk = str_repeat('a', 2 * 1024 * 1024) . "\n";
+    $query = ['session_id' => TELEPORT_SESSION_ID, 'rel_path' => $this->rel, 'offset' => 0, 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', '')];
 
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, $chunk), cliHeaders($this->token))
+    teleportRaw('POST', "{$this->base}/append", $query, $chunk, $this->token)
+        ->assertOk()->assertExactJson(['length' => strlen($chunk)]);
+});
+
+it('writes a raw whole file', function () {
+    teleportRaw('PUT', "{$this->base}/file", ['session_id' => '_memory', 'rel_path' => 'memory/notes.md'], "raw \x00 bytes", $this->token)
+        ->assertOk()->assertExactJson(['stored' => true]);
+
+    $this->get("{$this->base}/read?session_id=_memory&rel_path=memory/notes.md", cliHeaders($this->token))
+        ->assertOk()->assertStreamedContent("raw \x00 bytes");
+});
+
+it('answers 413 for a raw chunk over the limit', function () {
+    $chunk = str_repeat('a', SessionFileController::CHUNK_LIMIT_BYTES) . "\n";
+    $query = ['session_id' => TELEPORT_SESSION_ID, 'rel_path' => $this->rel, 'offset' => 0, 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', '')];
+
+    teleportRaw('POST', "{$this->base}/append", $query, $chunk, $this->token)
         ->assertStatus(413)->assertJsonPath('error', 'payload_too_large');
 });
 

@@ -2,6 +2,7 @@
 
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -12,12 +13,14 @@ use App\Jobs\RunYakReviewJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
+use App\Models\TaskLog;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\TaskLogger;
 use App\Services\Threads\SetupScriptHash;
 use App\YakPromptBuilder;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
@@ -476,11 +479,11 @@ test('a setup that reports failure in its setup_result block fails with the reas
 |--------------------------------------------------------------------------
 */
 
-test('SetupYakJob dispatches to yak-claude queue', function () {
+test('SetupYakJob dispatches to the yak-one-shots queue', function () {
     $task = YakTask::factory()->pending()->make();
     $job = new SetupYakJob($task);
 
-    expect($job->queue)->toBe('yak-claude');
+    expect($job->queue)->toBe('yak-one-shots');
 });
 
 /*
@@ -1107,4 +1110,38 @@ test('rerun setup starts a new setup once the last one finished', function () {
     $this->post(route('repos.rerun-setup', $repository))->assertRedirect();
 
     expect($repository->fresh()->setup_task_id)->not->toBe($finished->id);
+});
+
+test('setup prompt shows what earlier setups did as a head start', function () {
+    $prompt = YakPromptBuilder::setupPrompt('My Project', null, [
+        'report' => 'Installed php8.5-intl with apt',
+        'steps' => ['docker compose up -d'],
+        'failures' => ['.yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN'],
+    ]);
+
+    expect($prompt)
+        ->toContain('What earlier setups of this repository did')
+        ->toContain('Installed php8.5-intl with apt')
+        ->toContain("```bash\ndocker compose up -d\n")
+        ->toContain('- .yak/setup.sh failed (exit 1): missing NODE_AUTH_TOKEN');
+    expect(YakPromptBuilder::setupPrompt('My Project'))->not->toContain('What earlier setups of this repository did');
+});
+
+test('a setup stopped by the usage limit keeps the stop with its reset time', function () {
+    $fake = (new FakeAgentRunner)->queueResult(AgentRunResult::classifiedFailure(
+        TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2026-12-17 13:00:00', 'UTC')),
+        'usage_limit',
+    ));
+    $this->app->instance(AgentRunner::class, $fake);
+    $this->app->instance(IncusSandboxManager::class, new FakeSandboxManager);
+    Process::fake(['*' => Process::result('')]);
+    Repository::factory()->create(['slug' => 'test-repo', 'setup_status' => 'pending']);
+    $task = YakTask::factory()->pending()->create(['repo' => 'test-repo', 'mode' => TaskMode::Setup, 'source' => 'system']);
+
+    (new SetupYakJob($task))->handle($fake);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and(TaskStop::usageLimitResetTime($task->fresh()->stop_summary))->toBe('13:00')
+        ->and($task->fresh()->error_log)->toBe('The Claude account has reached its usage limit')
+        ->and(TaskLog::where('yak_task_id', $task->id)->where('message', 'Task failed')->value('level'))->toBe('info');
 });

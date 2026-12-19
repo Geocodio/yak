@@ -35,7 +35,7 @@ Install and sign in first ([teleport.md](teleport.md#install)). Then use the thr
 yak ssh k7m2x9qd
 ```
 
-The command asks Yak for the connection details and runs `ssh` through the jump host as the user `dev` in the sandbox. Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
+The command asks Yak for the connection details and runs `ssh` through the jump host as your own user in the sandbox (named after you, see [Who you are in the shell](#who-you-are-in-the-shell)). Host keys are accepted the first time you connect (`StrictHostKeyChecking=accept-new`) and stored under a per-thread alias, so one thread's key never clashes with another's. Connecting waits up to 60 seconds. Flags and errors are in [cli.md](cli.md#yak-ssh).
 
 ### Config for scp and editors
 
@@ -49,7 +49,7 @@ prints an entry to paste into `~/.ssh/config`:
 # Yak thread 42
 Host fix-checkout-bug-a1b2c3
   HostName 127.18.4.17
-  User dev
+  User jane-cooper
   ProxyJump yak-jump@yak.example.com:2222
   HostKeyAlias fix-checkout-bug-a1b2c3
   StrictHostKeyChecking accept-new
@@ -63,7 +63,7 @@ ssh fix-checkout-bug-a1b2c3
 scp fix-checkout-bug-a1b2c3:/workspace/report.txt .
 ```
 
-For VS Code Remote - SSH or another editor's remote mode, pick the same host alias. Run `yak ssh --config <thread>` again for each thread, because each has its own alias.
+For VS Code Remote - SSH or another editor's remote mode, pick the same host alias. Run `yak ssh --config <thread>` again for each thread, because each has its own alias. `yak ssh --config -A <thread>` adds `ForwardAgent yes` (see [Pushing to GitHub](#pushing-to-github)).
 
 ### Host key fingerprints
 
@@ -71,9 +71,17 @@ Yak prints `Host key fingerprints Yak expects for <alias>: ...` when it knows th
 
 ### Who you are in the shell
 
-Every shell, from the Terminal panel and from `yak ssh`, runs as the user `dev`. `dev` has no `sudo`, no Docker access and no GitHub credentials, and it cannot read the folder where Yak keeps its GitHub sign-ins. It can read and write the code under `/workspace`, and files it creates stay writable by Claude, which runs as the user `yak` and keeps `sudo`. Docker is agent-only, because access to Docker is root access. Git works on the repositories, but there is nothing to push with: push from your computer, or ask Yak to push.
+Every shell, from the Terminal panel and from `yak ssh`, runs as a user of your own, named after you: the part of your email before the @, such as `jane-cooper` for `jane.cooper@acme.com`. When that leaves nothing usable, Yak uses your GitHub login. Yak picks the name once and keeps it, so a later change of email or GitHub login does not change it. If another person already has the name, or it is one a sandbox uses for something else (such as `root` or `docker`), Yak adds a number (`jane-cooper-2`). If a sandbox turns out to have a user of its own by your name, Yak moves you to the next number the next time it writes the keys, and `yak ssh` picks up the new name. Yak makes the user the first time you connect to a sandbox. It has no `sudo` and no Docker access, and it cannot read the folder where Yak keeps its GitHub sign-ins. Your home folder is yours alone, so a teammate with a shell in the same sandbox cannot read your files or your token. Every person's user can read and write the code under `/workspace`, and the files you create stay writable by teammates and by Claude, which runs as the user `yak` and keeps `sudo`. Docker is agent-only, because access to Docker is root access.
 
-An SSH config you saved earlier that still says `User yak` is refused with a message. Change it to `User dev`, or run `yak ssh --config <thread>` again. `yak ssh` itself always uses the right user.
+An SSH config you saved earlier that still says `User yak` or `User dev` is refused with a message. Run `yak ssh --config <thread>` again. `yak ssh` itself always uses the right user.
+
+### Pushing to GitHub
+
+When you open a shell from the Terminal panel or with `yak ssh`, Yak gives your user your git name and email, and, if you linked GitHub in Yak, your GitHub token. `git pull`, `git push` and `gh` then act as you, with your permissions, on the repositories the Yak GitHub App can reach. Commits carry your name and your GitHub noreply address. The token arrives a few seconds after the shell opens.
+
+The token stays while you have a shell open in that sandbox. Within a few minutes of your last shell closing, Yak removes it and ends it at GitHub. Claude can read anything in the sandbox, so close your shells when you are done. Threads that work on a public repository never get your token, because outside text drives their agent. A shell from a plain `ssh` with a saved config gets the token another of your shells already placed, if any; open the first one with `yak ssh`.
+
+To push with your own SSH key instead, forward your agent: `yak ssh -A <thread>`, or `yak ssh --config -A <thread>` for a saved config. In a shell with a forwarded agent, git reaches `github.com` over SSH, and the key never leaves your computer. While the shell is open, anything in the sandbox could use the agent, as with any forwarded agent. The Terminal panel cannot forward an agent.
 
 ## Waking a paused sandbox
 

@@ -29,6 +29,7 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
     if (start.forwardNestedSubagentToolCalls) options.forwardNestedSubagentToolCalls = true;
   }
   if (start.agents) options.agents = start.agents;
+  if (Array.isArray(start.plugins) && start.plugins.length > 0) options.plugins = start.plugins;
   if (options.permissionMode === 'bypassPermissions') options.allowDangerouslySkipPermissions = true;
   // `snapshot: false` makes a resumed session render the system prompt again instead of replaying the one it
   // recorded first: for a thread teleported from a computer that is the local prompt, without Yak's rules, and for
