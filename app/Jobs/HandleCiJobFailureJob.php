@@ -14,6 +14,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInRuns;
 use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\CiFailure\CiFailureQualifier;
@@ -39,9 +40,6 @@ class HandleCiJobFailureJob implements ShouldQueue
 
     /** Minutes a ci-failure task may sit Pending and undispatched before it counts as orphaned. */
     private const int ORPHAN_MINUTES = 5;
-
-    /** Ci-failure tasks a repository may have working without a PR at once. */
-    private const int MAX_IN_FLIGHT_TASKS = 3;
 
     private ?YakTask $orphanedTask = null;
 
@@ -140,6 +138,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
+        app(BuiltInRuns::class)->started(BuiltInAutomation::CiFailures, $task);
         app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
 
         ObservationRecorder::acted(
@@ -283,10 +282,12 @@ class HandleCiJobFailureJob implements ShouldQueue
             && $task->dispatched_at === null
             && $task->created_at?->lt(now()->subMinutes(self::ORPHAN_MINUTES)));
 
-        if ($inFlight->count() >= self::MAX_IN_FLIGHT_TASKS) {
+        $maximumInFlight = app(BuiltInAutomations::class)->cap(BuiltInAutomation::CiFailures, 'open_at_once', BuiltInAutomation::CI_FAILURES_IN_FLIGHT);
+
+        if ($inFlight->count() >= $maximumInFlight) {
             // No claim is written: the failure is not the running tasks' to fix,
             // so its next failure gets a task once one of them opens a PR.
-            $this->declinedFailure($repository, $failure, 'ci_failure.task_in_flight', "{$failure->job_name} is failing, but Yak is already fixing " . self::MAX_IN_FLIGHT_TASKS . ' other CI failures.', $inFlight->first());
+            $this->declinedFailure($repository, $failure, 'ci_failure.task_in_flight', "{$failure->job_name} is failing, but Yak is already fixing " . $maximumInFlight . ' other CI failures.', $inFlight->first());
 
             return null;
         }

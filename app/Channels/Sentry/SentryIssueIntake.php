@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInRuns;
 use App\Services\ObservationRecorder;
 use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
@@ -104,6 +105,7 @@ class SentryIssueIntake
         ]);
 
         TaskLogger::info($task, 'Task created', ['source' => 'sentry', 'repo' => $slug]);
+        app(BuiltInRuns::class)->started(BuiltInAutomation::SentryIssues, $task);
         app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
 
         ObservationRecorder::acted(

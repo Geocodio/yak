@@ -9,9 +9,10 @@ use App\Jobs\ResearchYakJob;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInRuns;
 use App\Services\ResponsiblePersonResolver;
-use App\Services\ReviewTuning\ReviewTuningInput;
 use App\Services\TaskLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -24,7 +25,7 @@ class TunePrReviewsCommand extends Command
 {
     public const SOURCE = 'tune-pr-reviews';
 
-    public function handle(BuiltInAutomations $builtIns, ReviewTuningInput $input, AgentJobDispatcher $dispatcher): int
+    public function handle(BuiltInAutomations $builtIns, AutomationStepGate $gate, AgentJobDispatcher $dispatcher): int
     {
         if (! $builtIns->isOn(BuiltInAutomation::TunePrReviews)) {
             $this->components->info('Tune PR reviews is turned off.');
@@ -42,9 +43,10 @@ class TunePrReviewsCommand extends Command
         }
 
         $end = CarbonImmutable::now();
+        $found = $gate->run($builtIns->row(BuiltInAutomation::TunePrReviews), $repository->slug, (bool) $this->option('dry-run'));
 
-        if (! $input->hasFeedback($input->build($end))) {
-            $this->components->info('There was no feedback on the reviews in the last four weeks.');
+        if (! $found->shouldRun) {
+            $this->components->info($found->say);
 
             return self::SUCCESS;
         }
@@ -72,6 +74,7 @@ class TunePrReviewsCommand extends Command
         ]);
 
         TaskLogger::info($task, 'Task created', ['source' => self::SOURCE, 'repo' => $repository->slug]);
+        app(BuiltInRuns::class)->started(BuiltInAutomation::TunePrReviews, $task);
         $dispatcher->dispatch($task, ResearchYakJob::class);
 
         $this->components->info("Started task #{$task->id} in {$repository->slug}.");
