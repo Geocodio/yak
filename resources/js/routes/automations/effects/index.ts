@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationEffectController::undo
-* @see app/Http/Controllers/Automations/AutomationEffectController.php:19
+* @see app/Http/Controllers/Automations/AutomationEffectController.php:20
 * @route '/automations/{automation}/effects/{effect}/undo'
 */
 export const undo = (args: { automation: string | { public_id: string }, effect: number | { id: number } } | [automation: string | { public_id: string }, effect: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ undo.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationEffectController::undo
-* @see app/Http/Controllers/Automations/AutomationEffectController.php:19
+* @see app/Http/Controllers/Automations/AutomationEffectController.php:20
 * @route '/automations/{automation}/effects/{effect}/undo'
 */
 undo.url = (args: { automation: string | { public_id: string }, effect: number | { id: number } } | [automation: string | { public_id: string }, effect: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ undo.url = (args: { automation: string | { public_id: string }, effect: number |
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationEffectController::undo
-* @see app/Http/Controllers/Automations/AutomationEffectController.php:19
+* @see app/Http/Controllers/Automations/AutomationEffectController.php:20
 * @route '/automations/{automation}/effects/{effect}/undo'
 */
 undo.post = (args: { automation: string | { public_id: string }, effect: number | { id: number } } | [automation: string | { public_id: string }, effect: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

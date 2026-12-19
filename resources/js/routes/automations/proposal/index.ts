@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationProposalController::__invoke
-* @see app/Http/Controllers/Automations/AutomationProposalController.php:18
+* @see app/Http/Controllers/Automations/AutomationProposalController.php:36
 * @route '/automations/{automation}/proposal/turn-on'
 */
 export const turnOn = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ turnOn.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationProposalController::__invoke
-* @see app/Http/Controllers/Automations/AutomationProposalController.php:18
+* @see app/Http/Controllers/Automations/AutomationProposalController.php:36
 * @route '/automations/{automation}/proposal/turn-on'
 */
 turnOn.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ turnOn.url = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationProposalController::__invoke
-* @see app/Http/Controllers/Automations/AutomationProposalController.php:18
+* @see app/Http/Controllers/Automations/AutomationProposalController.php:36
 * @route '/automations/{automation}/proposal/turn-on'
 */
 turnOn.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

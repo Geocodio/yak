@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:18
+* @see app/Http/Controllers/Automations/AutomationResetController.php:22
 * @route '/automations/{automation}/reset'
 */
 const AutomationResetController = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ AutomationResetController.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:18
+* @see app/Http/Controllers/Automations/AutomationResetController.php:22
 * @route '/automations/{automation}/reset'
 */
 AutomationResetController.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ AutomationResetController.url = (args: { automation: string | { public_id: strin
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:18
+* @see app/Http/Controllers/Automations/AutomationResetController.php:22
 * @route '/automations/{automation}/reset'
 */
 AutomationResetController.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

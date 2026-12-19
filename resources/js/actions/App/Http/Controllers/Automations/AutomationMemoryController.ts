@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::show
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:19
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:30
 * @route '/automations/{automation}/memory/{repository}'
 */
 export const show = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::show
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:19
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:30
 * @route '/automations/{automation}/memory/{repository}'
 */
 show.url = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions) => {
@@ -44,7 +44,7 @@ show.url = (args: { automation: string | { public_id: string }, repository: stri
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::show
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:19
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:30
 * @route '/automations/{automation}/memory/{repository}'
 */
 show.get = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -54,7 +54,7 @@ show.get = (args: { automation: string | { public_id: string }, repository: stri
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::show
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:19
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:30
 * @route '/automations/{automation}/memory/{repository}'
 */
 show.head = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -64,7 +64,7 @@ show.head = (args: { automation: string | { public_id: string }, repository: str
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::update
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:26
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:38
 * @route '/automations/{automation}/memory/{repository}'
 */
 export const update = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -79,7 +79,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::update
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:26
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:38
 * @route '/automations/{automation}/memory/{repository}'
 */
 update.url = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ update.url = (args: { automation: string | { public_id: string }, repository: st
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::update
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:26
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:38
 * @route '/automations/{automation}/memory/{repository}'
 */
 update.put = (args: { automation: string | { public_id: string }, repository: string | number } | [automation: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -117,7 +117,7 @@ update.put = (args: { automation: string | { public_id: string }, repository: st
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::restore
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:33
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:56
 * @route '/automations/{automation}/memory/{repository}/{memoryVersion}/restore'
 */
 export const restore = (args: { automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } } | [automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +132,7 @@ restore.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::restore
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:33
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:56
 * @route '/automations/{automation}/memory/{repository}/{memoryVersion}/restore'
 */
 restore.url = (args: { automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } } | [automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -165,7 +165,7 @@ restore.url = (args: { automation: string | { public_id: string }, repository: s
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationMemoryController::restore
-* @see app/Http/Controllers/Automations/AutomationMemoryController.php:33
+* @see app/Http/Controllers/Automations/AutomationMemoryController.php:56
 * @route '/automations/{automation}/memory/{repository}/{memoryVersion}/restore'
 */
 restore.post = (args: { automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } } | [automation: string | { public_id: string }, repository: string | number, memoryVersion: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

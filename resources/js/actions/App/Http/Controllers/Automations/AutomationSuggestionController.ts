@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::accept
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:19
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:20
 * @route '/automations/{automation}/suggestions/{suggestion}/accept'
 */
 export const accept = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ accept.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::accept
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:19
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:20
 * @route '/automations/{automation}/suggestions/{suggestion}/accept'
 */
 accept.url = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ accept.url = (args: { automation: string | { public_id: string }, suggestion: st
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::accept
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:19
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:20
 * @route '/automations/{automation}/suggestions/{suggestion}/accept'
 */
 accept.post = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -56,7 +56,7 @@ accept.post = (args: { automation: string | { public_id: string }, suggestion: s
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::dismiss
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:26
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:38
 * @route '/automations/{automation}/suggestions/{suggestion}/dismiss'
 */
 export const dismiss = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -71,7 +71,7 @@ dismiss.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::dismiss
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:26
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:38
 * @route '/automations/{automation}/suggestions/{suggestion}/dismiss'
 */
 dismiss.url = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -101,7 +101,7 @@ dismiss.url = (args: { automation: string | { public_id: string }, suggestion: s
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationSuggestionController::dismiss
-* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:26
+* @see app/Http/Controllers/Automations/AutomationSuggestionController.php:38
 * @route '/automations/{automation}/suggestions/{suggestion}/dismiss'
 */
 dismiss.post = (args: { automation: string | { public_id: string }, suggestion: string | { public_id: string } } | [automation: string | { public_id: string }, suggestion: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

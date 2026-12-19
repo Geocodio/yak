@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationDuplicateController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:18
+* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:24
 * @route '/automations/{automation}/duplicate'
 */
 const AutomationDuplicateController = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ AutomationDuplicateController.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDuplicateController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:18
+* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:24
 * @route '/automations/{automation}/duplicate'
 */
 AutomationDuplicateController.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ AutomationDuplicateController.url = (args: { automation: string | { public_id: s
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDuplicateController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:18
+* @see app/Http/Controllers/Automations/AutomationDuplicateController.php:24
 * @route '/automations/{automation}/duplicate'
 */
 AutomationDuplicateController.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

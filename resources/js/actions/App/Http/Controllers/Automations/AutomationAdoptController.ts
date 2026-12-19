@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:18
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
 * @route '/automations/{automation}/adopt'
 */
 const AutomationAdoptController = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ AutomationAdoptController.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:18
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
 * @route '/automations/{automation}/adopt'
 */
 AutomationAdoptController.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -49,7 +49,7 @@ AutomationAdoptController.url = (args: { automation: string | { public_id: strin
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:18
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
 * @route '/automations/{automation}/adopt'
 */
 AutomationAdoptController.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
