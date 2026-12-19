@@ -64,9 +64,18 @@ class HandleInertiaRequests extends Middleware
         return $response;
     }
 
+    /**
+     * A new release normally makes an open page reload. The visit that brings the result of a form back to the same page
+     * must not: the reload would lose the result, and a page with an unsaved draft blocks it. The page keeps its version
+     * for that one answer, so its next visit reloads.
+     */
     public function version(Request $request): ?string
     {
-        return parent::version($request);
+        $isFormResult = $request->hasSession()
+            && $request->session()->get('_flash.old', []) !== []
+            && $request->header('Referer') === $request->fullUrl();
+
+        return ($isFormResult ? $request->header('X-Inertia-Version') : null) ?? parent::version($request);
     }
 
     /**

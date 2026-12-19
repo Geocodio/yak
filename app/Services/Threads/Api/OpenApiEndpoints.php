@@ -411,8 +411,7 @@ BASH;
             return json_decode($content, true, 512, JSON_THROW_ON_ERROR);
         }
 
-        // Aliases share one PHP array, so expanding them costs no memory; the node budgets below cut a bomb instead.
-        return Yaml::parse($content, 0, maxAliasesForCollections: PHP_INT_MAX);
+        return Yaml::parse($content, 0);
     }
 
     /**
