@@ -9,11 +9,13 @@ use App\Http\Resources\ReviewStatusData;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadReviews;
 use App\Support\ReviewWording;
 use App\Support\TaskPageUrl;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -40,14 +42,40 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
      */
     public static function dispatchWhenChanged(ThreadRepository $row): void
     {
-        $key = ReviewStatusData::for($row)['key'];
         $sha = (string) $row->pull_request_head_sha;
+        $check = self::checkOf($row);
 
-        if ($sha === '' || in_array($key, ReviewWording::CHECK_SILENT, true) || Cache::get(self::postedKey((string) $row->pull_request_url)) === "{$sha}:{$key}") {
+        if ($sha === '' || $check === null || Cache::get(self::postedKey((string) $row->pull_request_url)) === "{$sha}:{$check['key']}") {
             return;
         }
 
         self::dispatch((string) $row->pull_request_url);
+    }
+
+    /**
+     * What the check says for the row's head now, or null when it says nothing. A head that no review covered keeps no check
+     * (a required check stays pending) whatever the status says, unless a review of it runs.
+     *
+     * @return array{key: string, status: 'in_progress'|'completed', conclusion: ?string, title: string, summary: string}|null
+     */
+    private static function checkOf(ThreadRepository $row): ?array
+    {
+        $review = app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;
+        $key = ReviewStatusData::for($row, $review)['key'];
+
+        if ($review === null || in_array($key, ReviewWording::CHECK_SILENT, true)) {
+            return null;
+        }
+
+        $isClean = $review['findings']['open'] === 0 && $review['counts']['questions'] === 0 && $review['state'] !== 'deep_failed';
+        $check = ReviewWording::checkFor($key, $isClean);
+
+        // Only a running review ends the check of a head nobody reviewed; any other status would leave it hanging or passed.
+        if ($review['reviewedSha'] !== $row->pull_request_head_sha && $key !== 'reviewing') {
+            return null;
+        }
+
+        return ['key' => $key, ...$check];
     }
 
     public function uniqueId(): string
@@ -65,13 +93,13 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
-        $key = ReviewStatusData::for($row)['key'];
+        $check = self::checkOf($row);
 
-        if (in_array($key, ReviewWording::CHECK_SILENT, true)) {
+        if ($check === null) {
             return;
         }
 
-        $check = ReviewWording::checkFor($key);
+        $key = $check['key'];
         $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->first();
         $changes = array_filter([
             'status' => $check['status'],

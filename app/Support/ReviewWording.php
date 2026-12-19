@@ -266,11 +266,11 @@ final class ReviewWording
 
     /**
      * The check for a review status key: the same status as every other surface, with no counts, times or "you". The
-     * conclusion is `success` or `neutral`, never a failure, so Yak's open findings do not block a merge.
+     * conclusion is `success` only for a clean review (`$isClean`: no finding or question open, the deep review did not fail), else `neutral`, never a failure, so Yak's open findings do not block a merge.
      *
      * @return array{status: 'in_progress'|'completed', conclusion: ?string, title: string, summary: string}
      */
-    public static function checkFor(string $key): array
+    public static function checkFor(string $key, bool $isClean = true): array
     {
         [$status, $conclusion, $title] = match ($key) {
             'reviewing' => ['in_progress', null, 'Reviewing'],
@@ -278,8 +278,8 @@ final class ReviewWording
             'fixing' => ['in_progress', null, 'Fixing the review feedback'],
             'checking' => ['in_progress', null, 'Checking the fixes'],
             'deep_waiting' => ['in_progress', null, 'Deep review waits'],
-            'ready' => ['completed', 'success', 'Ready to merge'],
-            'reviewed' => ['completed', 'success', 'Reviewed'],
+            'ready' => ['completed', $isClean ? 'success' : 'neutral', 'Ready to merge'],
+            'reviewed' => ['completed', $isClean ? 'success' : 'neutral', 'Reviewed'],
             'paused' => ['completed', 'neutral', 'Paused at the usage limit'],
             'failed' => ['completed', 'neutral', 'The review did not finish'],
             'needs_you', 'reply', 'blocked' => ['completed', 'neutral', 'Waiting for a person'],

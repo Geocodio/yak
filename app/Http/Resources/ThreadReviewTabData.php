@@ -97,7 +97,7 @@ final class ThreadReviewTabData
         $plan = ReviewAddressItem::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openItems($thread))->where('source', 'teammate')->groupBy(fn (array $item): string => $item['pr']['url']);
-        $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy('pull_request_url');
+        $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
         return array_map(fn (array $row): array => self::tab(
             $row,
@@ -107,7 +107,7 @@ final class ThreadReviewTabData
             $plan->get($row['pullRequest']['url'], new Collection)->keyBy('item_key'),
             $card,
             $openTeammateItems->get($row['pullRequest']['url'], new Collection),
-            $repositoryRows->get($row['pullRequest']['url']),
+            $repositoryRows->get($row['pullRequest']['url'] . '|' . $row['threadId']),
             $viewer,
             $ratings,
             $isAddressing,

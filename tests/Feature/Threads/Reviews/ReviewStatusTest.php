@@ -16,6 +16,7 @@ use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Support\ReviewWording;
@@ -227,6 +228,48 @@ it('updates the same check run when the status changes on the same head', functi
     (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
 
     Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/77') && $request['status'] === 'in_progress');
+});
+
+it('posts no check for a head nobody reviewed, even when the loop stopped', function (): void {
+    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => str_repeat('b', 40)]);
+    addressFinding($this->review, 'must_fix');
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
+
+    UpdateReviewCheckJob::dispatchWhenChanged(($this->row)());
+    Queue::assertNotPushed(UpdateReviewCheckJob::class);
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+
+    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'check-runs'));
+});
+
+it('passes the check only for a clean review', function (): void {
+    $check = ReviewWording::checkFor('reviewed', false);
+
+    expect($check['conclusion'])->toBe('neutral')
+        ->and(ReviewWording::checkFor('ready', true)['conclusion'])->toBe('success');
+
+    ($this->row)()->update(['ci_status' => 'passing']);
+    addressFinding($this->review, 'should_fix');
+    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response(['id' => 1])]);
+    (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class));
+
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'check-runs') && $request->data()['conclusion'] === 'neutral');
+});
+
+it('reads the status from the row of the thread that holds the pull request', function (): void {
+    $other = Thread::factory()->create(['repo' => 'acme/app', 'visibility' => 'private']);
+    ($this->row)()->newQuery()->whereKey(($this->row)()->id)->update(['id' => 99]);
+    ThreadRepository::factory()->for($other)->changes()->withPullRequest(214)->create(['repo' => 'acme/app', 'pull_request_url' => $this->url, 'review_stopped_for' => 'rounds', 'pull_request_head_sha' => 'a41c9e2000000000000000000000000000000000']);
+    addressFinding($this->review, 'must_fix');
+
+    $reviews = ThreadReviewsData::for($this->thread, $this->jane);
+
+    expect($reviews['pullRequests'][0]['status']['key'])->toBe('fixing')
+        ->and($reviews['tabs'][0]['status']['key'])->toBe('fixing');
 });
 
 function reviewStep(string $itemKey): array

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\RepositoryRole;
 use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -109,7 +110,7 @@ final class ThreadReviewsData
         }
 
         $urls = array_map(fn (array $row): string => $row['pullRequest']['url'], $rows);
-        $pullRequestRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->unique('pull_request_url')->keyBy('pull_request_url');
+        $pullRequestRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->where('role', '!=', RepositoryRole::Context->value)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
         $repositories = Repository::query()->whereIn('slug', array_unique(array_map(fn (array $row): string => $row['pullRequest']['repo'], $rows)))->get()->keyBy('slug');
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $allFindings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
@@ -128,7 +129,7 @@ final class ThreadReviewsData
 
         foreach ($rows as $row) {
             $url = $row['pullRequest']['url'];
-            $pullRequestRow = $pullRequestRows->get($url);
+            $pullRequestRow = $pullRequestRows->get($url . '|' . $row['threadId']);
 
             if ($pullRequestRow === null) {
                 continue;
