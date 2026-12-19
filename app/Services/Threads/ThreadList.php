@@ -817,7 +817,8 @@ class ThreadList
     }
 
     /**
-     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search.
+     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search. A search that
+     * is a pull request number, such as `695` or `#695`, also keeps the threads with a pull request of that number.
      *
      * @param  Builder<Thread>  $query
      */
@@ -825,14 +826,20 @@ class ThreadList
     {
         $pattern = self::likePattern($search);
         $like = 'lower(threads.title) like ? escape \'' . self::LIKE_ESCAPE . '\'';
+        $number = preg_match('/^#?(\d{1,9})$/', $search, $matches) === 1 ? (int) $matches[1] : null;
+        $numberedThreads = ThreadRepository::query()
+            ->where('pull_request_number', $number)
+            ->where('role', '!=', RepositoryRole::Context->value)
+            ->select('thread_id');
 
-        $query->where(function (Builder $query) use ($user, $status, $pattern, $like): void {
+        $query->where(function (Builder $query) use ($user, $status, $pattern, $like, $number, $numberedThreads): void {
             $query->whereRaw($like, [$pattern])
+                ->when($number !== null, fn (Builder $roots) => $roots->orWhereIn('threads.id', $numberedThreads))
                 ->orWhereIn('threads.id', app(ThreadAccess::class)
                     ->scopeVisibleTo(Thread::query()->withoutGlobalScope(VisibleThreadScope::class), $user)
                     ->whereNotNull('threads.parent_thread_id')
                     ->when($status !== null, fn (Builder $children) => $children->where('threads.status', $status))
-                    ->whereRaw($like, [$pattern])
+                    ->where(fn (Builder $children) => $children->whereRaw($like, [$pattern])->when($number !== null, fn (Builder $numbered) => $numbered->orWhereIn('threads.id', $numberedThreads)))
                     ->select('threads.parent_thread_id'));
         });
     }
