@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-export const run = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const run = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: run.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ run.definition = {
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-run.url = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+run.url = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { account: args }
     }
@@ -52,7 +52,7 @@ run.url = (args: { account: number | { id: number } } | [account: number | { id:
 * @see app/Http/Controllers/Settings/ClaudeAccountRouteController.php:61
 * @route '/settings/claude-accounts/{account}/stopped-reviews'
 */
-run.post = (args: { account: number | { id: number } } | [account: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+run.post = (args: { account: string | number | { id: string | number } } | [account: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: run.url(args, options),
     method: 'post',
 })

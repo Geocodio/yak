@@ -6,8 +6,10 @@ use App\Models\AutomationVersion;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     Queue::fake();
@@ -212,6 +214,6 @@ it('backfills version 1, the repositories and the consent', function () {
 it('refuses to turn on an automation that starts on events without any event to start on', function () {
     $automation = Automation::factory()->create(['created_by_user_id' => $this->owner->id, 'trigger' => 'event', 'event_trigger' => ['kinds' => [], 'batch' => 'day']]);
 
-    expect(fn () => app(App\Services\Automations\AutomationSwitch::class)->assertReady($automation, $this->owner))
-        ->toThrow(Illuminate\Validation\ValidationException::class, 'Pick at least one thing that starts it.');
+    expect(fn () => app(AutomationSwitch::class)->assertReady($automation, $this->owner))
+        ->toThrow(ValidationException::class, 'Pick at least one thing that starts it.');
 });
