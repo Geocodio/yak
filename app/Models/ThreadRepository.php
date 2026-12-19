@@ -266,6 +266,11 @@ class ThreadRepository extends Model
             'deletions' => null,
             'changed_files' => null,
             'ci_retry_count' => 0,
+            'review_rounds' => null,
+            'review_stopped_for' => null,
+            'review_notified_for' => null,
+            'review_bypass' => null,
+            'review_acted_at' => null,
         ]);
     }
 

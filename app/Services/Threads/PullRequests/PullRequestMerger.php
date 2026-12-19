@@ -107,7 +107,6 @@ class PullRequestMerger
 
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
-        $this->stopFixTurn($row, $user);
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
@@ -117,6 +116,8 @@ class PullRequestMerger
                 : $this->result($row, 'refused', ['reason' => $merge['message'] ?? 'GitHub refused the merge.', 'method' => $method]);
         }
 
+        // Only now: a merge GitHub refuses leaves Yak's work going.
+        rescue(fn () => $this->stopFixTurn($row, $user));
         $user->forceFill(['last_merge_method' => $method])->save();
 
         if ($row->pull_request_url !== null) {

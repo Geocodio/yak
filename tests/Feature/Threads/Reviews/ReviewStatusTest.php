@@ -297,7 +297,26 @@ it('reads the status from the row of the thread that holds the pull request', fu
         ->and($reviews['tabs'][0]['status']['key'])->toBe('fixing');
 });
 
-function reviewStep(string $itemKey): array
-{
-    return ['id' => 's1', 'itemKey' => $itemKey, 'findingId' => null, 'question' => 'Which name?', 'options' => [], 'removedReason' => null, 'sentAt' => null, 'answer' => null];
-}
+it('counts an item as stuck only while its last word is held', function (Closure $settle): void {
+    $finding = addressFinding($this->review, 'must_fix');
+    $plan = fn (string $status) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed])->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => $status]);
+    $plan('held');
+    expect(($this->status)()['counts']['stuck'])->toBe(1);
+
+    $settle($plan, $finding);
+
+    expect(($this->status)()['counts']['stuck'])->toBe(0);
+})->with([
+    'dismissed' => [fn (Closure $plan, $finding) => $plan('wont_fix')],
+    'found fixed later' => [fn (Closure $plan, $finding) => $finding->update(['resolution_status' => 'fixed'])],
+]);
+
+it('offers the start on a pull request from before the loop that Yak did not open', function (): void {
+    addressFinding($this->review, 'must_fix');
+    ($this->row)()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null])->saveQuietly();
+
+    expect(($this->status)())->toMatchArray(['key' => 'blocked', 'reason' => null]);
+
+    ($this->row)()->update(['review_acted_at' => now()]);
+    expect(($this->status)()['key'])->toBe('fixing');
+});

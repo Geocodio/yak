@@ -6,13 +6,16 @@ use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Events\TurnCompleted;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\FinishFixTurnJob;
+use App\Listeners\DispatchAfterTurnWork;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\ReviewItems;
 use App\Models\ClaudeAccount;
@@ -77,11 +80,11 @@ beforeEach(function (): void {
 /**
  * @param  array<string, mixed>  $pullRequest
  */
-function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null): void
+function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null, string $status = 'ahead'): void
 {
     test()->pullRequestAfter = ['number' => 214, 'state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest];
     Http::fake([
-        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
+        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => $status, 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
     ]);
 }
 
@@ -262,8 +265,8 @@ it('stores no pushed commits when another turn started since, or the sandbox hel
     'other work' => [fn ($test) => ($test->row)()->update(['review_fix_is_clean' => false])],
 ]);
 
-it('knows at the start whether the sandbox holds only what GitHub has', function (string $output, bool $isClean): void {
-    ($this->row)()->update(['pull_request_opened_by_yak' => false, 'review_fix_run_id' => null, 'review_fix_is_clean' => null]);
+it('knows at the start whether the sandbox holds only what GitHub has', function (string $output, bool $isClean, bool $isOpenedByYak): void {
+    ($this->row)()->update(['pull_request_opened_by_yak' => $isOpenedByYak, 'review_fix_run_id' => null, 'review_fix_is_clean' => null]);
     $this->run->update(['turn_state' => TurnState::Completed]);
     $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
     $this->mock(SandboxManager::class)->shouldReceive('exec')->once()->andReturn(new FakeProcessResult(output: $output));
@@ -274,7 +277,7 @@ it('knows at the start whether the sandbox holds only what GitHub has', function
     'clean' => [FIX_BEFORE . "\n", true],
     'uncommitted work' => [FIX_BEFORE . "\n M app/Exports/UsageCsv.php\n", false],
     'an unpushed commit' => [FIX_AFTER . "\n", false],
-]);
+])->with(['opened by a person' => [false], 'opened by Yak' => [true]]);
 
 /** A card with one answered step, sent while the fix turn of the scenario runs. */
 /** @param array<string, mixed> $answer */
@@ -458,6 +461,7 @@ it('stores no pushed commits when a person may have steered the turn or a commit
 })->with([
     'a thread comment came along' => [fn ($test) => ThreadComment::factory()->create(['thread_id' => $test->thread->id, 'delivered_task_run_id' => $test->run->id])],
     'a note came along' => [fn ($test) => ThreadTurnMessage::query()->create(['task_run_id' => $test->run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => 'sent', 'text' => 'Also rename it', 'pending_steering_message_id' => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Also rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])->id])],
+    'a prompt that is not Yak\'s own' => [fn ($test) => ThreadTurnMessage::query()->where('task_run_id', $test->run->id)->where('kind', TurnMessageKind::Prompt)->update(['source' => 'slack'])],
     'an older commit' => [fn ($test) => null, '2020-01-01T00:00:00Z'],
 ]);
 
@@ -480,4 +484,84 @@ it('lifts the stop of the answered pull request only', function (): void {
 
     expect(($this->row)()->review_stopped_for)->toBeNull()
         ->and(ThreadRepository::query()->where('pull_request_number', 215)->sole())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
+});
+
+it('stores no pushed commits when the branch was rewritten during the turn', function (): void {
+    fakeGitHubAfterFixTurn(status: 'diverged');
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('finishes a fix turn that was stopped at once', function (TurnState $state): void {
+    $this->run->update(['turn_state' => $state, 'finished_at' => now()]);
+
+    app(DispatchAfterTurnWork::class)->handle(new TurnCompleted($this->run->refresh()));
+
+    Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
+})->with([TurnState::Interrupted, TurnState::StoppedByGuard]);
+
+it('keeps a pressed revert on the plan when a teammate writes during the turn', function (): void {
+    $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    $revert = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$settled->id}", 'request' => 'revert', 'status' => 'queued']);
+
+    app(ReviewAddressItems::class)->syncPlan($this->thread, $this->run, [], [$this->url]);
+
+    expect($revert->refresh()->status)->toBe('queued')->and($this->item->refresh()->status)->toBe('withdrawn');
+});
+
+it('does not stop when the turn ended early for a person\'s message', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    app(ReviewFixTurn::class)->askToFinish($this->thread->refresh(), $this->run);
+
+    endFixTurn($this);
+
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull();
+});
+
+it('gives back what a person pressed when the turn ended before it got to it', function (Closure $end): void {
+    $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    $revert = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$settled->id}", 'request' => 'revert', 'status' => 'queued']);
+
+    $end($this);
+
+    expect($revert->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+})->with([
+    'for a message' => [function ($test): void {
+        app(ReviewFixTurn::class)->askToFinish($test->thread->refresh(), $test->run);
+        endFixTurn($test);
+    }],
+    'stopped' => [fn ($test) => endFixTurn($test, TurnState::Interrupted)],
+]);
+
+it('keeps the other options of a choice a person switched', function (): void {
+    $options = fn (string ...$labels): array => array_map(fn (string $label): array => ['label' => $label, 'description' => "About {$label}"], $labels);
+    $this->run->update(['turn_state' => TurnState::Running]);
+    $this->item->update(['choice' => ['label' => 'Stream', 'reason' => 'Less memory', 'options' => $options('Chunk', 'Queue')]]);
+
+    $item = app(ReviewAddressItems::class)->mark($this->thread, $this->item->item_key, 'fixed', FIX_AFTER, null, false, ['label' => 'Chunk']);
+
+    expect($item->choice['label'])->toBe('Chunk')->and(array_column($item->choice['options'], 'label'))->toBe(['Stream', 'Queue']);
+});
+
+it('never approves a push of a turn that ended early on a fix the author asked for, and gives the press back', function (): void {
+    fakeGitHubAfterFixTurn();
+    ($this->row)()->update(['pull_request_author_login' => 'priya', 'pull_request_opened_by_yak' => false, 'review_fix_is_clean' => true]);
+    $pressed = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'thread:77', 'source' => 'teammate', 'comment_authors' => ['Priya'], 'request' => 'fix', 'status' => 'fixing']);
+    app(ReviewFixTurn::class)->askToFinish($this->thread->refresh(), $this->run);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->where('task_run_id', $this->run->id)->sole()->pushed_shas)->toBeNull()
+        ->and($pressed->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+});
+
+it('waits for Continue when the fix turn hit the usage limit', function (): void {
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit]);
+
+    endFixTurn($this, TurnState::Failed);
+
+    expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
 });

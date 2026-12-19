@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\ReviewFailureKind;
 use App\Models\PrReviewFinding;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
@@ -70,7 +69,6 @@ final class ReviewStatusData
         $counts = self::counts($row, $review, $items);
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
-        $isUsageLimit = ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value;
         $reason = $next['reason'];
         $make = fn (string $key, ?string $at = null, ?string $why = null) => self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
 
@@ -83,6 +81,11 @@ final class ReviewStatusData
             };
         }
 
+        // Nobody starts these by themselves, so the page offers the start instead of saying that Yak works.
+        if (in_array($next['step'], ['fix', 'review'], true) && ReviewLoop::isHeldBacklog($row)) {
+            return self::settled($row, $review, $counts, null);
+        }
+
         if ($next['step'] === 'review' || ($next['step'] === 'wait' && $reason === 'review_running')) {
             return $make('reviewing');
         }
@@ -91,7 +94,8 @@ final class ReviewStatusData
             $special = match ($reason) {
                 'conflicts' => $make('resolving'),
                 'finishing' => $make('checking'),
-                'turn_running' => $thread !== null && ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread)) ? $make('fixing') : null,
+                // Open findings are fixed after a person's turn too, so a waiting merge must not read them as settled.
+                'turn_running' => $thread !== null && (ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread)) || ($items !== [] && ! ReviewLoop::isHeldBacklog($row))) ? $make('fixing') : null,
                 'request_waits' => $make('fixing', why: 'After your message'),
                 'busy' => $make('fixing'),
                 'question' => $hasOpenQuestion ? $make('needs_you') : $make('blocked', why: self::BLOCKED_REASONS['question']),
@@ -108,8 +112,9 @@ final class ReviewStatusData
             return $make('fixing');
         }
 
-        if ($review['state'] === 'failed' || ($review['state'] === 'deep_failed' && $isUsageLimit)) {
-            return $make($isUsageLimit ? 'paused' : 'failed', $isUsageLimit ? $resetsAt : null);
+        // A stop was handled above, so there is nothing to continue: a failed review can only be asked for again.
+        if ($review['state'] === 'failed') {
+            return $make('failed');
         }
 
         return self::settled($row, $review, $counts, $next['at']?->toIso8601String());
@@ -141,7 +146,7 @@ final class ReviewStatusData
         };
 
         if ($key !== null) {
-            return self::make($key, $counts, $at);
+            return self::make($key, $counts, $at, hasOpenQuestion: $counts['questions'] > 0);
         }
 
         $blockers = self::blockers($row, $review);
@@ -216,12 +221,26 @@ final class ReviewStatusData
             'done' => $own->whereIn('status', self::SETTLED)->count(),
             'total' => $own->count() ?: max(0, count($items) - $questions),
             'questions' => $questions,
-            'stuck' => $plan->where('status', 'held')->count() + ($isStopped ? count($items) : 0),
+            'stuck' => self::heldItems($url) + ($isStopped ? count($items) : 0),
             'replies' => $plan->where('reply_status', 'ready')->count(),
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => (int) $row->review_rounds,
         ];
+    }
+
+    /**
+     * Items whose last word is that the fix did not work: not settled or taken off since, and not of a finding that a
+     * later review found fixed.
+     */
+    private static function heldItems(string $url): int
+    {
+        $held = ReviewAddressItem::query()->whereIn('id', ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)'))
+            ->where('status', 'held')->whereNull('taken_off_by_user_id')->get();
+        $findingIds = $held->where('kind', ReviewAddressItem::KIND_FINDING)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
+        $resolved = $findingIds->isEmpty() ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->count();
+
+        return $held->count() - $resolved;
     }
 
     /**

@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
 use App\Enums\TaskMode;
+use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Models\Repository;
@@ -17,11 +18,13 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\ThreadReviews;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The end of a fix turn, read by the server and not trusted to the agent: the commits the turn pushed (from GitHub,
@@ -58,9 +61,26 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
         foreach (ThreadRepository::query()->where('thread_id', $thread->id)->where('review_fix_run_id', $run->id)->get() as $row) {
             $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row);
-            ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
+            // Last and together: who asked for the fixes is read from the items of the run, also when the job is tried again.
+            DB::transaction(function () use ($run, $row): void {
+                $this->releasePresses($run, $row);
+                ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
+            });
             AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
         }
+    }
+
+    /**
+     * A turn that ended before it got to what a person pressed gives it back, so the next fix turn takes it up.
+     */
+    private function releasePresses(TaskRun $run, ThreadRepository $row): void
+    {
+        if ($run->turn_state === TurnState::Completed && ! $run->endedInError() && ! ReviewFixTurn::wasAskedToFinish($run)) {
+            return;
+        }
+
+        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
+            ->whereIn('status', ['queued', 'fixing'])->update(['task_run_id' => null, 'status' => 'queued']);
     }
 
     private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): void
@@ -72,7 +92,8 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
-            $row->forceFill(['review_stopped_for' => 'failed'])->save();
+            // A usage limit waits for Continue, also when a person writes to the thread before that.
+            $row->forceFill(['review_stopped_for' => $thread->blocked_reason === ThreadBlockReason::UsageLimit ? 'usage_limit' : 'failed'])->save();
 
             return;
         }
@@ -93,6 +114,11 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         // Without a push nothing was fixed, whatever the plan says. An item that waits on a question is the person's.
         $hasOpenItems = $items->whereIn('status', ['queued', 'fixing', 'fixed'])->isNotEmpty();
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
+
+        if (! $hasPushed && $hasOpenItems && ReviewFixTurn::wasAskedToFinish($run)) {
+            // The loop takes the items up again after the person's message.
+            return;
+        }
 
         if (! $hasPushed && $hasOpenItems) {
             $row->forceFill(['review_stopped_for' => 'no_push'])->save();

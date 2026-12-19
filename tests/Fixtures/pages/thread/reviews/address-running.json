@@ -713,7 +713,7 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": true
                     }
                 }
             ],
@@ -1445,7 +1445,7 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": true
                     }
                 }
             ]

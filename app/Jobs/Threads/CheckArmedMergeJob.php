@@ -135,9 +135,9 @@ class CheckArmedMergeJob implements ShouldQueue
 
         // Yak still works on the review, or a person must answer or act: the merge waits for it. Where Yak reviews
         // nothing, a person who only wants to be told waits for the checks alone.
-        $settled = ['ready', 'reviewed', ...($armed->tells_only ? ['off', 'skipped'] : [])];
+        $isUnreviewed = $reviewStatus !== null && $reviewStatus['at'] === null && in_array($reviewStatus['key'], ['off', 'skipped', 'not_reviewed', 'unreviewed_commits'], true);
 
-        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], $settled, true)) {
+        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], ['ready', 'reviewed'], true) && ! ($armed->tells_only && $isUnreviewed)) {
             return;
         }
 
@@ -193,7 +193,8 @@ class CheckArmedMergeJob implements ShouldQueue
     }
 
     /**
-     * Whether Yak's review loop is part of this merge: it works on the pull request now, a person must answer it, or a
+     * Whether Yak's review loop is part of this merge: it works on the pull request now, it will review the new commits
+     * after the quiet time, a person must answer it, or a
      * fix turn pushed since the merge was armed. Once it is, it stays so: a fix turn that fails or stops must not let
      * the merge through. Without a loop only the checks and GitHub's rules count.
      */
@@ -204,7 +205,7 @@ class CheckArmedMergeJob implements ShouldQueue
         }
 
         $status = ReviewStatusData::for($row);
-        $isPart = $status['tone'] === 'work' || $status['hasOpenQuestion'] || ReviewAddressRound::query()->where('pr_url', $row->pull_request_url)->where('created_at', '>=', $armed->armed_at->startOfSecond())->exists();
+        $isPart = $status['tone'] === 'work' || ($status['key'] === 'unreviewed_commits' && $status['at'] !== null) || $status['hasOpenQuestion'] || ReviewAddressRound::query()->where('pr_url', $row->pull_request_url)->where('created_at', '>=', $armed->armed_at->startOfSecond())->exists();
 
         if ($isPart) {
             $armed->forceFill(['waits_for_review' => true])->save();

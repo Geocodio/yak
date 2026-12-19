@@ -152,6 +152,18 @@ class ReviewLoop
         return $next['step'] === 'stop' && $next['reason'] === 'usage_limit' && $this->blockedBecause($thread) === 'usage_limit';
     }
 
+    /** Nothing happened on the pull request since the loop exists: its head never moved, no round, no person. */
+    public static function isBacklog(ThreadRepository $row): bool
+    {
+        return $row->pull_request_head_moved_at === null && $row->review_rounds === null && $row->review_acted_at === null;
+    }
+
+    /** A backlog pull request that Yak did not open: only a person starts it. */
+    public static function isHeldBacklog(ThreadRepository $row): bool
+    {
+        return self::isBacklog($row) && ! $row->pull_request_opened_by_yak;
+    }
+
     /**
      * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
      * items count; without an owner the first open thread's row stands in.
@@ -359,8 +371,11 @@ class ReviewLoop
 
         $isPersonsTurn = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->whereNotNull('author_user_id')->exists();
 
+        // A message that the thread resumes after a usage limit is no Continue either.
+        $limited = ThreadRepository::query()->where('thread_id', $thread->id)->where('review_stopped_for', 'usage_limit')->pluck('pull_request_url')->all();
+
         foreach ($urls as $url) {
-            $isPersonsTurn && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
+            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
         }
     }
 
@@ -373,6 +388,7 @@ class ReviewLoop
         }
 
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $this->liftSettledStop($row);
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
@@ -389,11 +405,28 @@ class ReviewLoop
             return null;
         }
 
+        if (self::isHeldBacklog($row)) {
+            return null;
+        }
+
         return match ($next['step']) {
             'fix' => $this->startFix($row, $thread),
             'review' => $this->startReviewOf($row),
             default => null,
         };
+    }
+
+    /**
+     * A review of the head that leaves nothing to fix ends a stop: there is nothing left for a person to do.
+     */
+    private function liftSettledStop(ThreadRepository $row): void
+    {
+        if ($row->review_stopped_for === null || $this->hasFailedReview((string) $row->pull_request_url)
+            || $this->lastReview((string) $row->pull_request_url)?->commit_sha_reviewed !== $row->pull_request_head_sha || $this->itemsToFix($row) !== []) {
+            return;
+        }
+
+        $row->forceFill(['review_stopped_for' => null, 'review_notified_for' => null])->save();
     }
 
     private function startFix(ThreadRepository $row, ?Thread $thread): ?string
@@ -578,7 +611,9 @@ class ReviewLoop
             return [];
         }
 
-        $left = ReviewAddressItem::query()->where('pr_url', $url)->where(fn ($query) => $query
+        // The last word on an item counts: an older row must not hide a finding that is open again.
+        $latest = ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)');
+        $left = ReviewAddressItem::query()->whereIn('id', $latest)->where(fn ($query) => $query
             ->whereNotNull('taken_off_by_user_id')
             ->orWhere(fn ($settled) => $settled->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', self::SETTLED_FINDING))
             ->orWhereIn('status', ['skipped', 'held']))->pluck('item_key')->all();

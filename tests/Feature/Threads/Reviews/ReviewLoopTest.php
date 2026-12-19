@@ -8,6 +8,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ReviewStatusData;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
@@ -395,3 +396,57 @@ it('starts the count again for a teammate and leaves the stop of a person', func
 
     expect(($this->row)())->review_rounds->toBeNull()->review_stopped_for->toBe($left);
 })->with([['rounds', null], ['person', 'person']]);
+
+it('lifts a stop once a review of the head leaves nothing to fix', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'failed']);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('failed');
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBeNull();
+});
+
+it('keeps the stop of the usage limit when the thread resumes a message of a person', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'usage_limit']);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Rename it', 'author_user_id' => $this->jane->id]);
+
+    ($this->loop)()->afterTurn($this->thread->refresh(), $run);
+
+    expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
+});
+
+it('takes up a finding that is open again although an older row held it', function (): void {
+    foreach (['held', 'fixed'] as $status) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()])->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'status' => $status]);
+    }
+
+    expect(array_column(($this->loop)()->itemsToFix(($this->row)()), 'key'))->toBe(["finding:{$this->finding->id}"]);
+});
+
+it('keeps a waiting merge waiting while a person\'s turn runs and findings are open', function (): void {
+    TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running', 'finished_at' => null]);
+
+    expect(($this->loop)()->nextStep(($this->row)())['reason'])->toBe('turn_running')
+        ->and(ReviewStatusData::for(($this->row)()))->toMatchArray(['key' => 'fixing', 'tone' => 'work']);
+});
+
+it('starts nothing by itself on an older pull request that Yak did not open', function (): void {
+    Http::fake();
+    ($this->row)()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null])->saveQuietly();
+
+    expect(($this->loop)()->nextStep(($this->row)())['step'])->toBe('fix')
+        ->and(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(TaskRun::query()->where('thread_id', $this->thread->id)->whereNull('finished_at')->exists())->toBeFalse();
+    Http::assertNothingSent();
+});
+
+it('leaves the stop of a pull request behind with it', function (): void {
+    $row = ($this->row)();
+    $row->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+
+    (new ReflectionMethod($row, 'leavePullRequest'))->invoke($row);
+
+    expect($row)->review_stopped_for->toBeNull()->review_rounds->toBeNull();
+});

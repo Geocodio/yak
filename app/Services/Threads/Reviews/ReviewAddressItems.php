@@ -84,7 +84,7 @@ class ReviewAddressItems
 
     /**
      * Writes the items into the plan of the running turn. Rows already there keep what Yak decided; an item that is no
-     * longer open before it settled leaves the plan as withdrawn.
+     * longer open before it settled leaves the plan as withdrawn, unless a person pressed it: a revert is of a settled item.
      *
      * @param  list<ReviewItem>  $items
      * @param  list<string>|null  $pullRequestUrls  the pull requests the items were read for; null for all of them
@@ -121,7 +121,7 @@ class ReviewAddressItems
         $this->rememberAuthors($run, $items);
         $openKeys = array_column($items, 'key');
         $existing
-            ->filter(fn (ReviewAddressItem $row): bool => in_array($row->status, ReviewAddressItem::OPEN_STATUSES, true) && ! in_array($row->item_key, $openKeys, true) && ($pullRequestUrls === null || in_array($row->pr_url, $pullRequestUrls, true)))
+            ->filter(fn (ReviewAddressItem $row): bool => $row->request === null && in_array($row->status, ReviewAddressItem::OPEN_STATUSES, true) && ! in_array($row->item_key, $openKeys, true) && ($pullRequestUrls === null || in_array($row->pr_url, $pullRequestUrls, true)))
             ->each(function (ReviewAddressItem $row) use ($thread, $withdrawnReason): void {
                 $row->update(['status' => 'withdrawn', 'why' => $row->why ?? 'No longer open.']);
                 app(ReviewQuestionCards::class)->removeFor($thread, $row->item_key, $withdrawnReason);
@@ -193,11 +193,30 @@ class ReviewAddressItems
             'sha' => $sha ?? $item->sha,
             'why' => $why === null || trim($why) === '' ? $item->why : Str::limit(trim($why), 290),
             'as_suggested' => $status === 'fixed' && $asSuggested,
-            'choice' => self::choice($choice) ?? $item->choice,
+            'choice' => self::keepOptions(self::choice($choice), $item->choice) ?? $item->choice,
         ]);
         ThreadPageRevision::bump($thread->id);
 
         return $item;
+    }
+
+    /**
+     * A switched choice that names only its label keeps the options it had, with the earlier pick among them, so a
+     * person can switch back.
+     *
+     * @param  array{label: string, reason: string, options: list<array{label: string, description: string}>}|null  $choice
+     * @param  array{label: string, reason: string, options: list<array{label: string, description: string}>}|null  $earlier
+     * @return array{label: string, reason: string, options: list<array{label: string, description: string}>}|null
+     */
+    private static function keepOptions(?array $choice, ?array $earlier): ?array
+    {
+        if ($choice === null || $earlier === null || $choice['options'] !== []) {
+            return $choice;
+        }
+
+        $options = [['label' => $earlier['label'], 'description' => $earlier['reason']], ...$earlier['options']];
+
+        return [...$choice, 'options' => array_values(array_filter($options, fn (array $option): bool => $option['label'] !== $choice['label']))];
     }
 
     /**
