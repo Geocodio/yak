@@ -19,6 +19,7 @@ use App\Models\TaskRun;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadAgents;
 use App\Services\Threads\ThreadSandbox;
 
@@ -88,6 +89,11 @@ class DispatchAfterTurnWork
 
         // A turn that was stopped has no finisher to ask what its stack does next.
         if (in_array($run->turn_state, [TurnState::StoppedByGuard, TurnState::Interrupted], true)) {
+            // The review loop stops with its fix turn, and the page says so at once.
+            if ($run->thread !== null && ReviewLoop::isFixTurn($run)) {
+                rescue(fn () => app(ReviewLoop::class)->afterTurn($run->thread, $run));
+            }
+
             app(StackProgress::class)->check($run->thread_id);
 
             return;

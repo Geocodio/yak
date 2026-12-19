@@ -83,6 +83,11 @@ final class ReviewStatusData
             };
         }
 
+        // Nobody starts these by themselves, so the page offers the start instead of saying that Yak works.
+        if (in_array($next['step'], ['fix', 'review'], true) && ReviewLoop::isBacklog($row) && ! $row->pull_request_opened_by_yak) {
+            return self::settled($row, $review, $counts, null);
+        }
+
         if ($next['step'] === 'review' || ($next['step'] === 'wait' && $reason === 'review_running')) {
             return $make('reviewing');
         }
@@ -141,7 +146,7 @@ final class ReviewStatusData
         };
 
         if ($key !== null) {
-            return self::make($key, $counts, $at);
+            return self::make($key, $counts, $at, hasOpenQuestion: $counts['questions'] > 0);
         }
 
         $blockers = self::blockers($row, $review);
@@ -212,12 +217,26 @@ final class ReviewStatusData
             'done' => $own->whereIn('status', self::SETTLED)->count(),
             'total' => $own->count() ?: max(0, count($items) - $questions),
             'questions' => $questions,
-            'stuck' => $plan->where('status', 'held')->count() + ($isStopped ? count($items) : 0),
+            'stuck' => self::heldItems($url) + ($isStopped ? count($items) : 0),
             'replies' => $plan->where('reply_status', 'ready')->count(),
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => (int) $row->review_rounds,
         ];
+    }
+
+    /**
+     * Items whose last word is that the fix did not work: not settled or taken off since, and not of a finding that a
+     * later review found fixed.
+     */
+    private static function heldItems(string $url): int
+    {
+        $held = ReviewAddressItem::query()->whereIn('id', ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)'))
+            ->where('status', 'held')->whereNull('taken_off_by_user_id')->get();
+        $findingIds = $held->where('kind', ReviewAddressItem::KIND_FINDING)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
+        $resolved = $findingIds->isEmpty() ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->count();
+
+        return $held->count() - $resolved;
     }
 
     /**

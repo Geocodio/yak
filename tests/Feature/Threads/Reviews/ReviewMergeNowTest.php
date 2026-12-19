@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Queue;
 require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
-it('stops a running fix turn before it merges, and the loop stays stopped for that person', function (): void {
+it('stops a running fix turn once GitHub has merged, and the loop stays stopped for that person', function (): void {
     Queue::fake();
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'interrupt')->byDefault();
@@ -43,5 +43,5 @@ it('stops a running fix turn before it merges, and the loop stays stopped for th
     (new MergePullRequestJob($run->id, $jane->id, $row->id, 'a41c9e2000000000000000000000000000000000', null, false))->handle();
 
     expect($run->refresh()->result['outcome'])->toBe('merged')
-        ->and($turnWhenMerged)->toBe(TurnState::Interrupted)->and($fixTurn->refresh()->stopped_by_user_id)->toBe($jane->id);
+        ->and($turnWhenMerged)->toBe(TurnState::Running)->and($fixTurn->refresh()->turn_state)->toBe(TurnState::Interrupted)->and($fixTurn->stopped_by_user_id)->toBe($jane->id);
 });

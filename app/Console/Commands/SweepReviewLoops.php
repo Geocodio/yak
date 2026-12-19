@@ -39,11 +39,8 @@ class SweepReviewLoops extends Command
 
     private const BACKLOG_RETRY_HOURS = 6;
 
-    /** Nothing happened on the pull request since the loop exists: its head never moved, no round, no person. */
-    private function isBacklog(ThreadRepository $row): bool
-    {
-        return $row->pull_request_head_moved_at === null && $row->review_rounds === null && $row->review_acted_at === null;
-    }
+    /** How often a pull request with nothing to do is looked at; events wake the loop in between. */
+    private const IDLE_MINUTES = 5;
 
     public function handle(ReviewLoop $loop): int
     {
@@ -64,10 +61,15 @@ class SweepReviewLoops extends Command
         $steps = [];
 
         foreach ($rows as $row) {
-            $steps[$row->id] = $loop->nextStep($row);
+            $idleKey = "review-loops:idle:{$row->id}:" . $row->updated_at?->getTimestamp();
+            $steps[$row->id] = Cache::has($idleKey) ? ['step' => 'none', 'reason' => null, 'at' => null] : $loop->nextStep($row);
+
+            if ($steps[$row->id]['step'] === 'none') {
+                Cache::add($idleKey, true, now()->addMinutes(self::IDLE_MINUTES));
+            }
         }
 
-        $isBacklogBusy = $rows->contains(fn (ThreadRepository $row): bool => ($this->isBacklog($row) || $row->review_rounds !== null) && $steps[$row->id]['step'] === 'wait' && in_array($steps[$row->id]['reason'], ['review_running', 'turn_running', 'finishing'], true));
+        $isBacklogBusy = $rows->contains(fn (ThreadRepository $row): bool => (ReviewLoop::isBacklog($row) || $row->review_rounds !== null) && $steps[$row->id]['step'] === 'wait' && in_array($steps[$row->id]['reason'], ['review_running', 'turn_running', 'finishing'], true));
 
         foreach ($rows as $row) {
             $step = $steps[$row->id]['step'];
@@ -81,7 +83,7 @@ class SweepReviewLoops extends Command
                 continue;
             }
 
-            if (! $this->isBacklog($row)) {
+            if (! ReviewLoop::isBacklog($row)) {
                 AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
 
                 continue;

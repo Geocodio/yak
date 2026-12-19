@@ -152,6 +152,12 @@ class ReviewLoop
         return $next['step'] === 'stop' && $next['reason'] === 'usage_limit' && $this->blockedBecause($thread) === 'usage_limit';
     }
 
+    /** Nothing happened on the pull request since the loop exists: its head never moved, no round, no person. */
+    public static function isBacklog(ThreadRepository $row): bool
+    {
+        return $row->pull_request_head_moved_at === null && $row->review_rounds === null && $row->review_acted_at === null;
+    }
+
     /**
      * The open row whose thread owns the pull request. Several threads can hold one pull request, and only the owner's
      * items count; without an owner the first open thread's row stands in.

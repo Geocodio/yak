@@ -10,9 +10,11 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\ToolSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
+use App\Events\TurnCompleted;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\FinishFixTurnJob;
+use App\Listeners\DispatchAfterTurnWork;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\ReviewItems;
 use App\Models\ClaudeAccount;
@@ -77,11 +79,11 @@ beforeEach(function (): void {
 /**
  * @param  array<string, mixed>  $pullRequest
  */
-function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null): void
+function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null, string $status = 'ahead'): void
 {
     test()->pullRequestAfter = ['number' => 214, 'state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest];
     Http::fake([
-        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
+        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => $status, 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
     ]);
 }
 
@@ -481,3 +483,20 @@ it('lifts the stop of the answered pull request only', function (): void {
     expect(($this->row)()->review_stopped_for)->toBeNull()
         ->and(ThreadRepository::query()->where('pull_request_number', 215)->sole())->review_stopped_for->toBe('rounds')->review_rounds->toBe(3);
 });
+
+it('stores no pushed commits when the branch was rewritten during the turn', function (): void {
+    fakeGitHubAfterFixTurn(status: 'diverged');
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('finishes a fix turn that was stopped at once', function (TurnState $state): void {
+    $this->run->update(['turn_state' => $state, 'finished_at' => now()]);
+
+    app(DispatchAfterTurnWork::class)->handle(new TurnCompleted($this->run->refresh()));
+
+    Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
+})->with([TurnState::Interrupted, TurnState::StoppedByGuard]);

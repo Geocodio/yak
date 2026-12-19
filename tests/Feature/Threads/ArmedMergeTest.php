@@ -18,6 +18,7 @@ use App\Models\ArmedMerge;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\ReviewAddressRound;
+use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -482,7 +483,7 @@ it('merges the head the person saw once the review is done', function () {
     expect(runArmedCheck($armed)->state)->toBe('merged');
 });
 
-it('waits while Yak works on the review and while a question is open', function () {
+it('waits while Yak works on the review', function () {
     [$world, $armed] = armedMergeWithFixes('abc123def');
     addressFinding(PrReview::query()->latest('id')->first(), 'must_fix');
     Http::fake([...armedMergeCommits(['abc123def']), 'api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
@@ -563,3 +564,23 @@ it('tells the person when the checks pass on a pull request Yak does not review'
     expect(runArmedCheck($armed))->state->toBe('cancelled')->reason->toBe('ready');
     Http::assertNotSent(isMergeCall(...));
 });
+
+it('waits while only a question is open, and while new commits wait for their review', function (Closure $arrange) {
+    [$world, $armed] = armedMergeWithFixes('abc123def');
+    ReviewAddressRound::query()->delete();
+    $arrange($world, PrReview::query()->latest('id')->first());
+    Http::fake([...armedMergeCommits(['abc123def']), 'api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+
+    expect(runArmedCheck($armed))->state->toBe('armed')->waits_for_review->toBeTrue();
+    Http::assertNotSent(isMergeCall(...));
+})->with([
+    'a question' => [function (array $world, PrReview $review): void {
+        $asked = addressFinding($review, 'should_fix', ['is_question' => true]);
+        $run = TaskRun::factory()->create(['thread_id' => $world['thread']->id, 'turn_state' => TurnState::Completed]);
+        ReviewQuestionCard::factory()->create(['thread_id' => $world['thread']->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$asked->id}")]]);
+    }],
+    'the quiet time' => [function (array $world, PrReview $review): void {
+        $review->update(['commit_sha_reviewed' => 'old000']);
+        $world['row']->forceFill(['pull_request_head_moved_at' => now()])->saveQuietly();
+    }],
+]);
