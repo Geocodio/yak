@@ -4,13 +4,16 @@ namespace App\Http\Controllers\Automations;
 
 use App\Http\Concerns\AuthorizesAutomation;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\AutomationBoard\BoardValueData;
+use App\Http\Resources\AutomationPageData;
 use App\Models\Automation;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Owner: board
+ * The page of one automation: the board, its memory, its runs and what they did. Built from the models, without an outside call;
+ * counts, the chart and the cost load after the first paint.
  */
 class AutomationPageController extends Controller
 {
@@ -18,10 +21,13 @@ class AutomationPageController extends Controller
 
     public function show(Request $request, Automation $automation): Response
     {
-        $this->authorizeRead($request, $automation);
+        $user = $this->authorizeRead($request, $automation);
 
         return Inertia::render('Automations/Show', [
-            'automation' => ['id' => $automation->public_id, 'name' => $automation->name],
+            ...AutomationPageData::for($automation, $user),
+            'counts' => Inertia::defer(fn (): array => BoardValueData::counts($automation), 'board'),
+            'value' => Inertia::defer(fn (): array => BoardValueData::value($automation), 'board'),
+            'cost' => Inertia::defer(fn (): ?array => BoardValueData::cost($automation, $user), 'board'),
         ]);
     }
 }

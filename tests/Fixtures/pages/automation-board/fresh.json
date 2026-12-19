@@ -1,0 +1,323 @@
+{
+    "component": "Automations/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "automation": {
+            "id": "ewdqa5ca",
+            "revision": "7067ced5082829b5726f907bf1505bfd7e782e61",
+            "name": "Trim CI run-time",
+            "prompt": "Find the slowest part of CI and make it faster. One idea per thread.",
+            "builtIn": null,
+            "isActive": true,
+            "isDraft": false,
+            "isPrivate": false,
+            "isMine": true,
+            "canEdit": true,
+            "pausedReason": null,
+            "createdBy": "Jane Cooper",
+            "nextRunAt": "2026-03-02T10:30:00+00:00",
+            "trigger": "time",
+            "schedule": {
+                "every": "weekday",
+                "at": "06:00"
+            },
+            "timezone": "UTC",
+            "check": null,
+            "eventTrigger": null,
+            "repositoryMode": "one",
+            "repositories": [
+                "acme/geocodio"
+            ],
+            "repositoryNotes": [],
+            "startMode": "draft",
+            "outcomes": [],
+            "steps": [],
+            "tell": [
+                {
+                    "id": 1,
+                    "name": "Jane Cooper"
+                }
+            ],
+            "allowedWrites": [],
+            "dailyLimit": 4,
+            "model": null,
+            "effort": null,
+            "version": {
+                "number": 1,
+                "count": 1
+            },
+            "setupProblem": null
+        },
+        "guardrails": {
+            "values": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 5,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "defaults": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 5,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "ceilings": {
+                "runs_per_day": 12,
+                "threads_per_run": 10,
+                "open_at_once": 15
+            },
+            "overrides": [],
+            "customized": [],
+            "prBudgets": {
+                "acme/geocodio": 5
+            }
+        },
+        "memory": {
+            "limit": 8000,
+            "repositories": [
+                "acme/geocodio"
+            ],
+            "versions": {
+                "acme/geocodio": null
+            },
+            "lockedBy": []
+        },
+        "memoryEdits": [],
+        "runs": [],
+        "drafts": [],
+        "suggestions": [],
+        "effects": [],
+        "versions": [
+            {
+                "id": 1,
+                "number": 1,
+                "at": "2026-02-11T09:30:00+00:00",
+                "by": "Jane Cooper",
+                "note": "Made from the description.",
+                "parentNumber": null,
+                "sourceRunId": null,
+                "isCurrent": true,
+                "card": {
+                    "name": "Trim CI run-time",
+                    "prompt": "Find the slowest part of CI and make it faster. One idea per thread.",
+                    "trigger": "time",
+                    "start_mode": "draft"
+                }
+            }
+        ],
+        "options": {
+            "repositories": [
+                "acme/geocodio"
+            ],
+            "people": [
+                {
+                    "id": 1,
+                    "name": "Jane Cooper"
+                }
+            ]
+        },
+        "counts": {
+            "days": 14,
+            "runs": 0,
+            "wentOn": 0,
+            "stopped": 0,
+            "started": 0,
+            "pullRequests": 0,
+            "merged": 0,
+            "open": 0,
+            "closed": 0,
+            "asked": 0,
+            "memoryRuns": 0,
+            "memoryPeople": []
+        },
+        "value": {
+            "series": [],
+            "markers": []
+        },
+        "cost": {
+            "month": null,
+            "byRun": []
+        }
+    },
+    "url": "/automations/ewdqa5ca",
+    "version": "fb20dfae22d172f78d56e359dc2dee60",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}
