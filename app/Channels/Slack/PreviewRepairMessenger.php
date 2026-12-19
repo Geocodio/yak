@@ -2,12 +2,14 @@
 
 namespace App\Channels\Slack;
 
+use App\Enums\BuiltInAutomation;
 use App\Enums\PreviewRepairVerdict;
 use App\Models\BranchDeployment;
 use App\Models\PreviewRepair;
 use App\Models\PreviewRepairDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use App\Services\PreviewRepair\PreviewRepairRecipients;
 use Illuminate\Database\Eloquent\Collection;
@@ -63,7 +65,7 @@ class PreviewRepairMessenger
 
     public function capReached(Repository $repository): void
     {
-        $this->bestEffort(fn () => $this->postToFeed(PreviewRepairBlocks::capReached($repository, PreviewFailureReporter::DAILY_CAP_PER_REPOSITORY)));
+        $this->bestEffort(fn () => $this->postToFeed(PreviewRepairBlocks::capReached($repository, app(BuiltInAutomations::class)->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', PreviewFailureReporter::DAILY_CAP_PER_REPOSITORY))));
     }
 
     public function repairPreviewFailed(BranchDeployment $deployment): void

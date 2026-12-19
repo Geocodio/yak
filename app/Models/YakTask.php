@@ -19,6 +19,7 @@ use App\Models\Concerns\HasClarificationRounds;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleTaskScope;
+use App\Observers\BuiltInRunObserver;
 use App\Observers\YakTaskThreadObserver;
 use App\Services\TaskDescriptionSummary;
 use App\Services\Threads\ThreadPageRevision;
@@ -93,7 +94,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $resume_after_setup_at set when a person asks the task to continue once its repository's setup finishes
  */
 #[ScopedBy(VisibleTaskScope::class)]
-#[ObservedBy(YakTaskThreadObserver::class)]
+#[ObservedBy([YakTaskThreadObserver::class, BuiltInRunObserver::class])]
 class YakTask extends Model
 {
     /** @use HasFactory<YakTaskFactory> */

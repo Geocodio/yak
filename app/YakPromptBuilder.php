@@ -16,6 +16,7 @@ use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
 use App\Prompts\PlanningRules;
 use App\Prompts\ReviewAddressRules;
+use App\Services\Automations\BuiltInRuns;
 use App\Services\CoOwner\CoOwnerGate;
 use App\Services\IncusSandboxManager;
 use App\Services\ThreadBuilder;
@@ -236,7 +237,7 @@ class YakPromptBuilder
         }
 
         if ($mode === TaskMode::Research) {
-            return self::researchPrompt($task->description ?? '') . $answeredRounds;
+            return self::researchPrompt($task->description ?? '') . app(BuiltInRuns::class)->extraInstructions((string) $task->source, (string) $task->repo) . $answeredRounds;
         }
 
         $otherRepositories = self::otherRepositories($task);
@@ -254,7 +255,7 @@ class YakPromptBuilder
             'research' => self::researchPrompt($task->description ?? ''),
             'slack' => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
             default => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
-        } . $answeredRounds;
+        } . app(BuiltInRuns::class)->extraInstructions((string) $task->source, (string) $task->repo) . $answeredRounds;
     }
 
     /**

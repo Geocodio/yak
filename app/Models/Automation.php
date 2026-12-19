@@ -55,6 +55,7 @@ use Illuminate\Support\Arr;
  * @property int|null $current_version_id
  * @property int|null $consented_version_id
  * @property CarbonImmutable|null $last_attended_at
+ * @property list<int>|null $excluded_repository_ids The repositories a built-in automation leaves out; it works in all others.
  * @property int|null $thread_id
  * @property int|null $created_by_user_id
  * @property User|null $createdBy
@@ -251,6 +252,7 @@ class Automation extends Model
             'event_trigger' => 'array',
             'proposal' => 'array',
             'last_attended_at' => 'immutable_datetime',
+            'excluded_repository_ids' => 'array',
         ];
     }
 }

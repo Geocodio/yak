@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInRuns;
 use App\Services\ObservationRecorder;
 use App\Services\PreviewManifestResolver;
 use App\Services\ResponsiblePersonResolver;
@@ -34,7 +35,7 @@ class PreviewFailureReporter
 {
     public const SOURCE = 'preview-repair';
 
-    public const DAILY_CAP_PER_REPOSITORY = 3;
+    public const DAILY_CAP_PER_REPOSITORY = BuiltInAutomation::PREVIEW_INVESTIGATIONS_PER_DAY;
 
     public function __construct(
         private readonly PreviewRepairMessenger $messenger,
@@ -98,7 +99,7 @@ class PreviewFailureReporter
                 return [null, null];
             }
 
-            if ($this->tasksStartedToday($repository) >= self::DAILY_CAP_PER_REPOSITORY) {
+            if ($this->tasksStartedToday($repository) >= $this->builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', self::DAILY_CAP_PER_REPOSITORY)) {
                 $this->decline($repository, $deployment, 'preview_repair.capped', "Preview investigations for {$repository->slug} reached the daily limit.", $details);
                 $capReached = true;
 
@@ -130,6 +131,7 @@ class PreviewFailureReporter
 
         if ($task !== null && $previewRepair !== null) {
             TaskLogger::info($task, 'Task created', ['source' => self::SOURCE, 'repo' => $repository->slug]);
+            app(BuiltInRuns::class)->started(BuiltInAutomation::PreviewRepairs, $task);
             $this->dispatcher->dispatch($task, RunYakJob::class);
 
             ObservationRecorder::acted(

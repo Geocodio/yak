@@ -7,6 +7,7 @@ use App\Enums\TaskStatus;
 use App\Events\TaskStatusChanged;
 use App\Jobs\HandleCiJobFailureJob;
 use App\Jobs\RunYakJob;
+use App\Models\AutomationRun;
 use App\Models\CiFailureClaim;
 use App\Models\CiJobFailure;
 use App\Models\FlakyTestClaim;
@@ -172,7 +173,9 @@ it('creates a ci-failure Fix task with context and claims when qualified', funct
         ->and($context['failures'][0]['failed_step'])->toBe('Run phpstan')
         ->and($context['failures'][0]['log_excerpt'])->toBe('boom')
         ->and(CiFailureClaim::where('yak_task_id', $task->id)->count())->toBe(1)
-        ->and(Observation::where('kind', 'ci_failure.task_created')->sole()->metadata)->toMatchArray(['branch' => 'main', 'failed_step' => 'Run phpstan']);
+        ->and(Observation::where('kind', 'ci_failure.task_created')->sole()->metadata)->toMatchArray(['branch' => 'main', 'failed_step' => 'Run phpstan'])
+        ->and(AutomationRun::query()->sole()->automation->built_in)->toBe('ci-failure')
+        ->and(AutomationRun::query()->sole()->repository)->toBe('acme/widgets');
 
     Queue::assertPushed(RunYakJob::class);
 });
@@ -239,6 +242,17 @@ it('declines with task_in_flight without claiming the job once three ci-failure 
     expect(ciFailureTasks()->count())->toBe(3)
         ->and(Observation::where('kind', 'ci_failure.task_in_flight')->count())->toBe(1)
         ->and(CiFailureClaim::count())->toBe(0);
+});
+
+it('takes the number of ci-failure tasks that may work at once from the guardrail of its automation', function () {
+    fakeFailureGitHub();
+    app(BuiltInAutomations::class)->row(BuiltInAutomation::CiFailures)->update(['guardrails' => ['open_at_once' => 1]]);
+    YakTask::factory()->create(['repo' => 'acme/widgets', 'source' => 'ci-failure', 'status' => TaskStatus::Running, 'pr_url' => null]);
+
+    runFailureJob($this->repository);
+
+    expect(ciFailureTasks()->count())->toBe(1)
+        ->and(Observation::where('kind', 'ci_failure.task_in_flight')->sole()->summary)->toContain('already fixing 1 other CI failures');
 });
 
 it('ignores a claim whose task waits on a question in a closed thread', function () {

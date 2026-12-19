@@ -1,0 +1,121 @@
+<?php
+
+use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
+use App\Enums\RepositoryMode;
+use App\Enums\StartMode;
+use App\Models\Automation;
+use App\Models\Repository;
+use App\Models\Setting;
+use App\Models\User;
+use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Steps\AutomationSteps;
+
+it('makes one automation row for each built-in job, holding Yak\'s version of it', function () {
+    $rows = app(BuiltInAutomations::class)->ensureRows();
+
+    expect($rows)->toHaveCount(5)
+        ->and(Automation::query()->whereNotNull('built_in')->count())->toBe(5);
+
+    foreach (BuiltInAutomation::cases() as $builtIn) {
+        $row = Automation::query()->where('built_in', $builtIn->value)->sole();
+
+        expect($row->name)->toBe($builtIn->label())
+            ->and($row->prompt)->toBe($builtIn->defaultPrompt())
+            ->and($row->trigger)->toBe($builtIn->trigger())
+            ->and($row->is_active)->toBeTrue()
+            ->and($row->is_draft)->toBeFalse()
+            ->and($row->repository_mode)->toBe(RepositoryMode::All)
+            ->and($row->start_mode)->toBe(StartMode::ByItself)
+            ->and($row->schedule)->toBeNull()
+            ->and($row->next_run_at)->toBeNull()
+            ->and($row->created_by_user_id)->toBeNull()
+            ->and(collect($row->steps)->pluck('step')->every(fn (string $step): bool => AutomationSteps::exists($step)))->toBeTrue();
+    }
+
+    expect(Automation::query()->where('built_in', 'ci-failure')->sole()->guardrails)->toBe(['open_at_once' => 3])
+        ->and(Automation::query()->where('built_in', 'preview-repair')->sole()->guardrails)->toBe(['runs_per_day' => 3]);
+});
+
+it('makes the rows once, whoever asks first', function () {
+    app(BuiltInAutomations::class)->isOn(BuiltInAutomation::FlakyTests);
+    app(BuiltInAutomations::class)->ensureRows();
+    app(BuiltInAutomations::class)->ensureRows();
+
+    expect(Automation::query()->whereNotNull('built_in')->count())->toBe(5);
+});
+
+it('keeps the switch and the left-out repositories in the row', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $kept = Repository::factory()->create(['slug' => 'acme/kept']);
+    $left = Repository::factory()->create(['slug' => 'acme/left']);
+
+    expect($builtIns->allows(BuiltInAutomation::FlakyTests, $kept))->toBeTrue();
+
+    $builtIns->exclude(BuiltInAutomation::FlakyTests, ['acme/left']);
+
+    $row = Automation::query()->where('built_in', 'flaky-test')->sole();
+    expect($row->excluded_repository_ids)->toBe([$left->id])
+        ->and($builtIns->allows(BuiltInAutomation::FlakyTests, $left))->toBeFalse()
+        ->and($builtIns->allows(BuiltInAutomation::FlakyTests, $kept))->toBeTrue()
+        ->and($builtIns->allowedSlugs(BuiltInAutomation::FlakyTests))->toBe(['acme/kept']);
+
+    $builtIns->switch(BuiltInAutomation::FlakyTests, false);
+
+    expect($row->fresh()->is_active)->toBeFalse()
+        ->and($builtIns->isOn(BuiltInAutomation::FlakyTests))->toBeFalse()
+        ->and($builtIns->allows(BuiltInAutomation::FlakyTests, $kept))->toBeFalse();
+
+    // A repository made later is on, as it always was.
+    $later = Repository::factory()->create(['slug' => 'acme/later']);
+    $builtIns->switch(BuiltInAutomation::FlakyTests, true);
+
+    expect($builtIns->allows(BuiltInAutomation::FlakyTests, $later))->toBeTrue();
+});
+
+it('keeps the repositories of preview repair in the settings of the repository', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/web', 'deployments_enabled' => true, 'preview_repair_enabled' => true]);
+
+    $builtIns->exclude(BuiltInAutomation::PreviewRepairs, ['acme/web']);
+
+    expect($repository->fresh()->preview_repair_enabled)->toBeFalse()
+        ->and($builtIns->allows(BuiltInAutomation::PreviewRepairs, $repository->fresh()))->toBeFalse();
+});
+
+it('takes the switch and the left-out repositories of an install from what the previous release stored', function () {
+    $left = Repository::factory()->create(['slug' => 'acme/left']);
+    Setting::query()->create(['key' => 'built_in_automations.sentry', 'value' => ['isOn' => false, 'excludedRepositoryIds' => [$left->id]]]);
+
+    $row = app(BuiltInAutomations::class)->row(BuiltInAutomation::SentryIssues);
+
+    expect($row->is_active)->toBeFalse()
+        ->and($row->excluded_repository_ids)->toBe([$left->id]);
+});
+
+it('makes the rows when it migrates an install that has people', function () {
+    $migration = require database_path('migrations/2027_01_06_000006_create_built_in_automations.php');
+
+    $migration->up();
+    expect(Automation::query()->whereNotNull('built_in')->count())->toBe(0);
+
+    User::factory()->create();
+    $migration->up();
+    expect(Automation::query()->whereNotNull('built_in')->count())->toBe(5);
+});
+
+it('never lets the schedule command start a built-in row as a plain run', function () {
+    app(BuiltInAutomations::class)->ensureRows();
+
+    $due = Automation::query()->whereNotNull('built_in')->where('is_active', true)
+        ->whereIn('trigger', [AutomationTrigger::Time->value, AutomationTrigger::Check->value])->where('next_run_at', '<=', now())->count();
+
+    expect($due)->toBe(0);
+});
+
+it('still lists the automations of people with the built-in rows present', function () {
+    $admin = User::factory()->admin()->create();
+    app(BuiltInAutomations::class)->ensureRows();
+
+    $this->actingAs($admin)->get(route('automations.index'))->assertOk();
+});

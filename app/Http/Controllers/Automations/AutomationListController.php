@@ -29,7 +29,7 @@ class AutomationListController extends Controller
     public function index(Request $request, ConnectionAccess $connectionAccess, ConnectionToolKind $toolKind): Response
     {
         $user = $this->user($request);
-        $automations = $this->access->visibleTo(Automation::query(), $user)->with('createdBy:id,name')->orderByDesc('is_draft')->orderBy('name')->get();
+        $automations = $this->access->visibleTo(Automation::query()->whereNull('built_in'), $user)->with('createdBy:id,name')->orderByDesc('is_draft')->orderBy('name')->get();
 
         $repositories = Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->get();
 

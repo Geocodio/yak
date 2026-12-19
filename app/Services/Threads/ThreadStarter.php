@@ -27,6 +27,7 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\AttachmentReferences;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,6 +52,11 @@ class ThreadStarter
      * @param  ExistingWork|null  $existingWork  a branch, checked by ExistingWorkResolver, that the thread continues as its own
      * @param  PendingExistingWork|null  $pendingExistingWork  a branch or pull request that a queued job still checks with GitHub; the thread starts on it when that job is done ({@see self::launch()})
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
+     * @param  string|null  $taskSource  the `source` of the root task when it is not the one of the thread, for a built-in job whose rules (co-owner, messages) key on it
+     * @param  string|null  $externalId  the `external_id` of the root task, which is what the job dedupes on
+     * @param  array<string, mixed>|null  $context  the `context` of the root task, which the prompt of the job reads
+     * @param  User|null  $responsible  the person the root task is responsible to
+     * @param  Closure(YakTask): void|null  $claim  runs in the transaction that creates the thread and its task, so a claim or a count is written with them or not at all
      *
      * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
@@ -73,6 +79,11 @@ class ThreadStarter
         ?ExistingWork $existingWork = null,
         ?PendingExistingWork $pendingExistingWork = null,
         bool $isPublishConfirmed = false,
+        ?string $taskSource = null,
+        ?string $externalId = null,
+        ?array $context = null,
+        ?User $responsible = null,
+        ?Closure $claim = null,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
@@ -104,7 +115,7 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed, $taskSource, $externalId, $context, $responsible, $claim): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -147,9 +158,12 @@ class ThreadStarter
             }
 
             $task = YakTask::query()->create([
-                'source' => $source->value,
+                'source' => $taskSource ?? $source->value,
                 'repo' => $repo,
-                'external_id' => ($source === ThreadSource::Automation ? 'AUTO-' : 'DASH-') . Str::upper(Str::random(8)),
+                'external_id' => $externalId ?? (($source === ThreadSource::Automation ? 'AUTO-' : 'DASH-') . Str::upper(Str::random(8))),
+                'context' => $context === null ? null : json_encode($context),
+                'responsible_name' => $responsible?->name,
+                'responsible_user_id' => $responsible?->id,
                 'description' => $description,
                 'mode' => $mode,
                 'author_name' => $starter->name,
@@ -161,6 +175,8 @@ class ThreadStarter
             ]);
 
             $attachments->each(fn (TaskAttachment $attachment) => $attachment->update(['yak_task_id' => $task->id]));
+
+            $claim?->__invoke($task);
 
             return $task;
         });

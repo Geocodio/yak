@@ -6,8 +6,8 @@ use App\Enums\BuiltInAutomation;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Steps\SentryIssuesStep;
 use App\Services\ObservationRecorder;
-use Generator;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Log;
 
@@ -21,6 +21,7 @@ class SentryBacklogSweep
         private readonly Service $sentry,
         private readonly SentryIssueIntake $intake,
         private readonly BuiltInAutomations $builtIns,
+        private readonly SentryIssuesStep $step,
     ) {}
 
     public function sweep(Repository $repository): void
@@ -37,10 +38,8 @@ class SentryBacklogSweep
         $skipped = 0;
 
         try {
-            $streams = $remaining > 0 ? $this->streams($repository, $policy) : [];
-
-            while ($remaining > 0 && ($next = $this->mostFrequent($streams)) !== null) {
-                $outcome = $this->start($repository, $next[0], $next[1]);
+            foreach ($remaining > 0 ? $this->step->candidates($repository, $policy) : [] as [$projectSlug, $issue]) {
+                $outcome = $this->start($repository, $projectSlug, $issue);
 
                 if ($outcome === 'created') {
                     $started++;
@@ -49,6 +48,10 @@ class SentryBacklogSweep
                     $remaining = 0;
                 } elseif (in_array($outcome, ['duplicate', 'rejected'], true)) {
                     $skipped++;
+                }
+
+                if ($remaining <= 0) {
+                    break;
                 }
             }
         } catch (SentryApiException|ConnectionException $exception) {
@@ -89,88 +92,4 @@ class SentryBacklogSweep
 
         return $this->intake->handle($description, $repository)->outcome;
     }
-
-    /**
-     * One lazy stream of issues per linked project, so a page is only read when its project has the most frequent issue.
-     *
-     * @return array<string, IssueStream>
-     */
-    private function streams(Repository $repository, SentryPolicy $policy): array
-    {
-        $ids = collect($this->sentry->listProjects())->pluck('id', 'slug');
-        $streams = [];
-
-        foreach ($repository->sentry_projects ?? [] as $projectSlug) {
-            if (($ids[$projectSlug] ?? '') !== '') {
-                $generator = $this->issues((string) $ids[$projectSlug], $policy);
-                $generator->current();
-                $streams[$projectSlug] = new IssueStream($generator);
-            }
-        }
-
-        return $streams;
-    }
-
-    /**
-     * @return Generator<int, array<string, mixed>>
-     */
-    private function issues(string $projectId, SentryPolicy $policy): Generator
-    {
-        $cursor = null;
-
-        do {
-            $page = $this->sentry->listIssues($projectId, $policy, $cursor);
-            yield from $page['issues'];
-            $cursor = $page['next'];
-        } while ($cursor !== null);
-    }
-
-    /**
-     * Takes the issue with the highest count among the streams' next issues.
-     *
-     * @param  array<string, IssueStream>  $streams
-     * @return array{0: string, 1: array<string, mixed>}|null
-     */
-    private function mostFrequent(array $streams): ?array
-    {
-        $best = null;
-
-        foreach ($streams as $projectSlug => $stream) {
-            // The page after the last issue taken is only read when another issue is wanted.
-            if ($stream->advance) {
-                $stream->generator->next();
-                $stream->advance = false;
-            }
-
-            if (! $stream->generator->valid()) {
-                continue;
-            }
-
-            if ($best === null || (int) ($stream->generator->current()['count'] ?? 0) > (int) ($streams[$best]->generator->current()['count'] ?? 0)) {
-                $best = $projectSlug;
-            }
-        }
-
-        if ($best === null) {
-            return null;
-        }
-
-        $issue = $streams[$best]->generator->current();
-        $streams[$best]->advance = true;
-
-        return [$best, $issue];
-    }
-}
-
-/**
- * The issues of one project as a lazy stream. `advance` is set once an issue is taken, so the page after it is only read when another issue is wanted.
- */
-final class IssueStream
-{
-    public bool $advance = false;
-
-    /**
-     * @param  Generator<int, array<string, mixed>>  $generator
-     */
-    public function __construct(public readonly Generator $generator) {}
 }
