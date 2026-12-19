@@ -14,6 +14,7 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\CiFailure\CiFailureQualifier;
 use App\Services\CiFailure\CiFailureTaskCreator;
@@ -94,6 +95,8 @@ class HandleCiJobFailureJob implements ShouldQueue
         if ($failure === null) {
             return;
         }
+
+        app(GitHubEventSource::class)->ciFailed($repository, $failure);
 
         // Every GitHub call happens before the lock; the locked section only
         // touches the database, so the lock cannot expire mid-transaction.

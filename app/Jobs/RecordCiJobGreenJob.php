@@ -3,7 +3,9 @@
 namespace App\Jobs;
 
 use App\Channels\GitHub\AppService;
+use App\Models\CiJobFailure;
 use App\Models\Repository;
+use App\Services\Automations\Events\GitHubEventSource;
 use App\Services\CiFailure\CiFailureIntake;
 use App\Services\DefaultBranchCi;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -55,7 +57,14 @@ class RecordCiJobGreenJob implements ShouldQueue
             return;
         }
 
+        $wasFailing = $branch === $repository->default_branch && CiJobFailure::query()->unresolved()->where('repo', $repository->slug)->where('branch', $branch)
+            ->where('workflow_name', (string) data_get($this->payload, 'workflow_job.workflow_name'))->where('job_name', (string) data_get($this->payload, 'workflow_job.name'))->exists();
+
         $intake->recordGreen($repository, Request::create('/', 'POST', $this->payload));
+
+        if ($wasFailing) {
+            app(GitHubEventSource::class)->ciRecovered($repository, (string) data_get($this->payload, 'workflow_job.workflow_name'), (string) data_get($this->payload, 'workflow_job.name'), (string) data_get($this->payload, 'workflow_job.head_sha'), (string) data_get($this->payload, 'workflow_job.html_url'), (string) data_get($this->payload, 'workflow_job.id'));
+        }
 
         if ($branch === $repository->default_branch) {
             $defaultBranchCi->unparkReadyTasks($repository);

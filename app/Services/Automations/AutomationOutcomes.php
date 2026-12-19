@@ -10,6 +10,7 @@ use App\Models\AutomationRun;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 
@@ -40,6 +41,7 @@ class AutomationOutcomes
             $headline = $headline === '' ? ($outcome === 'finished' ? 'The work is done.' : 'Something came up.') : $headline;
             $run->forceFill(['state' => AutomationRunState::Result, 'headline' => $headline, 'finished_at' => now()])->save();
             $this->notice->tellResult($run, $thread, $headline);
+            app(ThreadEventSource::class)->result($run, $thread, $headline);
 
             // The result is recorded and told first; the pause that follows says nothing more.
             if ($outcome === 'finished') {

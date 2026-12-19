@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Automations\AutomationEventDrain;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -13,8 +14,10 @@ use Illuminate\Console\Command;
  */
 class DrainAutomationEventsCommand extends Command
 {
-    public function handle(): int
+    public function handle(AutomationEventDrain $drain): int
     {
+        $drain->drain();
+
         return self::SUCCESS;
     }
 }

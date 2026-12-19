@@ -19,6 +19,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Remote\RemoteAudience;
@@ -168,6 +169,7 @@ class ThreadStarter
         $thread = $task->thread()->firstOrFail();
 
         GenerateThreadTitleJob::startFor($thread->id);
+        app(ThreadEventSource::class)->opened($thread);
 
         if ($existingWork?->pullRequest !== null) {
             $this->recordPullRequest($thread, $existingWork);

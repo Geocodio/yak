@@ -216,7 +216,7 @@ class AutomationRunner
     /**
      * @param  string|null  $repository  only the runs in this repository count; none given counts them all
      */
-    private function skipReason(Automation $automation, AutomationRunReason $reason, ?string $repository): ?string
+    public function skipReason(Automation $automation, AutomationRunReason $reason, ?string $repository = null): ?string
     {
         if (! $automation->is_active && $reason !== AutomationRunReason::Manual) {
             return 'The automation is off.';
