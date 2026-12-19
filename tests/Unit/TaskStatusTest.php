@@ -33,6 +33,10 @@ test('Running can transition to Failed', function () {
     expect(TaskStatus::Running->canTransitionTo(TaskStatus::Failed))->toBeTrue();
 });
 
+test('Running can transition to Retrying', function () {
+    expect(TaskStatus::Running->canTransitionTo(TaskStatus::Retrying))->toBeTrue();
+});
+
 test('AwaitingClarification can transition to Running', function () {
     expect(TaskStatus::AwaitingClarification->canTransitionTo(TaskStatus::Running))->toBeTrue();
 });

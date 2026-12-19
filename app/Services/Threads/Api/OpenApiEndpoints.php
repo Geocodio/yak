@@ -411,8 +411,8 @@ BASH;
             return json_decode($content, true, 512, JSON_THROW_ON_ERROR);
         }
 
-        // Aliases share one PHP array, so expanding them costs no memory; the node budgets below cut a bomb instead.
-        return Yaml::parse($content, 0, maxAliasesForCollections: PHP_INT_MAX);
+        // symfony/yaml refuses a document whose aliases expand far beyond its own length, so an alias bomb reads as invalid YAML.
+        return Yaml::parse($content, 0);
     }
 
     /**
