@@ -100,7 +100,8 @@ export function groupsOf(items: ReviewTabItem[], status: ReviewStatus): { key: I
             members.sort((a, b) => rank(a) - rank(b));
         }
 
-        const title = key === 'progress' && status.tone !== 'work' && members.every((item) => item.state === 'open' && item.request === null) ? 'Not fixed' : GROUP_TITLES[key];
+        const open = members.filter((item) => item.state === 'open' && item.request === null).length;
+        const title = key !== 'progress' || status.tone === 'work' || open === 0 ? GROUP_TITLES[key] : open === members.length ? 'Not fixed' : 'Not finished';
 
         return members.length === 0 ? [] : [{ key, title, items: members }];
     });

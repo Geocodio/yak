@@ -21,6 +21,7 @@ test('the list has what needs the person, the work in its order, the choices and
 
 test('open items are named as not fixed while Yak does not work on them', () => {
     assert.equal(groupsOf([item('a', 'open')], status('blocked', 'you'))[0].title, 'Not fixed');
+    assert.equal(groupsOf([item('a', 'open'), item('b', 'fixed')], status('paused', 'you'))[0].title, 'Not finished');
     assert.equal(itemView(item('a', 'open'), status('fixing', 'work')).word, 'Next');
 });
 

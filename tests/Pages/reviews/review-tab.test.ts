@@ -29,7 +29,7 @@ test.describe('one status in three places', () => {
         ['stuck', '1 fix needs you', 'Open'],
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
-        ['new-commits', '1 commit not reviewed', 'Review now'],
+        ['new-commits', 'New commits not reviewed', 'Review now'],
         ['reviewed', 'Reviewed', null],
         ['ready', 'Ready to merge', 'Merge'],
     ] as const;

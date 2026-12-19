@@ -18,7 +18,7 @@ function title({ key, counts }: ReviewStatus): string {
     switch (key) {
         case 'merged': return 'Merged';
         case 'closed': return 'Closed';
-        case 'reviewing': return counts.newCommits > 0 ? `Reviewing ${plural(counts.newCommits, 'new commit')}` : 'Reviewing';
+        case 'reviewing': return counts.newCommits > 0 ? 'Reviewing the new commits' : 'Reviewing';
         case 'resolving': return 'Fixing a merge conflict';
         case 'fixing': return `Fixing ${Math.min(counts.done + 1, counts.total)} of ${counts.total}`;
         case 'checking': return 'Checking the fixes';
@@ -33,7 +33,7 @@ function title({ key, counts }: ReviewStatus): string {
             return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : plural(counts.stuck, 'fix needs you', 'fixes need you');
         case 'reply': return `${plural(counts.replies, 'reply', 'replies')} for you`;
         case 'blocked': return `${counts.toFix} to fix`;
-        case 'unreviewed_commits': return `${plural(counts.newCommits, 'commit')} not reviewed`;
+        case 'unreviewed_commits': return 'New commits not reviewed';
         case 'ready': return 'Ready to merge';
         case 'reviewed': return 'Reviewed';
         default: return 'Not reviewed';
