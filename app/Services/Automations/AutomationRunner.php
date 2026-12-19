@@ -60,7 +60,7 @@ class AutomationRunner
      *
      * @throws AuthorizationException|ValidationException when that person may not run it, or not any more
      */
-    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null): AutomationRun
+    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null): AutomationRun
     {
         [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy): array {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
@@ -110,7 +110,7 @@ class AutomationRunner
             'run' => $run,
         ])->render();
 
-        $refusal = app(RepositoryMix::class)->automationCheckRefusal($automation->repository, $automation->check !== null);
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository ?? $automation->repository, $automation->check !== null);
 
         if ($refusal !== null) {
             return $this->outcomes->failed($run, $refusal);
@@ -144,14 +144,15 @@ class AutomationRunner
      * @param  string|null  $repository  only this repository, when an event or a person names one
      * @param  int  $triggerDepth  how many automations in a chain caused this run
      * @param  int|null  $originAutomationId  the automation whose work caused this run
+     * @param  string|null  $incidentKey  what a check calls the incident; with `$reading` and `$checkText` see {@see start()}
      * @return list<AutomationRun>
      */
-    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null): array
+    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null): array
     {
         $runs = [];
 
         foreach ($this->repositoriesOf($automation, $repository) as $slug) {
-            $run = $this->start($automation, $reason, $payload, pressedBy: $pressedBy);
+            $run = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, $slug);
             $run->forceFill(['repository' => $slug, 'trigger_depth' => $triggerDepth, 'origin_automation_id' => $originAutomationId])->save();
             $runs[] = $run;
         }

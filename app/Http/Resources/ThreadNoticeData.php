@@ -415,7 +415,8 @@ final class ThreadNoticeData
             'stoppableThreadId' => $stoppableThreadId,
             'awakeCap' => (int) config('yak.threads.awake_cap'),
             'idleGraceMinutes' => (int) config('yak.threads.eviction_grace_minutes'),
-            'reason' => $reason?->value,
+            // The page knows three reasons; a full automation share reads as a full server.
+            'reason' => ($reason === EvictionReason::AutomationShare ? EvictionReason::GlobalCap : $reason)?->value,
         ];
     }
 
