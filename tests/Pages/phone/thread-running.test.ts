@@ -90,6 +90,19 @@ test.describe('a running thread on an unfolded phone', () => {
         await expect(composer).toHaveAttribute('data-collapsed', 'true');
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
     });
+
+    test('brings the tabs back when the thread closes while the field has the focus', async ({ yak, page }) => {
+        await yak.open('thread/phone/running');
+        await page.getByTestId('thread-composer-input').tap();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
+
+        yak.props.thread.status = 'closed';
+        yak.props.closedInfo = { reason: 'Nobody used it for a while.', closedAt: '2026-03-02T09:30:00+00:00', canReopen: true, openPullRequests: 0 };
+        yak.append('thread', { status: 'closed', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'closed' });
+
+        await expect(page.getByTestId('thread-composer')).toHaveCount(0);
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
+    });
 });
 
 test.describe('a running thread on a short desktop', () => {

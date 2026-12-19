@@ -247,6 +247,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isPhone = useMediaQuery('(max-width: 1023px)') || isEmbed;
     // The tab row gives its height to the conversation while the keyboard is up.
     const [isComposerFocused, setIsComposerFocused] = useState(false);
+    // A composer that unmounts while focused sends no blur, so the tabs would stay hidden.
+    useEffect(() => {
+        if (!showsComposer) {
+            setIsComposerFocused(false);
+        }
+    }, [showsComposer]);
     const progress = withStoppedStep(storedProgress, request.status.key);
     const viewerState = viewerStateInList(usePage<SharedProps>().props.threadList, thread.id);
     // The Mac app's tab shows the state the thread list shows; it clears when the page goes away.
