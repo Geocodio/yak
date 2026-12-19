@@ -76,15 +76,17 @@ class AutomationVersions
             $consented = AutomationVersion::query()->find($locked->consented_version_id);
             $consentedCard = $consented === null ? $before : $consented->card;
 
-            if ($locked->is_active && $locked->created_by_user_id !== $actor->id && $this->needsConsent($consentedCard, $this->card($locked))) {
+            // A built-in acts for the team, not for one person, so nobody else has to agree to a change of it.
+            if ($locked->is_active && $locked->built_in === null && $locked->created_by_user_id !== $actor->id && $this->needsConsent($consentedCard, $this->card($locked))) {
                 $locked->forceFill(['is_active' => false, 'next_run_at' => null]);
             }
 
             if ($locked->is_active) {
                 $switch->assertReady($locked, $locked->createdBy ?? $actor);
 
+                // A built-in without a schedule of its own runs on the one Yak keeps for it, not on this one.
                 if ($locked->trigger === AutomationTrigger::Time) {
-                    $locked->next_run_at = app(AutomationSchedule::class)->next($locked, CarbonImmutable::now());
+                    $locked->next_run_at = $locked->schedule === null && $locked->built_in !== null ? null : app(AutomationSchedule::class)->next($locked, CarbonImmutable::now());
                 }
             }
 
@@ -138,7 +140,14 @@ class AutomationVersions
      */
     public function restore(Automation $automation, AutomationVersion $version, User $actor): Automation
     {
-        return $this->save($automation, $version->card, $actor, 'Restored version ' . $version->number);
+        $card = $version->card;
+
+        // A card keeps an empty list as null so that equal cards hash alike; the automation keeps it as a list.
+        foreach (self::SETS as $column) {
+            $card[$column] ??= [];
+        }
+
+        return $this->save($automation, $card, $actor, 'Restored version ' . $version->number);
     }
 
     /**

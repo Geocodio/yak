@@ -18,7 +18,7 @@ export type BoardCard = {
     revision: string;
     name: string;
     prompt: string;
-    builtIn: { key: string; label: string; description: string } | null;
+    builtIn: { key: string; label: string; description: string; when: string } | null;
     isActive: boolean;
     isDraft: boolean;
     isPrivate: boolean;

@@ -176,7 +176,7 @@ class AutomationSwitch
             $errors['prompt'] = 'Say what Yak should do.';
         }
 
-        if ($automation->trigger === AutomationTrigger::Time && ($automation->schedule === null || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
+        if ($automation->trigger === AutomationTrigger::Time && (($automation->schedule === null && $automation->built_in === null) || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
             $errors['schedule'] = 'Pick when it runs and a time zone.';
         }
 

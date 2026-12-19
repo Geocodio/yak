@@ -44,3 +44,9 @@ it('holds a repository to its own runs a day, and the others to the automation',
     expect($runner->skipReason($this->automation->fresh(), AutomationRunReason::Time, 'acme/app'))->toBe('The limit of 1 runs a day is used.')
         ->and($runner->skipReason($this->automation->fresh(), AutomationRunReason::Time, 'acme/api'))->toBeNull();
 });
+
+it('brings a person who saved the card back to the board', function (): void {
+    $this->actingAs($this->admin)
+        ->patch(route('automations.update', $this->automation), ['prompt' => 'Find the slowest job.'])
+        ->assertRedirect(route('automations.show', $this->automation));
+});

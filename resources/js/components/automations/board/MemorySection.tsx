@@ -234,6 +234,16 @@ function MemoryHistory({ automationId, repository, canRestore, onClose }: { auto
         return () => controller.abort();
     }, [automationId, repository, attempt]);
 
+    const restore = (memoryVersion: number) => {
+        fetch(restoreMemory.url({ automation: automationId, repository, memoryVersion }), {
+            method: 'POST',
+            headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken(), 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+        })
+            .then((response) => (response.ok ? router.reload({ only: ['memory', 'memoryEdits', 'automation'], onSuccess: onClose }) : setHistory({ status: 'failed' })))
+            .catch(() => setHistory({ status: 'failed' }));
+    };
+
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()} title={`History of the memory of ${repository.split('/').pop()}`} width="w-[min(640px,100vw)]" footer={<Button onClick={onClose}>Close</Button>}>
             <div className="min-h-32" aria-live="polite" data-testid="memory-history-list">
@@ -249,7 +259,7 @@ function MemoryHistory({ automationId, repository, canRestore, onClose }: { auto
                                 <button type="button" aria-expanded={openNumber === version.number} className="cursor-pointer font-medium hover:underline" onClick={() => setOpenNumber(openNumber === version.number ? null : version.number)}>Version {version.number}</button>
                                 <span className="text-muted">{version.by ?? 'a run'}{version.at === null ? '' : `, ${formatWhen(version.at)}`}</span>
                                 {canRestore && version.id !== null && index > 0 && (
-                                    <Button className="ml-auto" variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => router.post(restoreMemory.url({ automation: automationId, repository, memoryVersion: version.id as number }), {}, { preserveScroll: true, onSuccess: onClose })}>Restore</Button>
+                                    <Button className="ml-auto" variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => restore(version.id as number)}>Restore</Button>
                                 )}
                             </div>
                             {openNumber === version.number && <DiffView before={before} after={version.content} className="mb-2" label={`Version ${version.number} against the one before`} />}

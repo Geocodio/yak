@@ -120,7 +120,7 @@ it('stores a v2 proposal with a value and a reason for each field', function () 
     $result = ($this->propose)(($this->setup)(), [
         'repos' => ['mode' => 'list', 'slugs' => ['acme/app', 'acme/api'], 'reason' => 'The workflows are in both.'],
         'steps' => [['step' => 'ci_timing', 'settings' => ['runs' => 30], 'reason' => 'Same every week.']],
-        'outcomes' => [['level' => 'always', 'kind' => 'memory', 'mode' => 'by_itself'], ['level' => 'inside_yak', 'kind' => 'fix_thread', 'mode' => 'draft', 'reason' => 'A person reviews it.']],
+        'outcomes' => [['level' => 'always', 'kind' => 'thread_notes', 'mode' => 'by_itself'], ['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'draft', 'reason' => 'A person reviews it.']],
         'write_tools_wanted' => [['name' => 'tracker.create_issue', 'reason' => 'To file the finding.']],
         'guardrails' => ['runs_per_day' => 99, 'threads_per_run' => 1, 'start_mode' => 'draft', 'reason' => 'One PR at a time.'],
         'memory' => ['text' => 'Baseline: tests job 9 min on 2026-12-01.', 'reason' => 'Measured today.'],
@@ -151,7 +151,8 @@ it('refuses what the inventory does not allow, with a sentence', function (array
     'write tool that does not exist' => [['write_tools_wanted' => [['name' => 'tracker.delete_all', 'reason' => 'x']]], 'tracker.create_issue'],
     'memory over the limit' => [['repos' => ['mode' => 'one', 'slugs' => ['acme/app']], 'memory' => ['text' => str_repeat('a', 8001)]], '8000'],
     'memory without a repository' => [['memory' => ['text' => 'Facts.']], 'Memory is kept for each repository'],
-    'outside outcome without a reason' => [['outcomes' => [['level' => 'outside', 'kind' => 'email', 'mode' => 'draft']]], 'needs a reason'],
+    'outside outcome without a reason' => [['outcomes' => [['level' => 'outside', 'kind' => 'requests', 'mode' => 'draft']]], 'needs a reason'],
+    'a kind of work the card cannot hold' => [['outcomes' => [['level' => 'inside_yak', 'kind' => 'close_own_threads', 'mode' => 'draft', 'reason' => 'x']]], 'Use one of: threads'],
 ]);
 
 it('lets an admin propose every repository', function () {
@@ -166,12 +167,25 @@ it('keeps old drafts working without any of the new fields', function () {
     expect($result->isError)->toBeFalse()->and(Automation::query()->sole()->proposal)->toBeNull();
 });
 
+it('refuses to turn on a proposal with a kind of work the card cannot hold', function () {
+    $thread = ($this->setup)();
+    ($this->propose)($thread, ['outcomes' => [['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'draft', 'reason' => 'Reviewed.']]]);
+    $draft = Automation::query()->sole();
+    $proposal = $draft->proposal;
+    $proposal['outcomes']['value'][] = ['level' => 'inside_yak', 'kind' => 'close_own_threads', 'mode' => 'by_itself', 'reason' => 'Saved before kinds were checked.'];
+    $draft->forceFill(['proposal' => $proposal])->save();
+
+    $this->actingAs($this->person)->post(route('automations.proposal.turn-on', $draft), ['revision' => $draft->fresh()->revision()])->assertSessionHasErrors();
+
+    expect($draft->refresh()->is_active)->toBeFalse();
+});
+
 it('turns on: copies the proposal, saves memory version 1 for each repository, makes version 1 and switches it on', function () {
     $thread = ($this->setup)();
     ($this->propose)($thread, [
         'repos' => ['mode' => 'list', 'slugs' => ['acme/app', 'acme/api'], 'reason' => 'Both.'],
         'steps' => [['step' => 'ci_timing', 'reason' => 'Code.']],
-        'outcomes' => [['level' => 'inside_yak', 'kind' => 'fix_thread', 'mode' => 'by_itself', 'reason' => 'Reviewed by a person.']],
+        'outcomes' => [['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'by_itself', 'reason' => 'Reviewed by a person.']],
         'write_tools_wanted' => [['name' => 'tracker.create_issue', 'reason' => 'To file it.']],
         'guardrails' => ['runs_per_day' => 2, 'start_mode' => 'never', 'reason' => 'Careful.'],
         'memory' => ['text' => 'Known: tests take 9 minutes (2026-12-01).', 'reason' => 'Measured.'],
@@ -191,7 +205,7 @@ it('turns on: copies the proposal, saves memory version 1 for each repository, m
         ->and($automation->repository_mode->value)->toBe('list')
         ->and($automation->repositories)->toBe(['acme/app', 'acme/api'])
         ->and($automation->steps)->toBe([['step' => 'ci_timing', 'settings' => []]])
-        ->and($automation->outcomes)->toBe(['fix_thread' => 'by_itself'])
+        ->and($automation->outcomes)->toBe(['threads' => 'by_itself'])
         ->and($automation->guardrails)->toBe(['runs_per_day' => 2])
         ->and($automation->start_mode->value)->toBe('never')
         ->and($automation->allowed_writes)->toBe(['tracker.create_issue'])

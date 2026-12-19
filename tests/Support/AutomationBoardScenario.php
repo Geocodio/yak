@@ -64,7 +64,7 @@ class AutomationBoardScenario
             'repositories' => ['acme/app', 'acme/api'],
             'repository_notes' => ['acme/api' => 'Leave the browser tests alone.'],
             'start_mode' => 'draft',
-            'outcomes' => ['close_own_threads' => 'by_itself', 'mockup_threads' => 'draft'],
+            'outcomes' => ['cleanup' => 'by_itself', 'plans' => 'draft'],
             'steps' => [['step' => 'ci_timing', 'settings' => ['slower_percent' => 10]]],
             'guardrails' => ['open_at_once' => 6],
             'allowed_writes' => ['github.add_label'],
@@ -114,7 +114,7 @@ class AutomationBoardScenario
 
         AutomationDraft::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[10]->id, 'title' => 'Skip browser tests for docs-only changes', 'key' => 'ci-path-filters', 'payload' => ['what' => 'About a third of pull requests touch neither code nor tests.'], 'expires_at' => now()->addDays(5)]);
         AutomationDraft::factory()->skipped('The runner is shared.')->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[9]->id, 'title' => 'Try a larger runner', 'key' => 'ci-runner']);
-        AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[10]->id, 'setting' => 'runs_per_day', 'from' => [4], 'to' => [6], 'why' => 'It stopped three times at the limit this week.', 'evidence' => 'Runs of Feb 25, Feb 27 and Mar 1.']);
+        AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[10]->id, 'setting' => 'runs_per_day', 'from' => 4, 'to' => 6, 'why' => 'It stopped three times at the limit this week.', 'evidence' => 'Runs of Feb 25, Feb 27 and Mar 1.']);
         AutomationEffect::factory()->undoable()->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[9]->id, 'kind' => AutomationEffectKind::LabelAdded, 'subject_type' => 'pull_request', 'subject_ref' => 'acme/app#829', 'detail' => ['summary' => 'Labelled ci-speed'], 'created_at' => now()->subDays(2)]);
         AutomationEffect::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $runs[2]->id, 'kind' => AutomationEffectKind::ThreadStarted, 'subject_type' => 'thread', 'subject_ref' => $merged->public_id, 'created_at' => now()->subDays(12)]);
 

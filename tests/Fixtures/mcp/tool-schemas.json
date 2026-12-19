@@ -725,7 +725,17 @@
                 "type": "string"
               },
               "kind": {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "threads",
+                  "thread_messages",
+                  "thread_notes",
+                  "branch_pushes",
+                  "cleanup",
+                  "requests",
+                  "plans",
+                  "rule_prs"
+                ]
               },
               "mode": {
                 "enum": [

@@ -105,7 +105,7 @@ it('tells the run it may suggest, and what waits already, but not a draft that i
 it('applies an accepted suggestion through the versions service as the person who accepts', function () {
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'setting' => 'runs_per_day', 'from' => 4, 'to' => 6]);
     $versions = $this->mock(AutomationVersions::class);
-    $versions->shouldReceive('save')->once()->withArgs(fn (Automation $automation, array $changes, User $actor, ?string $note, ?AutomationRun $source) => $automation->is($this->automation) && $changes === ['guardrails' => ['runs_per_day' => 6]] && $actor->is($this->owner) && $source?->is($this->run))->andReturn($this->automation);
+    $versions->shouldReceive('save')->once()->withArgs(fn (Automation $automation, array $changes, User $actor, ?string $note, ?AutomationRun $source) => $automation->is($this->automation) && $changes === ['daily_limit' => 6] && $actor->is($this->owner) && $source?->is($this->run))->andReturn($this->automation);
 
     $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertRedirect();
 
@@ -127,7 +127,7 @@ it('lets only an admin accept a limit above the team ceiling and raises the ceil
 
     expect($suggestion->refresh()->state)->toBe(AutomationSuggestionState::Accepted)
         ->and(app(Guardrails::class)->ceilings()['runs_per_day'])->toBe(9)
-        ->and($this->automation->refresh()->guardrails)->toBe(['runs_per_day' => 9]);
+        ->and($this->automation->refresh()->daily_limit)->toBe(9);
 });
 
 it('never grants a repository that Yak does not have', function () {

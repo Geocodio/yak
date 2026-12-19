@@ -233,6 +233,10 @@ class AutomationProposal
                 return 'Every outcome needs a level of ' . implode(', ', self::LEVELS) . ', a kind and a mode of by_itself, draft or never.';
             }
 
+            if (! in_array($kind, config('automations.outcome_kinds'), true)) {
+                return "The kind {$kind} is not one Yak knows. Use one of: " . implode(', ', config('automations.outcome_kinds')) . '.';
+            }
+
             if ($level !== 'always' && $reason === null) {
                 return "The outcome {$kind} is at the level {$level}, so it needs a reason a person can judge.";
             }

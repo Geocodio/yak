@@ -19,7 +19,7 @@ use Illuminate\Http\Request;
  *
  * Owner: lifecycle
  *
- * @phpstan-type MemoryVersionShape array{number: int, content: string, runId: int|null, userId: int|null, note: string|null, createdAt: string|null}
+ * @phpstan-type MemoryVersionShape array{id: int, number: int, content: string, runId: int|null, userId: int|null, by: string|null, note: string|null, createdAt: string|null}
  */
 class AutomationMemoryController extends Controller
 {
@@ -102,10 +102,12 @@ class AutomationMemoryController extends Controller
     private function version(AutomationMemoryVersion $version): array
     {
         return [
+            'id' => $version->id,
             'number' => $version->number,
             'content' => $version->content,
             'runId' => $version->automation_run_id,
             'userId' => $version->created_by_user_id,
+            'by' => $version->createdBy?->name,
             'note' => $version->note,
             'createdAt' => $version->created_at?->toIso8601String(),
         ];

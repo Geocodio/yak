@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "pgz75gtb",
-            "revision": "d938236c697f88d4a0e96bc6069051e63c8d9b05",
+            "id": "hzt5kew8",
+            "revision": "d12b20a83f48e5741da0bf695b7e725c24bd9af1",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
             "builtIn": null,
@@ -185,8 +185,8 @@
             },
             "startMode": "draft",
             "outcomes": {
-                "close_own_threads": "by_itself",
-                "mockup_threads": "draft"
+                "cleanup": "by_itself",
+                "plans": "draft"
             },
             "steps": [
                 {
@@ -311,7 +311,7 @@
                 "repository": "acme/app",
                 "headline": "Browser shard 2 is still the long pole. May I try splitting it again, even though an earlier try flaked?",
                 "versionNumber": 3,
-                "threadId": "y268jzzj",
+                "threadId": "ct18mjvc",
                 "threads": [],
                 "drafts": [],
                 "memory": null
@@ -328,7 +328,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "42vrbfc7",
+                        "id": "svp7x84d",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -348,7 +348,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "vt4bky5c",
+                        "id": "abrq4dmt",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -360,7 +360,7 @@
                         }
                     },
                     {
-                        "id": "vhggsmxy",
+                        "id": "2j06agyr",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -370,7 +370,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "qwqs59bw",
+                        "id": "kh3fzh7r",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -429,7 +429,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "dpb0nktd",
+                        "id": "z9ze8555",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -468,7 +468,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "v8zgxqch",
+                        "id": "caanta2p",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -494,7 +494,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "5yz3jkm9",
+                        "id": "tnhrzwdp",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -545,7 +545,7 @@
         ],
         "drafts": [
             {
-                "id": "42vrbfc7",
+                "id": "svp7x84d",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -556,14 +556,10 @@
         ],
         "suggestions": [
             {
-                "id": "wxjmem9b",
+                "id": "rmhcwz57",
                 "setting": "runs_per_day",
-                "from": [
-                    4
-                ],
-                "to": [
-                    6
-                ],
+                "from": 4,
+                "to": 6,
                 "why": "It stopped three times at the limit this week.",
                 "evidence": "Runs of Feb 25, Feb 27 and Mar 1.",
                 "runId": 11,
@@ -575,7 +571,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "5yz3jkm9",
+                "subject": "tnhrzwdp",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -790,8 +786,8 @@
             }
         }
     },
-    "url": "/automations/pgz75gtb",
-    "version": "f38105e76be487b4a23d712c9c90fda9",
+    "url": "/automations/hzt5kew8",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
     "sharedProps": [
         "errors",
         "userActionRuns",

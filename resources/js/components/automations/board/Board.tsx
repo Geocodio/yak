@@ -141,7 +141,7 @@ function BoxButton({ spec, isPressed, isDim, isFlash, onOpen, children }: { spec
     return isNever ? (
         <div data-box={spec.id} data-testid={`box-${spec.id}`} className={className}>{body}</div>
     ) : (
-        <button type="button" data-box={spec.id} data-testid={`box-${spec.id}`} data-dim={isDim} data-flash={isFlash} aria-pressed={isPressed} aria-label={`${spec.title}: ${spec.body || firstLine(spec.title)}. Change it.`} onClick={onOpen} className={className}>
+        <button type="button" data-box={spec.id} data-testid={`box-${spec.id}`} data-dim={isDim} data-flash={isFlash} aria-pressed={isPressed} aria-label={`${spec.title}: ${(spec.body || firstLine(spec.title)).replace(/\.$/, '')}. Change it.`} onClick={onOpen} className={className}>
             {body}
         </button>
     );

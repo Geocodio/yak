@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "744bz6e8",
-            "revision": "cbd35ec97d9950d72535d07ee15428ff40fdd60f",
+            "id": "xejf9hhz",
+            "revision": "805c35da1d371446aa48495435f1c1562513a5c1",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
             "builtIn": null,
@@ -185,8 +185,8 @@
             },
             "startMode": "draft",
             "outcomes": {
-                "close_own_threads": "by_itself",
-                "mockup_threads": "draft"
+                "cleanup": "by_itself",
+                "plans": "draft"
             },
             "steps": [
                 {
@@ -301,7 +301,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "e9angma3",
+                        "id": "5616es7g",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -321,7 +321,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "xrf72jwk",
+                        "id": "4x6zm4pz",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -333,7 +333,7 @@
                         }
                     },
                     {
-                        "id": "v82t3zx9",
+                        "id": "jdazssdd",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -343,7 +343,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "rg70n36m",
+                        "id": "g7q6mhj1",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -402,7 +402,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "1345jqcr",
+                        "id": "3g2e0vwk",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -441,7 +441,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "xfkghjqj",
+                        "id": "bptdzt5b",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -467,7 +467,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "fmprdcy4",
+                        "id": "b1qxah9e",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -518,7 +518,7 @@
         ],
         "drafts": [
             {
-                "id": "e9angma3",
+                "id": "5616es7g",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -529,14 +529,10 @@
         ],
         "suggestions": [
             {
-                "id": "5h4xz0q6",
+                "id": "db5swc57",
                 "setting": "runs_per_day",
-                "from": [
-                    4
-                ],
-                "to": [
-                    6
-                ],
+                "from": 4,
+                "to": 6,
                 "why": "It stopped three times at the limit this week.",
                 "evidence": "Runs of Feb 25, Feb 27 and Mar 1.",
                 "runId": 11,
@@ -548,7 +544,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "fmprdcy4",
+                "subject": "b1qxah9e",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -765,8 +761,8 @@
             }
         }
     },
-    "url": "/automations/744bz6e8",
-    "version": "f38105e76be487b4a23d712c9c90fda9",
+    "url": "/automations/xejf9hhz",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
     "sharedProps": [
         "errors",
         "userActionRuns",

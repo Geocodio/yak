@@ -20,8 +20,8 @@ class AutomationSuggestionFactory extends Factory
         return [
             'automation_id' => Automation::factory(),
             'setting' => 'runs_per_day',
-            'from' => [4],
-            'to' => [6],
+            'from' => 4,
+            'to' => 6,
             'why' => 'It hit the limit three days in a row.',
             'state' => AutomationSuggestionState::Open,
         ];

@@ -18,9 +18,11 @@ beforeEach(function () {
 
 it('shows the versions, newest first', function () {
     $this->memory->save($this->automation, 'acme/app', 'one');
-    $this->memory->save($this->automation, 'acme/app', 'two');
+    $this->memory->save($this->automation, 'acme/app', 'two', user: $this->owner, baseNumber: 1);
+    $first = AutomationMemoryVersion::query()->where('number', 1)->firstOrFail();
 
     $this->actingAs($this->owner)->getJson(($this->url)('show'))->assertOk()
+        ->assertJsonPath('current.by', $this->owner->name)->assertJsonPath('versions.1.by', null)->assertJsonPath('versions.1.id', $first->id)
         ->assertJsonPath('current.number', 2)->assertJsonPath('current.content', 'two')->assertJsonPath('versions.1.content', 'one')
         ->assertJsonPath('limit', 8000)->assertJsonPath('isLocked', false)->assertJsonPath('isFrozen', false);
 });

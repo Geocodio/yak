@@ -50,6 +50,7 @@ class AutomationSuggestions
     public function current(Automation $automation, string $setting): mixed
     {
         return match (true) {
+            $this->isDailyLimit($automation, $setting) => $automation->daily_limit,
             array_key_exists($setting, Guardrails::DEFAULTS) => $this->guardrails->for($automation)[$setting] ?? Guardrails::DEFAULTS[$setting],
             $setting === 'start_mode' => $automation->start_mode->value,
             $setting === 'repositories' => $automation->repositories ?? [],
@@ -236,6 +237,10 @@ class AutomationSuggestions
     {
         $setting = $suggestion->setting;
 
+        if ($this->isDailyLimit($automation, $setting)) {
+            return ['daily_limit' => (int) $suggestion->to];
+        }
+
         if (array_key_exists($setting, Guardrails::DEFAULTS)) {
             return ['guardrails' => [...($automation->guardrails ?? []), $setting => $suggestion->to]];
         }
@@ -247,6 +252,14 @@ class AutomationSuggestions
         }
 
         return [$setting => $suggestion->to];
+    }
+
+    /**
+     * The runs a day of an automation a person made is its daily limit; only built-ins keep it among their guardrails.
+     */
+    private function isDailyLimit(Automation $automation, string $setting): bool
+    {
+        return $setting === 'runs_per_day' && $automation->built_in === null;
     }
 
     private function isPastCeiling(AutomationSuggestion $suggestion): bool

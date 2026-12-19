@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Automations;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Http\Requests\Automations\StoreAutomationRequest;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
 use App\Http\Resources\AutomationRowData;
+use App\Jobs\SyncSentryAlertsJob;
 use App\Models\Automation;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
@@ -18,6 +20,7 @@ use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -60,7 +63,7 @@ class AutomationController extends Controller
         abort_unless($this->access->canChange($automation, $this->user($request)), 403);
         $versions->save($automation, $request->columns(), $this->user($request));
 
-        return redirect()->route('automations.index');
+        return redirect()->route('automations.show', $automation);
     }
 
     public function destroy(Request $request, Automation $automation): RedirectResponse
@@ -71,9 +74,23 @@ class AutomationController extends Controller
         return redirect()->route('automations.index');
     }
 
-    public function toggle(Request $request, Automation $automation, AutomationSwitch $switch): RedirectResponse
+    public function toggle(Request $request, Automation $automation, AutomationSwitch $switch, BuiltInAutomations $builtIns): RedirectResponse
     {
         $this->authorizeStop($request, $automation);
+        $builtIn = BuiltInAutomation::tryFrom((string) $automation->built_in);
+
+        // A built-in runs for the team on the triggers Yak keeps for it, so its switch is the one of the list, not a hand-over to the person who flips it.
+        if ($builtIn !== null) {
+            abort_unless($this->access->canChange($automation, $this->user($request)), 403);
+            $builtIns->switch($builtIn, $request->validate(['on' => ['required', 'boolean']])['on']);
+
+            if ($builtIn === BuiltInAutomation::SentryIssues) {
+                SyncSentryAlertsJob::dispatchForAll();
+            }
+
+            return back();
+        }
+
         $validated = $request->validate(['on' => ['required', 'boolean'], 'revision' => ['nullable', 'string', 'max:40'], 'allowedWrites' => ['sometimes', 'array', 'max:50'], 'allowedWrites.*' => ['string', 'max:300'], 'isPrivate' => ['sometimes', 'boolean'], 'timezone' => ['nullable', Rule::in(AutomationSchedule::timezones())]]);
 
         if (! $validated['on']) {

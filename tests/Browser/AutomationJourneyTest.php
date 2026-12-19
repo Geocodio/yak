@@ -45,7 +45,7 @@ test('a person describes a problem, turns the proposal on, and starts the thread
         'name' => 'Slow CI', 'what' => 'Find the slowest CI job and say what to change.', 'trigger' => 'time', 'timezone' => 'UTC',
         'schedule' => ['every' => 'week', 'at' => '07:00', 'days_of_week' => [1]],
         'repos' => ['mode' => 'one', 'slugs' => ['acme/app'], 'reason' => 'It has the CI.'],
-        'outcomes' => [['level' => 'inside_yak', 'kind' => 'thread', 'mode' => 'draft', 'reason' => 'A person reads it first.']],
+        'outcomes' => [['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'draft', 'reason' => 'A person reads it first.']],
         'memory' => ['text' => 'Baseline: CI takes 14 minutes.', 'reason' => 'So the next run can compare.'],
     ]));
     expect($result->isError)->toBeFalse($result->content ?? '');

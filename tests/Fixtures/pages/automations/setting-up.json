@@ -26,8 +26,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "xmbjcbby",
-                    "title": "Earum vel qui itaque voluptatem quis.",
+                    "id": "nj493enr",
+                    "title": "Autem deleniti alias veniam quo.",
                     "repo": "acme/widgets",
                     "step": null,
                     "status": "stopped",
@@ -342,13 +342,13 @@
         "needsYou": [],
         "settingUp": [
             {
-                "threadId": "385mypcr",
+                "threadId": "xf2gs5cc",
                 "state": "failed",
                 "startedAt": "2026-03-02T07:30:00+00:00",
                 "step": null
             },
             {
-                "threadId": "xmbjcbby",
+                "threadId": "nj493enr",
                 "state": "waiting",
                 "startedAt": "2026-03-02T09:30:00+00:00",
                 "step": null
@@ -358,7 +358,7 @@
         "callUrl": null
     },
     "url": "/automations",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
     "sharedProps": [
         "errors",
         "userActionRuns",

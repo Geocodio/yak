@@ -85,7 +85,7 @@ export function startsText(card: BoardCard, viewer?: { zone: string; locale?: st
         case 'event':
             return `When ${eventPhrase(card.eventTrigger?.kinds ?? [])}${card.eventTrigger === null ? '' : `, ${BATCH_WORDS[card.eventTrigger.batch] ?? card.eventTrigger.batch}`}`;
         default:
-            return whenText({ triggerText: null, schedule: card.schedule, timezone: card.timezone }, viewer);
+            return whenText({ triggerText: card.schedule === null ? (card.builtIn?.when ?? null) : null, schedule: card.schedule, timezone: card.timezone }, viewer);
     }
 }
 

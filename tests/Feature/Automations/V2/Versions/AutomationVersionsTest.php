@@ -131,6 +131,19 @@ it('restores an earlier version as a new one', function () {
         ->and($automation->currentVersion->note)->toBe('Restored version 2');
 });
 
+it('restores a version with nothing allowed as empty lists, not as nothing at all', function () {
+    $this->versions->save($this->automation, ['allowed_writes' => [], 'tell_user_ids' => []], $this->owner);
+    $empty = $this->automation->versions()->orderByDesc('number')->first();
+    $this->versions->save($this->automation, ['allowed_writes' => ['github.add_label'], 'tell_user_ids' => [$this->owner->id]], $this->owner);
+
+    $this->versions->restore($this->automation, $empty, $this->owner);
+
+    $automation = $this->automation->refresh();
+
+    expect($automation->allowed_writes)->toBe([])->and($automation->tell_user_ids)->toBe([])
+        ->and($this->actingAs($this->owner)->get(route('automations.show', $automation))->assertOk()->inertiaProps('automation.allowedWrites'))->toBe([]);
+});
+
 it('diffs the prompt by line and lists the changed settings in words', function () {
     $this->versions->save($this->automation, ['name' => 'A'], $this->owner);
     $this->versions->save($this->automation, ['prompt' => "Line one\nLine three", 'daily_limit' => 6, 'steps' => [['step' => 'flaky_tests']], 'repositories' => ['a/one'], 'outcomes' => ['threads' => 'draft']], $this->owner);

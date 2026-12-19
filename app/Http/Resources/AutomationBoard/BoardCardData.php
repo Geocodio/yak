@@ -15,7 +15,7 @@ use App\Services\Automations\Guardrails;
  *
  * @phpstan-type CardShape array{
  *     id: string, revision: string, name: string, prompt: string,
- *     builtIn: array{key: string, label: string, description: string}|null,
+ *     builtIn: array{key: string, label: string, description: string, when: string}|null,
  *     isActive: bool, isDraft: bool, isPrivate: bool, isMine: bool, canEdit: bool, pausedReason: string|null,
  *     createdBy: string|null, nextRunAt: string|null,
  *     trigger: string, schedule: array<string, mixed>|null, timezone: string|null,
@@ -48,7 +48,7 @@ final class BoardCardData
             'revision' => $automation->revision(),
             'name' => $automation->name,
             'prompt' => $automation->prompt,
-            'builtIn' => $builtIn === null ? null : ['key' => $builtIn->value, 'label' => $builtIn->label(), 'description' => $builtIn->description()],
+            'builtIn' => $builtIn === null ? null : ['key' => $builtIn->value, 'label' => $builtIn->label(), 'description' => $builtIn->description(), 'when' => $builtIn->triggerText()],
             'isActive' => $automation->is_active,
             'isDraft' => $automation->is_draft,
             'isPrivate' => $automation->is_private,

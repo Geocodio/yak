@@ -68,7 +68,7 @@ class ProposeAutomation extends ThreadOnlyTool
             ]))->description('Steps that Yak runs as code before the agent, in order.'),
             'outcomes' => $schema->array()->items($schema->object([
                 'level' => $schema->string()->enum(['always', 'inside_yak', 'team_tools', 'outside'])->required(),
-                'kind' => $schema->string()->required(),
+                'kind' => $schema->string()->enum(config('automations.outcome_kinds'))->required(),
                 'mode' => $schema->string()->enum(['by_itself', 'draft', 'never'])->required(),
                 'reason' => $schema->string()->description('Required above the level always.'),
             ]))->description('What a run may do, by level.'),

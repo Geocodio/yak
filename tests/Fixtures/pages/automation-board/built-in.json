@@ -154,14 +154,15 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "9x25tqsk",
+            "id": "4w6hzzw4",
             "revision": "8316569cb8e3f90437998948b97b8e2d58434bc8",
             "name": "Fix flaky tests",
             "prompt": "Find tests that failed on the default branch in the last two days and open a pull request with the fix.",
             "builtIn": {
                 "key": "flaky-test",
                 "label": "Fix flaky tests",
-                "description": "Finds tests that failed on the default branch in the last two days and opens a PR with the fix."
+                "description": "Finds tests that failed on the default branch in the last two days and opens a PR with the fix.",
+                "when": "Every 2 hours, from the CI logs"
             },
             "isActive": true,
             "isDraft": false,
@@ -309,8 +310,8 @@
         },
         "cost": null
     },
-    "url": "/automations/9x25tqsk",
-    "version": "f38105e76be487b4a23d712c9c90fda9",
+    "url": "/automations/4w6hzzw4",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
     "sharedProps": [
         "errors",
         "userActionRuns",

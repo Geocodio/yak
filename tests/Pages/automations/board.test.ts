@@ -184,6 +184,25 @@ test.describe('the memory', () => {
         expect(JSON.stringify(sent.body)).toContain('Never run on Fridays');
     });
 
+    test('restores an earlier version from the history and closes it', async ({ yak, page }) => {
+        await yak.open('automation-board/fortnight');
+        const versions = [
+            { id: 12, number: 2, content: '# Now', runId: null, userId: 1, by: 'Priya Shah', note: null, createdAt: '2026-03-01T08:00:00+00:00' },
+            { id: 11, number: 1, content: '# Before', runId: 7, userId: null, by: null, note: null, createdAt: '2026-02-20T08:00:00+00:00' },
+        ];
+        yak.answer('GET', /\/memory\/acme/, () => ({ json: { versions } }));
+        yak.answer('POST', /\/memory\/.+\/11\/restore$/, () => ({ json: { versions } }));
+
+        await page.getByRole('button', { name: 'History' }).click();
+        const history = page.getByTestId('memory-history-list');
+        await expect(history).toContainText('Priya Shah');
+        await expect(history).toContainText('a run');
+        await history.getByRole('button', { name: 'Restore' }).click();
+
+        await yak.waitForSent('POST', /\/11\/restore$/);
+        await expect(history).toBeHidden();
+    });
+
     test('shows the other version when someone saved first', async ({ yak, page }) => {
         await yak.open('automation-board/fortnight');
         await page.route(/\/memory\//, (route) => route.request().method() === 'PUT'

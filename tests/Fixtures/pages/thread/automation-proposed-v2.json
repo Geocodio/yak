@@ -504,8 +504,8 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
-            "id": "68hymzg6",
-            "revision": "9bb3c7e42a74867ba81c8dba0f61021affdb6783",
+            "id": "0rc582ps",
+            "revision": "314d5ac230b682e2e657da4f4a78b334fde1baad",
             "name": "Trim CI run-time",
             "trigger": "time",
             "triggerText": null,
@@ -535,7 +535,7 @@
                     "isAllowed": false
                 }
             ],
-            "url": "/automations/68hymzg6",
+            "url": "/automations/0rc582ps",
             "proposal": {
                 "schedule": {
                     "value": null,
@@ -639,7 +639,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
     "sharedProps": [
         "errors",
         "userActionRuns",

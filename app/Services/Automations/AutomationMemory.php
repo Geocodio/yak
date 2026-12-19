@@ -41,7 +41,7 @@ class AutomationMemory
      */
     public function history(Automation $automation, string $repository, int $limit = 30): Collection
     {
-        return AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('repository', $repository)->orderByDesc('number')->limit($limit)->get();
+        return AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('repository', $repository)->with('createdBy')->orderByDesc('number')->limit($limit)->get();
     }
 
     /**

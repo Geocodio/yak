@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Connection;
@@ -146,7 +147,8 @@ final class AutomationRowData
             AutomationTrigger::Call => 'When another tool calls',
             AutomationTrigger::Check => self::checkText($automation, $connectionNames),
             AutomationTrigger::Event => self::eventText($automation),
-            AutomationTrigger::Time => null,
+            // A built-in without a schedule of its own runs on the one Yak keeps for it.
+            AutomationTrigger::Time => $automation->schedule === null && $automation->built_in !== null ? BuiltInAutomation::tryFrom($automation->built_in)?->triggerText() : null,
         };
     }
 
