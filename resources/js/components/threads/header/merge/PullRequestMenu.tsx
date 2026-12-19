@@ -4,7 +4,7 @@ import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPull
 import { useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
 import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
-import { armedTitle, armLabel, prefersArming } from './armedMerge';
+import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
 import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, mergeAllPlan, methodLabel } from './mergeFlow';
@@ -131,7 +131,7 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
                 canAct
                 onChanged={flow.reload}
                 extra={
-                    row.armedMerge.state === 'armed' && row.merge.isMergeable ? (
+                    row.armedMerge.state === 'armed' && (row.merge.isMergeable || isYakWorking(row)) ? (
                         <ActionButton size="sm" variant="go" onClick={(event) => flow.requestMerge(row, { method: row.armedMerge?.method ?? method, trigger: event.currentTarget })} data-testid="armed-merge-now">
                             Merge now
                         </ActionButton>
@@ -151,7 +151,18 @@ function MergeControl({ row, flow }: { row: PullRequestRow; flow: PullRequestFlo
     }
 
     if (prefersArming(row)) {
-        return <MergeSplit label={armLabel(methodLabel(row, method))} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method)} testId="arm-button" />;
+        const arm = <MergeSplit label={armLabel(methodLabel(row, method), isYakWorking(row))} icon={<Clock size={13} strokeWidth={2.4} aria-hidden />} methods={row.merge.methods} method={method} onMethod={setMethod} onMerge={() => flow.armMerge(row, method, isYakWorking(row))} testId="arm-button" />;
+
+        return !isYakWorking(row) ? (
+            arm
+        ) : (
+            <div className="flex flex-col gap-1.5">
+                {arm}
+                <ActionButton className="w-full" onClick={(event) => flow.requestMerge(row, { method, trigger: event.currentTarget })} data-testid="merge-now">
+                    Merge now
+                </ActionButton>
+            </div>
+        );
     }
 
     if (!row.merge.isMergeable) {
@@ -283,7 +294,7 @@ function RowMenu({ row, flow }: { row: PullRequestRow; flow: PullRequestFlow }) 
 const SUB_TONE = { ok: 'text-ok', muted: 'text-muted', fail: 'text-fail' } as const;
 
 function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, showRepository }: { row: PullRequestRow; index: number; flow: PullRequestFlow; canDrive: boolean; isFirstMergeable: boolean; showRepository: boolean }) {
-    const armedSummary = row.armedMerge === null ? null : { text: row.armedMerge.state === 'armed' ? armLabel(row.armedMerge.methodLabel) : armedTitle(row.armedMerge).title.replace(/ of #\d+/, ''), tone: row.armedMerge.state === 'armed' ? ('muted' as const) : ('fail' as const) };
+    const armedSummary = row.armedMerge === null ? null : { text: row.armedMerge.state === 'armed' ? armLabel(row.armedMerge.methodLabel, row.armedMerge.tellsOnly) : armedTitle(row.armedMerge).title.replace(/ of #\d+/, ''), tone: row.armedMerge.state === 'armed' ? ('muted' as const) : ('fail' as const) };
     const summary = row.state === 'open' ? (armedSummary ?? rowSummary(row)) : { text: row.state === 'merged' ? 'Merged' : 'Closed', tone: row.state === 'merged' ? ('ok' as const) : ('muted' as const) };
     const isMerging = flow.isMerging(row);
     const method = defaultMethod(row);

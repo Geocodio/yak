@@ -85,6 +85,8 @@ PROMPT;
                 ->description('Rubric category: `Correctness`, `Security`, `Data`, `Compatibility`, `Ticket Alignment`, `Tests`, `Performance`, or `Conventions`.'),
             'body' => $schema->string()->required()
                 ->description('Full markdown body of the comment, including any ```original and ```suggestion fences copied byte for byte.'),
+            'repeats' => $schema->integer()
+                ->description('Only when the source review writes `Repeats: id=N` under this finding: the id N of the earlier finding it raises again.'),
         ]);
 
         $priorFinding = $schema->object([

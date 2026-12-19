@@ -1,8 +1,8 @@
 ---
-title: Address review feedback from the thread
+title: Yak fixes review feedback by itself
 kind: feature
 icon: list-checks
 ---
-- A review bar above the message box carries the one next step: Address the review, answer Yak's decisions, apply a quick review's fixes, or merge once it is ready.
-- Each decision says what Yak found, why it matters and what each option would do, and your picks and the note under the options stay private to you until you press Send.
-- Yak may leave a nit as it is with its reason, and Fix it anyway or Don't fix sends Yak your call from the Review tab.
+- Yak fixes what its review and your teammates ask for and checks the fixes until the pull request is clean. After 3 rounds it asks you.
+- The header, the bar above the message box and the Review tab show one status, and Fix it, Don't fix and Try again react at once, with Undo.
+- Questions show screenshots and diagrams when they help, and you can answer them one at a time.

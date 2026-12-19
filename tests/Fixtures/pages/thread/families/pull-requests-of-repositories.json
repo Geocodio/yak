@@ -533,7 +533,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 },
                 {
                     "pullRequest": {
@@ -578,7 +596,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -616,6 +652,24 @@
                         "state": "passed",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 },
                 {
@@ -629,6 +683,24 @@
                         "state": "failed",
                         "passed": 1,
                         "total": 2
+                    },
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -643,7 +715,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -674,7 +746,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "905c280302ef"
+                        "showKey": "db247b15c8de"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -688,7 +760,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "68ddd16aea00"
+                        "showKey": "7d2a6c86cefc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -906,6 +978,24 @@
                     "yakReview": {
                         "status": "none"
                     },
+                    "reviewStatus": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    },
                     "approval": {
                         "approvedBy": [],
                         "changesRequestedBy": [],
@@ -974,6 +1064,24 @@
                     "optionalFailures": [],
                     "yakReview": {
                         "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     },
                     "approval": {
                         "approvedBy": [],

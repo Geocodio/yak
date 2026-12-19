@@ -84,7 +84,7 @@
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
-      "properties": {}
+      "properties": []
     }
   },
   "add_repository": {
@@ -599,12 +599,12 @@
               "type": "string"
             },
             "arguments": {
-              "default": {},
+              "default": [],
               "type": "object",
               "propertyNames": {
                 "type": "string"
               },
-              "additionalProperties": {}
+              "additionalProperties": []
             },
             "path": {
               "type": "string"
@@ -1026,7 +1026,7 @@
     "description": "The automations you may see: id, name, on or off, current revision and the last run. Read only. Use the id and revision with run_automation or automation_runs.",
     "inputSchema": {
       "type": "object",
-      "properties": {}
+      "properties": []
     },
     "alwaysLoad": false
   },
@@ -1159,7 +1159,7 @@
     "alwaysLoad": true
   },
   "mark_review_item": {
-    "description": "Record what you did with a review item from review_items: fixing (you start on it), fixed (give the commit sha), wont_fix (give the reason in why), handled (already fine, say why), skipped (left open on purpose, say why) or held (the fix does not pass the tests; ask with a question step). `why` is one line a person reads on the plan card to overrule you. `reply` is the reply text for the review thread; on Yak's own threads it posts after your push, to a teammate a person posts it. Set `as_suggested` when you applied Yak's own suggested change exactly as written.",
+    "description": "Record what you did with a review item from review_items: fixing (you start on it), fixed (give the commit sha), wont_fix (give the reason in why), handled (already fine, say why), skipped (left open on purpose, say why) or held (the fix does not pass the tests; ask with a question step). `why` is one line a person reads on the plan card to overrule you. `reply` is the reply text for the review thread; on Yak's own threads and for a fix to a teammate it posts after your push; a won't-fix reply to a teammate waits for a person to post it. In a public repository Yak posts only a fixed sentence. Set `as_suggested` when you applied Yak's own suggested change exactly as written. Give `choice` only when you picked between real alternatives for the item: the label you picked, why, and the other options with a line each, so a person can pick another one.",
     "inputSchema": {
       "properties": {
         "id": {
@@ -1187,6 +1187,39 @@
         },
         "as_suggested": {
           "type": "boolean"
+        },
+        "choice": {
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "type": "object",
+                "required": [
+                  "label",
+                  "description"
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "type": "object",
+          "required": [
+            "label",
+            "reason"
+          ]
         }
       },
       "type": "object",
@@ -1217,7 +1250,7 @@
     "alwaysLoad": false
   },
   "ask_review_questions": {
-    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
+    "description": "Put review questions on the thread's review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. When it helps a person answer, attach a shared file with ![caption](file.png) at the end of the question or in an option's preview: a screenshot or render of each option for a visible choice, sample output for data, a drawn SVG diagram for a flow (never Mermaid), code for a code choice. When a sentence is enough, attach nothing. The turn does not pause: keep fixing the clear items; the answers arrive as a message.",
     "inputSchema": {
       "properties": {
         "steps": {
@@ -1233,6 +1266,7 @@
                 "type": "string"
               },
               "question": {
+                "description": "At most 600 characters. To help a person answer, end it with shared files as ![caption](file.png): an image, sample output, an SVG diagram (never Mermaid) or code. Attach nothing when a sentence is enough.",
                 "type": "string"
               },
               "found": {
@@ -1266,6 +1300,10 @@
                     },
                     "recommended": {
                       "type": "boolean"
+                    },
+                    "preview": {
+                      "description": "What this option gives: ![caption](file.png) of a render of it, sample output, a diagram or code, with a line of text if needed. Never a decorative picture.",
+                      "type": "string"
                     }
                   },
                   "type": "object",
@@ -1310,6 +1348,7 @@
                 "type": "string"
               },
               "question": {
+                "description": "At most 600 characters. To help a person answer, end it with shared files as ![caption](file.png): an image, sample output, an SVG diagram (never Mermaid) or code. Attach nothing when a sentence is enough.",
                 "type": "string"
               },
               "found": {
@@ -1343,6 +1382,10 @@
                     },
                     "recommended": {
                       "type": "boolean"
+                    },
+                    "preview": {
+                      "description": "What this option gives: ![caption](file.png) of a render of it, sample output, a diagram or code, with a line of text if needed. Never a decorative picture.",
+                      "type": "string"
                     }
                   },
                   "type": "object",
@@ -1386,7 +1429,7 @@
     "alwaysLoad": false
   },
   "request_follow_up_review": {
-    "description": "Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts the replies on Yak's own review threads, starts the next review round and asks the teammates who requested changes to look again at the right time. Give the pushed `sha` and whether the tests passed.",
+    "description": "Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts \"Fixed in <sha>\" on Yak's review threads and on the teammates' threads you fixed, starts the next review and asks the teammates who requested changes to look again. A won't-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.",
     "inputSchema": {
       "properties": {
         "pr": {

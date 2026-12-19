@@ -58,3 +58,8 @@ function addressFinding(PrReview $review, string $severity = 'should_fix', array
         'severity' => $severity, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 3, 'body' => 'Export loads every row into memory.', ...$attributes,
     ]);
 }
+
+function reviewStep(string $itemKey): array
+{
+    return ['id' => 's1', 'itemKey' => $itemKey, 'findingId' => null, 'question' => 'Which name?', 'options' => [], 'removedReason' => null, 'sentAt' => null, 'answer' => null];
+}

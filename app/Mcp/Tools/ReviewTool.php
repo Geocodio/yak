@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\ToolCaller;
-use App\Models\Thread;
 use Laravel\Mcp\Request;
 
 /**
@@ -12,11 +11,6 @@ use Laravel\Mcp\Request;
  */
 abstract class ReviewTool extends YakTool
 {
-    public function hiddenIn(Thread $thread): bool
-    {
-        return $thread->hasPublicRepoLimits();
-    }
-
     public function shouldRegister(Request $request): bool
     {
         return app()->bound(ToolCaller::class) && app(ToolCaller::class)->thread !== null;

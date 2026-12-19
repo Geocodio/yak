@@ -7,6 +7,7 @@ use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Resources\ActionRunData;
 use App\Http\Resources\ArmedMergeData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
+use App\Http\Resources\ReviewStatusData;
 use App\Jobs\Threads\ChangePullRequestJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
@@ -32,9 +33,10 @@ use Illuminate\Support\Str;
  * the routes `threads.pull-requests.{merge,draft,ready,update-branch,request-review}`; `mergeAllRun` the one of
  * `threads.pull-requests.merge-all`. Their `result` shapes are documented on the jobs that write them.
  *
- * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
+ * @phpstan-type MergeFacts array{branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>}
  *
  * @phpstan-import-type ArmedMergeShape from ArmedMergeData
+ * @phpstan-import-type ReviewStatus from ReviewStatusData
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string, startedBy: ?array{name: string, isYou: bool}}
  */
@@ -59,7 +61,7 @@ class ThreadPullRequestsPanel
      *     connectGitHubUrl: string,
      *     reviewerOptions: list<array{login: string, name: string, avatarUrl: ?string}>,
      *     mergeAllRun: ?ActionRunShape,
-     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, armedMerge: ArmedMergeShape|null}>,
+     *     pullRequests: list<array{rowId: int, repo: string, repoInitials: string, role: string, number: ?int, url: string, title: string, titleHtml: string, state: 'open'|'merged'|'closed', closedAt: ?string, ci: ?array{status: string, passedChecks: int, totalChecks: int, checks: list<array{name: string, state: string, durationSeconds: ?int, excerpt: ?string}>}, hasUnansweredChecks: bool, mergeAfter: ?array{repo: string, number: ?int, reason: ?string}, siblingBlock: ?string, siblingBlockHtml: ?string, canAskToFix: bool, authorLogin: ?string, authorIsYak: bool, canConnectGitHub: bool, branch: ?string, isDraft: bool, headSha: ?string, mergeableState: ?string, hasConflicts: bool, requiredChecks: ?array{passed: int, total: int}, optionalFailures: list<string>, yakReview: array{status: 'running'|'none'}, reviewStatus: ReviewStatus|null, approval: array{approvedBy: list<string>, changesRequestedBy: list<string>, requestedReviewers: list<string>, isReviewedByYou: bool, canMarkReviewed: bool}, merge: array{isMergeable: bool, position: ?int, methods: ?list<array{method: 'squash'|'merge'|'rebase', label: string, isAllowed: bool}>, defaultMethod: ?string, deletesBranchOnMerge: bool}, actionRuns: array<'merge'|'draft'|'ready'|'update-branch'|'request-review', ActionRunShape>, armedMerge: ArmedMergeShape|null}>,
      *     withoutPullRequest: list<array{repo: string, role: string, reason: 'context'|'unchanged'|'pending', note: string}>,
      *     expectations: list<string>,
      * }
@@ -207,6 +209,7 @@ class ThreadPullRequestsPanel
             'requiredChecks' => $checks['required'],
             'optionalFailures' => $checks['optionalFailures'],
             'yakReview' => ['status' => $isYakReviewing ? 'running' : 'none'],
+            'reviewStatus' => $isOpen ? ReviewStatusData::for($row) : null,
             'approval' => [
                 'approvedBy' => array_keys(array_filter($reviews, fn (array $review): bool => $review['state'] === 'approved' && $onHead($review))),
                 'changesRequestedBy' => array_keys(array_filter($reviews, fn (array $review): bool => $review['state'] === 'changes_requested')),

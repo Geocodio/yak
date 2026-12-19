@@ -138,7 +138,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "qui itaque",
+            "accountName": "Zita's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -275,7 +275,7 @@
                     "older": []
                 }
             ],
-            "accountName": "qui itaque",
+            "accountName": "Zita's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -760,7 +760,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -791,6 +809,24 @@
                         "state": "passed",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -805,7 +841,7 @@
         "openLog": null
     },
     "url": "/app/embed/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -844,7 +880,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "266bpx21",
+                        "childThreadId": "6fe6rrc9",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -867,7 +903,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "9mje86f0",
+                        "childThreadId": "94jw0gq7",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -890,7 +926,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "vt4sj8ax",
+                        "childThreadId": "dv7dpmr3",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -933,7 +969,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "559a191f680f"
+                        "showKey": "d9ac2d8e5d7b"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -947,7 +983,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e37b930e37c9"
+                        "showKey": "0be362ab1589"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1095,7 +1131,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "qui itaque",
+            "parentAccountName": "Zita's account",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,

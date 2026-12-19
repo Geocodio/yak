@@ -51,6 +51,14 @@ use Illuminate\Support\Str;
  * @property string|null $conflict_fix_head_sha the commit Yak last tried to fix the conflicts of
  * @property Carbon|null $pull_request_opened_at
  * @property string|null $pull_request_head_sha
+ * @property CarbonImmutable|null $pull_request_head_moved_at when the head last moved to another commit
+ * @property int|null $review_rounds the fix turns the review loop started since a person last acted
+ * @property string|null $review_stopped_for why the loop waits for a person: rounds, returned, failed, no_push or person
+ * @property string|null $review_notified_for the stop the person was told about
+ * @property CarbonImmutable|null $review_acted_at when a person last acted on the loop
+ * @property int|null $review_fix_run_id the fix turn that runs, or ended and is not finished by the server yet
+ * @property string|null $review_fix_base_sha the head the latest fix turn started from
+ * @property bool|null $review_fix_is_clean whether the sandbox held that head and nothing else when the turn started
  * @property int $ci_retry_count
  * @property string|null $last_refresh_commit
  * @property string|null $setup_output
@@ -95,6 +103,12 @@ class ThreadRepository extends Model
      */
     protected static function booted(): void
     {
+        static::saving(function (self $row): void {
+            if ($row->isDirty('pull_request_head_sha') && ! $row->isDirty('pull_request_head_moved_at')) {
+                $row->pull_request_head_moved_at = now();
+            }
+        });
+
         // GitHub has not judged the new commit yet, so the conflicts of the one before it say nothing about it.
         static::saving(function (self $row): void {
             if ($row->exists && $row->isDirty('last_pushed_sha') && ! $row->isDirty('pull_request_mergeable_state') && $row->pull_request_mergeable_state === 'dirty') {
@@ -131,6 +145,9 @@ class ThreadRepository extends Model
             'setup_started_at' => 'datetime',
             'ci_checks' => 'array',
             'pull_request_closed_at' => 'datetime',
+            'pull_request_head_moved_at' => 'immutable_datetime',
+            'review_acted_at' => 'immutable_datetime',
+            'review_fix_is_clean' => 'boolean',
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
@@ -249,6 +266,11 @@ class ThreadRepository extends Model
             'deletions' => null,
             'changed_files' => null,
             'ci_retry_count' => 0,
+            'review_rounds' => null,
+            'review_stopped_for' => null,
+            'review_notified_for' => null,
+            'review_bypass' => null,
+            'review_acted_at' => null,
         ]);
     }
 

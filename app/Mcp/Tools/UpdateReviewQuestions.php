@@ -37,6 +37,7 @@ class UpdateReviewQuestions extends ReviewTool
     {
         $thread = $caller->requireThread($this->name());
         $add = array_values(array_filter((array) $request->get('add'), is_array(...)));
+        $missing = [];
         $remove = array_values(array_filter((array) $request->get('remove'), fn (mixed $removal): bool => is_array($removal) && is_string($removal['id'] ?? null)));
 
         if ($add === [] && $remove === []) {
@@ -44,9 +45,9 @@ class UpdateReviewQuestions extends ReviewTool
         }
 
         $removed = $this->cards->remove($thread, array_map(fn (array $removal): array => ['id' => (string) $removal['id'], 'reason' => (string) ($removal['reason'] ?? '')], $remove));
-        $added = $add === [] ? [] : $this->cards->ask($thread, ThreadTurns::activeTurn($thread), $add);
+        $added = $add === [] ? [] : $this->cards->ask($thread, ThreadTurns::activeTurn($thread), $add, $missing);
         AskReviewQuestions::markAsking($thread, $add);
 
-        return Response::text(trim(($added === [] ? '' : 'Added ' . implode(', ', $added) . '. ') . ($remove === [] ? '' : "Removed {$removed}.")));
+        return Response::text(trim(($added === [] ? '' : 'Added ' . implode(', ', $added) . '. ') . ($remove === [] ? '' : "Removed {$removed}.") . AskReviewQuestions::missingNote($missing)));
     }
 }

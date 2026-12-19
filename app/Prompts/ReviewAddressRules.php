@@ -9,11 +9,11 @@ use App\Models\Thread;
  */
 final class ReviewAddressRules
 {
-    public static function text(Thread $thread): ?string
+    public static function text(Thread $thread): string
     {
-        if ($thread->hasPublicRepoLimits()) {
-            return null;
-        }
+        $replyRule = $thread->hasPublicRepoLimits()
+            ? '- Replies: this repository is public. Yak posts every reply by itself and writes it from a fixed set ("Fixed in <sha>.", "Fixed.", "Not fixing this."): whatever you write as a reason is not posted, so never put private facts in a reply or a question: no internal names, other repositories, customer details, secrets or what you read from a connection. Only a person can post free text there.'
+            : '- Replies: on Yak\'s own review threads and on a teammate\'s thread give a one-line `reply` (or let Yak write "Fixed in <sha>: why"); it posts by itself after your push. A "won\'t fix" to a teammate is different: write the reply with queue_review_reply and a person posts it.';
 
         return implode("\n", [
             'ADDRESSING REVIEW FEEDBACK:',
@@ -23,11 +23,11 @@ final class ReviewAddressRules
             '- Ask with ask_review_questions: one step per decision, naming its item, with why you ask and the option you recommend. Do not wait for the answers: keep fixing the clear items. The answers arrive as a message in this turn or start the next one.',
             '- An item a finding already covers in the code, or that is wrong, is `handled` with why. A finding you decide not to fix is `wont_fix` with the reason; the reason is the reply.',
             '- A fix that does not pass the tests is `held`: push the others, then add a question step with what you tried, the failing output, and the options "Make the bigger change", "Reply instead" and "Leave it open".',
-            '- Replies: on Yak\'s own review threads give a one-line `reply` (or let Yak write "Fixed in <sha>"); they post after your push. For a teammate, write the reply with queue_review_reply; a person posts it.',
+            $replyRule,
             '- If the base branch conflicts, merge the base branch in (never rebase or force-push) and carry on; a conflict that needs a judgment call becomes a question step.',
             '- A pull request held by a sub-thread: do not edit its code from the main thread. Make the decisions, then send each sub-thread its items (ids and decisions) with send_message; it makes its own commits, replies and follow-up review.',
             '- "Apply N review fixes on #N" from a quick review: apply exactly those findings, with no questions unless a fix truly needs a choice. Mark each fixed item with as_suggested when you applied Yak\'s suggested change as written.',
-            '- At the end, after you pushed and the tests ran, call request_follow_up_review once for each pull request this thread holds, with the sha and whether the tests passed. Never start a second address turn on your own.',
+            '- At the end, after you pushed and the tests ran, call request_follow_up_review once for each pull request this thread holds, with the sha and whether the tests passed. Yak starts the next fix turn itself when feedback is left; never start one on your own.',
         ]);
     }
 }

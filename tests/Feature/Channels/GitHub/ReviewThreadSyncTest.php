@@ -1,11 +1,13 @@
 <?php
 
 use App\Jobs\SyncPullRequestReviewThreadsJob;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Threads\PullRequests\TeammateReviewSync;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -296,4 +298,58 @@ it('does nothing for a pull request no thread holds any more', function () {
     runReviewThreadSync();
 
     expect(PrTeammateReviewThread::count())->toBe(0);
+});
+
+it('stores the numeric GitHub id of authors, and none for a bot', function () {
+    holdPullRequestInThread();
+    User::factory()->create(['github_id' => 7001]);
+    $thread = graphqlThread('PRRT_1', ['comments' => ['nodes' => [['author' => ['login' => 'Sam-Dev', '__typename' => 'User', 'databaseId' => 7001]]]]]);
+    $thread['comments']['nodes'][] = ['databaseId' => 601, 'body' => 'Bot says.', 'url' => null, 'diffHunk' => null, 'createdAt' => '2026-12-16T11:00:00Z', 'author' => ['login' => 'sam-dev', '__typename' => 'Bot', 'databaseId' => 7001], 'pullRequestReview' => null];
+    fakeReviewFetch([$thread], [
+        ['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc'],
+        ['id' => 501, 'state' => 'CHANGES_REQUESTED', 'body' => 'Beep.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'Bot'], 'commit_id' => 'abc'],
+    ]);
+
+    runReviewThreadSync();
+
+    $stored = PrTeammateReviewThread::sole();
+    $reviews = PrTeammateReview::orderBy('github_review_id')->get();
+    expect($stored->author_github_id)->toBe(7001)
+        ->and($stored->author_permitted)->toBeTrue()
+        ->and(array_column($stored->comments, 'authorId'))->toBe([7001, null])
+        ->and(array_column($stored->comments, 'authorType'))->toBe(['User', 'Bot'])
+        ->and($reviews->pluck('author_github_id')->all())->toBe([7001, null])
+        ->and($reviews->pluck('author_permitted')->all())->toBe([true, false]);
+});
+
+it('starts the round count again for new feedback of somebody who may start Yak, and not for feedback it knows', function () {
+    Queue::fake();
+    $row = holdPullRequestInThread();
+    User::factory()->create(['github_id' => 7001]);
+    $review = ['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc'];
+
+    $row->update(['review_rounds' => 3]);
+    fakeReviewFetch([], [$review]);
+    runReviewThreadSync();
+    expect($row->refresh()->review_rounds)->toBeNull();
+
+    $row->update(['review_rounds' => 2]);
+    runReviewThreadSync();
+    expect($row->refresh()->review_rounds)->toBe(2);
+});
+
+it('leaves feedback from before authors were checked to the sweep', function () {
+    Queue::fake();
+    holdPullRequestInThread();
+    User::factory()->create(['github_id' => 7001]);
+    PrTeammateReview::factory()->create(['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => REVIEW_THREAD_SYNC_PR_URL, 'github_review_id' => 500, 'author_permitted' => null]);
+    fakeReviewFetch([], [['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User'], 'commit_id' => 'abc']]);
+
+    runReviewThreadSync();
+
+    expect(PrTeammateReview::sole()->author_permitted)->toBeTrue();
+    Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+
+    runReviewThreadSync();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
 });
