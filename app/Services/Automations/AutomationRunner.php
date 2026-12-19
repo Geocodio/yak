@@ -11,6 +11,7 @@ use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
+use App\Jobs\Automations\ProceedAutomationRunJob;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Connection;
@@ -63,10 +64,11 @@ class AutomationRunner
      * @param  string|null  $incidentKey  what makes two runs the same problem: the `key` of a call, or the incident of a check
      * @param  list<int>  $originChain  every automation the chain of work came through
      * @param  User|null  $pressedBy  the person who started the run by hand; a draft that nobody turned on yet runs in their name
+     * @param  bool  $stepsInBackground  true from a web request: an automation with code steps goes on in a queued job
      *
      * @throws AuthorizationException|ValidationException when that person may not run it, or not any more
      */
-    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = []): AutomationRun
+    public function start(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, ?User $pressedBy = null, ?string $repository = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = [], bool $stepsInBackground = false): AutomationRun
     {
         [$automation, $run, $continued] = DB::transaction(function () use ($automation, $reason, $payload, $incidentKey, $reading, $pressedBy, $repository, $triggerDepth, $originAutomationId, $originChain): array {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
@@ -104,6 +106,21 @@ class AutomationRunner
             return $run;
         }
 
+        // Code steps read GitHub and CI, which a web request never waits on.
+        if ($stepsInBackground && ($automation->steps ?? []) !== []) {
+            ProceedAutomationRunJob::dispatch($run->id, $continued?->id);
+
+            return $run;
+        }
+
+        return $this->proceed($automation, $run, $payload, $reading, $checkText, $continued);
+    }
+
+    /**
+     * Everything after the run is recorded: the code steps, the prompt, and the thread that does the work.
+     */
+    public function proceed(Automation $automation, AutomationRun $run, ?string $payload, ?float $reading, ?string $checkText, ?Thread $continued): AutomationRun
+    {
         $creator = User::query()->find($run->acts_for_user_id);
 
         if ($creator === null) {

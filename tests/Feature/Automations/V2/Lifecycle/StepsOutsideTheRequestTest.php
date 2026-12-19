@@ -1,0 +1,62 @@
+<?php
+
+use App\DataTransferObjects\StepGateResult;
+use App\Enums\AutomationRunState;
+use App\Jobs\Automations\ProceedAutomationRunJob;
+use App\Models\Automation;
+use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Automations\AutomationStepGate;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function (): void {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/app']);
+    $this->person = User::factory()->create();
+    $this->automation = Automation::factory()->active()->time()->create([
+        'created_by_user_id' => $this->person->id,
+        'claude_account_id' => ClaudeAccount::factory()->system()->create()->id,
+        'repository' => 'acme/app',
+        'repositories' => ['acme/app'],
+        'steps' => [['step' => 'ci_timing']],
+    ]);
+});
+
+it('runs the code steps of a run started by hand in a queued job, not in the request', function (): void {
+    Http::preventStrayRequests();
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldNotReceive('run');
+    app()->instance(AutomationStepGate::class, $gate);
+
+    $this->actingAs($this->person)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->revision()])->assertSessionHas('success');
+
+    $run = AutomationRun::query()->sole();
+    expect($run->state)->toBe(AutomationRunState::Waiting)->and($run->thread_id)->toBeNull();
+    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id);
+});
+
+it('goes on with the run in the job: steps first, then the thread', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->once()->andReturn(new StepGateResult(true, 'Two jobs got slower.', ''));
+    app()->instance(AutomationStepGate::class, $gate);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Running)->and($run->fresh()->thread_id)->not->toBeNull()
+        ->and($run->fresh()->payload)->toContain('Two jobs got slower.');
+});
+
+it('leaves a run alone that is no longer waiting', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldNotReceive('run');
+    app()->instance(AutomationStepGate::class, $gate);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Failed, 'acts_for_user_id' => $this->person->id]);
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Failed);
+});

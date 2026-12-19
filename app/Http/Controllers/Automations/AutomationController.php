@@ -99,7 +99,7 @@ class AutomationController extends Controller
     {
         $validated = $request->validate(['revision' => ['nullable', 'string', 'max:40']]);
         $user = $this->user($request);
-        $run = $runner->start($switch->readyForTry($automation, $user, $validated['revision'] ?? null), AutomationRunReason::Manual, pressedBy: $user);
+        $run = $runner->start($switch->readyForTry($automation, $user, $validated['revision'] ?? null), AutomationRunReason::Manual, pressedBy: $user, stepsInBackground: true);
 
         if ($run->state === AutomationRunState::Running && $run->thread !== null) {
             $started = back()->with('success', 'It started a run.');
@@ -107,6 +107,10 @@ class AutomationController extends Controller
             return $threadAccess->canSee($user, $run->thread)
                 ? $started->with('flashLink', ['label' => 'Open the thread', 'href' => route('threads.show', $run->thread)])
                 : $started;
+        }
+
+        if ($run->state === AutomationRunState::Waiting) {
+            return back()->with('success', 'It started a run. Its steps run first, then the thread opens.');
         }
 
         return back()->with('error', $run->headline ?? 'The run did not start. Try again.');

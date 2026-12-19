@@ -46,7 +46,7 @@ class AutomationCallController extends Controller
         $body = $request->getContent();
         $decoded = json_decode($body, true);
         $incidentKey = is_array($decoded) && is_scalar($decoded['key'] ?? null) ? mb_substr((string) $decoded['key'], 0, 64) : null;
-        $run = $runner->start($automation, AutomationRunReason::Call, $body === '' ? null : $body, $incidentKey);
+        $run = $runner->start($automation, AutomationRunReason::Call, $body === '' ? null : $body, $incidentKey, stepsInBackground: true);
 
         return response()->json(['run' => $run->id, 'state' => $run->state === AutomationRunState::Skipped ? 'skipped' : 'started'], 202);
     }
