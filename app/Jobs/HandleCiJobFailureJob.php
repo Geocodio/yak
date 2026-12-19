@@ -98,7 +98,8 @@ class HandleCiJobFailureJob implements ShouldQueue
 
         // Every GitHub call happens before the lock; the locked section only
         // touches the database, so the lock cannot expire mid-transaction.
-        $qualification = app(CiFailuresStep::class)->qualify($repository, $failure);
+        $step = app(CiFailuresStep::class);
+        $qualification = $step->qualify($repository, $failure);
 
         if (! $qualification->qualifies) {
             if (in_array($qualification->reason, ['different_causes', 'shared_parent', 'stale_after_green', 'deferred_to_flaky_scan'], true)) {
@@ -118,8 +119,9 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
-        $gathered = app(CiFailureTaskCreator::class)->gather($repository, $qualification);
-        $containsFix = $this->fixAncestry($github, $repository, $failure);
+        $facts = $step->item($repository, $failure, $qualification)->facts;
+        $gathered = ['excerpts' => $facts['excerpts'], 'author' => $facts['author']];
+        $containsFix = $facts['contains_fix'];
 
         $task = Cache::lock("ci-failure:{$repository->slug}", 30)->block(
             10,
@@ -217,23 +219,6 @@ class HandleCiJobFailureJob implements ShouldQueue
     }
 
     /**
-     * Whether the failure's head contains each live claim's fix merge sha.
-     *
-     * @return array<string, bool>
-     */
-    private function fixAncestry(AppService $github, Repository $repository, CiJobFailure $failure): array
-    {
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $ancestry = [];
-
-        foreach (CiFailureClaim::liveFor($repository->slug)->pluck('fix_merge_sha')->filter()->unique() as $sha) {
-            $ancestry[$sha] = $github->isAncestor($installationId, $repository->github_full_name, $sha, $failure->head_sha);
-        }
-
-        return $ancestry;
-    }
-
-    /**
      * Database-only: runs under the repository lock.
      *
      * @param  array{excerpts: array<int, string|null>, author: string|null}  $gathered
@@ -281,7 +266,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             && $task->dispatched_at === null
             && $task->created_at?->lt(now()->subMinutes(self::ORPHAN_MINUTES)));
 
-        $maximumInFlight = app(BuiltInAutomations::class)->cap(BuiltInAutomation::CiFailures, 'open_at_once', BuiltInAutomation::CI_FAILURES_IN_FLIGHT);
+        $maximumInFlight = app(BuiltInAutomations::class)->cap(BuiltInAutomation::CiFailures, 'open_at_once', BuiltInAutomation::CI_FAILURES_IN_FLIGHT, $repository);
 
         if ($inFlight->count() >= $maximumInFlight) {
             // No claim is written: the failure is not the running tasks' to fix,

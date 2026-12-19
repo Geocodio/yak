@@ -33,7 +33,8 @@ class SentryBacklogSweep
             return;
         }
 
-        $remaining = $policy->values['dailyLimit'] - $this->intake->startedToday($repository);
+        $limit = $this->builtIns->sentryDailyLimit($repository);
+        $remaining = $limit - $this->intake->startedToday($repository);
         $started = 0;
         $skipped = 0;
 
@@ -65,7 +66,7 @@ class SentryBacklogSweep
                 ? "Checked the Sentry backlog of {$repository->slug} and started {$started} " . ($started === 1 ? 'thread' : 'threads') . ($remaining <= 0 ? '. The daily limit is used up, so the rest waits for the next day.' : '.')
                 : "Checked the Sentry backlog of {$repository->slug} and started no threads.",
             repo: $repository->slug,
-            metadata: ['started' => $started, 'skipped' => $skipped, 'dailyLimit' => $policy->values['dailyLimit']],
+            metadata: ['started' => $started, 'skipped' => $skipped, 'dailyLimit' => $limit],
         );
     }
 

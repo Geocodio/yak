@@ -74,7 +74,7 @@ class SentryIssueIntake
             return new IntakeResult('turned_off');
         }
 
-        $limit = SentryPolicy::for($repository)->values['dailyLimit'];
+        $limit = $this->builtIns->sentryDailyLimit($repository);
 
         if ($this->startedToday($repository) >= $limit) {
             ObservationRecorder::declined(
