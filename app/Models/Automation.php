@@ -73,7 +73,7 @@ class Automation extends Model
     protected $hidden = ['call_token_hash'];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['daily_limit' => 4, 'is_active' => false, 'is_draft' => true, 'repository_mode' => 'one', 'start_mode' => 'draft'];
+    protected $attributes = ['daily_limit' => 4, 'is_active' => false, 'is_draft' => true, 'repository_mode' => 'one', 'start_mode' => 'draft', 'tell_user_ids' => '[]', 'allowed_writes' => '[]'];
 
     protected static function booted(): void
     {
