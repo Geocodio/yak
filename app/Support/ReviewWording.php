@@ -259,6 +259,37 @@ final class ReviewWording
     }
 
     /**
+     * Statuses that leave the check as it is: with no review of the head there is no check, so a required one stays
+     * pending until a review starts, and a pull request that has ended needs none.
+     */
+    public const CHECK_SILENT = ['merged', 'closed', 'off', 'skipped', 'not_reviewed', 'unreviewed_commits'];
+
+    /**
+     * The check for a review status key: the same status as every other surface, with no counts, times or "you". The
+     * conclusion is `success` or `neutral`, never a failure, so Yak's open findings do not block a merge.
+     *
+     * @return array{status: 'in_progress'|'completed', conclusion: ?string, title: string, summary: string}
+     */
+    public static function checkFor(string $key): array
+    {
+        [$status, $conclusion, $title] = match ($key) {
+            'reviewing' => ['in_progress', null, 'Reviewing'],
+            'resolving' => ['in_progress', null, 'Fixing a merge conflict'],
+            'fixing' => ['in_progress', null, 'Fixing the review feedback'],
+            'checking' => ['in_progress', null, 'Checking the fixes'],
+            'deep_waiting' => ['in_progress', null, 'Deep review waits'],
+            'ready' => ['completed', 'success', 'Ready to merge'],
+            'reviewed' => ['completed', 'success', 'Reviewed'],
+            'paused' => ['completed', 'neutral', 'Paused at the usage limit'],
+            'failed' => ['completed', 'neutral', 'The review did not finish'],
+            'needs_you', 'reply', 'blocked' => ['completed', 'neutral', 'Waiting for a person'],
+            default => ['completed', 'neutral', 'Not reviewed'],
+        };
+
+        return ['status' => $status, 'conclusion' => $conclusion, 'title' => $title, 'summary' => $status === 'in_progress' ? 'Yak is working on this pull request.' : 'Open the details to see where this pull request stands.'];
+    }
+
+    /**
      * Never a failing conclusion: the check informs and does not fail a build.
      */
     public static function checkConclusion(int $blocking, int $shouldFix, int $questions): string

@@ -29,3 +29,7 @@ test('reviewed names the first thing that is missing', () => {
     assert.deepEqual(words({ key: 'reviewed', blockers: [{ kind: 'teammate', name: 'Priya Shah' }, { kind: 'approval', name: null }] }), ['Reviewed', 'Waiting for Priya Shah']);
     assert.deepEqual(words({ key: 'reviewed' }), ['Reviewed', null]);
 });
+
+test('a merge conflict that Yak resolves has a title and no detail', () => {
+    assert.deepEqual(words({ key: 'resolving', tone: 'work' }), ['Fixing a merge conflict', null]);
+});

@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Http\Resources;
+
+use App\Enums\ReviewFailureKind;
+use App\Models\PrReviewFinding;
+use App\Models\ReviewAddressItem;
+use App\Models\ReviewQuestionCard;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Collection;
+
+/**
+ * Where the review of one pull request stands, decided once for every surface: the header pill, the bar above the
+ * message box, the Review tab, the GitHub check and the notifications. The first match wins, in the order of the
+ * review loop's design. Built from stored data alone. The array shape is the source of truth for `ReviewStatus` in
+ * `resources/js/threads/reviewStatus.ts`, which only words it.
+ *
+ * `tone` is `idle` (not reviewed), `work` (Yak), `you` (a person's turn) or `good`. A blocker's `kind` is `checks`,
+ * `conflict`, `teammate` or `approval`.
+ *
+ * @phpstan-import-type ReviewRow from ThreadReviews
+ *
+ * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
+ * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>, hasOpenQuestion: bool}
+ */
+final class ReviewStatusData
+{
+    private const TONES = [
+        'merged' => 'idle', 'closed' => 'idle', 'off' => 'idle', 'skipped' => 'idle', 'unreviewed_commits' => 'idle', 'not_reviewed' => 'idle',
+        'reviewing' => 'work', 'resolving' => 'work', 'fixing' => 'work', 'checking' => 'work', 'deep_waiting' => 'work',
+        'paused' => 'you', 'failed' => 'you', 'needs_you' => 'you', 'reply' => 'you', 'blocked' => 'you',
+        'ready' => 'good', 'reviewed' => 'good',
+    ];
+
+    private const BLOCKED_REASONS = [
+        'closed' => 'The thread is closed',
+        'on_computer' => 'The thread runs on a computer',
+        'no_push_access' => 'Yak cannot push',
+        'paused' => 'The queue is paused',
+        'question' => 'The thread waits for an answer',
+        'person' => 'Stopped by a person',
+    ];
+
+    private const SETTLED = ['fixed', 'handled', 'skipped', 'wont_fix', 'held'];
+
+    /**
+     * @param  ReviewRow|null  $review  the row of the pull request when the caller has it already
+     * @return ReviewStatus
+     */
+    public static function for(ThreadRepository $row, ?array $review = null): array
+    {
+        $review ??= app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;
+        if ($row->pull_request_state === 'merged' || $row->pull_request_state === 'closed') {
+            return self::make((string) $row->pull_request_state, self::counts($row));
+        }
+
+        if ($review === null || in_array($review['state'], ['off', 'skipped'], true)) {
+            return self::make($review['state'] ?? 'off', self::counts($row), reason: $review['skip']['reason'] ?? null);
+        }
+
+        $loop = app(ReviewLoop::class);
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $next = $loop->nextStep($row);
+        $items = $loop->itemsToFix($row);
+        $counts = self::counts($row, $review, $items);
+        $hasOpenQuestion = $counts['questions'] > 0;
+        $resetsAt = $review['failure']['resetsAt'] ?? null;
+        $isUsageLimit = ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value;
+        $reason = $next['reason'];
+        $make = fn (string $key, ?string $at = null, ?string $why = null) => self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
+
+        if ($next['step'] === 'stop') {
+            return match (true) {
+                $reason === 'usage_limit' => $make('paused', $resetsAt),
+                $reason === 'person' => $make('blocked', why: self::BLOCKED_REASONS['person']),
+                $review['state'] === 'failed' => $make('failed'),
+                default => $make('needs_you'),
+            };
+        }
+
+        if ($next['step'] === 'review' || ($next['step'] === 'wait' && $reason === 'review_running')) {
+            return $make('reviewing');
+        }
+
+        if ($next['step'] === 'wait') {
+            $special = match ($reason) {
+                'conflicts' => $make('resolving'),
+                'finishing' => $make('checking'),
+                'turn_running' => $thread !== null && ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread)) ? $make('fixing') : null,
+                'request_waits' => $make('fixing', why: 'After your message'),
+                'busy' => $make('fixing'),
+                'question' => $hasOpenQuestion ? $make('needs_you') : $make('blocked', why: self::BLOCKED_REASONS['question']),
+                'account' => $make('paused', $resetsAt),
+                'closed', 'on_computer', 'no_push_access', 'paused' => $make('blocked', why: self::BLOCKED_REASONS[$reason]),
+                default => null,
+            };
+
+            if ($special !== null) {
+                return $special;
+            }
+        }
+
+        if ($next['step'] === 'fix') {
+            return $make('fixing');
+        }
+
+        if ($review['state'] === 'failed' || ($review['state'] === 'deep_failed' && $isUsageLimit)) {
+            return $make($isUsageLimit ? 'paused' : 'failed', $isUsageLimit ? $resetsAt : null);
+        }
+
+        return self::settled($row, $review, $counts, $next['at']?->toIso8601String());
+    }
+
+    /**
+     * The status when Yak has nothing running: what is waiting for a person, or how far the pull request is from merging.
+     *
+     * @param  ReviewRow  $review
+     * @param  ReviewStatusCounts  $counts
+     * @param  string|null  $reviewAt  when the next review starts
+     * @return ReviewStatus
+     */
+    private static function settled(ThreadRepository $row, array $review, array $counts, ?string $reviewAt): array
+    {
+        $key = match (true) {
+            $counts['questions'] > 0 || $counts['stuck'] > 0 => 'needs_you',
+            $counts['replies'] > 0 => 'reply',
+            $counts['toFix'] > 0 => 'blocked',
+            $review['reviewedSha'] === null => 'not_reviewed',
+            $review['isBehindHead'] => 'unreviewed_commits',
+            $review['state'] === 'deep_held' => 'deep_waiting',
+            default => null,
+        };
+        $at = match ($key) {
+            'unreviewed_commits' => $reviewAt,
+            'deep_waiting' => $review['deep']['heldUntil'] ?? null,
+            default => null,
+        };
+
+        if ($key !== null) {
+            return self::make($key, $counts, $at);
+        }
+
+        $blockers = self::blockers($row, $review);
+        $isReady = $blockers === [] && $row->ci_status !== 'running' && $review['findings']['open'] === 0;
+
+        return self::make($isReady ? 'ready' : 'reviewed', $counts, blockers: $blockers);
+    }
+
+    /**
+     * What stands between a reviewed pull request and a merge, in the order a person fixes it: checks, conflict,
+     * teammates, approval.
+     *
+     * @param  ReviewRow  $review
+     * @return list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>
+     */
+    private static function blockers(ThreadRepository $row, array $review): array
+    {
+        $blockers = [];
+
+        if ($row->ci_status === 'failing') {
+            $blockers[] = ['kind' => 'checks', 'name' => null];
+        }
+
+        if ($row->pull_request_mergeable_state === 'dirty') {
+            $blockers[] = ['kind' => 'conflict', 'name' => null];
+        }
+
+        foreach ($review['teammates'] as $teammate) {
+            if (in_array($teammate['state'], ['requested', 'changes_requested'], true) || $teammate['openThreads'] > 0) {
+                $blockers[] = ['kind' => 'teammate', 'name' => $teammate['login']];
+            }
+        }
+
+        if ($blockers === [] && $row->pull_request_mergeable_state === 'blocked' && ! in_array($row->ci_status, ['running', 'failing'], true)) {
+            $blockers[] = ['kind' => 'approval', 'name' => null];
+        }
+
+        return $blockers;
+    }
+
+    /**
+     * @param  ReviewStatusCounts  $counts
+     * @param  list<array{kind: 'checks'|'conflict'|'teammate'|'approval', name: ?string}>  $blockers
+     * @return ReviewStatus
+     */
+    private static function make(string $key, array $counts, ?string $at = null, ?string $reason = null, array $blockers = [], bool $hasOpenQuestion = false): array
+    {
+        return ['key' => $key, 'tone' => self::TONES[$key], 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'hasOpenQuestion' => $hasOpenQuestion];
+    }
+
+    /**
+     * One helper gives every count on every surface.
+     *
+     * @param  ReviewRow|null  $review
+     * @param  list<array<string, mixed>>  $items  what a fix turn would take now
+     * @return ReviewStatusCounts
+     */
+    private static function counts(ThreadRepository $row, ?array $review = null, array $items = []): array
+    {
+        $url = (string) $row->pull_request_url;
+        $plan = ReviewAddressItem::query()->where('pr_url', $url)->whereNull('taken_off_by_user_id')->get();
+        $questions = self::openQuestions($row, $url);
+        $runId = $row->review_fix_run_id ?? $plan->whereNotNull('task_run_id')->max('task_run_id');
+        $own = $plan->where('task_run_id', $runId)->where('status', '!=', 'asking');
+        $isStopped = $row->review_stopped_for !== null && $row->review_stopped_for !== 'person';
+
+        return [
+            'done' => $own->whereIn('status', self::SETTLED)->count(),
+            'total' => $own->count() ?: max(0, count($items) - $questions),
+            'questions' => $questions,
+            'stuck' => $plan->where('status', 'held')->count() + ($isStopped ? count($items) : 0),
+            'replies' => $plan->where('reply_status', 'ready')->count(),
+            'toFix' => count($items),
+            'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
+            'round' => (int) $row->review_rounds,
+        ];
+    }
+
+    /**
+     * Steps of the thread's open question cards that ask about an item of this pull request and wait for an answer.
+     */
+    private static function openQuestions(ThreadRepository $row, string $url): int
+    {
+        $keys = [];
+
+        foreach (ReviewQuestionCard::query()->where('thread_id', $row->thread_id)->where('state', 'open')->get() as $card) {
+            foreach ($card->currentSteps() as $step) {
+                if (($step['itemKey'] ?? null) !== null && ($step['sentAt'] ?? null) === null) {
+                    $keys[] = (string) $step['itemKey'];
+                }
+            }
+        }
+
+        if ($keys === []) {
+            return 0;
+        }
+
+        $findingIds = array_map(fn (string $key): int => (int) substr($key, 8), array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:')));
+        $ofFindings = $findingIds === [] ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->where('pr_url', $url)->count();
+        $others = array_values(array_filter($keys, fn (string $key): bool => ! str_starts_with($key, 'finding:')));
+
+        return $ofFindings + ($others === [] ? 0 : ReviewAddressItem::query()->where('pr_url', $url)->whereIn('item_key', $others)->count());
+    }
+}

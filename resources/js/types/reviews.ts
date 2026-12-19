@@ -1,4 +1,5 @@
 import type { ActionRun } from '@/types/async';
+import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { QuestionAttachmentData } from '@/types/tasks';
 
 /** What the thread page knows of the reviews of its pull requests. Mirrors the array shapes of `ThreadReviewsData`. */
@@ -52,6 +53,8 @@ export type PullRequestReview = {
     /** The latest "Resume" run: pending, failed, or done a moment ago. */
     resumeDeep: ActionRun | null;
     glyph: ReviewGlyph | null;
+    /** Where the review stands, decided by the server: the header, the bar, the tab and the GitHub check word it the same. */
+    status: ReviewStatus;
 };
 
 /** The signed-in person's rating of one finding. `postsToGitHub` is false when a rating can only be saved in Yak. */
@@ -161,6 +164,7 @@ export type ReviewTab = {
     rounds: ReviewTabRound[];
     commits: ReviewTabCommit[];
     checks: { state: 'passed' | 'failed' | 'running' | 'none'; passed: number; total: number };
+    status: ReviewStatus;
 };
 
 /** A finding a review question is about. Mirrors `AddressFinding` in `ThreadReviewAddressData`. */

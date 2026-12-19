@@ -13,6 +13,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
 use App\Http\Resources\ThreadQuestionData;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
@@ -185,6 +186,18 @@ class ReviewLoop
     }
 
     /**
+     * The items a fix turn would take on the pull request now. Reads stored data only.
+     *
+     * @return list<ReviewItem>
+     */
+    public function itemsToFix(ThreadRepository $row): array
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+
+        return $thread === null ? [] : $this->openItems($thread, (string) $row->pull_request_url, (int) $row->pull_request_number);
+    }
+
+    /**
      * Why a fix turn cannot start on the thread now, or null when it may.
      */
     public function blockedBecause(Thread $thread): ?string
@@ -275,6 +288,7 @@ class ReviewLoop
 
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
         $next = $this->nextStep($row);
+        rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
         if ($next['step'] === 'stop' && in_array($next['reason'], ['rounds', 'returned'], true)) {
             $row->forceFill(['review_stopped_for' => $next['reason']])->save();

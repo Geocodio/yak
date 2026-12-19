@@ -20,6 +20,7 @@ use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTasks;
 use App\Support\Markdown;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -39,6 +40,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewAddress from ThreadReviewAddressData
  * @phpstan-import-type ReviewTab from ThreadReviewTabData
+ * @phpstan-import-type ReviewStatus from ReviewStatusData
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
  * @phpstan-type ReviewGlyph array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}
@@ -71,6 +73,7 @@ use Illuminate\Support\Str;
  *     canResumeDeep: bool,
  *     resumeDeep: ?ActionRunShape,
  *     glyph: ?ReviewGlyph,
+ *     status: ReviewStatus,
  * }
  * @phpstan-type ReviewEvent array{
  *     key: string,
@@ -106,14 +109,14 @@ final class ThreadReviewsData
         }
 
         $urls = array_map(fn (array $row): string => $row['pullRequest']['url'], $rows);
-        $pullRequestRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get(['pull_request_url', 'pull_request_title', 'pull_request_state', 'pull_request_is_draft', 'pull_request_closed_at'])->unique('pull_request_url')->keyBy('pull_request_url');
+        $pullRequestRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->unique('pull_request_url')->keyBy('pull_request_url');
         $repositories = Repository::query()->whereIn('slug', array_unique(array_map(fn (array $row): string => $row['pullRequest']['repo'], $rows)))->get()->keyBy('slug');
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $allFindings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
         $findings = $allFindings->groupBy('pr_url');
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
         $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->whereIn('pr_url', $urls)->orderByDesc('id')->get()->groupBy('pr_url');
-        $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? $thread->pullRequestTask() : null;
+        $pullRequestTask = $viewer !== null && $thread->hasRepository() && app(ThreadAccess::class)->canDrive($viewer, $thread) ? ThreadTasks::pullRequestTask($thread) : null;
         $requestableUrl = $pullRequestTask !== null && TaskDetailData::actions($pullRequestTask, $pullRequestTask, null, false)['canRequestReview'] ? $pullRequestTask->pr_url : null;
         $onceRuns = ActionRunData::forKinds($thread, ['review-once:*'], 5);
         $resumeRuns = ActionRunData::forKinds($thread, ['resume-deep:*'], 5);
@@ -121,9 +124,16 @@ final class ThreadReviewsData
 
         $pullRequests = [];
         $events = [];
+        $statuses = [];
 
         foreach ($rows as $row) {
             $url = $row['pullRequest']['url'];
+            $pullRequestRow = $pullRequestRows->get($url);
+
+            if ($pullRequestRow === null) {
+                continue;
+            }
+
             $repository = $repositories->get($row['pullRequest']['repo']);
             $allReviews = $reviews->get($url, new Collection);
             $urlReviews = $allReviews->whereNull('dismissed_at')->values();
@@ -131,11 +141,12 @@ final class ThreadReviewsData
             $current = $urlReviews->last();
 
             $once = ReviewPullRequestOnceJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number']);
-            $status = self::status($row, $pullRequestRows->get($url), $repository, $current, $urlTasks->first(), $requestableUrl === $url, $onceRuns[$once] ?? null, $canAdminister);
+            $status = self::status($row, $pullRequestRow, ReviewStatusData::for($pullRequestRow, $row), $repository, $current, $urlTasks->first(), $requestableUrl === $url, $onceRuns[$once] ?? null, $canAdminister);
             $status['resumeDeep'] = $resumeRuns[ResumeDeepReviewJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number'])] ?? null;
             $status['canResumeDeep'] = $status['canResumeDeep'] && $viewer !== null && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $status['canReviewOnce'] = $status['canReviewOnce'] && $viewer !== null && $repository !== null && app(ThreadAccess::class)->canDrive($viewer, $thread)
                 && app(GitHubWriteAccess::class)->forPage($repository, $viewer, RemoteAudience::forThread($thread)) === 'write';
+            $statuses[$url] = $status['status'];
             $pullRequests[] = $status;
             array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
         }
@@ -144,7 +155,9 @@ final class ThreadReviewsData
 
         $address = ThreadReviewAddressData::for($thread, $viewer, $rows);
 
-        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing'])];
+        $tabs = array_map(fn (array $tab): array => [...$tab, 'status' => $statuses[$tab['url']]], ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing']));
+
+        return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => $tabs];
     }
 
     /**
@@ -220,10 +233,11 @@ final class ThreadReviewsData
 
     /**
      * @param  ReviewRow  $row
+     * @param  ReviewStatus  $reviewStatus
      * @param  ActionRunShape|null  $onceRun  the latest "Review this PR once" run of this pull request
      * @return PullRequestReviewStatus
      */
-    private static function status(array $row, ?ThreadRepository $pullRequestRow, ?Repository $repository, ?PrReview $current, ?YakTask $latestTask, bool $canRequestReview, ?array $onceRun, bool $canAdminister): array
+    private static function status(array $row, ?ThreadRepository $pullRequestRow, array $reviewStatus, ?Repository $repository, ?PrReview $current, ?YakTask $latestTask, bool $canRequestReview, ?array $onceRun, bool $canAdminister): array
     {
         $state = in_array($pullRequestRow?->pull_request_state, ['merged', 'closed'], true) ? $pullRequestRow->pull_request_state : 'open';
         $isDraft = $pullRequestRow?->pull_request_is_draft === true || ($row['skip']['code'] ?? null) === ReviewSkipCode::Draft->value;
@@ -270,6 +284,7 @@ final class ThreadReviewsData
             'canResumeDeep' => $state === 'open' && $row['state'] === 'deep_held',
             'resumeDeep' => null,
             'glyph' => self::glyph($row),
+            'status' => $reviewStatus,
         ];
     }
 

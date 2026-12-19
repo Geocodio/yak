@@ -1,4 +1,4 @@
-export type ReviewStatusKey = 'merged' | 'closed' | 'off' | 'skipped' | 'reviewing' | 'fixing' | 'checking' | 'deep_waiting' | 'paused' | 'failed' | 'needs_you' | 'reply' | 'blocked' | 'unreviewed_commits' | 'not_reviewed' | 'ready' | 'reviewed';
+export type ReviewStatusKey = 'merged' | 'closed' | 'off' | 'skipped' | 'reviewing' | 'resolving' | 'fixing' | 'checking' | 'deep_waiting' | 'paused' | 'failed' | 'needs_you' | 'reply' | 'blocked' | 'unreviewed_commits' | 'not_reviewed' | 'ready' | 'reviewed';
 
 /** Where the review of one pull request stands. Mirrors `ReviewStatusData`, which decides it; this file only words it. */
 export type ReviewStatus = {
@@ -19,6 +19,7 @@ function title({ key, counts }: ReviewStatus): string {
         case 'merged': return 'Merged';
         case 'closed': return 'Closed';
         case 'reviewing': return counts.newCommits > 0 ? `Reviewing ${plural(counts.newCommits, 'new commit')}` : 'Reviewing';
+        case 'resolving': return 'Fixing a merge conflict';
         case 'fixing': return `Fixing ${Math.min(counts.done + 1, counts.total)} of ${counts.total}`;
         case 'checking': return 'Checking the fixes';
         case 'deep_waiting': return 'Deep review waits';

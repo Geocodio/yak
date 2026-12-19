@@ -1,0 +1,129 @@
+<?php
+
+namespace App\Jobs\Threads;
+
+use App\Channels\GitHub\AppService;
+use App\Enums\RepositoryRole;
+use App\Enums\TaskMode;
+use App\Http\Resources\ReviewStatusData;
+use App\Models\Repository;
+use App\Models\ThreadRepository;
+use App\Models\YakTask;
+use App\Support\ReviewWording;
+use App\Support\TaskPageUrl;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Puts the review status of a pull request on its "Yak review" check, whether or not the deep review is on. It is
+ * queued only when the status key or the head commit changed since the check last said so. The check never fails: an
+ * open finding ends it neutral, so it cannot block a merge. A head that has no review yet gets no check, so a required
+ * check stays pending until a review starts, as it does without the loop.
+ */
+class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
+{
+    use Queueable;
+
+    private const REMEMBER_DAYS = 14;
+
+    public int $tries = 3;
+
+    public function __construct(public readonly string $pullRequestUrl)
+    {
+        $this->onQueue('yak-interactive');
+    }
+
+    /**
+     * Queues the job when the row's status is a different one from the check's.
+     */
+    public static function dispatchWhenChanged(ThreadRepository $row): void
+    {
+        $key = ReviewStatusData::for($row)['key'];
+        $sha = (string) $row->pull_request_head_sha;
+
+        if ($sha === '' || in_array($key, ReviewWording::CHECK_SILENT, true) || Cache::get(self::postedKey((string) $row->pull_request_url)) === "{$sha}:{$key}") {
+            return;
+        }
+
+        self::dispatch((string) $row->pull_request_url);
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->pullRequestUrl;
+    }
+
+    public function handle(AppService $github): void
+    {
+        $row = ThreadRepository::query()->where('pull_request_url', $this->pullRequestUrl)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->orderBy('id')->first();
+        $sha = (string) $row?->pull_request_head_sha;
+        $repository = $row === null ? null : Repository::query()->where('slug', $row->repo)->first();
+
+        if ($row === null || $sha === '' || $repository === null) {
+            return;
+        }
+
+        $key = ReviewStatusData::for($row)['key'];
+
+        if (in_array($key, ReviewWording::CHECK_SILENT, true)) {
+            return;
+        }
+
+        $check = ReviewWording::checkFor($key);
+        $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->first();
+        $changes = array_filter([
+            'status' => $check['status'],
+            'conclusion' => $check['conclusion'],
+            'completed_at' => $check['status'] === 'completed' ? now()->toIso8601String() : null,
+            'output' => ['title' => $check['title'], 'summary' => $check['summary']],
+        ], fn (mixed $value): bool => $value !== null);
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $runKey = self::runKey($this->pullRequestUrl, $sha);
+        $runId = Cache::get($runKey) ?? $this->runOfReviewTask($sha);
+        $isDone = $runId !== null && $github->updateCheckRun($installationId, $repository->github_full_name, (int) $runId, $changes);
+
+        if (! $isDone) {
+            $runId = $github->createCheckRun($installationId, $repository->github_full_name, array_filter([
+                'name' => ReviewWording::CHECK_NAME,
+                'head_sha' => $sha,
+                'details_url' => $task === null ? null : TaskPageUrl::forGitHub($task),
+                ...$changes,
+            ], fn (mixed $value): bool => $value !== null));
+        }
+
+        if ($runId !== null) {
+            Cache::put($runKey, $runId, now()->addDays(self::REMEMBER_DAYS));
+            Cache::put(self::postedKey($this->pullRequestUrl), "{$sha}:{$key}", now()->addDays(self::REMEMBER_DAYS));
+        }
+    }
+
+    /**
+     * The check run the deep review's own start made for this head, so one head has one "Yak review" check.
+     */
+    private function runOfReviewTask(string $sha): ?int
+    {
+        $tasks = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->limit(5)->get();
+
+        foreach ($tasks as $task) {
+            $context = json_decode((string) $task->context, true);
+
+            if (is_array($context) && ($context['head_sha'] ?? null) === $sha && isset($context['review_check_run_id'])) {
+                return (int) $context['review_check_run_id'];
+            }
+        }
+
+        return null;
+    }
+
+    private static function postedKey(string $url): string
+    {
+        return 'review-check-posted:' . sha1($url);
+    }
+
+    private static function runKey(string $url, string $sha): string
+    {
+        return 'review-check-run:' . sha1($url) . ":{$sha}";
+    }
+}
