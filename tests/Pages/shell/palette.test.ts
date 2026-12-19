@@ -190,7 +190,7 @@ test.describe('search results', () => {
 
     test('a pull request number with no thread shows the pull request once GitHub answers, and Enter starts a thread on it', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
-            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo };
+            props.newThread = { repos: props.repos, picker: props.picker, defaultRepo: props.defaultRepo, lastPicks: null };
         });
         const pullRequest = { number: 695, title: 'Fix the leave guard', repo: 'acme/app', url: 'https://github.com/acme/app/pull/695', isDraft: false };
         let isReady = false;
