@@ -52,7 +52,7 @@ class FinishAddressRoundJob extends ThreadActionJob
             ->where(fn ($query) => $query->whereNull('reply_status')->orWhereIn('reply_status', ['ready', 'failed']))
             ->get();
 
-        $isLimited = ReviewReplyBody::isLimited(Thread::query()->withoutGlobalScopes()->find($round->thread_id));
+        $isLimited = ReviewReplyBody::isLimited(Thread::query()->withoutGlobalScopes()->find($round->thread_id), $round->repo);
 
         foreach ($items as $item) {
             $this->answer($github, $installationId, $repoFullName, $round, $item, $isLimited);

@@ -56,7 +56,8 @@ use Illuminate\Support\Str;
  * @property string|null $review_stopped_for why the loop waits for a person: rounds, returned, failed, no_push or person
  * @property string|null $review_notified_for the stop the person was told about
  * @property CarbonImmutable|null $review_acted_at when a person last acted on the loop
- * @property string|null $review_fix_base_sha the head the running fix turn started from
+ * @property int|null $review_fix_run_id the fix turn that runs, or ended and is not finished by the server yet
+ * @property string|null $review_fix_base_sha the head the latest fix turn started from
  * @property int $ci_retry_count
  * @property string|null $last_refresh_commit
  * @property string|null $setup_output

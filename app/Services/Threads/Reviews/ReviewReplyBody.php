@@ -4,6 +4,7 @@ namespace App\Services\Threads\Reviews;
 
 use App\Models\ReviewAddressItem;
 use App\Models\Thread;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use Illuminate\Support\Str;
 
 /**
@@ -16,11 +17,12 @@ final class ReviewReplyBody
     public const NOT_FIXING = 'Not fixing this.';
 
     /**
-     * Whether the thread is limited as a public repository is, judged now and not when the turn started.
+     * Whether the reply goes to a public repository, or its thread is limited as one is, judged now and not when the
+     * turn started.
      */
-    public static function isLimited(?Thread $thread): bool
+    public static function isLimited(?Thread $thread, string $repo): bool
     {
-        return $thread === null || $thread->hasPublicRepoLimits() || $thread->lostPrivateAccess();
+        return $thread === null || $thread->hasPublicRepoLimits() || $thread->lostPrivateAccess() || app(RepositoryMix::class)->isPublic($repo);
     }
 
     /**

@@ -40,8 +40,9 @@ class ReviewFixTurn
      * person's start won, the thread is not Yak's to run): the caller gives the round back and the next trigger tries again.
      *
      * @param  list<ReviewItem>  $items
+     * @param  string  $headSha  the head GitHub reports now; the commits after it are the turn's
      */
-    public function start(ThreadRepository $row, array $items): ?TaskRun
+    public function start(ThreadRepository $row, array $items, string $headSha): ?TaskRun
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
         $task = $thread?->headTask();
@@ -84,7 +85,7 @@ class ReviewFixTurn
         }
 
         try {
-            $row->forceFill(['review_fix_base_sha' => $row->pull_request_head_sha])->save();
+            $row->forceFill(['review_fix_run_id' => $run->id, 'review_fix_base_sha' => $headSha])->save();
             // What people pressed joins the turn; the plan then holds the open items beside it.
             ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->update(['task_run_id' => $run->id]);
             $this->items->syncPlan($thread, $run, $items, []);

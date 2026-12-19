@@ -1,11 +1,14 @@
 <?php
 
 use App\Actions\EnqueuePrReview;
+use App\Enums\ConflictFixState;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReviewFinding;
@@ -36,6 +39,9 @@ beforeEach(function (): void {
     $this->finding = addressFinding($this->review, 'must_fix');
     $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
     $this->loop = fn (): ReviewLoop => app(ReviewLoop::class);
+    $this->head = 'a41c9e2000000000000000000000000000000000';
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(['state' => 'open', 'head' => ['sha' => $this->head]])]);
 });
 
 function loopRuns(Thread $thread): int
@@ -144,9 +150,7 @@ it('reviews commits a person pushed after ten quiet minutes and not after nine',
     $this->travelTo(now()->addHour());
     ($this->row)()->forceFill(['pull_request_head_moved_at' => now()->subMinutes($minutes)])->saveQuietly();
     TaskRun::query()->where('thread_id', $this->thread->id)->update(['finished_at' => now()->subHours(2)]);
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => 'a41c9e2000000000000000000000000000000000']])]);
     $this->mock(EnqueuePrReview::class)->shouldReceive('dispatchReReview')->times($reviews ? 1 : 0)->andReturn(YakTask::factory()->create());
-    useGitHubAppKey();
 
     expect(($this->loop)()->advance($this->url))->toBe($reviews ? 'review' : null);
 })->with([[9, false], [10, true]]);
@@ -177,8 +181,6 @@ it('starts nothing by itself after a usage limit, also after the reset, and goes
     $this->artisan('yak:review-loops:sweep')->assertSuccessful();
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
 
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => 'a41c9e2000000000000000000000000000000000']])]);
-    useGitHubAppKey();
     $this->mock(EnqueuePrReview::class)->shouldReceive('dispatchReReview')->once()->andReturn(YakTask::factory()->create());
     ($this->loop)()->personActed($this->url);
 
@@ -201,11 +203,12 @@ it('releases the backlog one pull request at a time, newest first, and skips clo
     $makePullRequest = function (int $number, array $row = [], array $thread = []) {
         $owner = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app', ...$thread]);
         YakTask::factory()->create(['thread_id' => $owner->id, 'repo' => 'acme/app', 'pr_url' => "https://github.com/acme/app/pull/{$number}"]);
-        addressPullRequest($owner, $number)->update($row);
+        addressPullRequest($owner, $number)->update(['pull_request_head_moved_at' => null, ...$row]);
         addressFinding(addressReview($number), 'must_fix');
     };
     $makePullRequest(301);
     $makePullRequest(302);
+    $makePullRequest(305, ['pull_request_opened_by_yak' => false]);
     $makePullRequest(303, thread: ['status' => ThreadStatus::Closed]);
     $makePullRequest(304, ['pull_request_closed_at' => now()->addMinute()]);
     ThreadRepository::query()->where('pull_request_url', $this->url)->update(['review_stopped_for' => 'person']);
@@ -222,4 +225,58 @@ it('looks again when a review task ends', function (): void {
     ($this->loop)()->reviewEnded($task);
 
     Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === $this->url);
+});
+
+it('starts no second fix turn between the end of one and the server finishing it', function (): void {
+    ($this->loop)()->advance($this->url);
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => 'completed', 'finished_at' => now()]);
+    $this->thread->update(['lock_holder' => ThreadLockHolder::None]);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'wait', 'reason' => 'finishing'])
+        ->and(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(loopRuns($this->thread))->toBe(1);
+});
+
+it('finishes a fix turn whose finish job was lost, and not while the turn may still be pushing', function (): void {
+    ($this->loop)()->advance($this->url);
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => 'completed', 'finished_at' => now()]);
+
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertNotPushed(FinishFixTurnJob::class);
+
+    $this->travelTo(now()->addMinutes(36));
+    $this->artisan('yak:review-loops:sweep')->assertSuccessful();
+    Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $run->id);
+});
+
+it('starts the fix turn from the head GitHub reports, not the stored one', function (): void {
+    $this->head = 'c93e5a2000000000000000000000000000000000';
+
+    ($this->loop)()->advance($this->url);
+
+    expect(($this->row)()->review_fix_base_sha)->toBe($this->head);
+});
+
+it('waits while Yak fixes a merge conflict of the pull request', function (): void {
+    ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'wait', 'reason' => 'conflicts'])
+        ->and(($this->loop)()->advance($this->url))->toBeNull();
+});
+
+it('waits while the thread asks a person something', function (): void {
+    $this->thread->update(['open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'runId' => null, 'questions' => [['text' => 'Which format?', 'options' => []]]]]]);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->loop)()->blockedBecause($this->thread->refresh()))->toBe('question');
+});
+
+it('does not review again before the usage limit resets, also when a person acts', function (): void {
+    YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()]);
+    $this->travel(1)->minutes();
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->loop)()->nextStep(($this->row)()))->toMatchArray(['step' => 'stop', 'reason' => 'usage_limit']);
 });

@@ -15,6 +15,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\ThreadReviews;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -49,13 +50,15 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        $urls = ReviewAddressItem::query()->where('task_run_id', $run->id)->distinct()->pluck('pr_url');
+        $urls = ReviewAddressItem::query()->where('task_run_id', $run->id)->distinct()->pluck('pr_url')
+            ->merge(ThreadRepository::query()->where('review_fix_run_id', $run->id)->pluck('pull_request_url'))->unique();
 
         foreach ($urls as $url) {
             $row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $url)->where('role', '!=', RepositoryRole::Context->value)->first();
 
             if ($row !== null) {
                 $this->finish($github, $rounds, $reviews, $thread, $run, $row);
+                ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
             }
 
             AdvanceReviewLoopJob::dispatch((string) $url);
@@ -88,7 +91,8 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         $base = $row->review_fix_base_sha;
         $hasPushed = $base !== null && $head !== $base;
         $items = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->get();
-        $hasOpenItems = $items->whereIn('status', ReviewAddressItem::OPEN_STATUSES)->isNotEmpty();
+        // An item that waits on a question is the person's, not one the turn left behind.
+        $hasOpenItems = $items->whereIn('status', ['queued', 'fixing'])->isNotEmpty();
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
 
         if (! $hasPushed && $hasOpenItems) {
@@ -112,7 +116,8 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
     /**
      * The commits between the head before and after the turn, read from GitHub. Null when anything is uncertain: no
-     * base, a person spoke in the turn, or the list is cut short. An approval depends on it.
+     * base, a person spoke in the turn, the list is cut short, or a commit is older than the turn: one an earlier
+     * request left unpushed. An approval depends on it.
      *
      * @return list<string>|null
      */
@@ -137,6 +142,12 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
         if ($comparison['isTruncated'] || $comparison['commits'] === []) {
             return null;
+        }
+
+        foreach ($comparison['commits'] as $commit) {
+            if ($commit['at'] === null || CarbonImmutable::parse($commit['at'])->lessThan($run->started_at->startOfSecond())) {
+                return null;
+            }
         }
 
         return array_map(fn (array $commit): string => $commit['sha'], $comparison['commits']);

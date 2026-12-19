@@ -11,6 +11,7 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
+use App\Http\Resources\ThreadQuestionData;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReview;
@@ -25,6 +26,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
@@ -130,14 +132,16 @@ class ReviewLoop
         $acted = $this->personActedSinceLastReview($row, $url);
 
         if ($review['state'] === 'failed') {
-            if (! $acted) {
-                return self::step('stop', ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value ? 'usage_limit' : 'failed');
+            $isUsageLimit = ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value;
+
+            if (! $acted || ($isUsageLimit && self::isBeforeReset($review))) {
+                return self::step('stop', $isUsageLimit ? 'usage_limit' : 'failed');
             }
 
             return self::step('review');
         }
 
-        if ($review['state'] === 'deep_failed' && ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value && ! $acted) {
+        if ($review['state'] === 'deep_failed' && ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value && (! $acted || self::isBeforeReset($review))) {
             return self::step('stop', 'usage_limit');
         }
 
@@ -147,6 +151,15 @@ class ReviewLoop
 
         if (ThreadTurns::activeTurn($thread) !== null) {
             return self::step('wait', 'turn_running');
+        }
+
+        // Until the server has finished the last fix turn, its items still count as open and its push may be unknown.
+        if ($row->review_fix_run_id !== null) {
+            return self::step('wait', 'finishing');
+        }
+
+        if (ConflictFixes::isActive($row)) {
+            return self::step('wait', 'conflicts');
         }
 
         $items = $this->openItems($thread, $url, (int) $row->pull_request_number);
@@ -182,6 +195,7 @@ class ReviewLoop
             ThreadTurns::activeTurn($thread) !== null => 'busy',
             $thread->queue_paused_reason !== null && $thread->queue_paused_reason !== QueuePauseReason::Decision => 'paused',
             PendingSteeringMessage::queuedRequestsFor($thread)->reorder()->exists() => 'request_waits',
+            filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null => 'question',
             in_array($thread->blocked_reason, [ThreadBlockReason::UsageLimit, ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::WaitingForAccount], true) => 'account',
             $thread->blocked_reason !== null || $thread->lostPrivateAccess() => 'no_push_access',
             ! $this->runner->isFree($thread) => 'busy',
@@ -285,8 +299,15 @@ class ReviewLoop
             return null;
         }
 
+        // The stored head can be behind GitHub, and what Yak may approve depends on where the turn starts.
+        $head = $this->openPullRequest($row)['head']['sha'] ?? null;
+
+        if ($head === null) {
+            return null;
+        }
+
         $url = (string) $row->pull_request_url;
-        $items = $this->openItems($thread, $url, (int) $row->pull_request_number);
+        $items = $this->openItems($thread, $url, (int) $row->pull_request_number, mayLookUp: true);
         $rounds = (int) $row->review_rounds;
         $isPressed = $this->pressedItems($thread, $url)->isNotEmpty();
 
@@ -296,7 +317,7 @@ class ReviewLoop
 
         // The round counts before the turn starts, and goes back only when no turn did.
         $row->forceFill(['review_rounds' => $rounds + 1])->save();
-        $run = $this->fixTurn->start($row, $items);
+        $run = $this->fixTurn->start($row, $items, (string) $head);
 
         if ($run === null) {
             $row->forceFill(['review_rounds' => $rounds === 0 ? null : $rounds])->save();
@@ -315,14 +336,31 @@ class ReviewLoop
             return null;
         }
 
-        $github = app(AppService::class);
-        $pullRequest = $github->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+        $pullRequest = $this->openPullRequest($row);
 
-        if ($pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha'])) {
-            return null;
-        }
+        return $pullRequest === null || app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null ? null : 'review';
+    }
 
-        return app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null ? null : 'review';
+    /**
+     * The pull request as GitHub has it now, or null when it is no longer open.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function openPullRequest(ThreadRepository $row): ?array
+    {
+        $pullRequest = app(AppService::class)->getPullRequestOrFail((int) config('yak.channels.github.installation_id'), Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
+
+        return $pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha']) ? null : $pullRequest;
+    }
+
+    /**
+     * @param  ReviewRow  $review
+     */
+    private static function isBeforeReset(array $review): bool
+    {
+        $resetsAt = $review['failure']['resetsAt'] ?? null;
+
+        return $resetsAt !== null && now()->lessThan(CarbonImmutable::parse($resetsAt));
     }
 
     /**
@@ -354,7 +392,7 @@ class ReviewLoop
 
         $runIds = TaskRun::query()->where('thread_id', $thread->id)->pluck('id');
         $moments = array_filter([
-            $row->pull_request_head_moved_at ?? $row->updated_at,
+            $row->pull_request_head_moved_at,
             TaskRun::query()->where('thread_id', $thread->id)->max('finished_at'),
             ThreadTurnMessage::query()->whereIn('task_run_id', $runIds)->whereNotNull('author_user_id')->max('created_at'),
         ]);
@@ -381,11 +419,12 @@ class ReviewLoop
      * The open items of the pull request that a fix turn may take: not one that is settled, taken off the plan,
      * answered with "don't fix", or waiting on an open question.
      *
+     * @param  bool  $mayLookUp  whether GitHub may be asked if a teammate may still start Yak; a page never may
      * @return list<ReviewItem>
      */
-    private function openItems(Thread $thread, string $url, int $number): array
+    private function openItems(Thread $thread, string $url, int $number, bool $mayLookUp = false): array
     {
-        $items = array_values(array_filter($this->items->openItems($thread, $number), fn (array $item): bool => $item['pr']['url'] === $url));
+        $items = array_values(array_filter($this->items->openItems($thread, $number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
 
         if ($items === []) {
             return [];

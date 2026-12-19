@@ -14,6 +14,7 @@ use App\Jobs\Threads\FinishAddressRoundJob;
 use App\Jobs\Threads\FinishFixTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
 use App\Models\StackThreadMessage;
@@ -28,6 +29,7 @@ use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewReplyBody;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadReviews;
@@ -50,6 +52,8 @@ beforeEach(function (): void {
     $this->url = 'https://github.com/acme/app/pull/214';
     $this->finding = addressFinding($this->review, 'must_fix');
     useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::sequence([Http::response(['state' => 'open', 'head' => ['sha' => FIX_BEFORE]])])->whenEmpty(fn () => Http::response(test()->pullRequestAfter))]);
+    $this->pullRequestAfter = ['state' => 'open', 'head' => ['sha' => FIX_BEFORE]];
     app(ReviewLoop::class)->advance($this->url);
     $this->run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
     $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
@@ -59,12 +63,11 @@ beforeEach(function (): void {
 /**
  * @param  array<string, mixed>  $pullRequest
  */
-function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1): void
+function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?string $committedAt = null): void
 {
+    test()->pullRequestAfter = ['state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest];
     Http::fake([
-        ...gitHubTokenFake(),
-        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'open', 'head' => ['sha' => FIX_AFTER], ...$pullRequest]),
-        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => '2026-12-19T10:00:00Z']]]]]),
+        'api.github.com/repos/acme/app/compare/*' => Http::response(['status' => 'ahead', 'merge_base_commit' => ['sha' => FIX_BEFORE], 'ahead_by' => $aheadBy, 'files' => [], 'commits' => [['sha' => FIX_AFTER, 'commit' => ['message' => 'Stream the rows', 'author' => ['name' => 'Yak', 'date' => $committedAt ?? now()->addMinute()->toIso8601String()]]]]]),
     ]);
 }
 
@@ -160,8 +163,7 @@ it('stores failed when the fix turn failed, and person when a person stopped it'
     ($this->row)()->update(['review_stopped_for' => null]);
     endFixTurn($this, TurnState::Interrupted, ['stopped_by_user_id' => $this->jane->id]);
 
-    expect(($this->row)()->review_stopped_for)->toBe('person');
-    Http::assertNothingSent();
+    expect(($this->row)()->review_stopped_for)->toBe('person')->and(($this->row)()->review_fix_run_id)->toBeNull();
 });
 
 it('gives a merged pull request no reply and no review', function (): void {
@@ -199,4 +201,31 @@ it('stores the earlier finding a review names as raised again, only when it belo
     $recorder->recordFast($next, [ReviewFinding::fromArray([...$raw, 'repeats' => 7001]), ReviewFinding::fromArray([...$raw, 'repeats' => 7002]), ReviewFinding::fromArray($raw)], 3, new PlacedReviewComments, []);
 
     expect($next->findings()->orderBy('id')->pluck('repeats_finding_id')->all())->toBe([$earlier->id, null, null]);
+});
+
+it('stores no pushed commits when one is older than the turn, so an approval never covers earlier work', function (): void {
+    fakeGitHubAfterFixTurn(committedAt: now()->subHour()->toIso8601String());
+    $this->item->update(['status' => 'fixed']);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+});
+
+it('does not stop when the turn pushed nothing because it asked a person', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    $this->item->update(['status' => 'asking']);
+
+    endFixTurn($this);
+
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull();
+});
+
+it('treats a reply as public by the repository it goes to, also when the thread has no limits', function (): void {
+    expect(ReviewReplyBody::isLimited($this->thread, 'acme/app'))->toBeFalse();
+
+    Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => 'public']);
+
+    expect(ReviewReplyBody::isLimited($this->thread, 'acme/app'))->toBeTrue()
+        ->and(ReviewReplyBody::isLimited($this->thread, 'acme/unknown'))->toBeTrue();
 });
