@@ -98,7 +98,7 @@
                         "key": "user:1",
                         "name": "Test person"
                     },
-                    "stateLine": "Checks failed",
+                    "stateLine": "Conflicts",
                     "status": "stopped",
                     "step": null,
                     "title": "Retry failed uploads",

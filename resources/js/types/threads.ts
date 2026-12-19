@@ -266,9 +266,9 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
 };
 
 export type ThreadMilestone = {
-    key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report';
+    key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report' | 'conflicts_resolved' | 'pushing' | 'checks_running' | 'conflicts';
     label: string;
-    tone: 'ok' | 'warn' | 'bad' | 'neutral';
+    tone: 'ok' | 'warn' | 'bad' | 'neutral' | 'running';
     url: string | null;
     /** The run that reached it; the task id for a thread made from an old task. */
     runId: string;
@@ -596,6 +596,8 @@ export type ThreadComposer = {
     contextWindows: Record<string, number> & { default: number };
     /** The turn running now: steps so far, its step limit (null when a person started it) and whether "Add steps" applies. Null otherwise. */
     turn: { steps: number; limit: number | null; canAddSteps: boolean; stepsToAdd: number; startedAt: string; isRunning: boolean } | null;
+    /** The merge conflicts of the pull request and how far their fix is: `none` when nobody works on them. `since` is when the push began. */
+    conflicts?: { rowId: number; number: number; base: string; state: 'none' | 'waiting' | 'fixing' | 'pushing'; since: string | null; canFix: boolean } | null;
 };
 
 export type ThreadNoticeKind =

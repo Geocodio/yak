@@ -504,7 +504,6 @@
             ]
         },
         "defaultRepo": "acme/app",
-
         "defaultVisibility": "team",
         "lastPicks": null,
         "myPullRequests": {
@@ -548,7 +547,8 @@
                 }
             ],
             "repositories": [],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=legacy": {
             "threads": [
@@ -564,7 +564,8 @@
                 }
             ],
             "repositories": [],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=website": {
             "threads": [],
@@ -577,7 +578,8 @@
                     "isActive": true
                 }
             ],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=importer": {
             "threads": [
@@ -602,7 +604,8 @@
                     "threadId": "importer",
                     "reviewUrl": null
                 }
-            ]
+            ],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=alpha": {
             "threads": [
@@ -618,7 +621,8 @@
                 }
             ],
             "repositories": [],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=beta": {
             "threads": [
@@ -634,7 +638,8 @@
                 }
             ],
             "repositories": [],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         },
         "/palette/search?query=gamma": {
             "threads": [
@@ -650,7 +655,8 @@
                 }
             ],
             "repositories": [],
-            "pullRequests": []
+            "pullRequests": [],
+            "gitHubPullRequests": null
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

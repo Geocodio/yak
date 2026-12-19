@@ -1,3 +1,4 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 import { gapToBottom, picturesLoaded, scrollerSelector, serveTallPictures } from './helpers.ts';
 
@@ -79,4 +80,44 @@ test('offers the newest entry when a note arrives above the live line while the 
     yak.append('entry', { role: 'assistant', messageId: 'note1', blocks: [{ type: 'text', text: 'Next I run the tests.', html: '<p>Next I run the tests.</p>' }] });
 
     await expect(page.getByTestId('thread-jump-to-newest')).toBeVisible();
+});
+
+/** The tab goes to the background and comes back, with `whileHidden` run in between. */
+async function leaveAndReturn(page: Page, whileHidden: () => Promise<void> = async () => {}): Promise<void> {
+    const setVisibility = (state: string) => page.evaluate((visibility) => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+        document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+    await setVisibility('hidden');
+    await whileHidden();
+    await setVisibility('visible');
+}
+
+test('comes back to the newest entry after the reader left the page at the bottom', async ({ yak, page }) => {
+    serveTallPictures(yak);
+    await yak.open('thread/conversation/long');
+    await expect.poll(() => picturesLoaded(page)).toBe(true);
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+
+    // The browser keeps or moves the page meanwhile, as a resumed phone tab or a page from the back cache can.
+    await leaveAndReturn(page, () => page.evaluate((selector) => void ((document.querySelector(selector) as HTMLElement).scrollTop = 0), scrollerSelector));
+
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    await expect(page.getByTestId('thread-jump-to-newest')).toHaveCount(0);
+});
+
+test('keeps the place of a reader who scrolled up before leaving the page', async ({ yak, page }) => {
+    serveTallPictures(yak);
+    await yak.open('thread/conversation/long');
+    await expect.poll(() => picturesLoaded(page)).toBe(true);
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    await page.locator(scrollerSelector).hover();
+    await page.mouse.wheel(0, -1000);
+    await expect.poll(() => gapToBottom(page)).toBeGreaterThan(400);
+    const before = await gapToBottom(page);
+
+    await leaveAndReturn(page);
+    await page.clock.fastForward(1000);
+
+    expect(await gapToBottom(page)).toBe(before);
 });

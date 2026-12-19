@@ -398,6 +398,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": {

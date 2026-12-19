@@ -1183,12 +1183,18 @@ class WebhookController extends Controller
     {
         $repo = $this->resolveRepositoryFromPayload($request);
 
-        if ($repo !== null && $request->input('ref') === 'refs/heads/' . $repo->default_branch) {
-            app(RepositoryConfig::class)->forget($repo);
+        $isDefaultBranch = $repo !== null && $request->input('ref') === 'refs/heads/' . $repo->default_branch;
 
-            $this->recordPullRequestFacts(function () use ($repo, $request): void {
+        if ($isDefaultBranch) {
+            app(RepositoryConfig::class)->forget($repo);
+        }
+
+        // A push can give every pull request that is based on the branch conflicts.
+        if ($repo !== null && str_starts_with((string) $request->input('ref'), 'refs/heads/')) {
+            $this->recordPullRequestFacts(function () use ($repo, $request, $isDefaultBranch): void {
                 ThreadRepository::query()
                     ->where('repo', $repo->slug)
+                    ->when(! $isDefaultBranch, fn ($query) => $query->where('pull_request_base_branch', substr((string) $request->input('ref'), strlen('refs/heads/'))))
                     ->where('pull_request_state', 'open')
                     ->whereNotNull('pull_request_number')
                     ->distinct()

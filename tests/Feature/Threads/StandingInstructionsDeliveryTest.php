@@ -1,11 +1,13 @@
 <?php
 
+use App\Enums\TaskRunKind;
 use App\Enums\ThreadLockHolder;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
@@ -58,6 +60,17 @@ it('shows the person text when no shown text is given', function () {
     startTurnAndCapturePrompt($task, 'first message after the up');
 
     expect(ThreadMessagesData::for($thread)[0]['text'])->toBe('first message after the up');
+});
+
+it('keeps the prompt of a turn that an event on the pull request started out of the conversation', function () {
+    [$thread, $task] = threadStartedOnComputer();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'turn');
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => 'completed']);
+
+    $run = app(ThreadTurns::class)->start($task, 'This pull request has merge conflicts.', null, null, TaskRunKind::RepositoryEvent);
+
+    expect($run->prompt)->toContain('<yak-standing-instructions>')->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole()->text)->toBeNull();
 });
 
 it('carries the block once: the next turn and a later up send the plain message', function () {
