@@ -3,7 +3,7 @@ import { useMediaQuery } from '@/lib/useMediaQuery';
 import { viewsOf, type ReviewView } from '@/threads/panels/review/reviewTab';
 import type { ThreadReviews } from '@/types/reviews';
 import { loadClip } from './clips';
-import { cardEventOf, clipFor, nextMoment, type CardMoment, type Clip } from './reviewCard';
+import { cardEventOf, clipFor, firstMoment, nextMoment, type CardMoment, type Clip } from './reviewCard';
 
 export type PlayedClip = { name: Clip; id: number };
 export type ReviewCardState = { view: ReviewView; clip: PlayedClip | null };
@@ -14,9 +14,10 @@ function advance(before: Known, reviews: ThreadReviews | undefined): Known {
 
     for (const view of viewsOf(reviews)) {
         const { url } = view.review.pullRequest;
-        const event = cardEventOf(reviews?.events ?? [], view.review);
+        const events = reviews?.events ?? [];
+        const event = cardEventOf(events, view.review);
         const last = before.moments.get(url) ?? null;
-        const moment = nextMoment(last, event, view.status.key);
+        const moment = last === null ? firstMoment(events, view.review) : nextMoment(last, event, view.status.key);
         const name = clipFor(last, moment, event !== null);
         next.moments.set(url, moment);
 

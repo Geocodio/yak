@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cardEventOf, cardWords, clipFor, needsMp4, nextMoment } from './reviewCard.ts';
+import { cardChecks, cardEventOf, cardTitle, clipFor, firstMoment, needsMp4, nextMoment } from './reviewCard.ts';
 
 const url = 'https://github.com/acme/app/pull/214';
 const event = (key, at, extra = {}) => ({ key, kind: 'review_posted', at, pullRequest: { number: 214, url, repo: 'acme/app' }, findings: [], totalFindings: 0, ...extra });
@@ -76,10 +76,34 @@ test('every WebKit browser gets the MP4, also a web view that does not say Safar
     others.forEach((agent) => assert.equal(needsMp4(agent), false, agent));
 });
 
-test('says what is missing, and when it can merge', () => {
-    assert.deepEqual(cardWords(status('reviewed', [{ kind: 'checks_running', name: null }]), 702), { title: 'Yak reviewed #702', detail: 'Waiting for CI' });
-    assert.deepEqual(cardWords(status('reviewed', [{ kind: 'teammate', name: 'Priya Shah' }]), 702), { title: 'Yak reviewed #702', detail: 'Waiting for Priya Shah' });
-    assert.deepEqual(cardWords(status('reviewed'), 702), { title: 'Yak reviewed #702', detail: 'Nothing to fix' });
-    assert.deepEqual(cardWords(status('ready'), 702), { title: '#702 is ready to merge', detail: 'Nothing to fix' });
-    assert.deepEqual(cardWords(status('merged'), 702), { title: '#702 merged', detail: null });
+test('a review that was there when the page opened is not stamped again', () => {
+    const opened = firstMoment([first], review('needs_you'));
+
+    assert.deepEqual(opened, { eventKey: 'r1', status: 'needs_you' });
+    assert.equal(clipFor(opened, nextMoment(opened, first, 'reviewed'), true), null);
+    assert.equal(clipFor(opened, nextMoment(opened, first, 'ready'), true), 'gate');
+    assert.equal(clipFor(opened, nextMoment(opened, second, 'reviewed'), true), 'stamp');
+    assert.deepEqual(firstMoment([], review('reviewing')), { eventKey: null, status: 'reviewing' });
+    assert.deepEqual(firstMoment([{ ...first, totalFindings: 1 }], review('blocked')), { eventKey: null, status: 'blocked' });
+});
+
+test('names the pull request and where it stands', () => {
+    assert.equal(cardTitle('reviewed', 702), 'Yak reviewed #702');
+    assert.equal(cardTitle('ready', 702), '#702 is ready to merge');
+    assert.equal(cardTitle('merged', 702), '#702 merged');
+});
+
+test('lists what a merge needs, and how far each is', () => {
+    const view = (key, blockers = [], ci = 'passed', teammates = []) => ({ status: status(key, blockers), tab: { checks: { state: ci, passed: 0, total: 0 } }, review: { teammates } });
+    const marks = (...parts) => cardChecks(view(...parts)).map(({ word, state }) => `${word}:${state}`);
+    const approved = [{ login: 'priya-shah', state: 'approved', openThreads: 0 }];
+
+    assert.deepEqual(marks('ready', [], 'passed', approved), ['Review:done', 'CI:done', 'Approval:done']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'checks_running', name: null }], 'running'), ['Review:done', 'CI:running']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'checks', name: null }, { kind: 'conflict', name: null }], 'failed'), ['Review:done', 'CI:failed', 'Conflict:failed']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'approval', name: null }]), ['Review:done', 'CI:done', 'Approval:waiting']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'teammate', name: 'sam' }], 'passed', approved), ['Review:done', 'CI:done', 'Approval:waiting']);
+    // Nothing to show for a repository without CI, or a pull request nobody has to approve.
+    assert.deepEqual(marks('ready', [], 'none'), ['Review:done']);
+    assert.deepEqual(marks('merged', [], 'passed', approved), []);
 });

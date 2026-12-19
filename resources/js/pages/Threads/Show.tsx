@@ -588,7 +588,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     };
 
     const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} hasCards={!isLegacy} />
+        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
     );
     const showConversation = () => {
         selectDock(null);

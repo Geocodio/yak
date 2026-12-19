@@ -7,6 +7,9 @@ import type { PlayedClip } from './useReviewCards';
 /** How long a clip may stand still, at its start or halfway, before the scene goes on without it. */
 const STALL_MILLISECONDS = 1500;
 
+/** A card that moves in the conversation mounts again; it does not play its clip a second time. */
+const started = new WeakSet<PlayedClip>();
+
 export type ReviewScene = {
     video: RefObject<HTMLVideoElement | null>;
     playing: Clip | null;
@@ -22,7 +25,7 @@ export type ReviewScene = {
 export function useReviewScene(isOpen: boolean, clip: PlayedClip | null): ReviewScene {
     const isReduced = useMediaQuery('(prefers-reduced-motion: reduce)');
     const video = useRef<HTMLVideoElement>(null);
-    const [queue, setQueue] = useState<PlayedClip[]>(clip === null ? [] : [clip]);
+    const [queue, setQueue] = useState<PlayedClip[]>(clip === null || started.has(clip) ? [] : [clip]);
     const [newest, setNewest] = useState(clip?.id ?? 0);
     const [shown, setShown] = useState<number | null>(null);
     const [marked, setMarked] = useState<number | null>(null);
@@ -42,9 +45,11 @@ export function useReviewScene(isOpen: boolean, clip: PlayedClip | null): Review
     useEffect(() => {
         const element = video.current;
 
-        if (currentId === null || name === null || element === null) {
+        if (current === null || currentId === null || name === null || element === null) {
             return;
         }
+
+        started.add(current);
 
         let frame = 0;
         let before: number | null = null;
@@ -98,11 +103,16 @@ export function useReviewScene(isOpen: boolean, clip: PlayedClip | null): Review
         frame = requestAnimationFrame(step);
 
         return () => {
+            if (!isOver) {
+                // Cut short: its half-way picture must not stay.
+                setLast(null);
+            }
+
             isOver = true;
             cancelAnimationFrame(frame);
             element.pause();
         };
-    }, [currentId, name]);
+    }, [current, currentId, name]);
 
     const settled: Clip = isOpen ? (last?.name === 'only' ? 'only' : 'gate') : 'stamp';
 
