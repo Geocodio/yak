@@ -41,7 +41,9 @@ test.describe('one status in three places', () => {
 
             await expect(page.getByTestId('thread-header-pr-review')).toHaveText(title);
             await expect(bar.getByTestId('review-bar-title')).toHaveText(title);
-            await expect(bar.getByRole('button')).toHaveCount(action === null ? 0 : 1);
+            // Merge of a clean review is on its card.
+            const isOnBar = action !== null && action !== 'Merge';
+            await expect(bar.getByRole('button')).toHaveCount(isOnBar ? 1 : 0);
             await expect(bar.locator('input, textarea, [role="radio"]')).toHaveCount(0);
             await openTab(page);
             await expect(page.getByTestId('review-status-title')).toHaveText(title);
@@ -49,7 +51,10 @@ test.describe('one status in three places', () => {
             if (action === null) {
                 await expect(page.getByTestId('review-status-action')).toHaveCount(0);
             } else {
-                await expect(bar.getByTestId('review-bar-action')).toHaveText(action);
+                if (isOnBar) {
+                    await expect(bar.getByTestId('review-bar-action')).toHaveText(action);
+                }
+
                 await expect(page.getByTestId('review-status-action')).toHaveText(action);
             }
         });

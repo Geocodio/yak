@@ -35,6 +35,19 @@ test('a reviewed pull request says what is missing, with the ink and no Merge bu
     await expect(scene).toHaveAttribute('data-playing', '');
 });
 
+test('the bar leaves Merge to the card, and keeps it when there is no card', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-ready');
+    await expect(parts(page).merge).toBeVisible();
+    await expect(page.getByTestId('review-bar-title')).toHaveText('Ready to merge');
+    await expect(page.getByTestId('review-bar-action')).toHaveCount(0);
+
+    await yak.open('thread/reviews/state-ready', ({ reviews }) => {
+        reviews.events[reviews.events.length - 1].totalFindings = 2;
+    });
+    await expect(page.getByTestId('review-bar-action')).toHaveText('Merge');
+    await expect(parts(page).card).toHaveCount(0);
+});
+
 test('a thread that opens on a ready pull request shows the open gate without a video', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-ready');
     const { title, merge, scene } = parts(page);
