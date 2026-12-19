@@ -40,7 +40,7 @@ export function TeleportSetup({ alsoReload = [] }: { alsoReload?: string[] }) {
         start();
 
         return stop;
-    }, [hasDevice]);
+    }, [hasDevice, start, stop]);
 
     if (setup === null) {
         return null;

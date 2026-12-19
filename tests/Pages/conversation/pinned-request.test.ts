@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { expect, test } from '../support/yak.ts';
+import { expect, test, type Yak } from '../support/yak.ts';
 import type { ThreadMessage } from '@/types/threads';
 import { gapToBottom, scrollerSelector } from './helpers.ts';
 
@@ -12,8 +12,8 @@ const scrollMessageTo = (page: Page, id: string, offset: number | 'past') => pag
 }, { selector: scrollerSelector, id, offset });
 
 /** The saved long thread has its requests one after another; space under each stands in for Yak's replies. */
-async function openWithReplies(yak: { open: (name: string) => Promise<unknown> }, page: Page): Promise<void> {
-    await yak.open('thread/conversation/long');
+async function openWithReplies(yak: Yak, page: Page, change?: (messages: ThreadMessage[]) => void): Promise<void> {
+    await yak.open('thread/conversation/long', (props) => change?.(props.messages.filter((message) => !message.isRetry)));
     await page.addStyleTag({ content: '[id^="message-"] { margin-bottom: 400px; }' });
     // A reader's scroll stops the conversation from following its newest entry, so the positions below stay put.
     await page.locator(scrollerSelector).hover();
@@ -78,4 +78,55 @@ test('shows the whole request on a click', async ({ yak, page }) => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('a jump from the bottom reaches the request while the conversation grows', async ({ yak, page }) => {
+    await yak.open('thread/conversation/long');
+    await page.addStyleTag({ content: '[id^="message-"] { margin-bottom: 1400px; }' });
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(4);
+    const pinned = page.getByTestId('thread-pinned-request');
+    await expect(pinned).toHaveAttribute('data-shown', 'true');
+    const target = (await pinned.getAttribute('data-message-id'))!;
+
+    await page.getByTestId('thread-pinned-request-jump').click();
+    // A streamed reply grows the conversation while the view is on its way up.
+    await page.evaluate((target) => {
+        const grown = document.createElement('div');
+        grown.style.height = '300px';
+        document.getElementById(target)!.closest('[class*="@container"]')!.appendChild(grown);
+    }, target);
+
+    await expect.poll(() => page.evaluate(({ selector, target }) => Math.abs(document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top) < 40, { selector: scrollerSelector, target })).toBe(true);
+});
+
+test('review feedback, a note set or an email ends the card of the request before', async ({ yak, page }) => {
+    await openWithReplies(yak, page, (messages) => {
+        messages[3].email = { noteHtml: '<p>Please look at this</p>', forwarded: null };
+    });
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
+    const pinned = page.getByTestId('thread-pinned-request');
+
+    await scrollMessageTo(page, elementId(messages[4]), 'past');
+    await expect(pinned).toHaveAttribute('data-message-id', elementId(messages[4]));
+
+    // Over the replies to the email, the request before it is not the one they answer.
+    await scrollMessageTo(page, elementId(messages[3]), 'past');
+    await expect(pinned).not.toHaveAttribute('data-message-id', elementId(messages[4]));
+    await expect(pinned).toHaveAttribute('data-shown', 'false');
+
+    await scrollMessageTo(page, elementId(messages[2]), 'past');
+    await expect(pinned).toHaveAttribute('data-message-id', elementId(messages[2]));
+    await expect(pinned).toHaveAttribute('data-shown', 'true');
+});
+
+test('shows the picture a channel request shows on its message', async ({ yak, page }) => {
+    const picture = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/%3E';
+    await openWithReplies(yak, page, (messages) => {
+        messages[3].channelCard = { channel: 'slack', url: null, reference: '#dev', title: null, avatarUrl: picture, mentions: [] };
+    });
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
+
+    await scrollMessageTo(page, elementId(messages[3]), 'past');
+    await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-message-id', elementId(messages[3]));
+    await expect(page.getByTestId('thread-pinned-request').locator('img')).toHaveAttribute('src', picture);
 });

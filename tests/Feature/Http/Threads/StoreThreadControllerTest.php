@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\TaskMode;
 use App\Enums\ThreadBlockReason;
 use App\Http\Resources\ThreadMessagesData;
+use App\Jobs\RunYakJob;
+use App\Jobs\SetupYakJob;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
@@ -9,6 +12,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ThreadStarter;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
@@ -123,13 +127,18 @@ it('queues the thread of a repository that is still being set up', function () {
     expect(Thread::query()->latest('id')->firstOrFail()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository);
 });
 
-it('refuses to start in a repository whose setup failed', function () {
-    Repository::factory()->pendingSetup()->create(['slug' => 'acme/broken', 'setup_status' => 'failed']);
+it('starts the thread of a repository whose setup failed: it queues a fresh setup and the thread waits for it', function () {
+    Queue::fake();
+    $repository = Repository::factory()->pendingSetup()->create(['slug' => 'acme/broken', 'setup_status' => 'failed']);
     $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
 
     $this->actingAs($this->user)->post(route('threads.store'), [
         'repo' => 'acme/broken', 'mode' => 'fix', 'description' => 'Fix the bug', 'claude_account_id' => $account->id,
-    ])->assertSessionHasErrors(['repo' => 'Setup failed for acme/broken. Open the repository and re-run setup first.']);
+    ])->assertSessionHasNoErrors();
 
-    expect(Thread::query()->count())->toBe(0);
+    expect(Thread::query()->latest('id')->firstOrFail()->blocked_reason)->toBe(ThreadBlockReason::WaitingForRepository)
+        ->and($repository->fresh()->setup_status)->toBe('pending')
+        ->and(YakTask::query()->where('mode', TaskMode::Setup)->where('repo', 'acme/broken')->count())->toBe(1);
+    Queue::assertPushed(SetupYakJob::class);
+    Queue::assertNotPushed(RunYakJob::class);
 });

@@ -24,6 +24,11 @@ class HomeController extends Controller
         $user = $request->user();
 
         if ($user === null) {
+            // Local development has no Google sign-in to finish, so a guest is signed in as the dev user.
+            if (app()->environment('local')) {
+                return redirect()->route('letmein');
+            }
+
             // The desktop app has no use for the landing page: /login starts its sign-in.
             if (str_contains((string) $request->userAgent(), ' YakDesktop/')) {
                 return redirect()->route('login');

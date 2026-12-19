@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Tasks\TaskActions;
+use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\SetupScriptHash;
@@ -138,14 +139,16 @@ class EnsureRepoReady
         }
 
         $drift = app(RepositoryTemplateDrift::class);
-        $mustWait = $drift->mustWait($repository);
-        $detail = 'The repository workspace is being rebuilt.';
+        $detail = empty($repository->sandbox_snapshot) && ! in_array($repository->setup_status, ['pending', 'running'], true)
+            ? 'Repository has no workspace yet; setup started.'
+            : 'The repository workspace is being rebuilt.';
 
-        if (! $mustWait && empty($repository->sandbox_snapshot)) {
+        // A task starts once, so it may start the setup again after a failure; a sandbox wake only waits.
+        if ($repository->setup_status === 'failed' && empty($repository->sandbox_snapshot)) {
             $drift->dispatchSetupTask($repository, 'first task for this repository');
-            $mustWait = true;
-            $detail = 'Repository has no workspace yet; setup started.';
         }
+
+        $mustWait = $drift->mustWait($repository);
 
         $templateInputChange = $mustWait ? null : $this->templateInputChange($repository);
 
@@ -161,17 +164,20 @@ class EnsureRepoReady
 
         $task->update(['status' => TaskStatus::Pending]);
 
-        $wasWaiting = Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->value('blocked_reason') === ThreadBlockReason::WaitingForRepository;
+        $wasWaiting = in_array(Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->value('blocked_reason'), [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true);
+        $block = RepositorySetupProgress::blockReason($repository);
 
         Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update([
-            'blocked_reason' => ThreadBlockReason::WaitingForRepository,
+            'blocked_reason' => $block,
             'blocked_at' => now(),
         ]);
 
         if ($this->hasFinishedSetupMeanwhile($repository)) {
             app(ThreadsAwaitingRepository::class)->release($repository);
         } elseif (! $wasWaiting) {
-            StopNotifier::notify($task, TaskStop::refreshingWorkspace($repository->slug, $detail), NotificationType::Retry);
+            StopNotifier::notify($task, $block === ThreadBlockReason::RepositorySetupFailed
+                ? TaskStop::setupFailed($repository->slug, RepositorySetupProgress::failureReason($repository) ?? 'Setup failed')
+                : TaskStop::refreshingWorkspace($repository->slug, $detail), NotificationType::Retry);
         }
 
         return true;

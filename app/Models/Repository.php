@@ -57,6 +57,7 @@ use InvalidArgumentException;
  * @property list<array{name: string, description: string, argumentHint: ?string, kind: 'skill'|'command'}>|null $slash_commands
  * @property CarbonImmutable|null $slash_commands_captured_at
  * @property array<string, mixed>|null $pr_review_policy
+ * @property array<string, mixed>|null $pr_review_deep_overrides
  * @property bool $deployments_enabled
  * @property string|null $public_site_url
  * @property CarbonImmutable|null $config_read_at
@@ -155,6 +156,8 @@ class Repository extends Model
         });
 
         static::deleted(function (self $repository): void {
+            ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+
             $dataset = $repository->dataset;
 
             if ($dataset !== null) {
@@ -213,6 +216,7 @@ class Repository extends Model
             'slash_commands_captured_at' => 'immutable_datetime',
             'pr_review_path_excludes' => 'array',
             'pr_review_policy' => 'array',
+            'pr_review_deep_overrides' => 'array',
             'deployments_enabled' => 'boolean',
             'preview_repair_enabled' => 'boolean',
             'preview_notes_policy_rewrite_enabled' => 'boolean',
@@ -523,16 +527,6 @@ class Repository extends Model
     public function defaultResponsibleUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'default_responsible_user_id');
-    }
-
-    /**
-     * The Yak system account unattended work on this repository runs on.
-     *
-     * @return BelongsTo<ClaudeAccount, $this>
-     */
-    public function unattendedClaudeAccount(): BelongsTo
-    {
-        return $this->belongsTo(ClaudeAccount::class, 'unattended_claude_account_id');
     }
 
     /**

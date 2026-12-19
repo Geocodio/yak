@@ -7,7 +7,7 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\StreamEntry;
 use App\DataTransferObjects\TaskStop;
-use App\Enums\ClaudeAccountStatus;
+use App\Enums\StopKind;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Models\ClaudeAccount;
@@ -16,6 +16,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
@@ -179,22 +180,20 @@ class OneShotRuns
             }
         }
 
-        if ($failure !== null) {
-            return $this->failed($failure, $account);
-        }
-
-        if ($resultEvent === null) {
+        if ($resultEvent === null && $failure === null) {
             $reason = $runnerError === null || $runnerError === '' ? '' : ": {$runnerError}";
 
             return AgentRunResult::failure("The agent runner exited before the turn ended (exit code {$exitCode}){$reason}", '{}');
         }
 
-        return TurnResult::fromEvent(
+        $result = TurnResult::fromEvent(
             $resultEvent,
             $assistantMessages,
             (int) $startedAt->diffInMilliseconds(CarbonImmutable::now(), true),
             (float) $tracker->state()['cost_usd'],
         )->withStats($handler->getStats());
+
+        return $failure === null ? $result : $this->failed($failure, $account, $result);
     }
 
     /**
@@ -221,15 +220,24 @@ class OneShotRuns
         return json_decode(SecretRedactor::redact($json), true) ?? [];
     }
 
-    private function failed(AccountFailure $failure, ClaudeAccount $account): AgentRunResult
+    private function failed(AccountFailure $failure, ClaudeAccount $account, AgentRunResult $result): AgentRunResult
     {
-        if ($failure->kind === AccountFailureKind::AuthFailed) {
-            $account->forceFill(['status' => ClaudeAccountStatus::Invalid])->save();
-
-            return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
+        if ($failure->kind === AccountFailureKind::ProxyRejected) {
+            return $result->stoppedBy(new TaskStop(StopKind::YakStopped, 'Claude refused the credentials Yak gave this run.', RunnerRecovery::REFUSED_CREDENTIALS . ' (403).'), 'proxy_rejected');
         }
 
-        return AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt), 'usage_limit');
+        if ($failure->kind === AccountFailureKind::AuthFailed) {
+            $account->markInvalid('Claude rejected this secret.');
+
+            return $result->stoppedBy(TaskStop::claudeAccountUnavailable(true, 'The Claude account was rejected: authentication failed'), 'auth_failed');
+        }
+
+        // The accounts page shows the stop and offers the stand-in from this time, also when Claude sent no usage reading.
+        $account->recordUsageLimit($failure->resetsAt);
+
+        app(UsageLimitNotice::class)->send($account, $account->usage_limit_resets_at);
+
+        return $result->stoppedBy(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', $failure->resetsAt ?? app(UsageReadings::class)->limitResetsAt($account)), 'usage_limit');
     }
 
     /**

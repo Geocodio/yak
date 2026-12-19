@@ -350,7 +350,8 @@ class ThreadLiveQuestions
      */
     public function abandonForThread(Thread $thread): void
     {
-        $task = $thread->headTask();
+        // The question sits on the task of the turn that asked it, which a newer task of the thread may follow.
+        $task = ThreadTurns::activeTurn($thread)->task ?? $thread->headTask();
 
         if ($task !== null && $task->liveClarificationRound() !== null) {
             self::stepAside($task);

@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -116,8 +117,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -348,34 +350,34 @@
                         "id": 1,
                         "name": "bug.png",
                         "reference": "Image #1",
-                        "url": "/task-attachments/1?expires=1772532000&signature=56203cdd678f4dc15579635b9da386f7613d5bac685577714f8380685fad2d30",
+                        "url": "/task-attachments/1?expires=1772532000&signature=9c6585ae76fd5819dd3ac58fb7e7ac07fa618622335d2916b6150fab64342e3b",
                         "mimeType": "image/png",
                         "size": 1938649,
                         "isImage": true,
                         "previewKind": "image",
-                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=bff62798dc37fb30f7ec2a4da4b0ec1722c274c3f1cb0f4335d9f51eff5563fe"
+                        "downloadUrl": "/task-attachments/1?download=1&expires=1772532000&signature=37c026a0fbffa99d23ac384db92029007cbe9f82c95da4121feb3c3f601ba669"
                     },
                     {
                         "id": 2,
                         "name": "worker.log",
                         "reference": "File #2",
-                        "url": "/task-attachments/2?expires=1772532000&signature=71005db91860a2a0374ab10c1164412514a4b18024bbfe449904c944d5842aa1",
+                        "url": "/task-attachments/2?expires=1772532000&signature=94c5a57ebfadeb7966e075f9c6a29c2190303a8eb9d8cf04c24192e590030ca3",
                         "mimeType": "text/plain",
                         "size": 749958,
                         "isImage": false,
                         "previewKind": "text",
-                        "downloadUrl": "/task-attachments/2?download=1&expires=1772532000&signature=c212361a386666039bb673b9600d47265b769f36095b7da2441c07a7ab8c384c"
+                        "downloadUrl": "/task-attachments/2?download=1&expires=1772532000&signature=001a748ad170672834ebd4f7697f476b1c46316c972cc9441be2528f8f98c40c"
                     },
                     {
                         "id": 3,
                         "name": "Invoice.php",
                         "reference": "File #3",
-                        "url": "/task-attachments/3?expires=1772532000&signature=57e04608085bf6fda0056d9ed0d3d75c4ad65548df16fd7e416f3fec8b06668c",
+                        "url": "/task-attachments/3?expires=1772532000&signature=9acf48c44cbebac93accb8f0cc5f8117bd0f29b9ccfae0a764f1ee5b5b02570a",
                         "mimeType": "text/x-php",
                         "size": 1657024,
                         "isImage": false,
                         "previewKind": "text",
-                        "downloadUrl": "/task-attachments/3?download=1&expires=1772532000&signature=1822a98fd33230a45b3a7c93ba2287b35e769e8a3f4206beab876e216d30d916"
+                        "downloadUrl": "/task-attachments/3?download=1&expires=1772532000&signature=3d1ebf3affaafa72c36d8145e00c4b76652c1b1c03ee32b17a2d89ca70ab4506"
                     }
                 ],
                 "attachmentIds": [
@@ -463,6 +465,7 @@
             "accountName": null,
             "nextAttachmentNumber": 4,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -475,6 +478,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -544,7 +548,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "cvxfwf7s": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
+            "pxgteg3b": "message-bc95a1ab-2553-3190-b9c1-2661a9aea85d"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -573,6 +577,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -585,6 +590,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -595,7 +604,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -608,6 +617,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

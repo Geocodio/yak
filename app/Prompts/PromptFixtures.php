@@ -19,6 +19,17 @@ class PromptFixtures
     public static function all(): array
     {
         return [
+            'tasks-tune-pr-reviews' => [
+                [
+                    'label' => 'Four weeks of feedback',
+                    'data' => [
+                        'inputPath' => '/home/yak/review-tuning/input.json',
+                        'weeks' => 4,
+                        'promptSlugs' => [['slug' => 'tasks-review', 'label' => 'PR Review'], ['slug' => 'tasks-review-deep', 'label' => 'PR Deep Review']],
+                        'specialists' => ['logic', 'security', 'tests'],
+                    ],
+                ],
+            ],
             'system' => [
                 [
                     'label' => 'Standard Sentry task',

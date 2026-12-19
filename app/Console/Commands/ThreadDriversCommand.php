@@ -14,7 +14,7 @@ use Throwable;
 
 /**
  * Consumer loop over the broker streams: reads every registered thread
- * channel, hands each entry to the driver and acknowledges it. supervisord
+ * channel, hands each entry to the driver and acknowledges it. cbox-init
  * starts this command.
  */
 #[Signature('yak:thread-drivers {--once : Run a single read and tick, then exit}')]

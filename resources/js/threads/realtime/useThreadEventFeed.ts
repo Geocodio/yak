@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
-import type { ThreadEventEnvelope, ThreadEventPointer, ThreadEventState } from '../../types/thread-events';
+import type { ThreadEventEnvelope, ThreadEventPointer } from '../../types/thread-events';
 import { fetchEvent, fetchEventsAfter } from './catchUp';
 import { type ThreadEventFeed } from './feedReducer.ts';
 import { createCatchUpRunner, linkKind, needsHttpCatchUp, type LinkState } from './catchUpRunner';
@@ -160,7 +160,7 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
             connection.unbind('state_change', onStateChange);
             echo.leave(`thread.${threadId}`);
         };
-    }, [threadId]);
+    }, [threadId, dispatch]);
 
     return { ...feed, link };
 }

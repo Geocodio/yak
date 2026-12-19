@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ThreadVisibility;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Threads\Repos\RepositorySetupProgress;
@@ -15,9 +16,10 @@ final class NewThreadData
 {
     /**
      * @return array{
-     *     repos: list<array{slug: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string, isPublic: bool, isVisibilityUnknown: bool}>,
+     *     repos: list<array{slug: string, name: string, setupStatus: 'pending'|'running'|'ready'|'failed', setupStep: ?string, setupFailure: ?string, isPublic: bool, isVisibilityUnknown: bool}>,
      *     picker: array<string, mixed>,
      *     defaultRepo: ?string,
+     *     defaultVisibility: 'team'|'private',
      * }
      */
     public static function for(?User $user): array
@@ -30,13 +32,14 @@ final class NewThreadData
 
         foreach ($repositories as $repository) {
             $progress = RepositorySetupProgress::for($repository);
-            $repos[] = ['slug' => $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
+            $repos[] = ['slug' => $repository->slug, 'name' => $repository->name, 'setupStatus' => $progress['status'], 'setupStep' => $progress['step'], 'setupFailure' => $progress['failure'], 'isPublic' => $repository->isPublicOnGitHub(), 'isVisibilityUnknown' => $repository->isVisibilityUnknown()];
         }
 
         return [
             'repos' => $repos,
             'picker' => AccountPickerData::forUser($user),
             'defaultRepo' => $defaultRepo?->slug,
+            'defaultVisibility' => ($user->default_thread_visibility ?? ThreadVisibility::Team)->value,
         ];
     }
 }

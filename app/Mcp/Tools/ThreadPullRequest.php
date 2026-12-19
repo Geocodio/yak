@@ -8,6 +8,7 @@ use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\ThreadRepository;
 use App\Services\BranchPreviewLookup;
 use App\Services\Threads\Preview\ThreadPreviewStatus;
@@ -85,7 +86,7 @@ class ThreadPullRequest extends YakTool
         $lines = ['  Review: ' . ThreadText::oneLine((string) ($review->verdict ?? 'no verdict'))];
         $open = PrReviewComment::query()->whereHas('review', fn ($reviews) => $reviews->where('pr_url', $pullRequestUrl))
             ->whereHas('review', fn ($reviews) => $reviews->whereNull('dismissed_at'))
-            ->where(fn ($status) => $status->whereNull('resolution_status')->orWhereNotIn('resolution_status', ['fixed', 'withdrawn']))->orderBy('id')->limit(20)->get();
+            ->where(fn ($status) => $status->whereNull('resolution_status')->orWhereNotIn('resolution_status', PrReviewFinding::CLOSED_STATUSES))->orderBy('id')->limit(20)->get();
 
         foreach ($open as $comment) {
             $lines[] = "  Open finding ({$comment->severity}): {$comment->file_path}:{$comment->line_number} " . ThreadText::oneLine($comment->body);

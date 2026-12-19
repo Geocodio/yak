@@ -9,15 +9,24 @@
     path: "{{ mariadb_data_path }}"
     state: directory
     mode: "0755"
-    owner: root
-    group: root
+    # MariaDB must be able to delete files here while it runs. Owned by root, its clean shutdown cannot remove
+    # tc.log, and the next start fails on the leftover file.
+    owner: "{{ mariadb_container_uid }}"
+    group: "{{ mariadb_container_uid }}"
 
 - name: Run MariaDB container
+  # Its env holds secrets, which Ansible would otherwise log to the host's journal.
+  no_log: true
   community.docker.docker_container:
     name: "{{ mariadb_container_name }}"
     image: "mariadb:11"
     state: started
     restart_policy: unless-stopped
+    # Docker kills a container 10 s after asking it to stop; a large InnoDB buffer pool can take longer to flush.
+    stop_timeout: 120
+    # The module sets StopTimeout only when it creates the container; strict recreates one that has another value.
+    comparisons:
+      stop_timeout: strict
     ports:
       - "127.0.0.1:3306:3306"
     volumes:

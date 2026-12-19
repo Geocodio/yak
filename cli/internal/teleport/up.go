@@ -286,6 +286,9 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	if done.Sandbox.State == "waiting_for_slot" {
 		d.say("Yak has no free sandbox right now. The thread is on Yak and will start when one is free.")
 	}
+	if notice := waitingNotice(done.Teleport); notice != "" {
+		d.say("%s", notice)
+	}
 	d.say("Yak has the thread. This session is now read-only.")
 	reportUpRepos(d, repos, done.Sandbox.Repos, missing)
 	if name := started.Thread.ClaudeAccount.Name; name != "" {
@@ -606,4 +609,15 @@ func reportUpRepos(d Deps, repos []*upRepo, sandboxRepos []api.SandboxRepo, miss
 	if len(missing) > 0 {
 		d.say("Not uploaded (not on Yak): %s", strings.Join(missing, ", "))
 	}
+}
+
+// waitingNotice is why the sandbox waits, when Yak took the thread before it could restore it (for example while the
+// repository's setup has not run). Empty otherwise.
+func waitingNotice(tp api.Teleport) string {
+	for _, p := range tp.Progress {
+		if p.Step == "restore" && p.Status == "waiting" {
+			return p.Detail
+		}
+	}
+	return ""
 }

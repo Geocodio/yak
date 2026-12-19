@@ -31,6 +31,21 @@ it('the merge order covers the whole family and keeps rows without a pull reques
     expect(app(MergeOrder::class)->forStack($second)->pluck('id')->all())->toBe([$app->id, $website->id]);
 });
 
+it('leaves out sub-threads that work on the parent branch of the same repository', function () {
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    $root = Thread::factory()->create(['repo' => 'acme/app']);
+    $helper = Thread::factory()->child($root)->create(['repo' => 'acme/app']);
+    $part = Thread::factory()->child($root)->create(['repo' => 'acme/app', 'opens_pull_request' => true]);
+    $mine = ThreadRepository::factory()->for($root)->withPullRequest(619)->create(['repo' => 'acme/app']);
+    ThreadRepository::factory()->for($helper)->create(['repo' => 'acme/app']);
+    $partRow = ThreadRepository::factory()->for($part)->create(['repo' => 'acme/app']);
+
+    expect(app(MergeOrder::class)->forStack($helper)->pluck('id')->all())->toBe([$mine->id, $partRow->id])
+        ->and(app(SiblingBlock::class)->render($root, $mine))->toContain('1. acme/app#619 (this pull request)')
+        ->toContain('2. acme/app not opened yet')
+        ->not->toContain('3.');
+});
+
 it('Related pull requests says not opened yet', function () {
     [, $first, , $app] = pullRequestFamily();
 

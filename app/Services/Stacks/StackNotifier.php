@@ -2,6 +2,7 @@
 
 namespace App\Services\Stacks;
 
+use App\Channels\Slack\SlackText;
 use App\Channels\Slack\UserLookup;
 use App\Mail\ThreadNoticeMail;
 use App\Models\Thread;
@@ -30,18 +31,23 @@ class StackNotifier
     }
 
     /**
-     * Tells each person who asked that all of it is ready, by Slack and email.
+     * Tells each person who asked that all of it is ready, by Slack and email. The Slack blocks follow a bold headline,
+     * and a private stack's message leaves them out.
      *
      * @param  iterable<User>  $people
+     * @param  list<array<string, mixed>>  $slackBlocks
      */
-    public function notifyReady(Thread $root, iterable $people, string $subject, ThreadNoticeMail $mail): void
+    public function notifyReady(Thread $root, iterable $people, string $subject, ThreadNoticeMail $mail, array $slackBlocks = []): void
     {
         foreach ($people as $person) {
-            $this->notifyPerson($person, $root, $subject, $mail);
+            $this->notifyPerson($person, $root, $subject, $mail, $slackBlocks);
         }
     }
 
-    private function notifyPerson(User $owner, Thread $root, string $subject, ThreadNoticeMail $mail): void
+    /**
+     * @param  list<array<string, mixed>>  $slackBlocks
+     */
+    private function notifyPerson(User $owner, Thread $root, string $subject, ThreadNoticeMail $mail, array $slackBlocks = []): void
     {
         if (! $this->guard->mayNotify($owner, $root)) {
             return;
@@ -51,7 +57,11 @@ class StackNotifier
             ? 'A sub-thread of a private thread needs you. Open Yak to see it.'
             : "{$this->guard->pushTitle($root)}: {$subject}";
 
-        $this->sendSlack($owner, $notice);
+        $blocks = $root->isPrivate() || $slackBlocks === []
+            ? []
+            : [['type' => 'section', 'text' => ['type' => 'mrkdwn', 'text' => '*' . SlackText::escape($notice) . '*']], ...$slackBlocks];
+
+        $this->sendSlack($owner, $notice, $blocks);
 
         try {
             Mail::to($owner->email)->send(clone $mail);
@@ -60,7 +70,10 @@ class StackNotifier
         }
     }
 
-    private function sendSlack(User $owner, string $notice): void
+    /**
+     * @param  list<array<string, mixed>>  $blocks
+     */
+    private function sendSlack(User $owner, string $notice, array $blocks): void
     {
         $token = (string) config('yak.channels.slack.bot_token');
 
@@ -72,7 +85,7 @@ class StackNotifier
             $slackUserId = $this->slack->slackUserIdFor($owner);
 
             if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $notice]);
+                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $notice] + ($blocks === [] ? [] : ['blocks' => $blocks]));
             }
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Stack notice Slack message failed', ['error' => $exception->getMessage()]);

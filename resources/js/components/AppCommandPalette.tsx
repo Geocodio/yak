@@ -9,7 +9,7 @@ import { isMacPlatform } from '@/commandPalette/platform';
 import { KeyboardShortcutsDialog } from '@/commandPalette/KeyboardShortcutsDialog';
 import { PALETTE_ATTRIBUTE, ShortcutListener } from '@/commandPalette/ShortcutListener';
 import { boostFor, pickedFirst, recordPick } from '@/commandPalette/rankingMemory';
-import { pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
+import { gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction, type ResultEnvironment } from '@/commandPalette/resultActions';
 import { usePaletteSearch } from '@/commandPalette/usePaletteSearch';
 import { show as showThread } from '@/routes/threads';
 import { buildSections } from '@/commandPalette/sections';
@@ -181,7 +181,7 @@ export function AppCommandPalette() {
         const resultSections = [
             { title: 'Threads', rows: searchResults.threads.map((row) => threadResultAction(row, resultEnvironment)) },
             { title: 'Repositories', rows: searchResults.repositories.map((row) => repositoryResultAction(row, resultEnvironment)) },
-            { title: 'Pull requests', rows: searchResults.pullRequests.map((row) => pullRequestResultAction(row, resultEnvironment)) },
+            { title: 'Pull requests', rows: [...searchResults.pullRequests.map((row) => pullRequestResultAction(row, resultEnvironment)), ...searchResults.gitHubPullRequests.map((row) => gitHubPullRequestResultAction(row, resultEnvironment))] },
         ]
             .filter((section) => section.rows.length > 0)
             .map((section) => ({ title: section.title, items: pickedFirst(section.rows, boostFor).map((action) => toItem({ action })) }));

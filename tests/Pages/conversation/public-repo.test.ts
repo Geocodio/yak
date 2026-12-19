@@ -5,12 +5,15 @@ import { phone } from '../phone/helpers.ts';
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.describe('a thread in a public repo', () => {
-    test('shows the badge, the strip above the message box, the limits and the card', async ({ yak, page }) => {
+    test('shows the badge with the limits on hover, the card, and no strip above the message box', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
 
-        await expect(page.getByTestId('thread-header-meta').getByTestId('public-repo-badge')).toHaveText('Public repo');
-        await expect(page.getByTestId('thread-composer').getByTestId('public-repo-strip')).toHaveText('Public repo. Yak can only use acme/cli here.');
-        const overview = page.getByTestId('overview-public-repo');
+        const badge = page.getByTestId('thread-header-meta').getByTestId('public-repo-badge');
+        await expect(badge).toHaveText('Public repo');
+        await expect(page.getByTestId('public-repo-strip')).toHaveCount(0);
+        await expect(page.getByTestId('overview-public-repo')).toHaveCount(0);
+        await badge.hover();
+        const overview = page.getByTestId('public-repo-tooltip');
         await expect(overview).toContainText('Read code, push branches, open pull requests');
         await expect(overview).toContainText('Docs and public packages');
         await expect(overview).toContainText('Yak cannot read them here');
@@ -20,21 +23,10 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('public-limit-body')).toHaveText('Yak wanted to read ENG-123. Paste the part it needs, and leave out anything private, because it can end up in the pull request.');
     });
 
-    test('keeps the strip after a message is sent', async ({ yak, page }) => {
-        await yak.open('thread/public/limited');
-        yak.answer('POST', '/threads/thread01/messages', {});
-
-        await page.getByTestId('thread-composer-input').fill('ENG-123 asks for a flag');
-        await page.getByTestId('thread-send').click();
-        await yak.waitForSent('POST', '/threads/thread01/messages');
-
-        await expect(page.getByTestId('public-repo-strip')).toBeVisible();
-    });
-
     test('Add details puts the cursor in the message box and keeps what was typed', async ({ yak, page }) => {
         await yak.open('thread/public/limited');
         await page.getByTestId('thread-composer-input').fill('Draft: ');
-        await page.getByTestId('thread-header-meta').click();
+        await page.getByTestId('thread-composer-input').blur();
 
         await page.getByTestId('public-limit-add-details').click();
 
@@ -179,17 +171,27 @@ test.describe('a thread in a public repo', () => {
         const meta = page.getByTestId('thread-header-meta');
         await expect(meta.getByTestId('public-repo-badge')).toBeVisible();
         expect(await meta.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
-        await expect(page.getByTestId('public-repo-strip')).toContainText('end here.');
     });
 
-    test('fits a phone: badge, strip, card and the limits', async ({ yak, page }) => {
+    test('fits a phone: badge, card and the limits', async ({ yak, page }) => {
         await page.setViewportSize(phone.viewport);
         await yak.open('thread/public/limited');
 
         await expect(page.getByTestId('thread-header-phone-meta').getByTestId('public-repo-badge')).toBeVisible();
-        await expect(page.getByTestId('public-repo-strip')).toBeVisible();
         await expect(page.getByTestId('public-limit-add-details')).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+});
+
+test.describe('a thread in a public repo on a phone', () => {
+    test.use(phone);
+
+    test('a tap on the badge opens the limits', async ({ yak, page }) => {
+        await yak.open('thread/public/limited');
+
+        await page.getByTestId('thread-header-phone-meta').getByTestId('public-repo-trigger').tap();
+
+        await expect(page.getByTestId('public-repo-tooltip')).toContainText('Off for public repos');
     });
 });
 
@@ -214,13 +216,12 @@ test.describe('a thread that is not in a public repo, or has no limits', () => {
 });
 
 test.describe('a sub-thread beside the board', () => {
-    test('shows the strip in the side frame', async ({ yak, page }) => {
+    test('shows the badge in the side frame', async ({ yak, page }) => {
         await yak.open('thread/phone/frame', (props) => {
             props.publicRepoLimits = { repo: 'acme/cli', activeConnections: [], hasHiddenConnections: false };
         });
 
         await expect(page.getByTestId('panel-frame-header')).toBeVisible();
         await expect(page.getByTestId('panel-frame-header').getByTestId('public-repo-badge')).toBeVisible();
-        await expect(page.getByTestId('public-repo-strip')).toHaveText('Public repo. Yak can only use acme/cli here.');
     });
 });

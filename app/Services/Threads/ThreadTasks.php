@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Models\AiUsage;
 use App\Models\CoOwnerRequest;
 use App\Models\Thread;
@@ -52,9 +53,26 @@ final class ThreadTasks
         return self::coOwnerRequest($thread)?->task;
     }
 
+    /**
+     * The task that owns the pull request. A turn that started before the pull request was recorded copied no URL
+     * from the task before it, so the task reads the pull request of the thread's primary row when it has none.
+     */
     public static function pullRequestTask(Thread $thread): ?YakTask
     {
-        return $thread->pullRequestTask();
+        $task = $thread->pullRequestTask();
+
+        if ($task === null || filled($task->pr_url)) {
+            return $task;
+        }
+
+        // The thread page loaded the repository rows already; reading them keeps it from asking again.
+        $row = $thread->relationLoaded('repositories') ? $thread->repositories->firstWhere('role', RepositoryRole::Primary) : $thread->primaryRepository;
+
+        if ($row?->pull_request_url !== null && $row->pull_request_number !== null) {
+            $task->forceFill(['pr_url' => $row->pull_request_url, 'pr_number' => $row->pull_request_number])->syncOriginalAttributes(['pr_url', 'pr_number']);
+        }
+
+        return $task;
     }
 
     /**

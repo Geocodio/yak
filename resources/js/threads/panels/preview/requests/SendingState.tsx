@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { askWhyMessage, isChanging, isKeyFailure, isTimeout, stateWords, threadClosedWords } from '@/threads/api-requests/responseWords';
 import { newMethod as newThread } from '@/routes/threads';
-import type { ApiRequestItem, ApiResponseItem } from '@/types/api-requests';
+import type { ApiResponseItem } from '@/types/api-requests';
 import type { ThreadData, ThreadPreviewState } from '@/types/threads';
 import { PreviewCard, PreviewStateCard } from '../PreviewStateCard';
 import { isTransitional } from '../previewState';
@@ -87,7 +87,6 @@ export function ThreadNotice({ thread, targetThreadId, canDrive }: Target) {
 
 type Props = Target & {
     response: ApiResponseItem;
-    request: ApiRequestItem;
     /** False where a send cannot go out: a closed thread, a removed sandbox or a person's computer. */
     canSend: boolean;
     onCancel: () => void;
@@ -97,7 +96,7 @@ type Props = Target & {
 };
 
 /** Waits for the app: the wake card, with what the request is waiting for and a way out. */
-function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: Pick<Props, 'thread' | 'targetThreadId' | 'canDrive' | 'response' | 'onCancel'>) {
+function WaitingCard({ thread, targetThreadId, canDrive, onCancel }: Pick<Props, 'thread' | 'targetThreadId' | 'canDrive' | 'onCancel'>) {
     const target = thread.preview.targets.find((candidate) => candidate.threadId === targetThreadId) ?? thread.preview.targets[0];
     const { status, requestRestore, requestRetry, restoring } = usePreviewStatus(target.threadId, { state: 'waking_sandbox', url: target.url }, true);
     const state = isTransitional(status.state) ? status.state : 'waking_sandbox';
@@ -132,14 +131,14 @@ function WaitingCard({ thread, targetThreadId, canDrive, response, onCancel }: P
 }
 
 /** The state of a response that has no answer: waiting for the app, sending, or failed, with what a person can do next. */
-export function SendingState({ thread, targetThreadId, canDrive, response, request, canSend, onCancel, onSendAgain, onAskYak }: Props) {
+export function SendingState({ thread, targetThreadId, canDrive, response, canSend, onCancel, onSendAgain, onAskYak }: Props) {
     const nowMs = useNow(response.state === 'sending');
 
     // The app is ready: the request waits behind the others the thread sent, so there is nothing to wake.
     if (response.state === 'queued') {
         return (
             <div className="flex items-center gap-3 text-[12.5px] text-muted" data-testid="api-waiting">
-                {stateWords(response, request, { threadFingerprint: null, isTurnRunning: false }).text}
+                {stateWords(response, { threadFingerprint: null, isTurnRunning: false }).text}
                 <Button variant="secondary" onClick={onCancel}>
                     Cancel request
                 </Button>
@@ -148,14 +147,14 @@ export function SendingState({ thread, targetThreadId, canDrive, response, reque
     }
 
     if (response.state === 'waiting') {
-        return <WaitingCard thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} response={response} onCancel={onCancel} />;
+        return <WaitingCard thread={thread} targetThreadId={targetThreadId} canDrive={canDrive} onCancel={onCancel} />;
     }
 
     if (response.state === 'sending') {
         return (
             <div className="flex items-center gap-3 text-[12.5px] text-muted" data-testid="api-sending">
                 <span className="size-3 shrink-0 animate-spin rounded-pill border-2 border-hair border-t-info" aria-hidden="true" />
-                {stateWords(response, request, { threadFingerprint: null, isTurnRunning: false, nowMs }).text}
+                {stateWords(response, { threadFingerprint: null, isTurnRunning: false, nowMs }).text}
                 <Button variant="secondary" onClick={onCancel}>
                     Cancel
                 </Button>

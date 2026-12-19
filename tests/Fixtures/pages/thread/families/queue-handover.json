@@ -36,6 +36,7 @@
                     "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
+                    "isPausedForUpdate": false,
                     "failureCount": 1,
                     "pullRequests": [],
                     "isPrivate": false,
@@ -193,6 +194,7 @@
             "appName": "Yak"
         },
         "version": null,
+        "yakUpdate": null,
         "docs": {
             "baseUrl": "https://geocodio.github.io/yak/"
         },
@@ -325,7 +327,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "eff77359-b948-4ea8-949c-134be6ff29df",
+                "uuid": "9294dcc2-2993-4480-99ac-3bff18a80acc",
                 "text": "Add the export",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -351,7 +353,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "a462698b-d8fd-4444-a3f9-27d0f41b9528",
+                "sendKey": "e944a028-e781-4710-937d-41f53255ca65",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -366,7 +368,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "d2f769d4-ec2b-40c5-9fca-131e0ac8bcd7",
+                "uuid": "23d92e6a-d01f-4f7f-b0e7-accb26c3c3d6",
                 "text": "Show the full name on each card",
                 "authorName": "Jonas Lund",
                 "authorInitials": "JL",
@@ -387,7 +389,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "95bf9437-a723-4562-9b93-019a05d5319d",
+                "sendKey": "2639546c-60e7-4726-9b5e-333671a7fadc",
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -400,7 +402,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "405ab7e3-f32b-4df8-913a-8161ddb4ccda",
+                "uuid": "4f9e8531-adf4-4678-9ef7-fedd6eb8967a",
                 "text": "Update the readme",
                 "authorName": "Sam Lee",
                 "authorInitials": "SL",
@@ -421,7 +423,7 @@
                 "state": "pending",
                 "canEditText": false,
                 "intent": null,
-                "sendKey": "251dcd18-9b36-4ded-8d0a-8fb4dd5f6d24",
+                "sendKey": "4112454f-3a1a-4b31-bd2c-a27c9932b217",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -508,6 +510,7 @@
             "accountName": "non quibusdam",
             "nextAttachmentNumber": 1,
             "context": null,
+            "autoCompact": null,
             "contextWindows": {
                 "default": 200000,
                 "opus": 1000000,
@@ -527,6 +530,7 @@
                 "startedAt": "2026-03-02T09:33:00+00:00",
                 "isRunning": true
             },
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -653,7 +657,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "pc370kgg": "message-eff77359-b948-4ea8-949c-134be6ff29df"
+            "6cfa4ste": "message-9294dcc2-2993-4480-99ac-3bff18a80acc"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -724,6 +728,7 @@
             "capturedAt": null
         },
         "board": null,
+        "isPausedForUpdate": false,
         "hasFailed": false,
         "steps": [],
         "checklist": [],
@@ -736,6 +741,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -746,7 +755,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "a3d9b467555dce1aa233776ff4d6b860",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -759,6 +768,7 @@
         "operationsPanel",
         "setup",
         "version",
+        "yakUpdate",
         "docs",
         "emailToYakAddress",
         "attachmentLimits"

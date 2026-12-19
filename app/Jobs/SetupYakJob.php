@@ -7,6 +7,7 @@ use App\Agents\ClaudeCodeOutputParser;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\TaskStop;
 use App\Enums\NotificationType;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -246,6 +247,7 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
                 $this->handleError(
                     $repository,
                     $result->failureMessage(),
+                    $result->classifiedStop,
                 );
 
                 return;
@@ -472,7 +474,8 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             ->exists();
     }
 
-    private function handleError(Repository $repository, string $errorMessage): void
+    /** A classified stop (such as the account's usage limit and its reset time) is kept for the threads that wait on this setup. */
+    private function handleError(Repository $repository, string $errorMessage, ?TaskStop $stop = null): void
     {
         // Don't overwrite a task that's already terminal — see
         // RunYakJob::handleError() for the full reasoning. The repository
@@ -490,9 +493,9 @@ class SetupYakJob implements ShouldBeUnique, ShouldQueue
             'completed_at' => now(),
         ]);
 
-        TaskLogger::error($this->task, 'Task failed', ['error' => $errorMessage]);
+        TaskLogger::log($this->task, 'Task failed', TaskStop::failureLogLevel($stop), ['error' => $errorMessage]);
         $repository->update(['setup_status' => 'failed']);
 
-        $this->notifySourceOfFailure($errorMessage);
+        $this->notifySourceOfFailure($errorMessage, $stop);
     }
 }

@@ -13,7 +13,9 @@ import { useLiveProps } from '@/components/async/useLiveProps';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
-import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
+import { isPullRequestLive } from '@/lib/pullRequests';
+import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
+import { combineGlyphs } from '@/components/threads/reviews/reviewWords';
 import { shownRepository } from '@/threads/workspaceRepository';
 import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
@@ -29,7 +31,7 @@ import type { ClosedInfo } from '@/types/redesign';
 import { update as updateTitle } from '@/routes/threads/title';
 import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
-import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
+import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import type { Panel, PanelProps } from '@/threads/panels';
@@ -37,7 +39,7 @@ import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
 type Props = {
-    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'publicReview'>;
+    page: Pick<ThreadPageData, 'thread' | 'canDrive' | 'diffTotals' | 'pullRequest' | 'publishWarning' | 'walkthrough' | 'notice' | 'composer' | 'stackParent' | 'request' | 'actions' | 'coOwner' | 'stopped' | 'familyPullRequests' | 'reviews' | 'familyLinearIssues' | 'board' | 'openQuestions' | 'question' | 'hasFailed' | 'isPausedForUpdate' | 'publicReview'>;
     dockPanels: Panel[];
     activeDock: Panel | null;
     diff: PanelProps['diff'];
@@ -82,7 +84,7 @@ const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
-    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, familyLinearIssues, board, openQuestions, question } = page;
+    const { thread, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, notice, composer, stackParent, request, actions: threadActions, coOwner, stopped, familyPullRequests, reviews, familyLinearIssues, board, openQuestions, question } = page;
     const hasPendingLinearRun = Object.entries(useThreadRuns()).some(([kind, run]) => run.status === 'pending' && kind.startsWith('linear-issue.'));
     useLiveProps({ channel: null, props: ['actionRuns', 'familyLinearIssues', 'linearIssueCheck'], isWaiting: hasPendingLinearRun });
     const hasLinearIssues = familyLinearIssues.issues.length > 0;
@@ -91,6 +93,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const parent = breadcrumbParent(thread, stackParent);
     // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
     const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
+    const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url)?.glyph ?? null;
+    const familyReview = combineGlyphs(familyPullRequests.filter(isPullRequestLive).map((link) => reviewOf(link.url)));
     // A sub-thread shows its own pull request; the whole family stands on the main thread.
     const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
@@ -124,6 +128,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         () =>
             headerActions({
                 threadId: thread.id,
+                parentThreadId: thread.parentThreadId,
                 isOwner: thread.canShare,
                 visibility: thread.visibility,
                 canOpenPullRequest,
@@ -137,7 +142,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 canDelete: canDrive,
                 subThreadCount,
             }),
-        [thread.id, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
+        [thread.id, thread.parentThreadId, thread.canShare, thread.visibility, canOpenPullRequest, thread.pullRequestOpening?.state, publishWarning, isPublicRepo, canStar, thread.isStarred, canDrive, isOpen, subThreadCount],
     );
     const pillInput: HeaderPillInput = {
         noticeStatus: threadStatus(notice, 'idle'),
@@ -157,6 +162,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         // A failure without a stored reason has no card, so only the state of the request tells it.
         isStopped: stopped === null ? request.status.key === 'stopped' : stopped.kind === 'yak_stopped',
         hasFailed: page.hasFailed,
+        isPausedForUpdate: page.isPausedForUpdate,
         failedStepLabel: null,
     };
     const pill = headerPill(pillInput);
@@ -232,7 +238,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     const confirmClose = () => {
         setConfirming(null);
-        closeThread(thread.id);
+        closeThread(thread.id, thread.parentThreadId);
     };
     const runConfirmed = (url: string) => {
         setIsBusy(true);
@@ -244,7 +250,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
 
     return (
-        <PullRequestFlowProvider thread={thread}>
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
             {/* On a phone the title starts on the text column of the messages. */}
             <div className="flex items-center gap-3 max-sm:gap-2 max-sm:pl-1">
@@ -314,7 +319,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                             <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
                         ) : null}
                         {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
-                        {isPublicRepo && <PublicRepoBadge />}
+                        {isPublicRepo && <PublicRepoHeaderBadge />}
                     </div>
                     <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
@@ -329,16 +334,17 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 <ThreadDockToggles thread={thread} panels={dockPanels} active={activeDock} diff={diff} onSelect={onSelectDock} />
 
                 {hasLinearTickets && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} className="max-sm:hidden" />}
-                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} className="max-sm:hidden" />}
+                {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} className="max-sm:hidden" />}
 
                 {isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
                     canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
-                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
+                        <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
                     ) : (
                         <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
                             <GitPullRequest size={13} aria-hidden />
                             #{pullRequest.number}
                             <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${PULL_REQUEST_STATE_TEXT[pullRequest.state]}`} data-testid="thread-header-pr-state">{PULL_REQUEST_STATE_LABEL[pullRequest.state]}</span>
+                            <ReviewGlyphChip glyph={reviewOf(pullRequest.url)} testId="thread-header-pr-review" />
                         </a>
                     )
                 ) : isDesktop && isHeldForCoOwner ? (
@@ -375,9 +381,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 </div>
             </div>
             {/* The header leaves room for the navigation button at its left; this button takes the whole width under it. */}
-            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
+            {hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} testId="thread-header-pull-requests-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
             {hasLinearTickets && hasLinearIssues && <LinearTicketsButton data={familyLinearIssues} threadId={thread.id} testId="thread-header-linear-tickets-phone" className="mt-2 -ml-8 h-10 w-[calc(100%+2rem)] justify-center sm:hidden" />}
-            <ThreadLifecycleStrip threadId={thread.id} />
+            <ThreadLifecycleStrip threadId={thread.id} parentThreadId={thread.parentThreadId} />
             <ConfirmDialog
                 open={confirming === 'close'}
                 onOpenChange={(open) => !open && setConfirming(null)}
@@ -419,6 +425,5 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             />
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
-        </PullRequestFlowProvider>
     );
 }

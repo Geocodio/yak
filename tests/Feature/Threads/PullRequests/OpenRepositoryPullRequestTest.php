@@ -331,6 +331,19 @@ it('titles the task repository with the first line of the summary that is not a 
     expect(openedPullRequest($primary)['title'])->toBe('Renamed the widget everywhere.');
 });
 
+it('titles and describes the task repository by its commits when the summary is a wrap-up line, not a report', function () {
+    Queue::fake();
+    [$thread, $primary] = publishFixture();
+    YakTask::query()->where('thread_id', $thread->id)->update(['repo' => 'acme/api', 'result_summary' => 'The monitor finished with the same results as above. Nothing else to do.']);
+    $primary->forceFill(['ci_status' => 'passing'])->save();
+
+    $opened = openedPullRequest($primary, ['[7] Offer a review when only the primary row records the pull request']);
+
+    expect($opened['title'])->toBe('Offer a review when only the primary row records the pull request')
+        ->and($opened['body'])->toContain('- Offer a review when only the primary row records the pull request')
+        ->not->toContain('monitor finished');
+});
+
 it('opens no pull request for a branch that changes nothing', function () {
     Queue::fake();
     config()->set('yak.channels.github.installation_id', 99999);

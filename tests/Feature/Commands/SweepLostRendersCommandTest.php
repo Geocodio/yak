@@ -71,7 +71,7 @@ it('leaves fresh footage, finished renders and old history alone', function () {
     taskWithFootage(minutesAgo: 60 * 30);
     $rendered = taskWithFootage();
     Artifact::factory()->for($rendered, 'task')->create(['type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$rendered->id}/walkthrough.mp4"]);
-    // Creating the footage queues thread re-checks; only what the sweep pushes counts here.
+    // Recording footage queues its own thread re-checks; only what the sweep pushes counts here.
     Queue::fake();
 
     $this->artisan('yak:video:sweep-lost-renders')->assertSuccessful();

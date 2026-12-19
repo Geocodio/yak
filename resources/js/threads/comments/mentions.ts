@@ -10,7 +10,7 @@ function startsAtBoundary(text: string, index: number): boolean {
         start--;
     }
 
-    return start === 0 || /[\s(\[{"'“‘]/.test(text[start - 1]);
+    return start === 0 || /[\s([{"'“‘]/.test(text[start - 1]);
 }
 
 /** Whether an unclosed backtick opens before `index` on its line. */

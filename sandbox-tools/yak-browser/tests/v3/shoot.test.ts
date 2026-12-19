@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { startStaticServer } from '../support/server.ts';
 import { skipWithoutChromium } from '../support/browser.ts';
-import { moveFile, shoot, ShotFailedError } from '../../src/v3/shoot.ts';
-import type { Script } from '../../src/v3/types.ts';
+import { moveFile, opensScene, shoot, ShotFailedError } from '../../src/v3/shoot.ts';
+import type { Script, Shot } from '../../src/v3/types.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteRoot = join(here, '..', 'fixtures', 'site');
@@ -17,9 +17,7 @@ function twoShotScript(): Script {
   return {
     version: 3,
     title: 'Fixture walkthrough',
-    intro: 'The fixture site now has a target paragraph and a second page worth showing.',
     summary: ['A target paragraph', 'A second page'],
-    outro: 'Ready for review.',
     shots: [
       {
         id: 'target',
@@ -72,8 +70,27 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
       assert.match(shotEntry.url, /^http:\/\/127\.0\.0\.1:\d+\//);
     }
 
-    // Each shot's action time is at least the sum of its settles + hold.
-    assert.ok(manifest.shots[0].end - manifest.shots[0].start >= 1.0);
+    // Each shot's action time is at least the sum of its settles.
+    assert.ok(manifest.shots[0].end - manifest.shots[0].start >= 0.5);
+
+    // The second shot carries on the first one's take: same recording, later in it, so the cut runs straight on.
+    const [first, second] = manifest.shots;
+    assert.strictEqual(first.joined, false);
+    assert.strictEqual(second.joined, true);
+    assert.ok(second.start >= first.end, 'the second shot starts after the first ends in the shared take');
+    assert.strictEqual(statSync(join(artifactsDir, first.clip)).size, statSync(join(artifactsDir, second.clip)).size);
+
+    // The click is logged where the cursor landed, inside the edit, and its settle is a gap.
+    const click = second.events.find((e) => e.kind === 'click');
+    assert.ok(click && click.at >= second.start && click.at <= second.end, 'the click is inside the edit');
+    assert.ok(second.gaps.length > 0 && second.gaps.every(([from, to]) => from >= second.start && to <= second.end && to > from));
+
+    // Filmed at twice the viewport so the cut can zoom without going soft.
+    const size = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', join(artifactsDir, second.clip)], { encoding: 'utf8' }).trim();
+    assert.strictEqual(size, '1800,1400');
+    // ...with the page filling the frame, not padded into its top-left quarter with gray.
+    const corner = execFileSync('ffmpeg', ['-v', 'error', '-sseof', '-0.3', '-i', join(artifactsDir, second.clip), '-frames:v', '1', '-vf', 'crop=2:2:1790:1390', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    assert.ok(Math.abs(corner[0] - 128) + Math.abs(corner[1] - 128) + Math.abs(corner[2] - 128) > 30, `corner is ${[...corner]}, the recorder's gray padding`);
 
     const written = JSON.parse(readFileSync(join(artifactsDir, 'manifest.json'), 'utf8'));
     assert.deepStrictEqual(written.shots.map((s: { id: string }) => s.id), ['target', 'second']);
@@ -81,6 +98,40 @@ test('shoots a two-shot script into clips, stills and a manifest', { skip: skipW
   } finally {
     await server.close();
   }
+});
+
+test('a shot that carries on the take keeps what the page held, and a navigate opens a new take', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(siteRoot);
+  const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-shoot-'));
+  const typed: Record<string, string> = {};
+  try {
+    const script = twoShotScript();
+    script.shots = [
+      { id: 'type', chapter: 'One flow', say: 'Typing a search.', do: [{ navigate: '/' }, { fill: '#q', value: 'orders' }], focus: '#q' },
+      { id: 'scroll', chapter: 'One flow', say: 'The search is still there.', do: [{ scroll_to: '#target' }] },
+      { id: 'again', chapter: 'One flow', say: 'A fresh page.', do: [{ navigate: '/' }, { scroll_to: '#q' }] },
+    ];
+    script.screenshots = [{ id: 'search', caption: 'The search', after_shot: 'type' }];
+    const manifest = await shoot({
+      script, base: server.url, artifactsDir, width: 800, height: 600, skipPreflight: true,
+      inspect: async (shot, page) => { typed[shot.id] = await page.locator('#q').inputValue(); },
+    });
+    assert.deepStrictEqual(typed, { type: 'orders', scroll: 'orders', again: '' });
+    assert.deepStrictEqual(manifest.shots.map((s) => s.joined), [false, true, false]);
+  } finally {
+    await server.close();
+  }
+});
+
+test('opensScene: a navigate, a request, code or a drawing opens a scene; a run only after another kind', () => {
+  const shot = (action: Record<string, unknown>) => ({ id: 's', chapter: 'c', say: 's', do: [action] }) as Shot;
+  assert.strictEqual(opensScene(shot({ click: 'a' }), 'page'), false);
+  assert.strictEqual(opensScene(shot({ click: 'a' }), null), true);
+  assert.strictEqual(opensScene(shot({ navigate: '/' }), 'page'), true);
+  assert.strictEqual(opensScene(shot({ request: 'r' }), 'request'), true);
+  assert.strictEqual(opensScene(shot({ run: 'ls' }), 'terminal'), false);
+  assert.strictEqual(opensScene(shot({ run: 'ls' }), 'page'), true);
+  assert.strictEqual(opensScene(shot({ step: 2 }), 'visual'), false);
 });
 
 test('a shot whose selector never resolves fails after one retry', { skip: skipWithoutChromium }, async () => {
@@ -330,7 +381,7 @@ const DIAGRAM = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><
 function nonPageScript(): Script {
   const say = 'This view shows the change in plain words for the reviewer.';
   return {
-    version: 3, title: 'Non-page shots', intro: 'The change is shown from four angles.', summary: ['One', 'Two'], outro: 'Ready for review.',
+    version: 3, title: 'Non-page shots', summary: ['One', 'Two'],
     shots: [
       { id: 'req', chapter: 'Request', say, do: [{ request: 'List orders, over the rate limit', compare: true }] },
       { id: 'term', chapter: 'Terminal', say, do: [{ run: 'echo hi', highlight: ['hi'] }] },
@@ -377,7 +428,8 @@ test('shoots a request, terminal, code and visual shot', { skip: skipWithoutChro
     // The view loads before the clock starts; for a terminal only the typing is filmed.
     for (const id of ['req', 'code', 'vis']) assert.ok(manifest.shots.find((s) => s.id === id)!.start >= 0.8, `${id} starts after its view loaded`);
     const term = manifest.shots.find((s) => s.id === 'term')!;
-    assert.ok(term.end - term.start >= 2.0, 'the typing is inside the clip');
+    assert.ok(term.end - term.start >= 1.0, 'the typing is inside the clip');
+    assert.ok(term.gaps.some(([from, to]) => from >= term.start && to <= term.end && to - from > 0.3), 'the typing is a gap the cut speeds up');
     // No synthetic cursor on non-page shots.
     for (const id of Object.keys(seen)) assert.strictEqual(seen[id].cursor, 0, `${id} has no cursor`);
     // A terminal shot after a terminal shot keeps the earlier entry and types only its own.

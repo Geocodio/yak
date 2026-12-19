@@ -67,7 +67,7 @@ final class ThreadEnvironmentData
             'pullRequest' => self::pullRequest($thread),
             'deployment' => self::deployment($thread),
             'account' => $account === null ? null : [
-                'name' => $account->name,
+                'name' => $account->nameFor($viewer),
                 'kind' => $account->kind->value,
                 'isYours' => $viewer !== null && $account->owner_user_id === $viewer->id,
                 'ownerName' => $thread->hasSharedWork() ? $account->owner?->name : null,

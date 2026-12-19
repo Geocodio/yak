@@ -98,6 +98,15 @@ test.describe('a thread without a diff', () => {
     });
 });
 
+test('writes large line counts in the header with thousands separators', async ({ yak, page }) => {
+    await yak.open('thread/changes/child', (props) => {
+        props.diffTotals = { additions: 15331, deletions: 1271, filesCount: 1200 };
+    });
+
+    await expect(page.getByTestId('thread-header-diff')).toContainText('+15,331');
+    await expect(page.getByTestId('thread-header-diff')).toContainText('1,271');
+});
+
 test('shows the totals, the pull request and the brief of a sub-thread in its header', async ({ yak, page }) => {
     await yak.open('thread/changes/child');
 

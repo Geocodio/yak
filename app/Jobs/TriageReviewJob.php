@@ -6,7 +6,6 @@ use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\FollowUpCommentParser;
 use App\Enums\HeldEventKind;
 use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -17,6 +16,7 @@ use App\Services\ReviewFeedbackFormatter;
 use App\Services\ReviewFeedbackTriageDecision;
 use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\ThreadReviewFlow;
 use App\Services\YakCommenterAccess;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -34,17 +34,6 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
     use Queueable;
 
     public int $timeout = 60;
-
-    /**
-     * Task statuses that mean a run is still working on the PR's branch. A
-     * task in AwaitingCi has already pushed, so new feedback starts a
-     * follow-up on top of it.
-     */
-    public const array BUSY_STATUSES = [
-        TaskStatus::Pending,
-        TaskStatus::Running,
-        TaskStatus::Retrying,
-    ];
 
     public function __construct(
         public readonly int $taskId,
@@ -85,6 +74,15 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         $repoSlug = Repository::githubNameFor((string) $task->repo);
 
         $comments = $this->inlineComments($github, $installationId, $repoSlug);
+
+        // A teammate's review on a pull request a thread holds is synced for the Reviews panel and joins the next
+        // address turn; only a `/yak` review acts on its own.
+        if (ThreadReviewFlow::holds((string) $task->pr_url) && ! $this->isSummoned($comments)) {
+            TaskLogger::info($task, 'Review left for the address flow', ['review_id' => $this->reviewId, 'reviewer' => $this->reviewerLogin]);
+
+            return;
+        }
+
         $reactions = $this->reactWithEyes($github, $installationId, $repoSlug, $comments);
         $reactedOnBody = $this->reactToReviewBody($github, $installationId);
 
@@ -124,7 +122,7 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
         // An answer-only run works in its own sandbox and never pushes, so it
         // starts at once, and a code run does not make it wait.
         $active = $isAnswer ? null : $task->conversation()
-            ->first(fn (YakTask $member): bool => ! $member->answer_only && in_array($member->status, self::BUSY_STATUSES, true));
+            ->first(fn (YakTask $member): bool => $member->isWorking());
 
         if ($active !== null) {
             PendingSteeringMessage::queueFor($active, $instructions, 'github_review', reviewerLogin: $this->reviewerLogin, authorName: $this->reviewerLogin, authorUserId: User::query()->where('github_login', $this->reviewerLogin)->value('id'), reviewFeedback: $reviewFeedback);
@@ -206,15 +204,24 @@ class TriageReviewJob implements ShouldBeUnique, ShouldQueue
             return ReviewFeedbackTriageDecision::ACT;
         }
 
-        $parser = app(FollowUpCommentParser::class);
-        $isSummoned = $parser->parse($this->reviewBody) !== null
-            || collect($comments)->contains(fn (array $comment): bool => $parser->parse($comment['body']) !== null);
-
-        if ($isSummoned) {
+        if ($this->isSummoned($comments)) {
             return $this->mayChange($task, $instructions) ? ReviewFeedbackTriageDecision::ACT : ReviewFeedbackTriageDecision::ANSWER;
         }
 
         return app(ReviewFeedbackTriageDecision::class)->decide((string) $task->description, $instructions);
+    }
+
+    /**
+     * Whether the review body or one of its inline comments starts with a `/yak` prefix.
+     *
+     * @param  array<int, array{id: ?int, body: string, author: ?string, file: ?string, line: ?int, diff_hunk: ?string}>  $comments
+     */
+    private function isSummoned(array $comments): bool
+    {
+        $parser = app(FollowUpCommentParser::class);
+
+        return $parser->parse($this->reviewBody) !== null
+            || collect($comments)->contains(fn (array $comment): bool => $parser->parse($comment['body']) !== null);
     }
 
     /**

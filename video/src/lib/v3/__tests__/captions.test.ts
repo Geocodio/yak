@@ -106,8 +106,8 @@ describe('captionPlacement', () => {
   it('accounts for taller multi-line captions', () => {
     const long = 'word '.repeat(80).trim();
     expect(estimateCaptionHeight(long)).toBeGreaterThan(estimateCaptionHeight(say));
-    // Clear of a one-line caption, but inside a three-line one.
-    const rect = { x: 200, y: 640, w: 1000, h: 40 };
+    // Clear of a one-line caption, but inside a two-line one.
+    const rect = { x: 200, y: 690, w: 1000, h: 40 };
     expect(captionPlacement(say, rect, layout)).toBe('bottom');
     expect(captionPlacement(long, rect, layout)).toBe('top');
   });

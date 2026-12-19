@@ -470,6 +470,19 @@ it('shows the picture but no colour for the person in a thread with one person',
     expect($message['author']['id'])->toBe($jonas->id)->and($message['author']['name'])->toBe('Jonas Lund')->and($message['author']['avatarUrl'])->toBe('https://example.com/jonas.png')->and($message['author']['colour'])->toBeNull();
 });
 
+it('shows the picture on the pending first message of a thread with one person', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'avatar_url' => 'https://example.com/jonas.png']);
+    $thread = Thread::factory()->create();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it', 'author_user_id' => $jonas->id, 'author_name' => 'Jonas Lund']);
+
+    $message = ThreadMessagesData::for($thread)[0];
+
+    expect($message['id'])->toBe('initial-message')
+        ->and($message['author']['id'])->toBe($jonas->id)
+        ->and($message['author']['avatarUrl'])->toBe('https://example.com/jonas.png')
+        ->and($message['author']['colour'])->toBeNull();
+});
+
 it('falls back to the stored name on the author when the user was deleted', function () {
     $thread = Thread::factory()->create();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'description' => 'Fix it']);

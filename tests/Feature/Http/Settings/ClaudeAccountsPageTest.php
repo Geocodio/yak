@@ -36,7 +36,7 @@ it('shapes the account props for a non-admin', function () {
             ->loadDeferredProps('accounts', fn (Assert $reload) => $reload
                 ->has('accounts.0', fn (Assert $account) => $account
                     ->where('id', $this->mine->id)
-                    ->hasAll(['name', 'kind', 'icon', 'color', 'isSystem', 'isDefault', 'defaultModel', 'status', 'expiresAt', 'expiresSoon', 'lastUsedAt', 'lastError', 'unattendedRepos'])
+                    ->hasAll(['name', 'kind', 'icon', 'color', 'isSystem', 'isDefault', 'defaultModel', 'status', 'expiresAt', 'expiresSoon', 'lastUsedAt', 'lastError', 'routes'])
                     ->missing('secret')
                     ->etc())
                 ->where('yakAccounts.0.isSystem', true)));
