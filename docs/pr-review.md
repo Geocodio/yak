@@ -185,7 +185,7 @@ Before it approves, Yak checks the live head and base commits, the base branch, 
 
 The base branch must have at least one required status check, through branch protection or a ruleset, and the GitHub App must be able to read the branch. If it cannot, Yak holds the PR and says so. Yak withdraws its own approval when new commits are pushed, so GitHub's "dismiss stale approvals" setting is not required. Yak never changes branch protection. A PR with auto-merge enabled is ineligible. The review is pinned to the reviewed commit, so new commits need a fresh approval. A rejected submission falls back to a comment, with no second approval attempt.
 
-The same GitHub App cannot approve its own PRs. Yak-authored PRs stay comment-only, even in **Enforce**. The review body and the review page show the decision and reasons. The findings panel on the review page labels the model verdict separately from the real GitHub review event. Shadow recommendations are labelled and never shown as a submitted approval.
+The same GitHub App cannot approve its own PRs. PRs that Yak opened stay comment-only, even in **Enforce**. The review body and the review page show the decision and reasons. The findings panel on the review page labels the model verdict separately from the real GitHub review event. Shadow recommendations are labelled and never shown as a submitted approval.
 
 If you customized the review prompt, keep the Risk signals section from the default prompt. Without it, no signals arrive and approval is blocked.
 
@@ -193,27 +193,28 @@ If you customized the review prompt, keep the Risk signals section from the defa
 
 For a pull request a thread holds:
 
-- A teammate's submitted review no longer starts a follow-up turn or re-requests the reviewer. It is synced for the Reviews panel and joins the next address turn. A review or comment that starts with `/yak` still acts directly.
+- A review that a teammate submits joins the items Yak fixes. A review or comment that starts with `/yak` acts directly.
 - New commits are reviewed once the thread has been quiet for 10 minutes. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
 - Yak resolves its own review threads once they no longer apply: a fix a re-review confirms, a finding it withdraws (after a short retraction), one the deep review refutes, and one answered "won't fix" (after the reply). Threads of findings still outstanding or untouched stay open. A failed resolve is logged and never stops the review.
-- A re-review confirms fixes an address turn already answered without replying again; it replies only when its verdict differs.
+- A re-review confirms fixes that Yak already replied to without replying again. It replies only when its verdict differs.
 - Should-fix findings and nits answered "won't fix" count as closed for approval. A must-fix answered "won't fix" still holds the approval for a person. Findings answered "won't fix" stay out of the prompt until their lines change.
 - Yak approves a pull request a person opened when its own commits there are only review fixes from this loop. Any other commit by Yak needs a person's approval.
 - A deep review of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
 
-### Addressing feedback in threads
+### The review in a thread
 
-A thread works through the review of the pull requests it holds:
+The header, the bar above the message box and the **Review** tab show the same status in the same words. [What Runs By Itself And What Needs You](#what-runs-by-itself-and-what-needs-you) lists when each step starts.
 
-- The **Review** tab (beside Preview and Files) shows one pull request's review at a time: a headline that says what needs you, a thin meter (hover it for the breakdown), and a timeline of the rounds; hover a round for what it found, and click the line between two rounds to see the commits Yak pushed in between. The list leads with the decisions that need you and folds everything Yak handles into one row; `j` and `k` move through it. Each item shows what is true of it now, its code, the fix, the evidence and the GitHub discussion. Once every item is settled, the fixes are confirmed, teammates approved and checks passed, it shows the ready-to-merge list.
-- The review bar above the message box carries the one next step (Address, Answer the decisions, Apply, Retry, Merge) or nothing while Yak works. The Overview shows one status line per pull request, and the conversation one line per review event, with an LGTM card for a clean review.
-- **Address N items** (the review bar, the header pull request menu) posts "Address the review feedback on #N" as the person's message and starts or joins a turn. Anyone who can drive the thread may press it; a guest thread shows the reviews read-only. On a main thread it covers the pull requests of its sub-threads too, and each sub-thread gets its items once the decisions are made.
-- The turn lists the open items (Yak's findings, also the ones the cap left out, deep review findings, and what teammates who may start Yak asked for), fixes everything the code, the review and the thread settle, and records one line of why per item, which the Review tab shows. Yak may leave a nit as it is when it says why; **Fix it anyway** and **Don't fix** send Yak the person's call as a message.
-- Questions are decisions kept on the server, shown in the review bar and the Review tab: what Yak found, why it matters, what each option would do and the option Yak recommends. A note under the options goes with the answer, with or without a picked option. The turn does not pause; anyone who can drive the thread may answer, and the answers arrive in the running turn or start the next one.
-- After the push, replies on Yak's own review threads post on their own. Replies to teammates wait as "ready to post" and post as the Yak app on one click, naming who decided.
-- The turn ends by starting the next review round. Teammates who asked for changes are asked again once a round has no must-fix left, or right away when that round stopped on the usage limit.
-- A quick review offers **Apply N fixes** in the review bar. When every fix was Yak's own suggestion applied as written, no new round runs (except on repositories with approval on), and the reviewers are asked again right away.
-- Yak never fixes or replies on a pull request no thread holds. Its review page offers to start a thread that takes it over, with the request filled in.
+- **Fix turns.** Yak fixes the open items in a turn of its own, which shows in the conversation as a Yak review with its round. A turn fixes every item it can settle from the code, the review and the thread, pushes, replies and starts the next review. A walkthrough that is due waits until the review is done.
+- **Review tab.** It shows one pull request at a time: the status, an open question, then the items. Each item shows its state, its code, the fix and the GitHub discussion. **Fix it**, **Don't fix**, **Try again** and **Revert** act at once, and **Undo** takes back a press that Yak has not started on.
+- **Choices.** When Yak picks between real alternatives, the item shows what it picked, why, and the other options. One click switches.
+- **Questions.** A question shows what Yak found, the options, the one it recommends, and the screenshots, diagrams or sample output that help to answer. Send each answer on its own. The others stay open, and the other fixes go on.
+- **Teammates.** Yak replies with the commit that fixed their comment and asks for another look. A reply that says no waits for a person to post it.
+- **Who may press.** Anyone who can drive the thread. A guest thread shows the reviews read-only. A main thread covers the pull requests of its sub-threads too.
+- **Public repositories.** Yak's own replies have a fixed text, such as "Fixed in 1a2b3c4.", so nothing from a private place can reach them.
+- **Merge conflicts.** Yak resolves a conflict first, then goes on with the review.
+
+Yak never fixes or replies on a pull request no thread holds. Its review page offers to start a thread that takes it over, with the request filled in.
 
 ## Linear Ticket Context
 

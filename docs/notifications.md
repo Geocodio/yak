@@ -73,6 +73,7 @@ If a device's last push failed, the row says so.
 | Usage limit on an account | The account's owner (admins for a Yak account) and the last driver |
 | Invalid, expired or expiring token | The account's owner |
 | Pull request opened, CI result | The thread's owner |
+| A review has a question, needs you or is done | The people who get the thread's other messages. Once for each, never for every round |
 | A merge waiting for checks paused, was held, failed or expired | The person who armed it (push, and a Slack direct message, or an email without one). A merge that went through pushes them too. See [Merge a pull request](threads.md#merge-a-pull-request) |
 | All pull requests of a stack open and green, its walkthroughs recorded and its joint test passed | Everyone who asked for work in it, once (push, Slack, email). New work can send it again. Sub-threads send no finished or pull request messages of their own. |
 | Stack usage mark | The stack's owner |
