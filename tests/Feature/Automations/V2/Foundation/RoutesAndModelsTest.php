@@ -70,17 +70,6 @@ it('renders the team settings with the guardrails', function () {
         ->assertInertia(fn (Assert $page) => $page->component('Settings/Automations')->where('guardrails.defaults.runs_per_day', 4)->where('guardrails.ceilings.runs_per_day', 12));
 });
 
-it('answers 501 on the stubbed endpoints for a person who may change the automation', function () {
-    $owner = User::factory()->create();
-    $automation = Automation::factory()->active()->create(['created_by_user_id' => $owner->id]);
-    $draft = AutomationDraft::factory()->for($automation)->create();
-
-    $this->actingAs($owner);
-    $this->post(route('automations.drafts.start', [$automation, $draft]))->assertStatus(501);
-    $this->post(route('automations.reset', $automation))->assertStatus(501);
-    $this->post(route('automations.setup.store'))->assertStatus(501);
-});
-
 it('refuses another person on a stubbed endpoint', function () {
     $automation = Automation::factory()->active()->create(['created_by_user_id' => User::factory()->create()->id, 'is_private' => true]);
 

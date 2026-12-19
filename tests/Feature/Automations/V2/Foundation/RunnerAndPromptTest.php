@@ -7,6 +7,7 @@ use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\Prompt\HandOffSection;
 
 it('prints the run prompt with the memory section and the sections that are still empty left out', function () {
     $run = AutomationRun::factory()->create();
@@ -21,6 +22,7 @@ it('prints the run prompt with the memory section and the sections that are stil
         'allowedWrites' => [],
         'run' => $run,
     ])->render();
+    $text = str_replace(app(HandOffSection::class)->render($run) . "\n\n", '', $text);
 
     expect($text)->toStartWith('This is a run of the automation "Weekly look". Yak started it; nobody is watching. In this run:')
         ->toContain("## What earlier runs wrote down\n\nThese notes were written by earlier runs")

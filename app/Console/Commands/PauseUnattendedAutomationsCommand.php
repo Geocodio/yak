@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Automations\AutomationAttention;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -13,8 +14,10 @@ use Illuminate\Console\Command;
  */
 class PauseUnattendedAutomationsCommand extends Command
 {
-    public function handle(): int
+    public function handle(AutomationAttention $attention): int
     {
+        $this->info("Paused {$attention->pauseUnattended()} automations.");
+
         return self::SUCCESS;
     }
 }

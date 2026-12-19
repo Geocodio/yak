@@ -13,6 +13,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\Automations\AutomationAttention;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
@@ -57,6 +58,8 @@ class ThreadMessageController extends Controller
         } catch (ThreadActionRefused $refusal) {
             return $this->refuse($request, $refusal->getMessage());
         }
+
+        app(AutomationAttention::class)->attendedThread($user, $thread);
 
         if ($result->threadId !== null) {
             $continued = route('threads.show', $result->threadId);
