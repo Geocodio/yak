@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -71,16 +72,23 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * A turn that ended before it got to what a person pressed gives it back, so the next fix turn takes it up.
+     * A turn that did not get to what a person pressed gives it back, so the next fix turn takes it up. A turn that ran
+     * to its end and left it does so once: after that a fix is held with the reason, and a revert or a switch goes away,
+     * so the item shows its last result and can be pressed again.
      */
     private function releasePresses(TaskRun $run, ThreadRepository $row): void
     {
-        if ($run->turn_state === TurnState::Completed && ! $run->endedInError() && ! ReviewFixTurn::wasAskedToFinish($run)) {
-            return;
-        }
+        $endedEarly = $run->turn_state !== TurnState::Completed || $run->endedInError() || ReviewFixTurn::wasAskedToFinish($run);
+        $left = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
+            ->whereIn('status', ['queued', 'fixing'])->get();
 
-        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
-            ->whereIn('status', ['queued', 'fixing'])->update(['task_run_id' => null, 'status' => 'queued']);
+        foreach ($left as $item) {
+            match (true) {
+                $endedEarly || Cache::add("review-press-again:{$item->id}", true, now()->addDay()) => $item->update(['task_run_id' => null, 'status' => 'queued']),
+                $item->request === 'fix' => $item->update(['status' => 'held', 'why' => 'Yak did not finish this in two tries.']),
+                default => $item->delete(),
+            };
+        }
     }
 
     private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): void

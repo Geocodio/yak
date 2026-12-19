@@ -450,3 +450,18 @@ it('leaves the stop of a pull request behind with it', function (): void {
 
     expect($row)->review_stopped_for->toBeNull()->review_rounds->toBeNull();
 });
+
+it('tells once about a finding that came back, however many messages a person writes', function (bool $isMessage, ?string $told): void {
+    ($this->row)()->update(['review_stopped_for' => 'returned', 'review_notified_for' => 'stuck']);
+
+    ($this->loop)()->personActed($this->url, isMessage: $isMessage);
+
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_notified_for->toBe($told);
+})->with(['a message' => [true, 'stuck'], 'a press' => [false, null]]);
+
+it('does not hold the walkthrough for an older pull request that only a person starts', function (): void {
+    expect(($this->loop)()->isActive($this->thread))->toBeTrue();
+    ($this->row)()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null])->saveQuietly();
+
+    expect(($this->loop)()->isActive($this->thread))->toBeFalse();
+});
