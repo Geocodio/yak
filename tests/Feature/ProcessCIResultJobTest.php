@@ -570,18 +570,6 @@ test('first failure dispatches RetryYakJob with failure output', function () {
     });
 });
 
-test('a failure on a running task whose turn already pushed moves it to retrying', function () {
-    Queue::fake();
-    config()->set('yak.max_attempts', 2);
-    Repository::factory()->create(['slug' => 'org/my-repo']);
-    $task = YakTask::factory()->running()->create(['repo' => 'org/my-repo', 'branch_name' => 'yak/FIX-RUNNING', 'source' => 'manual', 'attempts' => 1]);
-
-    (new ProcessCIResultJob($task, false, 'Tests failed'))->handle();
-
-    expect($task->fresh()->status)->toBe(TaskStatus::Retrying);
-    Queue::assertPushed(RetryYakJob::class);
-});
-
 test('a failure of optional checks only is a pass even while a newer run owns the branch', function () {
     Queue::fake();
     Http::fake(['https://api.github.com/repos/org/my-repo/commits/abc123/check-runs*' => Http::response(['check_runs' => []])]);

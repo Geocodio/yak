@@ -101,6 +101,7 @@ test('a pending run is not stale while Yak is updating or just after', function 
 });
 
 test('the update strip prop is present only while a drain runs', function () {
+    $this->freezeSecond();
     $this->withoutVite();
     $user = User::factory()->create();
 

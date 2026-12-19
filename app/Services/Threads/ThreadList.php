@@ -43,6 +43,7 @@ use App\Models\YakTask;
 use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -85,7 +86,7 @@ class ThreadList
     /** How long a walkthrough recording may wait for its video before the thread goes to review without it. A render takes two tries of up to 15 minutes. */
     public const RENDER_GRACE_MINUTES = 60;
 
-    private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files';
+    private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
     /** The columns a row needs for its pull request numbers, without the review data. */
     private const ROW_COLUMNS = self::REVIEW_COLUMNS . ',pull_request_requested_reviewers,pull_request_reviewed_marks,base_has_required_checks';
@@ -816,7 +817,8 @@ class ThreadList
     }
 
     /**
-     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search.
+     * Keeps a root whose title, or the title of a sub-thread the viewer may see, contains the search. A search that
+     * is a pull request number, such as `695` or `#695`, also keeps the threads with a pull request of that number.
      *
      * @param  Builder<Thread>  $query
      */
@@ -824,14 +826,20 @@ class ThreadList
     {
         $pattern = self::likePattern($search);
         $like = 'lower(threads.title) like ? escape \'' . self::LIKE_ESCAPE . '\'';
+        $number = preg_match('/^#?(\d{1,9})$/', $search, $matches) === 1 ? (int) $matches[1] : null;
+        $numberedThreads = ThreadRepository::query()
+            ->where('pull_request_number', $number)
+            ->where('role', '!=', RepositoryRole::Context->value)
+            ->select('thread_id');
 
-        $query->where(function (Builder $query) use ($user, $status, $pattern, $like): void {
+        $query->where(function (Builder $query) use ($user, $status, $pattern, $like, $number, $numberedThreads): void {
             $query->whereRaw($like, [$pattern])
+                ->when($number !== null, fn (Builder $roots) => $roots->orWhereIn('threads.id', $numberedThreads))
                 ->orWhereIn('threads.id', app(ThreadAccess::class)
                     ->scopeVisibleTo(Thread::query()->withoutGlobalScope(VisibleThreadScope::class), $user)
                     ->whereNotNull('threads.parent_thread_id')
                     ->when($status !== null, fn (Builder $children) => $children->where('threads.status', $status))
-                    ->whereRaw($like, [$pattern])
+                    ->where(fn (Builder $children) => $children->whereRaw($like, [$pattern])->when($number !== null, fn (Builder $numbered) => $numbered->orWhereIn('threads.id', $numberedThreads)))
                     ->select('threads.parent_thread_id'));
         });
     }
@@ -1144,6 +1152,7 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $row['status'] === ThreadListStatus::Running->value,
             'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             'isWalkthroughRendering' => isset($rendering[$thread->id]),
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,

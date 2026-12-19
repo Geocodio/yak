@@ -13,8 +13,10 @@ class PaletteSearchController extends Controller
     {
         $validated = $request->validate(['query' => ['nullable', 'string', 'max:100']]);
 
-        return response()->json(PaletteSearchData::from(
-            $search->search($request->user() ?? abort(401), (string) ($validated['query'] ?? '')),
-        ));
+        $user = $request->user() ?? abort(401);
+        $query = (string) ($validated['query'] ?? '');
+        $results = PaletteSearchData::from($search->search($user, $query));
+
+        return response()->json([...$results, 'gitHubPullRequests' => $search->pullRequestsOnGitHub($user, $query, $results['pullRequests'])]);
     }
 }

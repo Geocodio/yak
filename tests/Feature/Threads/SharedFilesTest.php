@@ -383,7 +383,7 @@ describe('team share toggle', function () {
 it('tells Claude where to save shared files', function () {
     $prompt = YakPromptBuilder::threadSystemPrompt($this->task, $this->thread);
 
-    expect($prompt)->toContain('SHARED FILES')->toContain('.yak-artifacts/shared/')->toContain('Do not mention the folder path')->toContain('900px')->toContain('no localStorage');
+    expect($prompt)->toContain('SHARED FILES')->toContain('.yak-artifacts/shared/')->toContain('Do not mention the folder path')->toContain('900px')->toContain('no localStorage')->toContain('image syntax only for image files');
 });
 
 /** A finished run on the thread that $requester asked for, with the turn event the page lists it by. */

@@ -88,21 +88,33 @@ export function placeFileUpdates(entries: ReadonlyArray<{ type: string; item?: {
 /**
  * Claude puts a shared file in its Markdown by a relative path (`![](report.png)`, `.yak-artifacts/shared/report.png`), which
  * the browser would resolve against the thread page. Each relative image source whose file name is a shared file's name
- * gets that file's URL; every other source is left as written.
+ * gets that file's URL, or becomes a link to the file when it is not an image; every other source is left as written.
  */
-export function linkSharedImages(html: string, urls: ReadonlyMap<string, string>): string {
-    if (urls.size === 0 || !html.includes('<img')) {
+export function linkSharedImages(html: string, files: ReadonlyMap<string, Pick<SharedFile, 'kind' | 'url'>>): string {
+    if (files.size === 0 || !html.includes('<img')) {
         return html;
     }
 
-    return html.replace(/(<img\b[^>]*?\bsrc=")([^"]*)"/gi, (match, prefix: string, src: string) => {
+    return html.replace(/(<img\b[^>]*?\bsrc=")([^"]*)("[^>]*>)/gi, (match, prefix: string, src: string, suffix: string) => {
         if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(src)) {
             return match;
         }
 
-        const url = urls.get(fileName(src));
+        const name = fileName(src);
+        const file = files.get(name);
 
-        return url === undefined ? match : `${prefix}${url}"`;
+        if (file === undefined) {
+            return match;
+        }
+
+        if (file.kind === 'image') {
+            return `${prefix}${file.url}${suffix}`;
+        }
+
+        // `alt` keeps its HTML escaping, except that an attribute may hold a bare `<`.
+        const label = /\balt="([^"]+)"/i.exec(match)?.[1].replaceAll('<', '&lt;') ?? name.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+
+        return `<a href="${file.url}" target="_blank" rel="noopener noreferrer">${label}</a>`;
     });
 }
 

@@ -30,6 +30,7 @@ it('is idle on an open thread without a running turn', function () {
         'context' => null,
         'autoCompact' => null,
         'turn' => null,
+        'conflicts' => null,
         'draft' => '',
     ]);
 });
