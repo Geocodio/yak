@@ -398,6 +398,7 @@
                 "claude-haiku-5-5": 1000000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,
@@ -504,7 +505,7 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
-            "id": "0rc582ps",
+            "id": "58g1ffp2",
             "revision": "314d5ac230b682e2e657da4f4a78b334fde1baad",
             "name": "Trim CI run-time",
             "trigger": "time",
@@ -535,7 +536,7 @@
                     "isAllowed": false
                 }
             ],
-            "url": "/automations/0rc582ps",
+            "url": "/automations/58g1ffp2",
             "proposal": {
                 "schedule": {
                     "value": null,
@@ -639,7 +640,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "f68971bcbd783e3c1ceb247101db3037",
+    "version": "168cf644e555bfee1ccf1e9b4e81e66e",
     "sharedProps": [
         "errors",
         "userActionRuns",
