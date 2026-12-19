@@ -64,6 +64,20 @@ it('gives a thread the style of the person who started it, whoever writes in it'
     $this->styles->saveFor($this->jane->fresh(), WritingStyle::Custom, 'Plain', 'Use plain words.');
     expect($this->styles->forThread($thread->fresh()))->toBe([
         'name' => 'Plain',
-        'file' => "---\nname: Plain\ndescription: Writing style from Yak settings\nkeep-coding-instructions: true\n---\n\nUse plain words.\n",
+        'file' => "---\nname: \"Plain\"\ndescription: Writing style from Yak settings\nkeep-coding-instructions: true\n---\n\nUse plain words.\n",
     ]);
+});
+
+it('saves a built-in style while the name of one\'s own is not valid yet', function (): void {
+    $this->actingAs($this->jane)->put(route('settings.writing-style.update'), ['style' => 'concise', 'name' => 'concise', 'text' => '', 'editedAt' => null])
+        ->assertSessionHasNoErrors();
+
+    expect($this->jane->fresh()->writing_style)->toBe(WritingStyle::Concise)
+        ->and($this->styles->forThread(Thread::factory()->create(['created_by_user_id' => $this->jane->id])))->toBe(['name' => 'Concise', 'file' => null]);
+});
+
+it('quotes the name in the style file, so a name like True stays a name', function (): void {
+    $this->styles->saveFor($this->jane, WritingStyle::Custom, 'True', 'Be brief.');
+
+    expect($this->styles->forThread(Thread::factory()->create(['created_by_user_id' => $this->jane->id]))['file'])->toStartWith("---\nname: \"True\"\n");
 });

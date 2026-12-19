@@ -70,7 +70,7 @@ class WritingStyles
         }
 
         // Yak's own instructions on how to work stay; the style changes only how the replies are written.
-        $file = "---\nname: {$name}\ndescription: Writing style from Yak settings\nkeep-coding-instructions: true\n---\n\n{$text}\n";
+        $file = "---\nname: \"{$name}\"\ndescription: Writing style from Yak settings\nkeep-coding-instructions: true\n---\n\n{$text}\n";
 
         return ['name' => $name, 'file' => $file];
     }

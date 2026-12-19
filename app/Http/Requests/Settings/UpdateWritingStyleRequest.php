@@ -23,11 +23,12 @@ class UpdateWritingStyleRequest extends FormRequest
 
         return [
             'style' => ['required', Rule::enum(WritingStyle::class)],
-            'name' => [Rule::requiredIf($isCustom), 'nullable', 'string', 'regex:' . WritingStyles::NAME_PATTERN, function (string $attribute, mixed $value, \Closure $fail): void {
+            // The name of one's own style is kept under a built-in one, but checked only when it is used.
+            'name' => $isCustom ? ['required', 'string', 'regex:' . WritingStyles::NAME_PATTERN, function (string $attribute, mixed $value, \Closure $fail): void {
                 if (is_string($value) && in_array(mb_strtolower($value), WritingStyles::TAKEN_NAMES, true)) {
                     $fail('Claude Code already has a style with this name. Pick another one.');
                 }
-            }],
+            }] : ['nullable', 'string', 'max:255'],
             'text' => [Rule::requiredIf($isCustom), 'nullable', 'string', 'max:' . WritingStyles::MAX_LENGTH],
             'editedAt' => ['present', 'nullable', 'string'],
         ];
