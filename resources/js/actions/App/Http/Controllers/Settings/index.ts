@@ -7,6 +7,7 @@ import EmailAddressController from './EmailAddressController'
 import GitHubAccountController from './GitHubAccountController'
 import AccountController from './AccountController'
 import LinearConnectionController from './LinearConnectionController'
+import AgentsMdController from './AgentsMdController'
 import NotificationController from './NotificationController'
 import ThreadListPreferenceController from './ThreadListPreferenceController'
 import PushDeviceController from './PushDeviceController'
@@ -29,6 +30,7 @@ const Settings = {
     GitHubAccountController: Object.assign(GitHubAccountController, GitHubAccountController),
     AccountController: Object.assign(AccountController, AccountController),
     LinearConnectionController: Object.assign(LinearConnectionController, LinearConnectionController),
+    AgentsMdController: Object.assign(AgentsMdController, AgentsMdController),
     NotificationController: Object.assign(NotificationController, NotificationController),
     ThreadListPreferenceController: Object.assign(ThreadListPreferenceController, ThreadListPreferenceController),
     PushDeviceController: Object.assign(PushDeviceController, PushDeviceController),

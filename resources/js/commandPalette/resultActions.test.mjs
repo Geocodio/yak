@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { pullRequestResultAction, repositoryResultAction, threadResultAction } from './resultActions.ts';
+import { gitHubPullRequestResultAction, pullRequestResultAction, repositoryResultAction, threadResultAction } from './resultActions.ts';
 
 const opened = [];
 const environment = { threadUrl: (id) => `/threads/${id}`, openNewThread: (options) => opened.push(options) };
@@ -53,4 +53,14 @@ test('a pull request result has no more step without a thread or review', async 
     const full = pullRequestResultAction({ ...row, threadId: 'abc', reviewUrl: '/reviews/7' }, environment);
     const items = await full.more.items('');
     assert.deepEqual(items.map((item) => [item.label, item.href]), [['Go to its thread', '/threads/abc'], ['Go to its review', '/reviews/7']]);
+});
+
+test('a pull request with no thread starts a thread that continues it', async () => {
+    opened.length = 0;
+    const action = gitHubPullRequestResultAction({ number: 695, title: 'Fix the guard', repo: 'acme/api', url: 'https://github.com/acme/api/pull/695', isDraft: true }, environment);
+    assert.equal(action.hint, 'acme/api #695 · draft · no thread');
+    action.run();
+    assert.deepEqual(opened, [{ pullRequest: { repo: 'acme/api', number: 695 } }]);
+    const items = await action.more.items('');
+    assert.deepEqual(items.map((item) => item.label), ['Start a thread from this pull request', 'Open on GitHub']);
 });
