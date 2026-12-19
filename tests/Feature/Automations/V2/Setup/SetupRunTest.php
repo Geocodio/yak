@@ -177,7 +177,10 @@ it('turns on: copies the proposal, saves memory version 1 for each repository, m
         'memory' => ['text' => 'Known: tests take 9 minutes (2026-12-01).', 'reason' => 'Measured.'],
     ]);
     $draft = Automation::query()->sole();
-    $this->mock(AutomationVersions::class)->shouldReceive('snapshot')->once()->withArgs(fn (Automation $automation, User $actor, ?string $note) => $actor->is($this->person) && str_contains((string) $note, 'Repos: Both.') && str_contains((string) $note, 'To file it.') && str_contains((string) $note, 'Reviewed by a person.'))->andReturnNull();
+    $versions = $this->partialMock(AutomationVersions::class);
+    // Turning on takes its own snapshot without a note; only the one with the reasons is checked here.
+    $versions->shouldReceive('snapshot')->withArgs(fn (Automation $automation, User $actor, ?string $note = null) => $note === null)->passthru();
+    $versions->shouldReceive('snapshot')->once()->withArgs(fn (Automation $automation, User $actor, ?string $note = null) => $actor->is($this->person) && str_contains((string) $note, 'Repos: Both.') && str_contains((string) $note, 'To file it.') && str_contains((string) $note, 'Reviewed by a person.'))->andReturnNull();
 
     $this->actingAs($this->person)->post(route('automations.proposal.turn-on', $draft), ['revision' => $draft->revision(), 'allowedWrites' => ['tracker.create_issue']])->assertSessionDoesntHaveErrors()->assertRedirect();
     $automation = $draft->refresh();

@@ -223,7 +223,8 @@ class AutomationRunner
             return 'The automation is off.';
         }
 
-        $ofRepository = fn ($runs) => $repository === null ? $runs : $runs->where('repository', $repository);
+        // A run from before runs had a repository counts for every repository.
+        $ofRepository = fn ($runs) => $repository === null ? $runs : $runs->where(fn ($query) => $query->where('repository', $repository)->orWhereNull('repository'));
         $open = fn ($thread) => $thread->where('status', '!=', ThreadStatus::Open);
 
         $isAsking = $ofRepository($automation->runs())
