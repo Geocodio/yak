@@ -2,6 +2,44 @@
 
 Yak can review pull requests on every enabled repository. When a PR is opened or marked ready for review, Yak starts a review task. It runs as a one-shot Claude run, not in a thread: Yak clones a sandbox from the repository's template, checks out the PR head, runs Claude with a review rubric, posts the result to GitHub and destroys the sandbox. The run uses the account of the repository's **Reviews** route (see [Claude accounts](claude-accounts.md#routing)). The output is a line-level GitHub review with `suggestion` blocks where they fit.
 
+## What Runs By Itself And What Needs You
+
+Yak reviews a pull request, fixes what the review finds and checks the fixes, until nothing is left. The fixing part needs a thread that holds the pull request. It does not matter who opened the pull request.
+
+### When a review starts
+
+| Trigger | What Yak reviews | Needs a thread |
+|---|---|---|
+| The pull request is opened, reopened or marked ready for review | Everything | No |
+| Yak pushed its review fixes | The new commits | Yes |
+| Other new commits, once the thread has been quiet for 10 minutes | The new commits | Yes |
+| **Review now** or **Review again** in the thread, `/yak review`, or **Re-request review** on GitHub | The commits since the last review | Only for the buttons in the thread |
+
+You can ask for a review at any time, unless one is queued or running or Yak is fixing. Yak does not review pull requests from forks, repositories with reviews off, or authors who may not start Yak (see [Limitations](#limitations)). A draft is reviewed only when you ask. It never retries a review that stopped until a person asks.
+
+### When Yak fixes by itself
+
+Yak starts to fix when all of these are true:
+
+- A thread holds the pull request.
+- The item comes from Yak's review, or from a review that a teammate submitted. The teammate must be allowed to start Yak.
+- The fix is clear. When more than one option is fine, Yak picks one and lists it under **Yak's choices**, where you can revert it or pick another option.
+
+A message you send goes first: Yak finishes the fix it is on, does what you asked, then goes on with the other fixes.
+
+### When you step in
+
+| Status | Why | What you do |
+|---|---|---|
+| **N questions for you** | The answer changes what users see, data, security, cost or the scope of the pull request. The other fixes go on | Answer |
+| **N fixes need you** | 3 rounds did not settle it, the same finding came back, or the fix did not work | **Try again** or **Don't fix** |
+| **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
+| **Review failed** | The review stopped before it finished | **Retry** |
+| A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
+| **Ready to merge** | Reviewed, checks passed, approvals are in | **Merge**. Yak merges only when a person asks |
+
+The 3 rounds count from the last time a person answered, pressed **Try again** or sent new work, or a teammate submitted a new review. When you answer some questions, the others stay open. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
+
 ## Enabling It
 
 Open the repository's **PR review** section (see [Repositories](repositories.md#the-repository-page)) and switch on **Review pull requests**. A dialog asks whether to review the open PRs too. Kept ticked, it queues a review for every open, non-draft PR as soon as you confirm. Later, the **Review open PRs** button does the same. You can also set `review.enabled` in `.yak/config.yml` (see [Repository config](repo-config.md#configyml)), which locks the toggle to the file value.
@@ -11,7 +49,7 @@ After that:
 - Opening a new PR triggers a full review.
 - Marking a draft PR ready-for-review triggers a full review.
 - Reopening a closed PR triggers a full review.
-- **Pushing new commits does not trigger another review.** Yak stays quiet while you keep iterating, so a series of commits does not produce a wall of overlapping reviews.
+- Pushing new commits triggers a review of those commits only when a thread holds the PR, and only once the thread has been quiet for 10 minutes.
 
 Draft PRs are skipped.
 
@@ -21,7 +59,7 @@ PRs authored by the Yak app bot are reviewed when `YAK_PR_SELF_REVIEW_ENABLED` i
 
 When you're ready for a fresh pass, click **Re-request review** next to the Yak bot in the PR's Reviewers sidebar on GitHub. Yak runs an **incremental** review: only the commits since its last review are considered. If no prior Yak review exists on the PR, it falls back to a full review. Force-pushes between reviews also fall back to a full review automatically.
 
-This is the only automatic re-review trigger: there is no slash command and no label. The button is GitHub-native and only appears after Yak has submitted at least one review on the PR. In the dashboard, **Re-run review** on the PR's page under **PR reviews** runs another review.
+The button is GitHub-native and only appears after Yak has submitted at least one review on the PR. In the dashboard, **Re-run review** on the PR's page under **PR reviews** runs another review.
 
 ## Asking Yak To Fix A Finding
 
@@ -156,11 +194,11 @@ If you customized the review prompt, keep the Risk signals section from the defa
 For a pull request a thread holds:
 
 - A teammate's submitted review no longer starts a follow-up turn or re-requests the reviewer. It is synced for the Reviews panel and joins the next address turn. A review or comment that starts with `/yak` still acts directly.
-- No quiet-period review runs after a push. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
+- New commits are reviewed once the thread has been quiet for 10 minutes. For every pull request, no automatic review (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak review` and **Re-run review** still do.
 - Yak resolves its own review threads once they no longer apply: a fix a re-review confirms, a finding it withdraws (after a short retraction), one the deep review refutes, and one answered "won't fix" (after the reply). Threads of findings still outstanding or untouched stay open. A failed resolve is logged and never stops the review.
 - A re-review confirms fixes an address turn already answered without replying again; it replies only when its verdict differs.
 - Should-fix findings and nits answered "won't fix" count as closed for approval. A must-fix answered "won't fix" still holds the approval for a person. Findings answered "won't fix" stay out of the prompt until their lines change.
-- Yak never approves a pull request that holds its own commits, even one a person asked for.
+- Yak approves a pull request a person opened when its own commits there are only review fixes from this loop. Any other commit by Yak needs a person's approval.
 - A deep review of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
 
 ### Addressing feedback in threads
