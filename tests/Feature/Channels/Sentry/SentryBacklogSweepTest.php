@@ -3,6 +3,7 @@
 use App\Channels\Sentry\SentryBacklogSweep;
 use App\Enums\BuiltInAutomation;
 use App\Jobs\SweepSentryBacklogJob;
+use App\Models\ClaudeAccount;
 use App\Models\Observation;
 use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
@@ -44,6 +45,7 @@ function fakeBacklog(array $issuesByProjectId, ?array $secondPage = null): void
 }
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     configureSentryAlerts();
     Queue::fake();
     $this->repository = linkedRepository(['sentry_projects' => ['backend', 'worker'], 'sentry_policy' => ['dailyLimit' => 2]]);

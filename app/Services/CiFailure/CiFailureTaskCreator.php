@@ -5,14 +5,16 @@ namespace App\Services\CiFailure;
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\CIBuildFailure;
 use App\DataTransferObjects\CiFailureQualification;
+use App\Enums\BuiltInAutomation;
 use App\Enums\TaskMode;
 use App\Models\CiDefaultBranchGreen;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInStarter;
 use App\Services\ResponsiblePersonResolver;
-use App\Services\TaskLogger;
+use Closure;
 use Illuminate\Support\Collection;
 
 /**
@@ -62,7 +64,7 @@ class CiFailureTaskCreator
     /**
      * @param  array{excerpts: array<int, string|null>, author: string|null}  $gathered
      */
-    public function create(Repository $repository, CiFailureQualification $qualification, array $gathered): ?YakTask
+    public function create(Repository $repository, CiFailureQualification $qualification, array $gathered, ?Closure $claim = null, bool $launches = true): ?YakTask
     {
         $evidence = self::distinctBranchEvidence($qualification->evidence);
         /** @var CiJobFailure|null $failure */
@@ -121,21 +123,19 @@ class CiFailureTaskCreator
 
         $resolver = app(ResponsiblePersonResolver::class);
 
-        $task = YakTask::create([
-            'repo' => $repository->slug,
-            'external_id' => 'ci-failure:' . md5("{$repository->slug}:{$failure->workflow_path}:{$failure->job_name}:{$oldest->job_id}"),
-            'external_url' => $newest->job_url,
-            'mode' => TaskMode::Fix,
-            'description' => $this->description($repository, $failure, $evidence, $advisoryIds),
-            'context' => $encodedContext,
-            'source' => self::SOURCE,
-            'responsible_name' => $resolver->resolve($authorUser?->name, $author, $repository->slug),
-            'responsible_user_id' => $resolver->resolveUser($authorUser, null, $repository->slug)?->id,
-        ]);
-
-        TaskLogger::info($task, 'Task created', ['source' => self::SOURCE, 'repo' => $repository->slug]);
-
-        return $task;
+        return app(BuiltInStarter::class)->start(
+            BuiltInAutomation::CiFailures,
+            $repository->slug,
+            TaskMode::Fix,
+            $this->description($repository, $failure, $evidence, $advisoryIds),
+            'ci-failure:' . md5("{$repository->slug}:{$failure->workflow_path}:{$failure->job_name}:{$oldest->job_id}"),
+            $encodedContext,
+            $newest->job_url,
+            $resolver->resolveUser($authorUser, null, $repository->slug),
+            $resolver->resolve($authorUser?->name, $author, $repository->slug),
+            $claim,
+            $launches,
+        );
     }
 
     /**

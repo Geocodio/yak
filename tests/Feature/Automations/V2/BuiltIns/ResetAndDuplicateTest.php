@@ -13,7 +13,7 @@ beforeEach(function () {
 });
 
 it('resets a built-in automation to the version of Yak and leaves its switch and repositories alone', function () {
-    $this->builtIn->update(['prompt' => 'Something else', 'steps' => [], 'guardrails' => ['open_at_once' => 9], 'outcomes' => ['fix' => 'never'], 'is_active' => false, 'excluded_repository_ids' => [4]]);
+    $this->builtIn->update(['prompt' => 'Something else', 'steps' => [], 'guardrails' => ['open_at_once' => 9], 'outcomes' => ['threads' => 'never'], 'is_active' => false, 'excluded_repository_ids' => [4]]);
 
     $this->actingAs($this->admin)->post(route('automations.reset', $this->builtIn))->assertRedirect();
 
@@ -21,7 +21,7 @@ it('resets a built-in automation to the version of Yak and leaves its switch and
     expect($fresh->prompt)->toBe(BuiltInAutomation::CiFailures->defaultPrompt())
         ->and($fresh->steps)->toBe(BuiltInAutomation::CiFailures->defaultSteps())
         ->and($fresh->guardrails)->toBe(['open_at_once' => 3])
-        ->and($fresh->outcomes)->toBe(['fix' => 'by_itself'])
+        ->and($fresh->outcomes)->toBe(['threads' => 'by_itself'])
         ->and($fresh->is_active)->toBeFalse()
         ->and($fresh->excluded_repository_ids)->toBe([4]);
 });

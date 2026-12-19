@@ -2,6 +2,7 @@
 
 namespace App\Services\Automations\Steps;
 
+use App\DataTransferObjects\CiFailureQualification;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
 use App\Services\CiFailure\CiFailureQualifier;
@@ -29,6 +30,14 @@ class CiFailuresStep implements CodeStep
         return ['limit' => 3];
     }
 
+    /**
+     * Whether one recorded failure has enough evidence to be worked on: the check the webhook job and this step share.
+     */
+    public function qualify(Repository $repository, CiJobFailure $failure): CiFailureQualification
+    {
+        return $this->qualifier->qualify($repository, $failure);
+    }
+
     public function items(Repository $repository, array $settings, bool $isDryRun, Closure $say): array
     {
         $limit = max(1, (int) ($settings['limit'] ?? $this->defaults()['limit']));
@@ -40,7 +49,7 @@ class CiFailuresStep implements CodeStep
         foreach ($failures as $failure) {
             $key = "{$failure->workflow_path}:{$failure->job_name}";
 
-            if (isset($seen[$key]) || ! $this->qualifier->qualify($repository, $failure)->qualifies) {
+            if (isset($seen[$key]) || ! $this->qualify($repository, $failure)->qualifies) {
                 continue;
             }
 

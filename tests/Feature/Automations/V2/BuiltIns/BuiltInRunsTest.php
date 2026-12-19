@@ -11,6 +11,7 @@ use App\Jobs\RunYakJob;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\BranchDeployment;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -21,6 +22,7 @@ use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     Queue::fake();
 });
 

@@ -75,6 +75,7 @@ class WebhookController extends Controller
             'duplicate' => response()->json(['error' => 'duplicate'], 409),
             'turned_off' => response()->json(['ok' => true, 'skipped' => 'turned off']),
             'over_daily_limit' => response()->json(['ok' => true, 'skipped' => 'daily limit']),
+            'no_account' => response()->json(['ok' => true, 'skipped' => 'no account']),
             default => response()->json(['ok' => true, 'task_id' => $result->task?->id], 201),
         };
     }
