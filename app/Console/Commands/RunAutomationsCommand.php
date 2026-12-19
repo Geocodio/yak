@@ -39,7 +39,7 @@ class RunAutomationsCommand extends Command
             if ($automation->trigger === AutomationTrigger::Check) {
                 RunAutomationCheckJob::dispatch($automation->id);
             } else {
-                $runner->start($automation, AutomationRunReason::Time);
+                $runner->startFor($automation, AutomationRunReason::Time);
             }
         }
 

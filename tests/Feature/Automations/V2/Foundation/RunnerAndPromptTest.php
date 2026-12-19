@@ -8,7 +8,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 
-it('prints the run prompt exactly as before while the sections are empty', function () {
+it('prints the run prompt with the memory section and the sections that are still empty left out', function () {
     $run = AutomationRun::factory()->create();
 
     $text = view('prompts.automations.run', [
@@ -22,25 +22,10 @@ it('prints the run prompt exactly as before while the sections are empty', funct
         'run' => $run,
     ])->render();
 
-    expect($text)->toBe(<<<'TEXT'
-This is a run of the automation "Weekly look". Yak started it; nobody is watching. In this run:
-
-- Ask no questions and raise no decisions. Make the sensible choice, and put what a person must decide in the headline of the result.
-- Do the work in this thread and propose no plan. For a repository this thread does not have, call `add_repository`.
-- You may read, change code (Yak opens the pull request) and tell people. Do not change anything in another system.
-
-## Task
-
-Look at the report.
-
-## How to end
-
-Commit any code you changed. Then call `finish_run` once, as your last tool call:
-
-- `outcome: "nothing"` when nothing needs a person. The thread closes quietly and nobody is told.
-- `outcome: "result"` with a one-line `headline` when there is something to report, such as a pull request. Yak tells the people who asked to hear about it.
-
-TEXT);
+    expect($text)->toStartWith('This is a run of the automation "Weekly look". Yak started it; nobody is watching. In this run:')
+        ->toContain("## What earlier runs wrote down\n\nThese notes were written by earlier runs")
+        ->toContain("## Task\n\nLook at the report.\n\n## How to end\n\nCommit any code you changed.")
+        ->not->toContain('What the other tool sent');
 });
 
 it('starts one run per repository of the automation and records the repository on each', function () {

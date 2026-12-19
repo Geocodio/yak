@@ -79,7 +79,6 @@ it('answers 501 on the stubbed endpoints for a person who may change the automat
     $this->post(route('automations.drafts.start', [$automation, $draft]))->assertStatus(501);
     $this->post(route('automations.reset', $automation))->assertStatus(501);
     $this->post(route('automations.setup.store'))->assertStatus(501);
-    $this->get(route('automations.memory.show', [$automation, 'acme/widgets']))->assertStatus(501);
 });
 
 it('refuses another person on a stubbed endpoint', function () {
