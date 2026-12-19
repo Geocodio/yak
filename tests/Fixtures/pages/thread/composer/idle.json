@@ -422,6 +422,7 @@
                 "claude-sonnet-5": 200000
             },
             "turn": null,
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,

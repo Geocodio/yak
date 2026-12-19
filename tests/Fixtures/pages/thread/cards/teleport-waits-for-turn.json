@@ -405,6 +405,7 @@
                 "startedAt": "2026-03-02T09:10:00+00:00",
                 "isRunning": true
             },
+            "conflicts": null,
             "draft": ""
         },
         "notice": null,

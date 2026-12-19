@@ -1214,7 +1214,7 @@
     "alwaysLoad": false
   },
   "fix_ci": {
-    "description": "Ask Yak to fix the failing CI of a thread's pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.",
+    "description": "Ask Yak to fix the failing CI or the merge conflicts of a thread's pull request. Name the repository when the thread changes more than one. Yak starts a turn that fixes it; a repeat while that is queued changes nothing.",
     "inputSchema": {
       "properties": {
         "thread": {

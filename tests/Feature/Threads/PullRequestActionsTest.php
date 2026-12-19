@@ -5,6 +5,7 @@ use App\Enums\ThreadStatus;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\ChangePullRequestJob;
 use App\Jobs\Threads\CloseEndedThreadJob;
+use App\Jobs\Threads\FixMergeConflictsJob;
 use App\Jobs\Threads\MergeAllPullRequestsJob;
 use App\Jobs\Threads\MergePullRequestJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -485,13 +486,14 @@ it('does not treat failures as optional when the pull request targets another br
     'release base' => ['release/1', true],
 ]);
 
-it('asks Yak to fix merge conflicts through the existing fix flow', function () {
+it('asks Yak to fix merge conflicts, not the checks', function () {
     $world = mergeWorld(['pull_request_mergeable_state' => 'dirty', 'ci_status' => 'passing', 'role' => 'changes']);
     Queue::fake();
 
     $this->actingAs($world['user'])->postJson(route('threads.pull-requests.fix', ['thread' => $world['thread'], 'repository' => $world['row']->id]))->assertStatus(202);
 
-    Queue::assertPushed(RetryRepositoryCiJob::class, fn ($job): bool => str_contains((string) $job->output, 'Merge conflicts'));
+    Queue::assertPushed(FixMergeConflictsJob::class, 1);
+    Queue::assertNotPushed(RetryRepositoryCiJob::class);
 });
 
 it('does not start a CI fix when only checks the base branch does not require fail', function (array $required, bool $startsFix) {

@@ -25,12 +25,25 @@ import XCTest
         element("drawer.row.thread:\(thread.id)")
     }
 
-    /// Opens the drawer when the thread screen shows, so a thread row can be tapped.
+    /// Opens the drawer when the thread screen shows, so a thread row can be tapped. A closed drawer stays in the
+    /// accessibility tree off screen, and the drawer shows until the loaded list lets the cold start pick a screen,
+    /// so this waits for the drawer to be on screen with its rows rather than for it to exist.
     private func openDrawerIfNeeded() {
-        if element("drawer").waitForExistence(timeout: 10) { return }
-        let button = app.buttons["threads.button"]
-        JourneyWait.until(button, within: 20, "the threads button", in: self)
-        button.tap()
+        let threadsButton = app.buttons["threads.button"]
+        let newThread = app.buttons["drawer.newThread"]
+        let anyRow = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "drawer.row.thread:")).firstMatch
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            if threadsButton.exists, threadsButton.isHittable {
+                threadsButton.tap()
+            } else if newThread.exists, newThread.isHittable, anyRow.exists {
+                return
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        }
+        JourneyWait.attachScreenshot(named: "timeout", in: self)
+        XCTFail("Waited 30 s for the drawer to show on screen, \(newThread)")
     }
 
     private func typeAddressOnConnectScreen() {

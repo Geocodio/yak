@@ -99,6 +99,16 @@ test.describe('sharing a file with the team', () => {
     });
 });
 
+test('shows a page that a message writes as an image as a link, and an image as an image', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files');
+    yak.append('entry', { role: 'assistant', messageId: 'm9', blocks: [{ type: 'text', text: 'Ready.', html: '<p>Ready. <img src="board.html" alt="Wait time board"> <img src="latency.png" alt="Latency chart"></p>' }] });
+
+    const link = page.getByRole('link', { name: 'Wait time board' });
+    await expect(link).toHaveAttribute('href', '/files/board01');
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('img', { name: 'Latency chart' })).toHaveAttribute('src', '/files/chart01');
+});
+
 test.describe('in the web view of the phone app', () => {
     test.use({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true });
 

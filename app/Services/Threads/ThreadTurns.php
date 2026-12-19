@@ -38,6 +38,7 @@ use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\YakPromptBuilder;
@@ -106,7 +107,7 @@ class ThreadTurns
     }
 
     /**
-     * The turn's tracker, restored from its stored state.
+     * The turn's tracker, restored from its stored state. Nobody answers a conflict fix, so it ends soon after its reply and is pushed.
      */
     public static function trackerFor(TaskRun $run): TurnTracker
     {
@@ -115,7 +116,7 @@ class ThreadTurns
 
         return is_array($state) && $state !== []
             ? TurnTracker::fromState($state)
-            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config('yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents'), 'waitingRequestGraceSeconds' => (int) config('yak.threads.waiting_request_grace_seconds')]);
+            : app()->make(TurnTracker::class, ['graceSeconds' => (int) config(RepositoryTurnPrompts::isMergeConflicts($run->prompt) ? 'yak.threads.waiting_request_grace_seconds' : 'yak.threads.turn_grace_seconds'), 'ignoresAgentTasks' => (bool) config('yak.threads.subagents'), 'waitingRequestGraceSeconds' => (int) config('yak.threads.waiting_request_grace_seconds')]);
     }
 
     /**
@@ -270,7 +271,8 @@ class ThreadTurns
             $uuid = (string) Str::uuid();
 
             if ($this->needsStandingInstructions($thread)) {
-                $shownText ??= $prompt;
+                // A turn that an event on the pull request started shows no message, so its prompt stays out of the conversation.
+                $shownText ??= $kind === TaskRunKind::RepositoryEvent ? null : $prompt;
                 $text = $this->standingInstructionsBlock($thread, $task) . $text;
                 $thread->standing_instructions_delivered_at = now();
             }

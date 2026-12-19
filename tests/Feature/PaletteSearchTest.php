@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\RefreshRemoteReadJob;
+use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -8,6 +10,8 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
@@ -31,7 +35,7 @@ test('guests are redirected to login', function () {
 test('an empty or one-character query returns three empty lists', function (string $query) {
     Thread::factory()->create(['title' => 'a thing']);
 
-    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => []]);
+    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null]);
 })->with(['', 'a']);
 
 test('finds threads by title, repository and branch, case-insensitive', function () {
@@ -236,4 +240,46 @@ test('never finds another user\'s private thread by its id', function () {
     Thread::factory()->private(User::factory()->create())->create(['public_id' => 'hdzhggy4']);
 
     expect(paletteThreadTitles('hdzhggy4'))->toBe([]);
+});
+
+test('a number looks up open pull requests on GitHub in a queued job, never in the request', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    Repository::factory()->create(['slug' => 'acme/website']);
+
+    paletteSearch('#695')->assertOk()->assertJsonPath('gitHubPullRequests', ['state' => 'loading', 'pullRequests' => []]);
+    paletteSearch('fix login')->assertOk()->assertJsonPath('gitHubPullRequests', null);
+
+    Queue::assertPushed(RefreshRemoteReadJob::class, 1);
+});
+
+test('a number finds the open pull requests on GitHub that Yak has no thread for', function () {
+    Cache::flush();
+    config()->set('yak.channels.github.installation_id', 42);
+    GitHubInstallationToken::query()->create(['installation_id' => 42, 'token' => 'ghs_x', 'expires_at' => now()->addHour()]);
+    Repository::factory()->create(['slug' => 'acme/website', 'github_full_name' => 'acme/website']);
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs']);
+    Repository::factory()->create(['slug' => 'acme/fork', 'github_full_name' => 'acme/fork']);
+    $thread = Thread::factory()->create(['title' => 'Website change', 'repo' => 'acme/website']);
+    ThreadRepository::factory()->withPullRequest(695)->create(['thread_id' => $thread->id, 'repo' => 'acme/website']);
+    $node = fn (string $repo, array $overrides = []): array => ['number' => 695, 'title' => "{$repo} change", 'url' => "https://github.com/{$repo}/pull/695", 'state' => 'OPEN', 'isDraft' => false, 'isCrossRepository' => false, 'headRefName' => 'change', 'author' => ['login' => 'sam'], ...$overrides];
+    Http::fake(['api.github.com/graphql' => Http::response([
+        'data' => [
+            'r0' => ['pullRequest' => $node('acme/website')],
+            'r1' => ['pullRequest' => $node('acme/api', ['isDraft' => true])],
+            'r2' => ['pullRequest' => $node('acme/docs', ['state' => 'MERGED'])],
+            'r3' => ['pullRequest' => $node('acme/fork', ['isCrossRepository' => true])],
+        ],
+    ])]);
+
+    paletteSearch('695')->assertOk()->assertJsonPath('gitHubPullRequests.state', 'loading');
+
+    paletteSearch('695')->assertOk()
+        ->assertJsonPath('pullRequests.0.threadId', $thread->public_id)
+        ->assertJsonPath('gitHubPullRequests', ['state' => 'ready', 'pullRequests' => [
+            ['number' => 695, 'title' => 'acme/api change', 'repo' => 'acme/api', 'url' => 'https://github.com/acme/api/pull/695', 'isDraft' => true],
+        ]]);
+
+    Http::assertSentCount(1);
 });

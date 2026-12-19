@@ -415,6 +415,7 @@ it('shows the viewer their own rating of a finding and whether it posts to GitHu
 });
 
 it('says whether the pull request is open, a draft, merged or closed', function () {
+    $this->freezeSecond();
     expect(reviewsPageStatus()['pullRequest'])->toMatchArray(['state' => 'open', 'isDraft' => false, 'closedAt' => null]);
 
     $this->holder->update(['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
