@@ -2,7 +2,7 @@ import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
 type Row = { id: string; name: string };
-const idOf = (yak: { props: { automations: Row[] } }, name: string): string => (yak.props.automations.find((row) => row.name === name) as Row).id;
+const idOf = (yak: { props: { automations: Row[]; builtInRows?: Row[] } }, name: string): string => ([...yak.props.automations, ...(yak.props.builtInRows ?? [])].find((row) => row.name === name) as Row).id;
 
 /** The server holds the request until the test lets it go, so the page can be seen while it waits. */
 function gate(): { wait: Promise<void>; release: () => void } {
