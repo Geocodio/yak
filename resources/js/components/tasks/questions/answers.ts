@@ -1,0 +1,31 @@
+/** What a person filled in for one question. The text of a closed box stays, but does not count. */
+export type QuestionAnswer = { choices: string[]; other: string | null; otherOpen: boolean; note: string; noteOpen: boolean };
+
+export const emptyAnswer = (): QuestionAnswer => ({ choices: [], other: null, otherOpen: false, note: '', noteOpen: false });
+
+export const isAnswered = (answer: QuestionAnswer): boolean => answer.choices.length > 0 || (answer.otherOpen && (answer.other ?? '').trim() !== '');
+
+export function toggleOption(answer: QuestionAnswer, label: string, multiSelect: boolean): QuestionAnswer {
+    const has = answer.choices.includes(label);
+    const choices = multiSelect ? (has ? answer.choices.filter((choice) => choice !== label) : [...answer.choices, label]) : has ? [] : [label];
+
+    return { ...answer, choices, otherOpen: multiSelect ? answer.otherOpen : false };
+}
+
+export function toggleOther(answer: QuestionAnswer, multiSelect: boolean): QuestionAnswer {
+    const otherOpen = !answer.otherOpen;
+
+    return { ...answer, otherOpen, choices: multiSelect || !otherOpen ? answer.choices : [] };
+}
+
+/** The last picked option carries the note box, so the note travels with the selection. */
+export function noteAnchor(options: { label: string }[], answer: QuestionAnswer): string | null {
+    return [...options].reverse().find((option) => answer.choices.includes(option.label))?.label ?? null;
+}
+
+/** The written part of an answer: the Other text and the note, the note only while an option is picked. */
+export function answerNote(options: { label: string }[], answer: QuestionAnswer): string | null {
+    const parts = [answer.otherOpen ? answer.other : null, answer.noteOpen && noteAnchor(options, answer) !== null ? answer.note : null].filter((part): part is string => part !== null && part.trim() !== '');
+
+    return parts.length > 0 ? parts.join('\n\n') : null;
+}
