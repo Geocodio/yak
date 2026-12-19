@@ -30,6 +30,7 @@ use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
+use App\Http\Controllers\Automations\AutomationListController;
 use App\Http\Controllers\Automations\BuiltInAutomationController;
 use App\Http\Controllers\ChangelogController;
 use App\Http\Controllers\ChannelController;
@@ -357,7 +358,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
     Route::get('channels', ChannelController::class)->name('channels');
 
-    Route::get('automations', [AutomationController::class, 'index'])->name('automations.index');
+    Route::get('automations', [AutomationListController::class, 'index'])->name('automations.index');
     Route::post('automations', [AutomationController::class, 'store'])->name('automations.store');
     Route::patch('automations/built-in/{builtIn}', [BuiltInAutomationController::class, 'update'])->name('automations.built-in.update');
     Route::put('automations/built-in/sentry/policy', [BuiltInAutomationController::class, 'updateSentryPolicy'])->name('automations.built-in.sentry-policy.update');
@@ -367,6 +368,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('automations/{automation}/toggle', [AutomationController::class, 'toggle'])->name('automations.toggle');
     Route::post('automations/{automation}/run-now', [AutomationController::class, 'runNow'])->name('automations.run-now');
     Route::get('automations/{automation}/runs', [AutomationController::class, 'runs'])->name('automations.runs');
+    require __DIR__ . '/automations.php';
 
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
     Route::post('skills', [SkillController::class, 'store'])->name('skills.install');

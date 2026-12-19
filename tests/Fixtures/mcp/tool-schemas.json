@@ -683,23 +683,23 @@
     }
   },
   "finish_run": {
-    "description": "End a run of an automation. Call it last, exactly once. Use outcome nothing when nothing needs a person: the thread closes quietly and nobody is told. Use outcome result when there is something to report, with a one-line headline: Yak sends it to the people who asked to be told. Do not call it in an ordinary thread.",
+    "description": "End a run of an automation. Call it last, exactly once. Use outcome nothing when nothing needs a person: the thread closes quietly and nobody is told. Use outcome result when there is something to report, with a one-line headline: Yak sends it to the people who asked to be told. Use outcome finished when the work of this automation is done for good: the automation turns itself off, with the headline as the reason. Do not call it in an ordinary thread.",
     "alwaysLoad": false,
     "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
       "properties": {
         "outcome": {
-          "type": "string",
           "enum": [
             "nothing",
-            "result"
-          ]
+            "result",
+            "finished"
+          ],
+          "type": "string"
         },
         "headline": {
           "type": "string"
         }
       },
+      "type": "object",
       "required": [
         "outcome"
       ]
@@ -1405,5 +1405,127 @@
       ]
     },
     "alwaysLoad": false
+  },
+  "start_thread": {
+    "description": "Start a thread for work that this run found and that needs code or a closer look. kind fix opens a pull request, kind research reads and reports. key names the work: a thread with the same key is not started twice. Depending on the automation, the thread starts at once or waits as a draft for a person to start it. A limit that is reached comes back as a sentence that says why. Only for a run of an automation.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "what": {
+          "description": "What the thread should do, so that someone who has not seen this run can do it.",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "fix",
+            "research"
+          ],
+          "type": "string"
+        },
+        "key": {
+          "description": "A short name for this work, the same every time the same work comes up.",
+          "type": "string"
+        },
+        "repo": {
+          "description": "The repository for the thread. Defaults to the repository of this run.",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "title",
+        "what",
+        "kind",
+        "key"
+      ]
+    }
+  },
+  "schedule_follow_up": {
+    "description": "Ask for one more run of this automation in a number of days, with a note on why. It counts toward the runs a day. Only for a run of an automation.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "in_days": {
+          "minimum": 1,
+          "maximum": 30,
+          "type": "integer"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "in_days",
+        "why"
+      ]
+    }
+  },
+  "record_reading": {
+    "description": "Record a number from this run, such as open issues or seconds of CI time. Yak draws the numbers of all runs as a chart on the page of the automation. Only for a run of an automation.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "name": {
+          "description": "The same name every time the same number is recorded.",
+          "type": "string"
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ]
+    }
+  },
+  "suggest_change": {
+    "description": "Suggest a change to the settings of this automation, such as a limit, a repository, a write tool or a trigger, with the reason and the evidence. A person accepts or dismisses it. Nothing changes until they do. Only for a run of an automation.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "setting": {
+          "description": "The setting to change, such as runs_per_day or start_mode.",
+          "type": "string"
+        },
+        "from": {
+          "description": "The value now, as JSON.",
+          "type": "string"
+        },
+        "to": {
+          "description": "The value you suggest, as JSON.",
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "evidence": {
+          "description": "What you saw that supports it, for example runs or links.",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "setting",
+        "to",
+        "why"
+      ]
+    }
+  },
+  "automation_inventory": {
+    "description": "List what an automation could use: the repositories the person may write to, the connections and their write tools, MCP servers, existing automations, and the team limits. Read it before you propose an automation. Only for a thread that sets up an automation.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "type": "object",
+      "properties": {}
+    }
   }
 }

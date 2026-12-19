@@ -10,6 +10,7 @@ use Database\Factories\AutomationRunFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One run of an automation and what it came to.
@@ -29,6 +30,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $acts_for_user_id The person in whose name it runs: who turned the automation on, or who tries a draft.
  * @property list<string>|null $allowed_writes The connection tools that write and were allowed when it started.
  * @property string|null $incident_key
+ * @property string|null $repository The repository this run works in.
+ * @property int|null $automation_version_id The version of the card it ran on.
+ * @property int|null $memory_version_seen_id
+ * @property int|null $memory_version_saved_id
+ * @property string|null $memory_note
+ * @property CarbonImmutable|null $asked_at When its turn ended with a question for a person.
+ * @property int|null $origin_automation_id The automation whose work caused this run, for runs that an event started.
+ * @property int $trigger_depth
  * @property CarbonImmutable|null $started_at
  * @property CarbonImmutable|null $finished_at
  */
@@ -53,6 +62,64 @@ class AutomationRun extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(Thread::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * @return BelongsTo<AutomationVersion, $this>
+     */
+    public function version(): BelongsTo
+    {
+        return $this->belongsTo(AutomationVersion::class, 'automation_version_id');
+    }
+
+    /**
+     * @return BelongsTo<AutomationMemoryVersion, $this>
+     */
+    public function memorySeen(): BelongsTo
+    {
+        return $this->belongsTo(AutomationMemoryVersion::class, 'memory_version_seen_id');
+    }
+
+    /**
+     * @return BelongsTo<AutomationMemoryVersion, $this>
+     */
+    public function memorySaved(): BelongsTo
+    {
+        return $this->belongsTo(AutomationMemoryVersion::class, 'memory_version_saved_id');
+    }
+
+    /**
+     * The threads this run started with `start_thread`.
+     *
+     * @return HasMany<Thread, $this>
+     */
+    public function startedThreads(): HasMany
+    {
+        return $this->hasMany(Thread::class, 'started_by_run_id')->withoutGlobalScopes();
+    }
+
+    /**
+     * @return HasMany<AutomationDraft, $this>
+     */
+    public function drafts(): HasMany
+    {
+        return $this->hasMany(AutomationDraft::class);
+    }
+
+    /**
+     * @return HasMany<AutomationEffect, $this>
+     */
+    public function effects(): HasMany
+    {
+        return $this->hasMany(AutomationEffect::class);
+    }
+
+    /**
+     * @return HasMany<AutomationReading, $this>
+     */
+    public function readings(): HasMany
+    {
+        return $this->hasMany(AutomationReading::class);
     }
 
     /**
@@ -110,6 +177,8 @@ class AutomationRun extends Model
             'allowed_writes' => 'array',
             'started_at' => 'immutable_datetime',
             'finished_at' => 'immutable_datetime',
+            'asked_at' => 'immutable_datetime',
+            'trigger_depth' => 'integer',
         ];
     }
 }

@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property bool $is_error
  * @property string|null $error
  * @property int|null $duration_ms
+ * @property int|null $automation_run_id The run of an automation that made the call.
  * @property CarbonImmutable|null $created_at
  */
 class ConnectionCall extends Model

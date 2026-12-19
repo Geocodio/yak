@@ -5,6 +5,7 @@ namespace App\Services\Automations;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Enums\RepositoryMode;
 use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadStatus;
@@ -106,6 +107,7 @@ class AutomationRunner
             'reading' => $reading,
             'checkText' => $checkText,
             'allowedWrites' => $automation->allowed_writes,
+            'run' => $run,
         ])->render();
 
         $refusal = app(RepositoryMix::class)->automationCheckRefusal($automation->repository, $automation->check !== null);
@@ -133,6 +135,46 @@ class AutomationRunner
         $thread->forceFill(['automation_run_id' => $run->id])->save();
 
         return $run;
+    }
+
+    /**
+     * Starts one run for each repository the automation works in: the one, the listed ones, or every active one. The
+     * lifecycle work makes each run use its own repository; for now each is a run through {@see start()}.
+     *
+     * @param  string|null  $repository  only this repository, when an event or a person names one
+     * @param  int  $triggerDepth  how many automations in a chain caused this run
+     * @param  int|null  $originAutomationId  the automation whose work caused this run
+     * @return list<AutomationRun>
+     */
+    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null): array
+    {
+        $runs = [];
+
+        foreach ($this->repositoriesOf($automation, $repository) as $slug) {
+            $run = $this->start($automation, $reason, $payload, pressedBy: $pressedBy);
+            $run->forceFill(['repository' => $slug, 'trigger_depth' => $triggerDepth, 'origin_automation_id' => $originAutomationId])->save();
+            $runs[] = $run;
+        }
+
+        return $runs;
+    }
+
+    /**
+     * @return list<string|null> a single null for an automation that works in the workspace
+     */
+    private function repositoriesOf(Automation $automation, ?string $only): array
+    {
+        if ($only !== null) {
+            return [$only];
+        }
+
+        $slugs = match ($automation->repository_mode) {
+            RepositoryMode::All => Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all(),
+            RepositoryMode::List => $automation->repositories ?? [],
+            RepositoryMode::One => array_slice($automation->repositories ?? [], 0, 1),
+        };
+
+        return $slugs === [] ? [$automation->repository] : array_values($slugs);
     }
 
     private function skipReason(Automation $automation, AutomationRunReason $reason): ?string

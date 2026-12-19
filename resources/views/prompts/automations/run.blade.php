@@ -6,6 +6,12 @@ This is a run of the automation "{!! $name !!}". Yak started it; nobody is watch
 @if ($isContinuation)
 - You already looked into this problem in this thread. Look again and report only what is new.
 @endif
+@foreach ([\App\Services\Automations\Prompt\MemorySection::class, \App\Services\Automations\Prompt\HandOffSection::class, \App\Services\Automations\Prompt\SuggestionsSection::class] as $section)
+@if (($text = app($section)->render($run)) !== '')
+
+{!! $text !!}
+@endif
+@endforeach
 
 ## Task
 

@@ -140,7 +140,7 @@ final class AutomationRowData
         return match ($automation->trigger) {
             AutomationTrigger::Call => 'When another tool calls',
             AutomationTrigger::Check => self::checkText($automation, $connectionNames),
-            AutomationTrigger::Time => null,
+            AutomationTrigger::Time, AutomationTrigger::Event => null,
         };
     }
 
