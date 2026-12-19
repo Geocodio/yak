@@ -18,7 +18,7 @@ export const MARKS: Record<Clip, number> = { stamp: 39 / 24, gate: 54 / 24, only
 const VIDEOS: Record<Clip, { mp4: string; webm: string }> = { stamp: { mp4: stampMp4, webm: stampWebm }, gate: { mp4: gateMp4, webm: gateWebm }, only: { mp4: onlyMp4, webm: onlyWebm } };
 const loaded = new Map<Clip, Promise<string>>();
 
-/** The address of a clip that is in memory, so it starts at once. A clip that failed loads again the next time. */
+/** The address of a clip once the browser has it in its cache, so it starts at once. A clip that failed loads again the next time. */
 export function loadClip(name: Clip): Promise<string> {
     const known = loaded.get(name);
 
@@ -26,12 +26,16 @@ export function loadClip(name: Clip): Promise<string> {
         return known;
     }
 
-    const loading = fetch(VIDEOS[name][needsMp4(navigator.userAgent) ? 'mp4' : 'webm']).then(async (response) => {
+    const url = VIDEOS[name][needsMp4(navigator.userAgent) ? 'mp4' : 'webm'];
+    const loading = fetch(url).then(async (response) => {
         if (!response.ok) {
             throw new Error(`The clip ${name} did not load.`);
         }
 
-        return URL.createObjectURL(await response.blob());
+        // The whole file, or the cache keeps none of it. WebKit does not play every video from a blob address.
+        await response.blob();
+
+        return url;
     });
     loaded.set(name, loading);
     loading.catch(() => loaded.delete(name));
