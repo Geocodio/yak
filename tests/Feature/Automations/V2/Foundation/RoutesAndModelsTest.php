@@ -81,7 +81,6 @@ it('answers 501 on the stubbed endpoints for a person who may change the automat
     $this->get(route('automations.versions.index', $automation))->assertStatus(501);
     $this->post(route('automations.versions.restore', [$automation, $version]))->assertStatus(501);
     $this->post(route('automations.reset', $automation))->assertStatus(501);
-    $this->post(route('automations.setup.store'))->assertStatus(501);
     $this->get(route('automations.memory.show', [$automation, 'acme/widgets']))->assertStatus(501);
 });
 
