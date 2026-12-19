@@ -5,6 +5,7 @@ use App\Channels\GitHub\ActionsBuildScanner as GitHubActionsBuildScanner;
 use App\DataTransferObjects\CIBuildFailure;
 use App\Enums\AutomationRunState;
 use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
 use App\Models\FlakyTestClaim;
 use App\Models\Repository;
 use App\Models\YakTask;
@@ -12,6 +13,10 @@ use App\Services\Automations\Steps\CodeStep;
 use App\Services\Automations\Steps\FlakyTestStep;
 use App\Services\Automations\Steps\StepPayload;
 use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+});
 
 function failure(string $name, string $branch, string $sha, string $build): CIBuildFailure
 {

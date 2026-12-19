@@ -9,6 +9,7 @@ use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Jobs\RunYakJob;
 use App\Models\CiFailureClaim;
+use App\Models\ClaudeAccount;
 use App\Models\FlakyTestClaim;
 use App\Models\Observation;
 use App\Models\Repository;
@@ -19,6 +20,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     Queue::fake();
 });
 

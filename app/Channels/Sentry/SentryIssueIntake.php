@@ -4,15 +4,13 @@ namespace App\Channels\Sentry;
 
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\BuiltInAutomation;
-use App\Jobs\RunYakJob;
+use App\Enums\TaskMode;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
-use App\Services\Automations\BuiltInRuns;
+use App\Services\Automations\BuiltInStarter;
 use App\Services\ObservationRecorder;
 use App\Services\ResponsiblePersonResolver;
-use App\Services\TaskLogger;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -92,21 +90,22 @@ class SentryIssueIntake
             return new IntakeResult('over_daily_limit');
         }
 
-        $task = YakTask::create([
-            'source' => 'sentry',
-            'repo' => $slug,
-            'external_id' => $description->externalId,
-            'external_url' => $issueUrl,
-            'description' => $description->body,
-            'context' => json_encode($description->metadata),
-            'mode' => 'fix',
-            'responsible_name' => app(ResponsiblePersonResolver::class)->resolve(null, null, $slug),
-            'responsible_user_id' => app(ResponsiblePersonResolver::class)->resolveUser(null, null, $slug)?->id,
-        ]);
+        $resolver = app(ResponsiblePersonResolver::class);
+        $task = app(BuiltInStarter::class)->start(
+            BuiltInAutomation::SentryIssues,
+            $slug,
+            TaskMode::Fix,
+            $description->body,
+            $description->externalId,
+            $description->metadata,
+            $issueUrl,
+            $resolver->resolveUser(null, null, $slug),
+            $resolver->resolve(null, null, $slug),
+        );
 
-        TaskLogger::info($task, 'Task created', ['source' => 'sentry', 'repo' => $slug]);
-        app(BuiltInRuns::class)->started(BuiltInAutomation::SentryIssues, $task);
-        app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
+        if ($task === null) {
+            return new IntakeResult('no_account');
+        }
 
         ObservationRecorder::acted(
             source: 'sentry',

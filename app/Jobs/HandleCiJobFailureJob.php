@@ -14,10 +14,10 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
-use App\Services\Automations\BuiltInRuns;
+use App\Services\Automations\BuiltInStarter;
 use App\Services\Automations\Events\GitHubEventSource;
+use App\Services\Automations\Steps\CiFailuresStep;
 use App\Services\CiFailure\CiFailureIntake;
-use App\Services\CiFailure\CiFailureQualifier;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\ObservationRecorder;
 use App\Services\TestFailureParser;
@@ -98,7 +98,7 @@ class HandleCiJobFailureJob implements ShouldQueue
 
         // Every GitHub call happens before the lock; the locked section only
         // touches the database, so the lock cannot expire mid-transaction.
-        $qualification = app(CiFailureQualifier::class)->qualify($repository, $failure);
+        $qualification = app(CiFailuresStep::class)->qualify($repository, $failure);
 
         if (! $qualification->qualifies) {
             if (in_array($qualification->reason, ['different_causes', 'shared_parent', 'stale_after_green', 'deferred_to_flaky_scan'], true)) {
@@ -138,8 +138,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
-        app(BuiltInRuns::class)->started(BuiltInAutomation::CiFailures, $task);
-        app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
+        app(BuiltInStarter::class)->launch($task);
 
         ObservationRecorder::acted(
             source: CiFailureTaskCreator::SOURCE,
@@ -292,22 +291,18 @@ class HandleCiJobFailureJob implements ShouldQueue
             return null;
         }
 
-        $task = app(CiFailureTaskCreator::class)->create($repository, $qualification, $gathered);
-
-        if ($task === null) {
-            return null;
-        }
-
-        foreach ($keys as $key) {
-            CiFailureClaim::create([
-                'repo' => $repository->slug,
-                'workflow_path' => $failure->workflow_path,
-                'yak_task_id' => $task->id,
-                'created_at' => now(),
-            ] + $key + CiFailureClaim::priorStateFor($repository->slug, $failure->workflow_path, $key));
-        }
-
-        return $task;
+        // The claims are written in the transaction that creates the thread and its task, under the repository lock.
+        // The first turn starts after the lock is released.
+        return app(CiFailureTaskCreator::class)->create($repository, $qualification, $gathered, function (YakTask $task) use ($repository, $failure, $keys): void {
+            foreach ($keys as $key) {
+                CiFailureClaim::create([
+                    'repo' => $repository->slug,
+                    'workflow_path' => $failure->workflow_path,
+                    'yak_task_id' => $task->id,
+                    'created_at' => now(),
+                ] + $key + CiFailureClaim::priorStateFor($repository->slug, $failure->workflow_path, $key));
+            }
+        }, launches: false);
     }
 
     /**

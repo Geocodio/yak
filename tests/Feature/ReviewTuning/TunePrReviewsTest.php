@@ -12,6 +12,7 @@ use App\Jobs\ResearchYakJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\ActionRun;
 use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -42,6 +43,7 @@ function tuningFeedback(string $slug = 'acme/api'): void
 
 describe('the weekly command', function () {
     beforeEach(function () {
+        ClaudeAccount::factory()->system()->create(['is_default' => true]);
         Queue::fake();
         $this->repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
     });

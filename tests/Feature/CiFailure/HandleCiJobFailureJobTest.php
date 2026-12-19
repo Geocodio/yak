@@ -10,6 +10,7 @@ use App\Jobs\RunYakJob;
 use App\Models\AutomationRun;
 use App\Models\CiFailureClaim;
 use App\Models\CiJobFailure;
+use App\Models\ClaudeAccount;
 use App\Models\FlakyTestClaim;
 use App\Models\Observation;
 use App\Models\Repository;
@@ -22,6 +23,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     Queue::fake();
     Cache::flush();
     config()->set('yak.channels.github.installation_id', 99);
@@ -520,12 +522,15 @@ it('leaves a recent or already dispatched in-flight task alone', function (array
     'dispatched' => [['dispatched_at' => now()->subMinutes(10), 'created_at' => now()->subMinutes(20)]],
 ]);
 
-it('records no task_created observation when the task cannot be queued', function () {
+it('keeps the task for the reaper to queue again when the queue is down, as every thread start does', function () {
     fakeFailureGitHub();
     $this->mock(AgentJobDispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('queue down'));
 
-    expect(fn () => runFailureJob($this->repository))->toThrow(RuntimeException::class)
-        ->and(Observation::where('kind', 'ci_failure.task_created')->count())->toBe(0);
+    runFailureJob($this->repository);
+
+    $task = ciFailureTasks()->sole();
+    expect($task->dispatched_at)->not->toBeNull()
+        ->and(CiFailureClaim::where('yak_task_id', $task->id)->count())->toBe(1);
 });
 
 it('measures the fix window from the merge, not from when the claim was created', function () {

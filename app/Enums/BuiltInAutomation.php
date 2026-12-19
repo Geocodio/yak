@@ -120,12 +120,12 @@ enum BuiltInAutomation: string
     }
 
     /**
-     * The kind of work the job starts, as the outcome level the card shows.
+     * Every built-in job starts threads by itself; `threads` is an outcome kind of `config/automations.php`.
      *
      * @return array<string, string>
      */
     public function defaultOutcomes(): array
     {
-        return [$this === self::TunePrReviews ? 'research' : 'fix' => 'by_itself'];
+        return ['threads' => 'by_itself'];
     }
 }

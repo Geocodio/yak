@@ -5,19 +5,19 @@ namespace App\Services\PreviewRepair;
 use App\Channels\Slack\PreviewRepairMessenger;
 use App\Enums\BuiltInAutomation;
 use App\Enums\PreviewRepairVerdict;
-use App\Jobs\RunYakJob;
+use App\Enums\TaskMode;
 use App\Models\BranchDeployment;
 use App\Models\PreviewRepair;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
-use App\Services\Automations\BuiltInRuns;
+use App\Services\Automations\BuiltInStarter;
+use App\Services\Automations\Steps\PreviewFailedStep;
 use App\Services\ObservationRecorder;
 use App\Services\PreviewManifestResolver;
 use App\Services\ResponsiblePersonResolver;
-use App\Services\TaskLogger;
 use App\Support\SecretRedactor;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -39,7 +39,6 @@ class PreviewFailureReporter
 
     public function __construct(
         private readonly PreviewRepairMessenger $messenger,
-        private readonly AgentJobDispatcher $dispatcher,
         private readonly PreviewManifestResolver $manifests,
         private readonly ResponsiblePersonResolver $responsiblePeople,
         private readonly BuiltInAutomations $builtIns,
@@ -116,9 +115,18 @@ class PreviewFailureReporter
                 'last_failed_at' => now(),
             ]);
 
-            $task = $this->createTask($previewRepair, $deployment, $fingerprint, $exceptionMessage, $headSha, $manifest);
-            $previewRepair->update(['yak_task_id' => $task->id]);
-            $this->attach($previewRepair, $deployment, $headSha);
+            // The repair, its task and the link to the preview are written in one transaction, under the repository lock.
+            // The first turn starts after the transaction commits.
+            $task = $this->createTask($previewRepair, $deployment, $fingerprint, $exceptionMessage, $headSha, $manifest, function (YakTask $task) use ($previewRepair, $deployment, $headSha): void {
+                $previewRepair->update(['yak_task_id' => $task->id]);
+                $this->attach($previewRepair, $deployment, $headSha);
+            });
+
+            if ($task === null) {
+                $previewRepair->delete();
+
+                return [null, null];
+            }
 
             return [$previewRepair, $task];
         });
@@ -130,9 +138,7 @@ class PreviewFailureReporter
         }
 
         if ($task !== null && $previewRepair !== null) {
-            TaskLogger::info($task, 'Task created', ['source' => self::SOURCE, 'repo' => $repository->slug]);
-            app(BuiltInRuns::class)->started(BuiltInAutomation::PreviewRepairs, $task);
-            $this->dispatcher->dispatch($task, RunYakJob::class);
+            app(BuiltInStarter::class)->launch($task);
 
             ObservationRecorder::acted(
                 source: self::SOURCE,
@@ -160,10 +166,7 @@ class PreviewFailureReporter
 
     private function wasInvestigated(BranchDeployment $deployment, ?string $headSha): bool
     {
-        return $headSha !== null && DB::table('preview_repair_deployments')
-            ->where('branch_deployment_id', $deployment->id)
-            ->where('head_sha', $headSha)
-            ->exists();
+        return PreviewFailedStep::wasInvestigated($deployment, $headSha);
     }
 
     private function tasksStartedToday(Repository $repository): int
@@ -185,18 +188,18 @@ class PreviewFailureReporter
     /**
      * @param  array<string, mixed>  $manifest
      */
-    private function createTask(PreviewRepair $previewRepair, BranchDeployment $deployment, PreviewFailureFingerprint $fingerprint, ?string $exceptionMessage, ?string $headSha, array $manifest): YakTask
+    private function createTask(PreviewRepair $previewRepair, BranchDeployment $deployment, PreviewFailureFingerprint $fingerprint, ?string $exceptionMessage, ?string $headSha, array $manifest, Closure $claim): ?YakTask
     {
         $slug = $deployment->repository->slug;
         $failingCommand = $deployment->logs()->where('level', 'error')->where('phase', $fingerprint->phase)->latest('id')->value('message');
 
-        return YakTask::create([
-            'source' => self::SOURCE,
-            'repo' => $slug,
-            'external_id' => "preview-repair-{$previewRepair->id}",
-            'external_url' => route('deployments.show', $deployment),
-            'description' => "Preview for {$deployment->branch_name} failed in {$fingerprint->phase}",
-            'context' => json_encode([
+        return app(BuiltInStarter::class)->start(
+            BuiltInAutomation::PreviewRepairs,
+            $slug,
+            TaskMode::Fix,
+            "Preview for {$deployment->branch_name} failed in {$fingerprint->phase}",
+            "preview-repair-{$previewRepair->id}",
+            [
                 'preview_repair_id' => $previewRepair->id,
                 'deployment_id' => $deployment->id,
                 'branch_name' => $deployment->branch_name,
@@ -208,11 +211,13 @@ class PreviewFailureReporter
                 'failing_command' => $failingCommand,
                 'manifest' => $manifest,
                 'template_version' => $deployment->template_version,
-            ]),
-            'mode' => 'fix',
-            'responsible_name' => $this->responsiblePeople->resolve(null, null, $slug),
-            'responsible_user_id' => $this->responsiblePeople->resolveUser(null, null, $slug)?->id,
-        ]);
+            ],
+            route('deployments.show', $deployment),
+            $this->responsiblePeople->resolveUser(null, null, $slug),
+            $this->responsiblePeople->resolve(null, null, $slug),
+            $claim,
+            launches: false,
+        );
     }
 
     /**

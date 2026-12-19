@@ -36,7 +36,7 @@ class PreviewFailedStep implements CodeStep
             ->where('updated_at', '>=', now()->subHours(max(1, (int) $settings['within_hours'])))->latest('updated_at')->limit(max(1, (int) $settings['limit']))->get();
 
         return array_values($deployments
-            ->reject(fn (BranchDeployment $deployment): bool => $deployment->current_commit_sha !== null && DB::table('preview_repair_deployments')->where('branch_deployment_id', $deployment->id)->where('head_sha', $deployment->current_commit_sha)->exists())
+            ->reject(fn (BranchDeployment $deployment): bool => self::wasInvestigated($deployment, $deployment->current_commit_sha))
             ->map(fn (BranchDeployment $deployment): WorkItem => new WorkItem("preview-failed:{$deployment->id}", "The preview for {$deployment->branch_name} failed", route('deployments.show', $deployment), array_filter([
                 'deployment_id' => $deployment->id,
                 'branch_name' => $deployment->branch_name,
@@ -44,5 +44,16 @@ class PreviewFailedStep implements CodeStep
                 'head_sha' => $deployment->current_commit_sha,
                 'failure_reason' => $deployment->failure_reason,
             ])))->all());
+    }
+
+    /**
+     * Whether the preview was already looked at when it was at this commit.
+     */
+    public static function wasInvestigated(BranchDeployment $deployment, ?string $headSha): bool
+    {
+        return $headSha !== null && DB::table('preview_repair_deployments')
+            ->where('branch_deployment_id', $deployment->id)
+            ->where('head_sha', $headSha)
+            ->exists();
     }
 }

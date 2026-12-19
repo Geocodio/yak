@@ -44,7 +44,7 @@ class SentryBacklogSweep
                 if ($outcome === 'created') {
                     $started++;
                     $remaining--;
-                } elseif (in_array($outcome, ['over_daily_limit', 'turned_off'], true)) {
+                } elseif (in_array($outcome, ['over_daily_limit', 'turned_off', 'no_account'], true)) {
                     $remaining = 0;
                 } elseif (in_array($outcome, ['duplicate', 'rejected'], true)) {
                     $skipped++;
