@@ -10,15 +10,16 @@ test('a person turns a draft on and then switches it off again', function () {
     Queue::fake();
     $person = User::factory()->create(['name' => 'Jane Cooper']);
     $this->actingAs($person);
-    Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_private' => true, 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $person->id, 'tell_user_ids' => [$person->id]]);
+    $automation = Automation::factory()->time()->create(['name' => 'Weekly report', 'prompt' => 'Read the numbers and tell me what changed.', 'is_private' => true, 'is_draft' => true, 'is_active' => false, 'created_by_user_id' => $person->id, 'tell_user_ids' => [$person->id]]);
 
     $page = visit(route('automations.index'))
-        ->assertSee('Not on yet')
-        ->click('[data-testid=draft-turn-on]')
-        ->assertMissing('[data-testid=automation-draft]')
+        ->assertSeeIn('[data-testid=automation-status]', 'Not on yet')
+        ->click('[data-testid=automation-link]')
+        ->assertAttribute('[data-testid=automation-switch]', 'aria-checked', 'false')
+        ->click('[data-testid=automation-switch]')
         ->assertAttribute('[data-testid=automation-switch]', 'aria-checked', 'true');
 
-    expect(Automation::query()->sole()->is_active)->toBeTrue();
+    expect($automation->fresh()->is_active)->toBeTrue();
 
     $page->click('[data-testid=automation-switch]')
         ->assertAttribute('[data-testid=automation-switch]', 'aria-checked', 'false')
@@ -26,5 +27,5 @@ test('a person turns a draft on and then switches it off again', function () {
 
     waitUntilQuiet($page);
 
-    expect(Automation::query()->sole()->is_active)->toBeFalse();
+    expect($automation->fresh()->is_active)->toBeFalse();
 });

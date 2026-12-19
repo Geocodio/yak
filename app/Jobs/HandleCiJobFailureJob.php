@@ -14,8 +14,10 @@ use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInStarter;
+use App\Services\Automations\Events\GitHubEventSource;
+use App\Services\Automations\Steps\CiFailuresStep;
 use App\Services\CiFailure\CiFailureIntake;
-use App\Services\CiFailure\CiFailureQualifier;
 use App\Services\CiFailure\CiFailureTaskCreator;
 use App\Services\ObservationRecorder;
 use App\Services\TestFailureParser;
@@ -38,9 +40,6 @@ class HandleCiJobFailureJob implements ShouldQueue
 
     /** Minutes a ci-failure task may sit Pending and undispatched before it counts as orphaned. */
     private const int ORPHAN_MINUTES = 5;
-
-    /** Ci-failure tasks a repository may have working without a PR at once. */
-    private const int MAX_IN_FLIGHT_TASKS = 3;
 
     private ?YakTask $orphanedTask = null;
 
@@ -95,9 +94,12 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
+        app(GitHubEventSource::class)->ciFailed($repository, $failure);
+
         // Every GitHub call happens before the lock; the locked section only
         // touches the database, so the lock cannot expire mid-transaction.
-        $qualification = app(CiFailureQualifier::class)->qualify($repository, $failure);
+        $step = app(CiFailuresStep::class);
+        $qualification = $step->qualify($repository, $failure);
 
         if (! $qualification->qualifies) {
             if (in_array($qualification->reason, ['different_causes', 'shared_parent', 'stale_after_green', 'deferred_to_flaky_scan'], true)) {
@@ -117,8 +119,9 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
-        $gathered = app(CiFailureTaskCreator::class)->gather($repository, $qualification);
-        $containsFix = $this->fixAncestry($github, $repository, $failure);
+        $facts = $step->item($repository, $failure, $qualification)->facts;
+        $gathered = ['excerpts' => $facts['excerpts'], 'author' => $facts['author']];
+        $containsFix = $facts['contains_fix'];
 
         $task = Cache::lock("ci-failure:{$repository->slug}", 30)->block(
             10,
@@ -137,7 +140,7 @@ class HandleCiJobFailureJob implements ShouldQueue
             return;
         }
 
-        app(AgentJobDispatcher::class)->dispatch($task, RunYakJob::class);
+        app(BuiltInStarter::class)->launch($task);
 
         ObservationRecorder::acted(
             source: CiFailureTaskCreator::SOURCE,
@@ -216,23 +219,6 @@ class HandleCiJobFailureJob implements ShouldQueue
     }
 
     /**
-     * Whether the failure's head contains each live claim's fix merge sha.
-     *
-     * @return array<string, bool>
-     */
-    private function fixAncestry(AppService $github, Repository $repository, CiJobFailure $failure): array
-    {
-        $installationId = (int) config('yak.channels.github.installation_id');
-        $ancestry = [];
-
-        foreach (CiFailureClaim::liveFor($repository->slug)->pluck('fix_merge_sha')->filter()->unique() as $sha) {
-            $ancestry[$sha] = $github->isAncestor($installationId, $repository->github_full_name, $sha, $failure->head_sha);
-        }
-
-        return $ancestry;
-    }
-
-    /**
      * Database-only: runs under the repository lock.
      *
      * @param  array{excerpts: array<int, string|null>, author: string|null}  $gathered
@@ -280,30 +266,28 @@ class HandleCiJobFailureJob implements ShouldQueue
             && $task->dispatched_at === null
             && $task->created_at?->lt(now()->subMinutes(self::ORPHAN_MINUTES)));
 
-        if ($inFlight->count() >= self::MAX_IN_FLIGHT_TASKS) {
+        $maximumInFlight = app(BuiltInAutomations::class)->cap(BuiltInAutomation::CiFailures, 'open_at_once', BuiltInAutomation::CI_FAILURES_IN_FLIGHT, $repository);
+
+        if ($inFlight->count() >= $maximumInFlight) {
             // No claim is written: the failure is not the running tasks' to fix,
             // so its next failure gets a task once one of them opens a PR.
-            $this->declinedFailure($repository, $failure, 'ci_failure.task_in_flight', "{$failure->job_name} is failing, but Yak is already fixing " . self::MAX_IN_FLIGHT_TASKS . ' other CI failures.', $inFlight->first());
+            $this->declinedFailure($repository, $failure, 'ci_failure.task_in_flight', "{$failure->job_name} is failing, but Yak is already fixing " . $maximumInFlight . ' other CI failures.', $inFlight->first());
 
             return null;
         }
 
-        $task = app(CiFailureTaskCreator::class)->create($repository, $qualification, $gathered);
-
-        if ($task === null) {
-            return null;
-        }
-
-        foreach ($keys as $key) {
-            CiFailureClaim::create([
-                'repo' => $repository->slug,
-                'workflow_path' => $failure->workflow_path,
-                'yak_task_id' => $task->id,
-                'created_at' => now(),
-            ] + $key + CiFailureClaim::priorStateFor($repository->slug, $failure->workflow_path, $key));
-        }
-
-        return $task;
+        // The claims are written in the transaction that creates the thread and its task, under the repository lock.
+        // The first turn starts after the lock is released.
+        return app(CiFailureTaskCreator::class)->create($repository, $qualification, $gathered, function (YakTask $task) use ($repository, $failure, $keys): void {
+            foreach ($keys as $key) {
+                CiFailureClaim::create([
+                    'repo' => $repository->slug,
+                    'workflow_path' => $failure->workflow_path,
+                    'yak_task_id' => $task->id,
+                    'created_at' => now(),
+                ] + $key + CiFailureClaim::priorStateFor($repository->slug, $failure->workflow_path, $key));
+            }
+        }, launches: false);
     }
 
     /**

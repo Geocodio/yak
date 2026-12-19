@@ -4,7 +4,11 @@ namespace App\Models;
 
 use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
+use App\Enums\RepositoryMode;
+use App\Enums\StartMode;
 use App\Models\Concerns\HasPublicId;
+use App\Services\Automations\AutomationVersions;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use Carbon\CarbonImmutable;
 use Database\Factories\AutomationFactory;
@@ -39,6 +43,21 @@ use Illuminate\Support\Arr;
  * @property string|null $paused_reason
  * @property CarbonImmutable|null $next_run_at
  * @property array<string, mixed>|null $check_state
+ * @property string|null $built_in A {@see BuiltInAutomation} value for the automations that Yak ships.
+ * @property RepositoryMode $repository_mode
+ * @property list<string>|null $repositories
+ * @property array<string, string>|null $repository_notes Note per repository slug.
+ * @property array<string, mixed>|null $guardrails Overrides of the team defaults, within the ceilings.
+ * @property array<string, string>|null $outcomes Outcome kind to by_itself, draft or never.
+ * @property StartMode $start_mode
+ * @property list<array{step: string, settings?: array<string, mixed>}>|null $steps
+ * @property array{kinds?: list<string>, batch?: string, filters?: array<string, mixed>}|null $event_trigger
+ * @property array<string, mixed>|null $proposal
+ * @property int $events_dropped Events thrown away since the digest last reported them: too old, over the cap, or refused for depth.
+ * @property int|null $current_version_id
+ * @property int|null $consented_version_id
+ * @property CarbonImmutable|null $last_attended_at
+ * @property list<int>|null $excluded_repository_ids The repositories a built-in automation leaves out; it works in all others.
  * @property int|null $thread_id
  * @property int|null $created_by_user_id
  * @property User|null $createdBy
@@ -54,7 +73,7 @@ class Automation extends Model
     protected $hidden = ['call_token_hash'];
 
     /** @var array<string, mixed> */
-    protected $attributes = ['daily_limit' => 4, 'is_active' => false, 'is_draft' => true];
+    protected $attributes = ['daily_limit' => 4, 'is_active' => false, 'is_draft' => true, 'repository_mode' => 'one', 'start_mode' => 'draft', 'tell_user_ids' => '[]', 'allowed_writes' => '[]'];
 
     protected static function booted(): void
     {
@@ -87,12 +106,12 @@ class Automation extends Model
     }
 
     /**
-     * What a card shows of the automation, as one short key. A person agrees to exactly what they saw, so a click that
-     * sends an older key is refused.
+     * What a card shows of the automation, as one short key: the card hash of its current version. A person agrees to
+     * exactly what they saw, so a click that sends an older key is refused.
      */
     public function revision(): string
     {
-        return sha1((string) json_encode($this->only(['name', 'prompt', 'trigger', 'schedule', 'timezone', 'check', 'repository', 'claude_account_id', 'model', 'effort', 'tell_user_ids', 'daily_limit', 'allowed_writes', 'is_private'])));
+        return app(AutomationVersions::class)->cardHash($this);
     }
 
     /**
@@ -122,11 +141,84 @@ class Automation extends Model
     }
 
     /**
+     * @return HasMany<AutomationVersion, $this>
+     */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(AutomationVersion::class);
+    }
+
+    /**
+     * @return BelongsTo<AutomationVersion, $this>
+     */
+    public function currentVersion(): BelongsTo
+    {
+        return $this->belongsTo(AutomationVersion::class, 'current_version_id');
+    }
+
+    /**
+     * @return BelongsTo<AutomationVersion, $this>
+     */
+    public function consentedVersion(): BelongsTo
+    {
+        return $this->belongsTo(AutomationVersion::class, 'consented_version_id');
+    }
+
+    /**
+     * @return HasMany<AutomationMemoryVersion, $this>
+     */
+    public function memoryVersions(): HasMany
+    {
+        return $this->hasMany(AutomationMemoryVersion::class);
+    }
+
+    /**
+     * @return HasMany<AutomationDraft, $this>
+     */
+    public function drafts(): HasMany
+    {
+        return $this->hasMany(AutomationDraft::class);
+    }
+
+    /**
+     * @return HasMany<AutomationEffect, $this>
+     */
+    public function effects(): HasMany
+    {
+        return $this->hasMany(AutomationEffect::class);
+    }
+
+    /**
+     * @return HasMany<AutomationEvent, $this>
+     */
+    public function events(): HasMany
+    {
+        return $this->hasMany(AutomationEvent::class);
+    }
+
+    /**
+     * @return HasMany<AutomationSuggestion, $this>
+     */
+    public function suggestions(): HasMany
+    {
+        return $this->hasMany(AutomationSuggestion::class);
+    }
+
+    /**
+     * @return HasMany<AutomationReading, $this>
+     */
+    public function readings(): HasMany
+    {
+        return $this->hasMany(AutomationReading::class);
+    }
+
+    /**
      * What the person who turned the automation on agreed to. A change of any of these by somebody else switches it off.
+     * Loosening of the other limits does too: see {@see AutomationVersions::LOOSENING_COLUMNS}.
      *
      * @var list<string>
      */
-    public const CONSENT_COLUMNS = ['prompt', 'repository', 'claude_account_id', 'check', 'trigger', 'allowed_writes'];
+    public const CONSENT_COLUMNS = ['prompt', 'repository', 'repository_notes', 'claude_account_id', 'check', 'trigger'];
 
     /**
      * @return BelongsTo<User, $this>
@@ -153,6 +245,17 @@ class Automation extends Model
             'is_draft' => 'boolean',
             'is_private' => 'boolean',
             'next_run_at' => 'immutable_datetime',
+            'repository_mode' => RepositoryMode::class,
+            'repositories' => 'array',
+            'repository_notes' => 'array',
+            'guardrails' => 'array',
+            'outcomes' => 'array',
+            'start_mode' => StartMode::class,
+            'steps' => 'array',
+            'event_trigger' => 'array',
+            'proposal' => 'array',
+            'last_attended_at' => 'immutable_datetime',
+            'excluded_repository_ids' => 'array',
         ];
     }
 }

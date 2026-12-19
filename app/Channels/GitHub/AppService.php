@@ -648,6 +648,20 @@ class AppService
     }
 
     /**
+     * Takes one label off a pull request or issue. A label that is already gone counts as removed.
+     */
+    public function removeLabel(int $installationId, string $repoSlug, int $number, string $label): void
+    {
+        $response = Http::withToken($this->getInstallationToken($installationId))
+            ->withHeaders(['Accept' => 'application/vnd.github+json'])
+            ->delete("https://api.github.com/repos/{$repoSlug}/issues/{$number}/labels/" . rawurlencode($label));
+
+        if (! $response->successful() && $response->status() !== 404) {
+            throw new \RuntimeException(sprintf('GitHub rejected label removal (status %d)', $response->status()));
+        }
+    }
+
+    /**
      * Assign the login to the PR when GitHub says it can be assigned in the
      * repository. Returns whether the assignee request was sent.
      */

@@ -5,14 +5,12 @@ namespace App\Console\Commands;
 use App\Enums\BuiltInAutomation;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
-use App\Jobs\ResearchYakJob;
 use App\Models\Repository;
 use App\Models\YakTask;
-use App\Services\AgentJobDispatcher;
+use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\BuiltInStarter;
 use App\Services\ResponsiblePersonResolver;
-use App\Services\ReviewTuning\ReviewTuningInput;
-use App\Services\TaskLogger;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -24,7 +22,7 @@ class TunePrReviewsCommand extends Command
 {
     public const SOURCE = 'tune-pr-reviews';
 
-    public function handle(BuiltInAutomations $builtIns, ReviewTuningInput $input, AgentJobDispatcher $dispatcher): int
+    public function handle(BuiltInAutomations $builtIns, AutomationStepGate $gate, BuiltInStarter $starter): int
     {
         if (! $builtIns->isOn(BuiltInAutomation::TunePrReviews)) {
             $this->components->info('Tune PR reviews is turned off.');
@@ -42,9 +40,10 @@ class TunePrReviewsCommand extends Command
         }
 
         $end = CarbonImmutable::now();
+        $found = $gate->run($builtIns->row(BuiltInAutomation::TunePrReviews), $repository->slug, (bool) $this->option('dry-run'));
 
-        if (! $input->hasFeedback($input->build($end))) {
-            $this->components->info('There was no feedback on the reviews in the last four weeks.');
+        if (! $found->shouldRun) {
+            $this->components->info($found->say);
 
             return self::SUCCESS;
         }
@@ -61,18 +60,21 @@ class TunePrReviewsCommand extends Command
             return self::SUCCESS;
         }
 
-        $task = YakTask::create([
-            'repo' => $repository->slug,
-            'external_id' => 'tune-pr-reviews-' . $end->format('o-\WW'),
-            'mode' => TaskMode::Research,
-            'source' => self::SOURCE,
-            'description' => 'Tune PR reviews',
-            'context' => json_encode(['tune_pr_reviews' => true, 'window_end' => $end->toIso8601String()]),
-            'responsible_name' => app(ResponsiblePersonResolver::class)->resolve(null, null, $repository->slug),
-        ]);
+        $task = $starter->start(
+            BuiltInAutomation::TunePrReviews,
+            $repository->slug,
+            TaskMode::Research,
+            'Tune PR reviews',
+            'tune-pr-reviews-' . $end->format('o-\WW'),
+            ['tune_pr_reviews' => true, 'window_end' => $end->toIso8601String()],
+            responsibleName: app(ResponsiblePersonResolver::class)->resolve(null, null, $repository->slug),
+        );
 
-        TaskLogger::info($task, 'Task created', ['source' => self::SOURCE, 'repo' => $repository->slug]);
-        $dispatcher->dispatch($task, ResearchYakJob::class);
+        if ($task === null) {
+            $this->components->warn("No Claude account can run the work in {$repository->slug}.");
+
+            return self::SUCCESS;
+        }
 
         $this->components->info("Started task #{$task->id} in {$repository->slug}.");
 

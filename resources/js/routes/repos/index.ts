@@ -9,6 +9,7 @@ import reviewDeep from './review-deep'
 import config from './config'
 import concerns from './concerns'
 import manifest from './manifest'
+import automationBudget from './automation-budget'
 import claudeAccount from './claude-account'
 /**
 * @see \App\Http\Controllers\Repositories\RepositoryController::create
@@ -694,6 +695,7 @@ const repos = {
     concerns: Object.assign(concerns, concerns),
     rebuildDeployments: Object.assign(rebuildDeployments, rebuildDeployments),
     manifest: Object.assign(manifest, manifest),
+    automationBudget: Object.assign(automationBudget, automationBudget),
     claudeAccount: Object.assign(claudeAccount, claudeAccount),
 }
 

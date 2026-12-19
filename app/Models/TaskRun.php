@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<array{at: string, limitBytes: int, usedBytes: ?int, action: 'restarted'|'raised'|'stopped'|'warned', raisedLimit: ?string, top: list<array{command: string, count: int, rssBytes: int}>}>|null $oom_events
  * @property list<array{at: string, error: string}>|null $runner_errors
  * @property array{category: string, summary: string, detail: string}|null $runner_failure
+ * @property int|null $automation_run_id The run of an automation whose thread this turn belongs to.
  * @property CarbonImmutable|null $completion_dispatched_at
  * @property CarbonImmutable|null $child_outcome_recorded_at
  */

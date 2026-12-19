@@ -1,0 +1,813 @@
+{
+    "component": "Automations/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 2,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "automation": {
+            "id": "pgz75gtb",
+            "revision": "d938236c697f88d4a0e96bc6069051e63c8d9b05",
+            "name": "Trim CI run-time",
+            "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
+            "builtIn": null,
+            "isActive": true,
+            "isDraft": false,
+            "isPrivate": false,
+            "isMine": true,
+            "canEdit": true,
+            "pausedReason": null,
+            "createdBy": "Jane Cooper",
+            "nextRunAt": "2026-03-02T10:30:00+00:00",
+            "trigger": "time",
+            "schedule": {
+                "every": "weekday",
+                "at": "06:00"
+            },
+            "timezone": "UTC",
+            "check": null,
+            "eventTrigger": null,
+            "repositoryMode": "list",
+            "repositories": [
+                "acme/app",
+                "acme/api"
+            ],
+            "repositoryNotes": {
+                "acme/api": "Leave the browser tests alone."
+            },
+            "startMode": "draft",
+            "outcomes": {
+                "close_own_threads": "by_itself",
+                "mockup_threads": "draft"
+            },
+            "steps": [
+                {
+                    "step": "ci_timing",
+                    "settings": {
+                        "slower_percent": 10
+                    }
+                }
+            ],
+            "tell": [
+                {
+                    "id": 1,
+                    "name": "Jane Cooper"
+                }
+            ],
+            "allowedWrites": [
+                "github.add_label"
+            ],
+            "dailyLimit": 4,
+            "model": "opus",
+            "effort": "high",
+            "version": {
+                "number": 3,
+                "count": 3
+            },
+            "setupProblem": null
+        },
+        "guardrails": {
+            "values": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 6,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "defaults": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 5,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "ceilings": {
+                "runs_per_day": 12,
+                "threads_per_run": 10,
+                "open_at_once": 15
+            },
+            "overrides": {
+                "open_at_once": 6
+            },
+            "repositoryLimits": [],
+            "customized": [
+                "open_at_once"
+            ],
+            "prBudgets": {
+                "acme/api": 2,
+                "acme/app": 8
+            }
+        },
+        "memory": {
+            "limit": 8000,
+            "repositories": [
+                "acme/app",
+                "acme/api"
+            ],
+            "versions": {
+                "acme/app": {
+                    "number": 3,
+                    "content": "# Trim CI run-time\n\n## Don't\n- Touch docker/, infra owns the CI images\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
+                    "characters": 122,
+                    "at": "2026-02-24T09:30:00+00:00",
+                    "by": "Jane Cooper",
+                    "runId": null
+                },
+                "acme/api": null
+            },
+            "lockedBy": {
+                "acme/app": {
+                    "runId": 13,
+                    "threadId": null
+                }
+            }
+        },
+        "memoryEdits": [
+            {
+                "number": 3,
+                "repository": "acme/app",
+                "by": "Jane Cooper",
+                "at": "2026-02-24T09:30:00+00:00",
+                "before": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
+                "beforeId": 2,
+                "after": "# Trim CI run-time\n\n## Don't\n- Touch docker/, infra owns the CI images\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n"
+            }
+        ],
+        "runs": [
+            {
+                "id": 13,
+                "state": "running",
+                "isAsking": false,
+                "at": "2026-03-02T09:26:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": null,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 12,
+                "state": "running",
+                "isAsking": true,
+                "at": "2026-03-02T06:30:00+00:00",
+                "repository": "acme/app",
+                "headline": "Browser shard 2 is still the long pole. May I try splitting it again, even though an earlier try flaked?",
+                "versionNumber": 3,
+                "threadId": "y268jzzj",
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 11,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-26T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [
+                    {
+                        "id": "42vrbfc7",
+                        "kind": "fix",
+                        "title": "Skip browser tests for docs-only changes",
+                        "state": "waiting",
+                        "skipReason": null
+                    }
+                ],
+                "memory": null
+            },
+            {
+                "id": 10,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-25T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [
+                    {
+                        "id": "vt4bky5c",
+                        "title": "Run lint and tsc in their own job",
+                        "key": "lint-tsc",
+                        "kind": "fix",
+                        "isOpen": true,
+                        "pullRequest": {
+                            "number": 829,
+                            "url": "https://github.com/acme/widgets/pull/829",
+                            "state": "open"
+                        }
+                    },
+                    {
+                        "id": "vhggsmxy",
+                        "title": "Would a larger runner pay off for phpstan?",
+                        "key": "phpstan-runner",
+                        "kind": "research",
+                        "isOpen": false,
+                        "pullRequest": null
+                    }
+                ],
+                "drafts": [
+                    {
+                        "id": "qwqs59bw",
+                        "kind": "fix",
+                        "title": "Try a larger runner",
+                        "state": "skipped",
+                        "skipReason": "The runner is shared."
+                    }
+                ],
+                "memory": null
+            },
+            {
+                "id": 9,
+                "state": "failed",
+                "isAsking": false,
+                "at": "2026-02-24T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": "GitHub answered 502 while reading CI timing",
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 8,
+                "state": "skipped",
+                "isAsking": false,
+                "at": "2026-02-23T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": "No job got slower and no idea was waiting",
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 7,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-22T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 6,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-21T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [
+                    {
+                        "id": "dpb0nktd",
+                        "title": "Shard browser tests 3 ways",
+                        "key": "shard-browser",
+                        "kind": "fix",
+                        "isOpen": true,
+                        "pullRequest": {
+                            "number": 812,
+                            "url": "https://github.com/acme/widgets/pull/812",
+                            "state": "closed"
+                        }
+                    }
+                ],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 5,
+                "state": "skipped",
+                "isAsking": false,
+                "at": "2026-02-20T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": "No job got slower and no idea was waiting",
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 4,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-19T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [
+                    {
+                        "id": "v8zgxqch",
+                        "title": "Build the test bundle once",
+                        "key": "test-bundle",
+                        "kind": "fix",
+                        "isOpen": false,
+                        "pullRequest": {
+                            "number": 806,
+                            "url": "https://github.com/acme/widgets/pull/806",
+                            "state": "merged"
+                        }
+                    }
+                ],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 3,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-18T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [
+                    {
+                        "id": "5yz3jkm9",
+                        "title": "Cache vendor/ by composer.lock hash",
+                        "key": "cache-vendor",
+                        "kind": "fix",
+                        "isOpen": false,
+                        "pullRequest": {
+                            "number": 801,
+                            "url": "https://github.com/acme/widgets/pull/801",
+                            "state": "merged"
+                        }
+                    }
+                ],
+                "drafts": [],
+                "memory": {
+                    "seenId": 1,
+                    "seenNumber": 1,
+                    "savedNumber": 2,
+                    "before": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: idea\n",
+                    "after": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
+                    "note": null
+                }
+            },
+            {
+                "id": 2,
+                "state": "quiet",
+                "isAsking": false,
+                "at": "2026-02-17T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            },
+            {
+                "id": 1,
+                "state": "result",
+                "isAsking": false,
+                "at": "2026-02-16T06:00:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": 3,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null
+            }
+        ],
+        "drafts": [
+            {
+                "id": "42vrbfc7",
+                "kind": "fix",
+                "title": "Skip browser tests for docs-only changes",
+                "why": "About a third of pull requests touch neither code nor tests.",
+                "key": "ci-path-filters",
+                "expiresAt": "2026-03-07T09:30:00+00:00",
+                "runId": 11
+            }
+        ],
+        "suggestions": [
+            {
+                "id": "wxjmem9b",
+                "setting": "runs_per_day",
+                "from": [
+                    4
+                ],
+                "to": [
+                    6
+                ],
+                "why": "It stopped three times at the limit this week.",
+                "evidence": "Runs of Feb 25, Feb 27 and Mar 1.",
+                "runId": 11,
+                "at": "2026-03-02T09:30:00+00:00"
+            }
+        ],
+        "effects": [
+            {
+                "id": 2,
+                "kind": "thread_started",
+                "label": "Started a thread",
+                "subject": "5yz3jkm9",
+                "subjectType": "thread",
+                "summary": null,
+                "at": "2026-02-18T09:30:00+00:00",
+                "runId": 3,
+                "canUndo": false,
+                "undoneAt": null,
+                "undoRun": null
+            },
+            {
+                "id": 1,
+                "kind": "label_added",
+                "label": "Added a label",
+                "subject": "acme/app#829",
+                "subjectType": "pull_request",
+                "summary": "Labelled ci-speed",
+                "at": "2026-02-28T09:30:00+00:00",
+                "runId": 10,
+                "canUndo": true,
+                "undoneAt": null,
+                "undoRun": null
+            }
+        ],
+        "versions": [
+            {
+                "id": 3,
+                "number": 3,
+                "at": "2026-02-13T09:30:00+00:00",
+                "by": "Jane Cooper",
+                "note": null,
+                "parentNumber": 2,
+                "sourceRunId": null,
+                "isCurrent": true,
+                "card": {
+                    "name": "Trim CI run-time",
+                    "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
+                    "trigger": "time",
+                    "start_mode": "draft"
+                }
+            },
+            {
+                "id": 2,
+                "number": 2,
+                "at": "2026-02-12T09:30:00+00:00",
+                "by": "Jane Cooper",
+                "note": null,
+                "parentNumber": 1,
+                "sourceRunId": null,
+                "isCurrent": false,
+                "card": {
+                    "name": "Trim CI run-time",
+                    "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
+                    "trigger": "time",
+                    "start_mode": "by_itself"
+                }
+            },
+            {
+                "id": 1,
+                "number": 1,
+                "at": "2026-02-11T09:30:00+00:00",
+                "by": "Jane Cooper",
+                "note": "Made from the description.",
+                "parentNumber": null,
+                "sourceRunId": null,
+                "isCurrent": false,
+                "card": {
+                    "name": "Trim CI run-time",
+                    "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
+                    "trigger": "time",
+                    "start_mode": "draft"
+                }
+            }
+        ],
+        "options": {
+            "repositories": [
+                "acme/api",
+                "acme/app"
+            ],
+            "people": [
+                {
+                    "id": 1,
+                    "name": "Jane Cooper"
+                }
+            ]
+        },
+        "counts": {
+            "days": 14,
+            "runs": 12,
+            "wentOn": 10,
+            "stopped": 2,
+            "started": 5,
+            "pullRequests": 4,
+            "merged": 2,
+            "open": 1,
+            "closed": 1,
+            "asked": 1,
+            "memoryRuns": 0,
+            "memoryPeople": [
+                "Jane Cooper"
+            ]
+        },
+        "value": {
+            "series": [
+                {
+                    "name": "CI run-time",
+                    "unit": "s",
+                    "points": [
+                        {
+                            "at": "2026-02-16T06:05:00+00:00",
+                            "value": 860,
+                            "runId": 1
+                        },
+                        {
+                            "at": "2026-02-17T06:05:00+00:00",
+                            "value": 858,
+                            "runId": 2
+                        },
+                        {
+                            "at": "2026-02-18T06:05:00+00:00",
+                            "value": 820,
+                            "runId": 3
+                        },
+                        {
+                            "at": "2026-02-19T06:05:00+00:00",
+                            "value": 819,
+                            "runId": 4
+                        },
+                        {
+                            "at": "2026-02-20T06:05:00+00:00",
+                            "value": 810,
+                            "runId": 5
+                        },
+                        {
+                            "at": "2026-02-21T06:05:00+00:00",
+                            "value": 756,
+                            "runId": 6
+                        },
+                        {
+                            "at": "2026-02-22T06:05:00+00:00",
+                            "value": 753,
+                            "runId": 7
+                        },
+                        {
+                            "at": "2026-02-23T06:05:00+00:00",
+                            "value": 705,
+                            "runId": 8
+                        },
+                        {
+                            "at": "2026-02-24T06:05:00+00:00",
+                            "value": 605,
+                            "runId": 9
+                        },
+                        {
+                            "at": "2026-02-25T06:05:00+00:00",
+                            "value": 604,
+                            "runId": 10
+                        },
+                        {
+                            "at": "2026-02-26T06:05:00+00:00",
+                            "value": 605,
+                            "runId": 11
+                        }
+                    ]
+                }
+            ],
+            "markers": [
+                {
+                    "number": 801,
+                    "title": "Cache vendor/ by composer.lock hash",
+                    "url": "https://github.com/acme/widgets/pull/801",
+                    "state": "merged",
+                    "at": "2026-02-20T09:30:00+00:00"
+                },
+                {
+                    "number": 806,
+                    "title": "Build the test bundle once",
+                    "url": "https://github.com/acme/widgets/pull/806",
+                    "state": "merged",
+                    "at": "2026-02-22T09:30:00+00:00"
+                },
+                {
+                    "number": 812,
+                    "title": "Shard browser tests 3 ways",
+                    "url": "https://github.com/acme/widgets/pull/812",
+                    "state": "closed",
+                    "at": "2026-02-24T09:30:00+00:00"
+                },
+                {
+                    "number": 829,
+                    "title": "Run lint and tsc in their own job",
+                    "url": "https://github.com/acme/widgets/pull/829",
+                    "state": "open",
+                    "at": "2026-02-28T09:30:00+00:00"
+                }
+            ]
+        },
+        "cost": {
+            "month": null,
+            "byRun": {
+                "13": null,
+                "12": null,
+                "11": null,
+                "10": null,
+                "9": null,
+                "8": null,
+                "7": null,
+                "6": null,
+                "5": null,
+                "4": null,
+                "3": null,
+                "2": null,
+                "1": null
+            }
+        }
+    },
+    "url": "/automations/pgz75gtb",
+    "version": "f38105e76be487b4a23d712c9c90fda9",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

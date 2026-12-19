@@ -11,6 +11,8 @@ use App\Jobs\Repositories\OpenReviewExcludesPullRequestJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\SendNotificationJob;
 use App\Models\ActionRun;
+use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -41,6 +43,7 @@ function tuningFeedback(string $slug = 'acme/api'): void
 
 describe('the weekly command', function () {
     beforeEach(function () {
+        ClaudeAccount::factory()->system()->create(['is_default' => true]);
         Queue::fake();
         $this->repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
     });
@@ -62,7 +65,8 @@ describe('the weekly command', function () {
         $task = YakTask::query()->where('source', 'tune-pr-reviews')->sole();
         expect($task->mode)->toBe(TaskMode::Research)
             ->and($task->repo)->toBe('acme/api')
-            ->and(json_decode((string) $task->context, true))->toMatchArray(['tune_pr_reviews' => true]);
+            ->and(json_decode((string) $task->context, true))->toMatchArray(['tune_pr_reviews' => true])
+            ->and(AutomationRun::query()->sole()->automation->built_in)->toBe('tune-pr-reviews');
         Queue::assertPushed(ResearchYakJob::class);
     });
 

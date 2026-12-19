@@ -73,6 +73,7 @@ test('every shortcut except openPalette is bound by an action', () => {
 /** Listeners that read keys no shortcut can carry: Escape to dismiss, and the scroll keys a reader uses. */
 const KEYDOWN_LISTENER_ALLOWLIST = [
     'commandPalette/ShortcutListener.tsx',
+    'components/automations/board/Inspector.tsx',
     'components/settings/FontPicker.tsx',
     'components/shared/TranscriptOverlay.tsx',
     'components/shell/WhatsNewCard.tsx',

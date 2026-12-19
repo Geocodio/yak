@@ -4,11 +4,13 @@ namespace App\Services\Automations;
 
 use App\Enums\AutomationRunState;
 use App\Enums\ThreadCloseReason;
+use App\Http\Resources\ThreadQuestionData;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 
@@ -21,6 +23,7 @@ class AutomationOutcomes
         private readonly AutomationNotice $notice,
         private readonly ThreadCloser $closer,
         private readonly ThreadFamilyWork $familyWork,
+        private readonly AutomationMemory $memory,
     ) {}
 
     /**
@@ -34,10 +37,16 @@ class AutomationOutcomes
 
         $headline = trim((string) $headline);
 
-        if ($outcome === 'result') {
-            $headline = $headline === '' ? 'Something came up.' : $headline;
+        if ($outcome === 'result' || $outcome === 'finished') {
+            $headline = $headline === '' ? ($outcome === 'finished' ? 'The work is done.' : 'Something came up.') : $headline;
             $run->forceFill(['state' => AutomationRunState::Result, 'headline' => $headline, 'finished_at' => now()])->save();
             $this->notice->tellResult($run, $thread, $headline);
+            app(ThreadEventSource::class)->result($run, $thread, $headline);
+
+            // The result is recorded and told first; the pause that follows says nothing more.
+            if ($outcome === 'finished') {
+                $this->pause($run->automation, $headline, isTold: false);
+            }
         } else {
             $run->forceFill(['state' => AutomationRunState::Quiet, 'headline' => null, 'finished_at' => now()])->save();
         }
@@ -57,6 +66,15 @@ class AutomationOutcomes
             return;
         }
 
+        // First of all: the quiet close below destroys the sandbox that holds the memory.
+        $this->memory->readBack($thread, $run);
+
+        if ($run->refresh()->state === AutomationRunState::Running && $this->isAsking($thread)) {
+            $this->asked($run, $thread);
+
+            return;
+        }
+
         if ($run->state === AutomationRunState::Running) {
             $this->finish($run, $thread, 'result', 'The run ended without a report.');
         }
@@ -70,9 +88,62 @@ class AutomationOutcomes
     {
         $run = $this->runOf($thread, $turn);
 
-        if ($run !== null && $run->state === AutomationRunState::Running) {
+        if ($run === null) {
+            return;
+        }
+
+        // What the agent wrote down before the turn failed is still its work.
+        $this->memory->readBack($thread, $run);
+
+        if ($run->refresh()->state === AutomationRunState::Running) {
             $this->failed($run, 'The run failed.');
         }
+    }
+
+    /**
+     * A turn of the run is about to start: it counts toward the run, it finds the memory in its sandbox, and an answer
+     * to a question ends the waiting. The memory goes first, so that a sandbox that cannot take it leaves the run waiting.
+     */
+    public function turnStarting(Thread $thread, TaskRun $turn): void
+    {
+        $run = AutomationRun::query()->with('automation')->find($thread->automation_run_id);
+
+        if ($run === null) {
+            return;
+        }
+
+        $turn->forceFill(['automation_run_id' => $run->id])->save();
+        $this->memory->seed($thread, $run);
+
+        if ($run->asked_at !== null) {
+            $run->forceFill(['asked_at' => null])->save();
+        }
+    }
+
+    /**
+     * The turn ended with a question for a person: the run waits for the answer, and its person is told at once.
+     */
+    private function asked(AutomationRun $run, Thread $thread): void
+    {
+        if ($run->asked_at !== null) {
+            return;
+        }
+
+        $run->forceFill(['asked_at' => now()])->save();
+        $this->notice->tellCreator($run->automation, 'is waiting for your answer. Open its thread to answer.', $thread);
+    }
+
+    private function isAsking(Thread $thread): bool
+    {
+        return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
+    }
+
+    /**
+     * A person closed the thread of a run that waited for an answer. That is no failure: nobody wanted the work.
+     */
+    public function closedWithoutAnswer(AutomationRun $run): void
+    {
+        $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => 'Closed without an answer.', 'asked_at' => null, 'finished_at' => now()])->save();
     }
 
     public function failed(AutomationRun $run, string $sentence): AutomationRun
@@ -104,14 +175,17 @@ class AutomationOutcomes
         return $run;
     }
 
-    public function pause(Automation $automation, string $reason): void
+    public function pause(Automation $automation, string $reason, bool $isTold = true): void
     {
         if (! $automation->is_active) {
             return;
         }
 
         $automation->forceFill(['is_active' => false, 'paused_reason' => $reason, 'next_run_at' => null])->save();
-        $this->notice->tellCreator($automation, "paused. {$reason}");
+
+        if ($isTold) {
+            $this->notice->tellCreator($automation, "paused. {$reason}");
+        }
     }
 
     /**

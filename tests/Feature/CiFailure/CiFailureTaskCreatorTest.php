@@ -2,11 +2,13 @@
 
 use App\DataTransferObjects\CiFailureQualification;
 use App\Models\CiJobFailure;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\CiFailure\CiFailureTaskCreator;
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     config()->set('yak.channels.github.installation_id', 99);
 
     $this->repository = Repository::factory()->create([

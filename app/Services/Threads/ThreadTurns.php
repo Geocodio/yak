@@ -26,6 +26,7 @@ use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
@@ -470,6 +471,10 @@ class ThreadTurns
 
         if ($thread->runner_state !== RunnerState::None && $thread->effort !== $thread->runner_effort) {
             $this->commands->setEffort($thread, $thread->effort);
+        }
+
+        if ($thread->automation_run_id !== null) {
+            app(AutomationOutcomes::class)->turnStarting($thread, $run);
         }
 
         // Claude pushes during the turn, so the sandbox needs a token that outlives it.

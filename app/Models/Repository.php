@@ -38,6 +38,7 @@ use InvalidArgumentException;
  * @property array<string, mixed>|null $sentry_policy
  * @property int $pr_reviews_30d_count
  * @property int $tasks_count
+ * @property int $automation_pr_budget Open pull requests that automations may have here at once; 0 means none.
  * @property int $tasks_recent_count
  * @property int|null $github_repo_id
  * @property string $github_full_name
@@ -204,6 +205,7 @@ class Repository extends Model
             'approval_checked_at' => 'immutable_datetime',
             'github_visibility' => GitHubVisibility::class,
             'is_default' => 'boolean',
+            'automation_pr_budget' => 'integer',
             'is_workspace' => 'boolean',
             'is_active' => 'boolean',
             'sandbox_base_version' => 'integer',

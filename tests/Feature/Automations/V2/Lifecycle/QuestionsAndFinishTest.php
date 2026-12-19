@@ -1,0 +1,135 @@
+<?php
+
+use App\DataTransferObjects\YakToolCall;
+use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
+use App\Enums\ThreadStatus;
+use App\Enums\TurnState;
+use App\Events\TurnCompleted;
+use App\Models\Automation;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Automations\AutomationNotice;
+use App\Services\Automations\AutomationOutcomes;
+use App\Services\Automations\AutomationRunner;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\FilesystemSandboxManager;
+
+beforeEach(function () {
+    Queue::fake();
+    Mail::fake();
+    $this->app->instance(SandboxManager::class, new FilesystemSandboxManager);
+    $this->person = User::factory()->create();
+    Repository::factory()->create(['slug' => 'acme/app']);
+    $this->automation = Automation::factory()->active()->time()->create([
+        'created_by_user_id' => $this->person->id,
+        'repository' => 'acme/app',
+        'claude_account_id' => ClaudeAccount::factory()->system()->create()->id,
+        'daily_limit' => 48,
+    ]);
+    $this->start = function (): array {
+        $run = app(AutomationRunner::class)->start($this->automation->refresh(), AutomationRunReason::Time);
+        $thread = Thread::query()->findOrFail($run->thread_id);
+        $turn = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->tasks()->first()->id, 'source' => 'automation']);
+
+        return [$run, $thread, $turn];
+    };
+    $this->end = function (TaskRun $turn): void {
+        $turn->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+        event(new TurnCompleted($turn));
+    };
+    $this->ask = fn (Thread $thread) => $thread->forceFill(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]]])->save();
+});
+
+it('a turn that ends with a question keeps the run waiting and the thread open, and tells the owner', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+
+    ($this->end)($turn);
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Running)->and($run->asked_at)->not->toBeNull()
+        ->and($thread->refresh()->status)->toBe(ThreadStatus::Open);
+    Mail::assertSentCount(0);
+});
+
+it('tells the owner once, right away', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+    $notice = Mockery::mock(AutomationNotice::class);
+    $notice->shouldReceive('tellCreator')->once()->withArgs(fn ($automation, string $sentence) => str_contains($sentence, 'waiting for your answer'));
+    app()->instance(AutomationNotice::class, $notice);
+
+    ($this->end)($turn);
+    app(AutomationOutcomes::class)->turnEnded($thread, $turn);
+
+    expect($run->refresh()->asked_at)->not->toBeNull();
+});
+
+it('skips the next run while one waits for an answer, for seven days', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+    ($this->end)($turn);
+    $run->forceFill(['started_at' => now()->subDays(3)])->save();
+
+    $next = app(AutomationRunner::class)->start($this->automation->refresh(), AutomationRunReason::Time);
+
+    expect($next->state)->toBe(AutomationRunState::Skipped)->and($next->headline)->toContain('waits for your answer');
+
+    $run->forceFill(['asked_at' => now()->subDays(8)])->save();
+
+    expect(app(AutomationRunner::class)->start($this->automation->refresh(), AutomationRunReason::Time)->state)->not->toBe(AutomationRunState::Skipped);
+});
+
+it('the answer ends the waiting when the next turn starts', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+    ($this->end)($turn);
+    $answer = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->tasks()->first()->id]);
+
+    app(AutomationOutcomes::class)->turnStarting($thread, $answer);
+
+    expect($run->refresh()->asked_at)->toBeNull()->and($answer->refresh()->automation_run_id)->toBe($run->id);
+});
+
+it('the sweep nudges a run that waited seven days', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+    ($this->end)($turn);
+
+    $this->artisan('automations:sweep-questions')->assertSuccessful();
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
+
+    $run->forceFill(['asked_at' => now()->subDays(8)])->save();
+    $this->artisan('automations:sweep-questions')->assertSuccessful();
+
+    expect($run->refresh()->asked_at->isAfter(now()->subMinute()))->toBeTrue()
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(2);
+});
+
+it('closing the thread of a waiting run settles it as skipped, not failed', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    ($this->ask)($thread);
+    ($this->end)($turn);
+    $thread->forceFill(['status' => ThreadStatus::Closed, 'closed_at' => now()])->save();
+
+    $this->artisan('automations:sweep-questions')->assertSuccessful();
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped)->and($run->headline)->toBe('Closed without an answer.')
+        ->and($run->asked_at)->toBeNull();
+});
+
+it('finished records the result, then pauses the automation with the headline as the reason', function () {
+    [$run, $thread, $turn] = ($this->start)();
+
+    app(YakToolRouter::class)->handle($thread, new YakToolCall('f1', 'finish_run', ['outcome' => 'finished', 'headline' => 'The migration is complete']));
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Result)->and($run->headline)->toBe('The migration is complete')
+        ->and($this->automation->refresh()->is_active)->toBeFalse()->and($this->automation->paused_reason)->toBe('The migration is complete')
+        ->and($this->automation->next_run_at)->toBeNull();
+});

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\DeleteAccountRequest;
 use App\Models\ThreadListView;
 use App\Models\User;
+use App\Services\Automations\AutomationOwnership;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
@@ -25,6 +26,7 @@ class AccountController extends Controller
 
         // Personal views go with the account; shared ones stay for the team.
         ThreadListView::query()->where('user_id', $user->id)->where('is_shared', false)->delete();
+        app(AutomationOwnership::class)->ownerLeaves($user);
         $user->delete();
 
         return redirect('/');

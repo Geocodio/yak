@@ -1,12 +1,12 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, Bell, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, Bell, Bot, FileText, Gauge, GitPullRequestArrow, Inbox, KeyRound, Monitor, Plug, Puzzle, Type, User, UserRound, Users, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { channels, prompts, skills, system } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { agentsMd, limits, notifications, prReview, video } from '@/routes/settings';
 
-export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'system';
+export type SettingsSlug = 'profile' | 'claude-accounts' | 'devices' | 'people' | 'ssh-keys' | 'notifications' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'channels' | 'limits' | 'pr-review' | 'automations' | 'system';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -111,6 +111,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                 icon: icon(GitPullRequestArrow),
                 description: 'When a pull request gets a deep review, and which specialists run it. Only admins see this page. A repository can override these on its own PR review settings.',
                 keywords: ['deep review', 'specialists', 'threshold', 'models'],
+            },
+            {
+                slug: 'automations',
+                href: '/settings/automations',
+                label: 'Automations',
+                icon: icon(Bot),
+                description: 'The limits that automations follow, and when you get your daily digest of them.',
+                keywords: ['guardrails', 'ceilings', 'digest', 'limits'],
             },
             { slug: 'system', href: system.url(), label: 'System', icon: icon(Activity), description: 'Health and logs of the Yak installation.' },
         ],

@@ -8,7 +8,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('propose_automation')]
-#[Description('Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.')]
+#[Description('Draft an automation: work that Yak does again at a time, on a call from another tool, or when a check of a connection looks wrong. Use it when the person asks to keep an eye on something or to repeat a task. Nothing runs yet: the conversation shows a card, and a person turns it on there. When you set up an automation from a problem, also give the optional fields (repos, steps, outcomes, write_tools_wanted, guardrails, memory, evidence and a reason for each) from what automation_inventory lists. Give schedule for time, and check for check. A check calls one read-only tool of a connection, reads one number from its answer at path, and compares it. tell lists the people to tell (email or name); without it only the person who turns it on is told. Call it again with the same name and every field to change a draft that is not turned on yet; only a person changes one that is on, on the Automations page.')]
 class ProposeAutomation extends ThreadOnlyTool
 {
     /**
@@ -53,6 +53,50 @@ class ProposeAutomation extends ThreadOnlyTool
             ]),
             'repo' => $schema->string(),
             'tell' => $schema->array()->items($schema->string()),
+            'trigger_reason' => $schema->string()->description('One sentence: why this trigger.'),
+            'schedule_reason' => $schema->string()->description('One sentence: why this rhythm.'),
+            'tell_reason' => $schema->string()->description('One sentence: why these people.'),
+            'repos' => $schema->object([
+                'mode' => $schema->string()->enum(['one', 'list', 'all'])->required(),
+                'slugs' => $schema->array()->items($schema->string())->description('Repositories from automation_inventory. Not used for all, which only an admin may propose.'),
+                'reason' => $schema->string(),
+            ])->description('The repositories it works in. The fewest that do the job.'),
+            'steps' => $schema->array()->items($schema->object([
+                'step' => $schema->string()->required(),
+                'settings' => $schema->object()->default([]),
+                'reason' => $schema->string(),
+            ]))->description('Steps that Yak runs as code before the agent, in order.'),
+            'outcomes' => $schema->array()->items($schema->object([
+                'level' => $schema->string()->enum(['always', 'inside_yak', 'team_tools', 'outside'])->required(),
+                'kind' => $schema->string()->required(),
+                'mode' => $schema->string()->enum(['by_itself', 'draft', 'never'])->required(),
+                'reason' => $schema->string()->description('Required above the level always.'),
+            ]))->description('What a run may do, by level.'),
+            'write_tools_wanted' => $schema->array()->items($schema->object([
+                'name' => $schema->string()->required()->description('As listed by automation_inventory, such as github.create_issue.'),
+                'reason' => $schema->string()->required(),
+            ]))->description('Write tools you ask for. This never grants them: a person ticks them on the card.'),
+            'guardrails' => $schema->object([
+                'runs_per_day' => $schema->integer()->min(1),
+                'threads_per_run' => $schema->integer()->min(1),
+                'open_at_once' => $schema->integer()->min(1),
+                'merge_rate_closed' => $schema->integer()->min(1),
+                'merge_rate_window' => $schema->integer()->min(1),
+                'same_work_days' => $schema->integer()->min(1),
+                'failure_pause' => $schema->integer()->min(1),
+                'attention_days' => $schema->integer()->min(1),
+                'event_batch' => $schema->string()->enum(['each', 'hour', 'day']),
+                'start_mode' => $schema->string()->enum(['by_itself', 'draft', 'never']),
+                'reason' => $schema->string(),
+            ])->description('Limits at or below the team defaults. Values above a ceiling are cut.'),
+            'memory' => $schema->object([
+                'text' => $schema->string()->required()->description('Up to 8,000 characters, only facts you checked in this run, with the date of any number.'),
+                'reason' => $schema->string(),
+            ])->description('Starting memory, kept for each repository.'),
+            'evidence' => $schema->array()->items($schema->object([
+                'ref' => $schema->string()->required()->description('A file, workflow or URL you read.'),
+                'line' => $schema->string()->required()->description('What it showed, in one line.'),
+            ]))->description('What you read to decide this.'),
         ];
     }
 }

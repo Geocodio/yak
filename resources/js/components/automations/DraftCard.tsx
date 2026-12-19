@@ -1,105 +1,148 @@
-import { Button } from '@geocodio/console-ui';
-import { Check, Pencil } from 'lucide-react';
-import { usePage } from '@inertiajs/react';
+import { Button, Checkbox, cn } from '@geocodio/console-ui';
+import { Link, usePage } from '@inertiajs/react';
+import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
-import type { AutomationRow, AutomationsPageProps } from '@/types/automations';
-import { isDraftIncomplete, writeToolsOf } from './automationText';
-import { patchAutomation, switchAutomation } from './automationActions';
-import { RunsOnChips } from './RunsOnChips';
-import { whenText } from './schedule';
+import type { AutomationCard } from '@/types/redesign';
+import { switchAutomation, turnOnProposal } from './automationActions';
+import { evidenceRef, proposalRows, wantedWrites, type ProposalItem } from './proposalRows';
 import { TriggerTile } from './TriggerTile';
 import { WhoIsItFor } from './WhoIsItFor';
 import { WritePicker } from './WritePicker';
 
-/** A proposed automation. Nothing runs until a person turns it on; the tools that change things are allowed in its picker. */
-export function DraftCard({ row, page, onChange, onDiscard }: { row: AutomationRow; page: Pick<AutomationsPageProps, 'picker' | 'teamAccountIds' | 'connections'>; onChange: () => void; onDiscard: () => void }) {
-    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
-    const isRefusedHere = isDesktopSession === true && row.trigger === 'call';
-    const [allowed, setAllowed] = useState<string[]>(row.allowedWrites);
-    const [isTurningOn, setIsTurningOn] = useState(false);
-    // What was just picked, until the server has answered.
-    const [switchingTo, setSwitchingTo] = useState<boolean | null>(null);
-    const isPrivate = switchingTo ?? row.isPrivate;
-    const writes = writeToolsOf(page.connections);
-    const isIncomplete = isDraftIncomplete(row);
-    const reads = row.check?.connectionName ? `Read ${row.check.connectionName}` : page.connections.length > 0 ? 'Read your connections' : null;
+type Draft = Extract<AutomationCard, { revision: string }>;
 
+function Item({ item }: { item: ProposalItem }) {
     return (
-        <section aria-label={`New automation: ${row.name || 'untitled'}`} className="mt-5 overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card row-enter" data-testid="automation-draft">
-            <div className="px-4 pb-4 pt-3.5">
-                <div className="flex items-center gap-2.5">
-                    <TriggerTile trigger={row.trigger} />
-                    <h3 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-body">{row.name || 'Untitled automation'}</h3>
-                    <span className="shrink-0 rounded-full bg-panel-2 px-2.5 py-px text-[11.5px] font-medium text-muted">Not on yet</span>
-                </div>
-                {isIncomplete && (
-                    <p className="mt-3 rounded-lg bg-warn-soft px-3 py-1.5 text-[12.5px] text-body" role="status">Yak could not read all of that. Press Change and fill in the rest.</p>
-                )}
-                <dl className="mt-3 grid gap-x-3 text-[13.5px] sm:grid-cols-[92px_minmax(0,1fr)] sm:gap-y-2.5 [&>dd]:max-sm:mb-2.5 [&>dt]:max-sm:text-[12.5px]">
-                    <dt className="text-muted">When</dt>
-                    <dd className="m-0 text-body wrap-anywhere">{whenText(row)}</dd>
-                    <dt className="text-muted">Then</dt>
-                    <dd className="m-0 whitespace-pre-line text-body wrap-anywhere">{row.prompt}</dd>
-                    <dt className="text-muted">May do</dt>
-                    <dd className="m-0 grid min-w-0 gap-2">
-                        {(reads !== null || row.repository !== null) && (
-                            <span className="flex flex-wrap gap-x-4 gap-y-1">
-                                {reads !== null && <Allowed label={reads} />}
-                                {row.repository !== null && <Allowed label="Open pull requests" />}
-                            </span>
-                        )}
-                        {writes.length > 0 && <WritePicker tools={writes} allowed={allowed} onChange={setAllowed} disabled={isTurningOn} />}
-                        {reads === null && row.repository === null && writes.length === 0 && <span className="text-muted">Only read what you give it</span>}
-                    </dd>
-                    <dt className="text-muted">Tell</dt>
-                    <dd className="m-0 text-body wrap-anywhere">{isPrivate ? 'You' : row.tell.length > 0 ? row.tell.map((person) => person.name).join(', ') : 'Nobody yet'}</dd>
-                </dl>
-                <div className="mt-4 flex flex-wrap gap-2">
-                    {isRefusedHere
-                        ? <p className="self-center text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
-                        : <Button
-                        variant="primary"
-                        pending={isTurningOn}
-                        pendingLabel="Turning on"
-                        disabled={isIncomplete || switchingTo !== null}
-                        onClick={() => {
-                            setIsTurningOn(true);
-                            switchAutomation(row.id, true, { revision: row.revision, allowedWrites: allowed }, () => setIsTurningOn(false));
-                        }}
-                        data-testid="draft-turn-on"
-                    >
-                        Turn on
-                    </Button>}
-                    <Button variant="secondary" icon={<Pencil size={14} aria-hidden="true" />} onClick={onChange} data-testid="draft-change">Change</Button>
-                    <Button variant="tertiary" onClick={onDiscard} data-testid="draft-discard">Throw away</Button>
-                </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hair px-4 py-2 text-[12.5px] text-muted" data-testid="draft-who">
-                <span>Who is it for?</span>
-                <WhoIsItFor
-                    isPrivate={isPrivate}
-                    canBeTeam={page.teamAccountIds[''] !== null}
-                    canBePrivate={row.canMakePrivate}
-                    disabled={switchingTo !== null || isTurningOn}
-                    onChange={(next) => {
-                        setSwitchingTo(next);
-                        patchAutomation(row.id, { isPrivate: next }, () => setSwitchingTo(null));
-                    }}
-                />
-            </div>
-            <div className="border-t border-hair bg-panel-2/50 px-4 py-2 text-[12.5px] text-muted">
-                <RunsOnChips row={row} picker={page.picker} />
-            </div>
-        </section>
+        <div className={cn('min-w-0', item.isAsk && '-mx-2 rounded-lg bg-warn-soft px-2 py-1')} data-testid={item.isAsk ? 'draft-ask' : undefined}>
+            <p className="m-0 text-body wrap-anywhere whitespace-pre-line">
+                {item.text}
+                {item.tag !== null && <span className={cn('ml-2 inline-block rounded-full px-1.5 py-px align-[1px] text-[11px] font-medium', item.isAsk ? 'bg-panel text-body shadow-[inset_0_0_0_1px_var(--border-strong)]' : 'bg-panel-2 text-muted')}>{item.tag}{item.isAsk && ', needs your yes'}</span>}
+            </p>
+            {item.reason !== null && <p className="m-0 mt-0.5 text-[12.5px] leading-snug text-muted wrap-anywhere" data-testid="draft-reason">{item.reason}</p>}
+            {item.preview !== null && <pre className="mt-1.5 max-h-[110px] overflow-hidden whitespace-pre-wrap rounded-md bg-panel-2 px-2.5 py-1.5 font-mono text-[12px] leading-snug text-muted">{item.preview}</pre>}
+        </div>
     );
 }
 
-function Allowed({ label }: { label: string }) {
+/**
+ * The automation that a setup run proposed, as a card to check. Every field has the reason the run gave, the evidence it read sits
+ * under a fold, and the tools it wants to change things with are unticked: only a person allows one. A draft from before the
+ * reasons existed shows as it always did.
+ */
+export function DraftCard({ card }: { card: Draft }) {
+    const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
+    const proposal = card.proposal;
+    const wanted = wantedWrites(proposal, card.writeTools);
+    const [allowed, setAllowed] = useState<string[]>(() => card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name));
+    const [isTurningOn, setIsTurningOn] = useState(false);
+    const [isPrivate, setIsPrivate] = useState(card.isPrivate);
+    const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
+    const evidence = proposal?.evidence?.value ?? [];
+    const rows = proposalRows(card);
+    // A call automation shows its secret address once, on its own page, so it is turned on there.
+    const isCall = card.trigger === 'call';
+    const isRefusedHere = isDesktopSession === true && isCall;
+
+    const turnOn = () => {
+        setIsTurningOn(true);
+        const extra = { revision: card.revision, allowedWrites: allowed, isPrivate };
+        const done = () => setIsTurningOn(false);
+
+        if (proposal === null) {
+            switchAutomation(card.id, true, { revision: card.revision, allowedWrites: allowed, ...(card.isDraft ? { isPrivate } : {}) }, done);
+        } else {
+            turnOnProposal(card.id, extra, done);
+        }
+    };
+
     return (
-        <span className="inline-flex items-center gap-1.5 text-body">
-            <Check size={13} className="text-ok" aria-hidden="true" />
-            {label}
-        </span>
+        <section aria-label={`Proposed automation: ${card.name}`} className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="thread-automation-card">
+            <div className="flex items-start gap-2.5 px-3.5 pt-3.5">
+                <TriggerTile trigger={card.trigger} />
+                <div className="min-w-0 flex-1">
+                    <h3 className="text-[14px] font-semibold text-body wrap-anywhere">{card.name}</h3>
+                    <p className="text-[12.5px] text-muted">{proposal === null ? 'Proposed in this thread' : 'Drawn from what Yak read, with its reasons'}</p>
+                </div>
+                <span className="shrink-0 rounded-full bg-panel-2 px-2.5 py-px text-[11.5px] font-medium text-muted">Not on yet</span>
+            </div>
+
+            <dl className="mx-0 mt-3 grid gap-x-3 px-3.5 text-[13.5px] sm:grid-cols-[76px_minmax(0,1fr)] sm:gap-y-2.5 [&>dd]:max-sm:mb-2.5 [&>dt]:max-sm:text-[12.5px]" data-testid="draft-rows">
+                {rows.map((row) => (
+                    <div key={row.key} className="contents" data-testid={`draft-row-${row.key}`}>
+                        <dt className="text-muted">{row.label}</dt>
+                        <dd className="m-0 grid min-w-0 gap-1.5">{row.items.map((item, index) => <Item key={`${row.key}-${index}`} item={item} />)}</dd>
+                    </div>
+                ))}
+            </dl>
+
+            {evidence.length > 0 && (
+                <div className="mx-3.5 mt-3 border-t border-hair pt-2.5" data-testid="draft-evidence">
+                    <button type="button" aria-expanded={isEvidenceOpen} aria-controls={`evidence-${card.id}`} onClick={() => setIsEvidenceOpen((open) => !open)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-md text-[12.5px] font-medium text-muted hover:text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-edge)]">
+                        <ChevronRight size={13} className={cn('transition-transform duration-150 motion-reduce:transition-none', isEvidenceOpen && 'rotate-90')} aria-hidden="true" />
+                        What it read ({evidence.length})
+                    </button>
+                    {isEvidenceOpen && (
+                        <ul id={`evidence-${card.id}`} className="row-enter mt-2 grid gap-1.5">
+                            {evidence.map((entry, index) => (
+                                <li key={`${entry.ref}-${index}`} className="min-w-0 text-[12.5px] leading-snug">
+                                    <code className="font-mono text-[12px] text-body wrap-anywhere">{evidenceRef(entry.ref)}</code>
+                                    {entry.line !== '' && <span className="text-muted"> {entry.line}</span>}
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            )}
+
+            {!isCall && wanted.length > 0 && (
+                <div className="mx-3.5 mt-3 border-t border-hair pt-2.5" data-testid="draft-wanted-writes">
+                    <p className="mb-1.5 text-[12.5px] font-semibold text-body">It asks to change things</p>
+                    <ul className="grid gap-2">
+                        {wanted.map((tool) => (
+                            <li key={tool.name} className="min-w-0">
+                                <Checkbox
+                                    label={`${tool.label} in ${tool.connection}`}
+                                    checked={allowed.includes(tool.name)}
+                                    disabled={isTurningOn}
+                                    onCheckedChange={(isOn) => setAllowed((current) => (isOn ? [...current, tool.name] : current.filter((name) => name !== tool.name)))}
+                                    className="text-[13px]"
+                                />
+                                {tool.reason !== null && <p className="m-0 ml-6 mt-0.5 text-[12.5px] leading-snug text-muted wrap-anywhere">{tool.reason}</p>}
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-1.5 text-[12px] text-faint">Nothing is allowed until you tick it. Reading is always allowed.</p>
+                </div>
+            )}
+
+            {!isCall && proposal === null && card.writeTools.length > 0 && (
+                <div className="mx-3.5 mt-3 min-w-0">
+                    <p className="mb-1 text-[12.5px] font-semibold text-body">What it may change without asking</p>
+                    <WritePicker tools={card.writeTools} allowed={allowed} onChange={setAllowed} disabled={isTurningOn} />
+                </div>
+            )}
+
+            {!isCall && card.isDraft && (
+                <div className="mx-3.5 mt-3" data-testid="thread-automation-who">
+                    <p className="mb-1 text-[12.5px] font-semibold text-body">Who is it for?</p>
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <WhoIsItFor isPrivate={isPrivate} onChange={setIsPrivate} canBeTeam={card.hasTeamAccount} disabled={isTurningOn} />
+                    </div>
+                    {card.tellsOthers.length > 0 && <p className="mt-1 text-[12.5px] text-muted">{isPrivate ? `Only you get its messages. Pick Team to tell ${card.tellsOthers.join(', ')} too.` : `It also tells ${card.tellsOthers.join(', ')}.`}</p>}
+                </div>
+            )}
+
+            <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-hair bg-panel-2/40 px-3.5 py-2.5">
+                {isCall ? (
+                    <Link href={card.url} className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink hover:brightness-[1.07]" data-testid="thread-automation-open">Turn it on on its page</Link>
+                ) : isRefusedHere ? (
+                    <p className="text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
+                ) : (
+                    <Button variant="primary" pending={isTurningOn} pendingLabel="Turning on" onClick={turnOn} data-testid="thread-automation-turn-on">Turn on</Button>
+                )}
+                <Link href={card.url} className="text-[13px] text-muted hover:text-body hover:underline">Change it first</Link>
+            </div>
+        </section>
     );
 }

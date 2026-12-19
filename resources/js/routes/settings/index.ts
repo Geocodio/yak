@@ -1,4 +1,6 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../wayfinder'
+import digest from './digest'
+import automations from './automations'
 import github from './github'
 import linearCc9558 from './linear'
 import agentsMd840cd9 from './agents-md'
@@ -452,6 +454,8 @@ sshKeys.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 })
 
 const settings = {
+    digest: Object.assign(digest, digest),
+    automations: Object.assign(automations, automations),
     github: Object.assign(github, github),
     linear: Object.assign(linear, linearCc9558),
     agentsMd: Object.assign(agentsMd, agentsMd840cd9),

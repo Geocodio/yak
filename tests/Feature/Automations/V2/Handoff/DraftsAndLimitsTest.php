@@ -1,0 +1,224 @@
+<?php
+
+use App\Actions\RecordPullRequestOutcome;
+use App\Enums\AutomationDraftState;
+use App\Enums\AutomationEffectKind;
+use App\Enums\StartMode;
+use App\Models\Automation;
+use App\Models\AutomationDraft;
+use App\Models\AutomationMemoryVersion;
+use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\ThreadView;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Automations\AutomationAttention;
+use App\Services\Automations\AutomationOwnership;
+use App\Services\Threads\ThreadFactory;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    Queue::fake();
+    Mail::fake();
+    $this->person = User::factory()->create();
+    Repository::factory()->create(['slug' => 'acme/app']);
+    $this->shared = ClaudeAccount::factory()->system()->create();
+    $this->automation = Automation::factory()->active()->time()->create([
+        'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'claude_account_id' => $this->shared->id, 'start_mode' => StartMode::Draft,
+    ]);
+    $this->run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $this->draft = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'key' => 'flaky-1', 'title' => 'Fix the flaky test', 'payload' => ['what' => 'Make it stable.', 'repo' => 'acme/app']]);
+});
+
+it('starts a draft: a thread for the person it acts for, the draft marked, the effect written', function () {
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $this->draft]))->assertRedirect();
+
+    $thread = Thread::query()->where('automation_key', 'flaky-1')->sole();
+    $draft = $this->draft->fresh();
+    expect($draft->state)->toBe(AutomationDraftState::Started)
+        ->and($draft->thread_id)->toBe($thread->id)
+        ->and($draft->decided_by_user_id)->toBe($this->person->id)
+        ->and($thread->started_by_run_id)->toBe($this->run->id)
+        ->and($this->run->effects()->where('kind', AutomationEffectKind::ThreadStarted)->count())->toBe(1)
+        ->and($this->automation->fresh()->last_attended_at)->not->toBeNull();
+});
+
+it('does not start a draft twice or after it expired', function () {
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $this->draft]))->assertRedirect();
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $this->draft]))->assertSessionHasErrors('draft');
+
+    $late = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'expires_at' => now()->subMinute()]);
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $late]))->assertSessionHasErrors('draft');
+
+    expect(Thread::query()->where('automation_key', 'flaky-1')->count())->toBe(1);
+});
+
+it('keeps the draft waiting when the thread cannot start', function () {
+    $this->person->delete();
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.drafts.start', [$this->automation, $this->draft]))->assertSessionHasErrors('draft');
+
+    expect($this->draft->fresh()->state)->toBe(AutomationDraftState::Waiting);
+});
+
+it('skips a draft and writes the reason into the memory of the repository', function () {
+    AutomationMemoryVersion::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'number' => 3, 'content' => 'Tests are flaky on Mondays.']);
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]), ['reason' => 'Already known'])->assertRedirect();
+
+    $draft = $this->draft->fresh();
+    $memory = AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->orderByDesc('number')->first();
+    expect($draft->state)->toBe(AutomationDraftState::Skipped)
+        ->and($draft->skip_reason)->toBe('Already known')
+        ->and($memory->number)->toBe(4)
+        ->and($memory->content)->toStartWith('Tests are flaky on Mondays.')
+        ->and($memory->content)->toContain('Fix the flaky test')->toContain('Reason: Already known')
+        ->and($memory->sha256)->toBe(hash('sha256', $memory->content));
+});
+
+it('skips without a reason and starts the memory when it is empty', function () {
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]))->assertRedirect();
+
+    expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->number)->toBe(1);
+});
+
+it('leaves drafts of other automations and people who may not change it alone', function () {
+    $stranger = User::factory()->create();
+    $foreign = AutomationDraft::factory()->create();
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $foreign]))->assertNotFound();
+    $this->actingAs($stranger)->post(route('automations.drafts.skip', [$this->automation, $this->draft]))->assertStatus(403);
+});
+
+it('expires drafts after 7 days and notes it in memory', function () {
+    $old = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'title' => 'Old one', 'expires_at' => now()->subHour()]);
+
+    $this->artisan('automations:expire-drafts')->assertSuccessful();
+
+    expect($old->fresh()->state)->toBe(AutomationDraftState::Expired)
+        ->and($this->draft->fresh()->state)->toBe(AutomationDraftState::Waiting)
+        ->and(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)->toContain('Old one')->toContain('expired after 7 days');
+});
+
+it('pauses an automation when 3 of its last 5 ended pull requests were closed without a merge', function () {
+    $endings = ['merged', 'closed', 'closed', 'merged', 'closed'];
+
+    foreach ($endings as $index => $ending) {
+        $thread = Thread::factory()->create(['repo' => 'acme/app', 'started_by_run_id' => $this->run->id]);
+        $url = "https://github.com/acme/app/pull/{$index}";
+        ThreadRepository::query()->where('thread_id', $thread->id)->delete();
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_url' => $url, 'pull_request_state' => 'open']);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'pr_url' => $url]);
+
+        app(RecordPullRequestOutcome::class)->record($url, $ending === 'merged', closedAt: now()->subDays(10 - $index));
+
+        $paused = $this->automation->fresh();
+        expect($paused->is_active)->toBe($index < 4);
+    }
+
+    expect($this->automation->fresh()->paused_reason)->toBe('3 of its last 5 pull requests were closed without a merge.');
+});
+
+it('does not pause for pull requests of another automation or of people', function () {
+    $other = AutomationRun::factory()->create();
+
+    foreach (range(1, 3) as $index) {
+        $thread = Thread::factory()->create(['repo' => 'acme/app', 'started_by_run_id' => $other->id]);
+        $url = "https://github.com/acme/app/pull/{$index}";
+        ThreadRepository::query()->where('thread_id', $thread->id)->delete();
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_url' => $url, 'pull_request_state' => 'open']);
+        app(RecordPullRequestOutcome::class)->record($url, false);
+    }
+
+    expect($this->automation->fresh()->is_active)->toBeTrue();
+});
+
+it('lets an admin set the pull request budget of a repository and nobody else', function () {
+    $repository = Repository::query()->where('slug', 'acme/app')->sole();
+
+    $this->actingAs($this->person)->put(route('repos.automation-budget.update', $repository), ['automation_pr_budget' => 2])->assertForbidden();
+    $this->actingAs(User::factory()->admin()->create())->put(route('repos.automation-budget.update', $repository), ['automation_pr_budget' => 0])->assertRedirect();
+
+    expect($repository->fresh()->automation_pr_budget)->toBe(0);
+});
+
+it('counts a logged-in view, a reply and a card edit of a run thread as attention', function () {
+    $thread = Thread::factory()->create();
+    $this->run->forceFill(['thread_id' => $thread->id])->save();
+    $thread->forceFill(['automation_run_id' => $this->run->id])->save();
+    $started = Thread::factory()->create(['started_by_run_id' => $this->run->id]);
+
+    ThreadView::markSeen($this->person, $thread);
+    expect($this->automation->fresh()->last_attended_at)->not->toBeNull();
+
+    $this->automation->forceFill(['last_attended_at' => now()->subDays(5)])->save();
+    app(AutomationAttention::class)->attendedThread($this->person, $started);
+    expect($this->automation->fresh()->last_attended_at->isToday())->toBeTrue();
+
+    ThreadView::markSeen($this->person, Thread::factory()->create());
+});
+
+it('pauses an automation that nobody looked at, and starts the clock for one that was never looked at', function () {
+    $stale = Automation::factory()->active()->time()->create(['created_by_user_id' => $this->person->id, 'last_attended_at' => now()->subDays(15)]);
+    $fresh = Automation::factory()->active()->time()->create(['created_by_user_id' => $this->person->id, 'last_attended_at' => now()->subDays(13)]);
+    $never = Automation::factory()->active()->time()->create(['created_by_user_id' => $this->person->id, 'last_attended_at' => null]);
+
+    $this->artisan('automations:pause-unattended')->assertSuccessful();
+
+    expect($stale->fresh()->is_active)->toBeFalse()
+        ->and($stale->fresh()->paused_reason)->toBe('Nobody looked at its work for 14 days.')
+        ->and($fresh->fresh()->is_active)->toBeTrue()
+        ->and($never->fresh()->is_active)->toBeTrue()
+        ->and($never->fresh()->last_attended_at)->not->toBeNull();
+});
+
+it('honors the attention days of the automation guardrails', function () {
+    $short = Automation::factory()->active()->time()->create(['created_by_user_id' => $this->person->id, 'last_attended_at' => now()->subDays(4), 'guardrails' => ['attention_days' => 3]]);
+
+    $this->artisan('automations:pause-unattended')->assertSuccessful();
+
+    expect($short->fresh()->is_active)->toBeFalse();
+});
+
+it('pauses what the person ran when they delete their account and tells admins, silently for a private one', function () {
+    $admin = User::factory()->admin()->create();
+    $private = Automation::factory()->active()->time()->create(['created_by_user_id' => $this->person->id, 'is_private' => true]);
+    $other = Automation::factory()->active()->time()->create(['created_by_user_id' => $admin->id]);
+
+    app(AutomationOwnership::class)->ownerLeaves($this->person);
+
+    expect($this->automation->fresh()->is_active)->toBeFalse()
+        ->and($this->automation->fresh()->paused_reason)->toContain('left')
+        ->and($private->fresh()->is_active)->toBeFalse()
+        ->and($other->fresh()->is_active)->toBeTrue();
+});
+
+it('lets an admin adopt an automation whose person left, in one click, in their name', function () {
+    $admin = User::factory()->admin()->create();
+    $this->automation->forceFill(['is_active' => false, 'is_draft' => false, 'created_by_user_id' => null, 'paused_reason' => 'left'])->save();
+
+    $this->actingAs(User::factory()->create())->post(route('automations.adopt', $this->automation))->assertStatus(403);
+    $this->actingAs($admin)->post(route('automations.adopt', $this->automation))->assertRedirect();
+
+    $automation = $this->automation->fresh();
+    expect($automation->is_active)->toBeTrue()
+        ->and($automation->created_by_user_id)->toBe($admin->id)
+        ->and($automation->paused_reason)->toBeNull();
+});
+
+it('does not adopt an automation that still has its person', function () {
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.adopt', $this->automation))->assertSessionHasErrors('automation');
+});
+
+it('keeps the run and the key of a started thread when the conversation goes on in a new one', function () {
+    $thread = Thread::factory()->create(['started_by_run_id' => $this->run->id, 'automation_key' => 'flaky-1']);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
+
+    $next = app(ThreadFactory::class)->continuing($thread, $task);
+
+    expect($next->started_by_run_id)->toBe($this->run->id)->and($next->automation_key)->toBe('flaky-1');
+});

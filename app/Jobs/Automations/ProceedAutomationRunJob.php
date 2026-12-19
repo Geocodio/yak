@@ -1,0 +1,65 @@
+<?php
+
+namespace App\Jobs\Automations;
+
+use App\Enums\AutomationRunState;
+use App\Models\Automation;
+use App\Models\AutomationRun;
+use App\Models\Thread;
+use App\Services\Automations\AutomationRunner;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Goes on with a run that a web request recorded: its code steps read GitHub and CI, then the thread starts.
+ */
+class ProceedAutomationRunJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public int $timeout = 300;
+
+    public function __construct(public int $runId, public ?int $continuedThreadId = null) {}
+
+    public function handle(AutomationRunner $runner): void
+    {
+        $run = AutomationRun::query()->with('automation')->find($this->runId);
+
+        if ($run === null || $run->state !== AutomationRunState::Waiting) {
+            return;
+        }
+
+        // The card may have changed or been switched off since the request: the run only goes on with the card it started on.
+        $refusal = DB::transaction(function () use ($run): ?string {
+            $automation = Automation::query()->lockForUpdate()->find($run->automation_id);
+            $locked = AutomationRun::query()->lockForUpdate()->find($run->id);
+
+            if ($automation === null || $locked === null || $locked->state !== AutomationRunState::Waiting) {
+                return '';
+            }
+
+            $refusal = match (true) {
+                $automation->current_version_id !== $run->automation_version_id => 'It changed a moment ago.',
+                ! $automation->is_active && ! $automation->is_draft => 'It was switched off before the run went on.',
+                default => null,
+            };
+
+            if ($refusal !== null) {
+                $locked->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $refusal, 'finished_at' => now()])->save();
+            }
+
+            return $refusal;
+        });
+
+        if ($refusal !== null) {
+            return;
+        }
+
+        $continued = $this->continuedThreadId === null ? null : Thread::query()->withoutGlobalScopes()->find($this->continuedThreadId);
+
+        $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, null, $continued);
+    }
+}

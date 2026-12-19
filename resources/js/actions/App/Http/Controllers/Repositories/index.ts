@@ -9,6 +9,7 @@ import ApprovalSettingsController from './ApprovalSettingsController'
 import RepositoryRunController from './RepositoryRunController'
 import RepositorySettingsController from './RepositorySettingsController'
 import ManifestController from './ManifestController'
+import RepositoryAutomationBudgetController from './RepositoryAutomationBudgetController'
 import RepositoryClaudeAccountController from './RepositoryClaudeAccountController'
 
 const Repositories = {
@@ -23,6 +24,7 @@ const Repositories = {
     RepositoryRunController: Object.assign(RepositoryRunController, RepositoryRunController),
     RepositorySettingsController: Object.assign(RepositorySettingsController, RepositorySettingsController),
     ManifestController: Object.assign(ManifestController, ManifestController),
+    RepositoryAutomationBudgetController: Object.assign(RepositoryAutomationBudgetController, RepositoryAutomationBudgetController),
     RepositoryClaudeAccountController: Object.assign(RepositoryClaudeAccountController, RepositoryClaudeAccountController),
 }
 
