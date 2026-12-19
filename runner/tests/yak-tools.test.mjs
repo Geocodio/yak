@@ -70,11 +70,11 @@ test('it answers every pending call with an error on rejectAll', async () => {
   assert.deepEqual(await pending, { content: [{ type: 'text', text: 'runner ended' }], isError: true });
 });
 
-test('it defines exactly the thirty-nine Yak tools on a server named yak', () => {
+test('it defines exactly the forty-five Yak tools on a server named yak', () => {
   const { createServer } = setup();
   assert.equal(createServer().name, 'yak');
   assert.deepEqual(createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'automation_runs', 'close_thread', 'find_threads', 'finish_run', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'list_threads', 'merge_pull_request', 'offer_choice', 'propose_automation', 'propose_plan', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_access', 'request_details', 'request_github_link', 'request_preview', 'request_refresh', 'request_review', 'request_walkthrough', 'run_automation', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'thread_pull_request', 'thread_status', 'update_steps', 'wait_for_thread']);
+    ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'ask_review_questions', 'automation_runs', 'close_thread', 'find_threads', 'finish_run', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'list_threads', 'mark_review_item', 'merge_pull_request', 'offer_choice', 'propose_automation', 'propose_plan', 'queue_review_reply', 'raise_decision', 'read_thread', 'report_joint_test', 'report_note_outcome', 'request_access', 'request_details', 'request_follow_up_review', 'request_github_link', 'request_preview', 'request_refresh', 'request_review', 'request_walkthrough', 'review_items', 'run_automation', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'thread_pull_request', 'thread_status', 'update_review_questions', 'update_steps', 'wait_for_thread']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
