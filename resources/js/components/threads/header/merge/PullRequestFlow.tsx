@@ -55,7 +55,7 @@ export type PullRequestFlow = {
     markReviewed: (row: PullRequestRow) => void;
     isAsked: (row: PullRequestRow) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
-    /** "Merge when checks pass": arms a merge of the commit the menu shows, or asks for a token first. */
+    /** "Merge when ready": arms a merge of the commit the menu shows, or asks for a token first. */
     armMerge: (row: PullRequestRow, method: MergeMethod | null, tellsOnly?: boolean) => void;
     isArming: (row: PullRequestRow) => boolean;
 };

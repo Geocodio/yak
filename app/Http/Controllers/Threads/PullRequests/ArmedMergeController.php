@@ -20,7 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * "Merge when checks pass" of the PR menu and the armed merge card: arm, cancel, and "Ask Yak to address it". None of
+ * "Merge when ready" of the PR menu and the armed merge card: arm, cancel, and "Ask Yak to address it". None of
  * them calls GitHub; the check runs in a queued job as the person who armed the merge.
  */
 class ArmedMergeController extends Controller
