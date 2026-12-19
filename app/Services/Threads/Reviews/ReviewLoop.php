@@ -365,8 +365,11 @@ class ReviewLoop
 
         $isPersonsTurn = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->whereNotNull('author_user_id')->exists();
 
+        // A message that the thread resumes after a usage limit is no Continue either.
+        $limited = ThreadRepository::query()->where('thread_id', $thread->id)->where('review_stopped_for', 'usage_limit')->pluck('pull_request_url')->all();
+
         foreach ($urls as $url) {
-            $isPersonsTurn && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
+            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
         }
     }
 
@@ -379,6 +382,7 @@ class ReviewLoop
         }
 
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $this->liftSettledStop($row);
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
@@ -400,6 +404,19 @@ class ReviewLoop
             'review' => $this->startReviewOf($row),
             default => null,
         };
+    }
+
+    /**
+     * A review of the head that leaves nothing to fix ends a stop: there is nothing left for a person to do.
+     */
+    private function liftSettledStop(ThreadRepository $row): void
+    {
+        if ($row->review_stopped_for === null || $this->hasFailedReview((string) $row->pull_request_url)
+            || $this->lastReview((string) $row->pull_request_url)?->commit_sha_reviewed !== $row->pull_request_head_sha || $this->itemsToFix($row) !== []) {
+            return;
+        }
+
+        $row->forceFill(['review_stopped_for' => null, 'review_notified_for' => null])->save();
     }
 
     private function startFix(ThreadRepository $row, ?Thread $thread): ?string

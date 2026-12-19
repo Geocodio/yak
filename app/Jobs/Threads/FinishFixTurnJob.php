@@ -17,6 +17,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\ThreadReviews;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -93,6 +94,11 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         // Without a push nothing was fixed, whatever the plan says. An item that waits on a question is the person's.
         $hasOpenItems = $items->whereIn('status', ['queued', 'fixing', 'fixed'])->isNotEmpty();
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
+
+        if (! $hasPushed && $hasOpenItems && ReviewFixTurn::wasAskedToFinish($run)) {
+            // The loop takes the items up again after the person's message.
+            return;
+        }
 
         if (! $hasPushed && $hasOpenItems) {
             $row->forceFill(['review_stopped_for' => 'no_push'])->save();

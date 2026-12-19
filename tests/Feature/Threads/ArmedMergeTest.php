@@ -584,3 +584,14 @@ it('waits while only a question is open, and while new commits wait for their re
         $world['row']->forceFill(['pull_request_head_moved_at' => now()])->saveQuietly();
     }],
 ]);
+
+it('goes on waiting to tell the person after a comment and a new head', function () {
+    [$world, $armed] = armedMergeWithFixes();
+    $armed->update(['tells_only' => true]);
+    Http::fake([
+        ...armedMergeCommits(['abc123def', 'eee111000', 'fff999000']),
+        'api.github.com/graphql' => Http::response(armedMergePullRequest(['headRefOid' => 'fff999000'], [armedMergeCheck('tests')], [['createdAt' => now()->addMinute()->toIso8601String(), 'author' => ['login' => 'priya'], 'url' => 'https://github.com/c', 'bodyText' => 'Nice']])),
+    ]);
+
+    expect(runArmedCheck($armed))->state->toBe('cancelled')->reason->toBe('ready');
+});

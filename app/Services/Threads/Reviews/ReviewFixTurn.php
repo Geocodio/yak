@@ -58,7 +58,7 @@ class ReviewFixTurn
 
         $number = (int) $row->pull_request_number;
         $url = (string) $row->pull_request_url;
-        $isClean = ! $row->pull_request_opened_by_yak && $this->isClean($thread, $row, $headSha);
+        $isClean = $this->isClean($thread, $row, $headSha);
         $latestBefore = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
         $keys = array_column($items, 'key');
         $requests = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->orderBy('id')->get();
@@ -149,12 +149,25 @@ class ReviewFixTurn
     }
 
     /**
+     * Whether the turn was asked to end early for a person's message, so items it left open are no failure.
+     */
+    public static function wasAskedToFinish(TaskRun $run): bool
+    {
+        return Cache::has(self::noteKey($run));
+    }
+
+    private static function noteKey(TaskRun $run): string
+    {
+        return "review-fix-note:{$run->id}";
+    }
+
+    /**
      * A person wrote while the fix turn runs: the turn gets one note to finish the item it is on, push and end. The
      * person's message is its own turn after it.
      */
     public function askToFinish(Thread $thread, TaskRun $run): void
     {
-        if (! Cache::add("review-fix-note:{$run->id}", true, 6 * 3600)) {
+        if (! Cache::add(self::noteKey($run), true, 6 * 3600)) {
             return;
         }
 

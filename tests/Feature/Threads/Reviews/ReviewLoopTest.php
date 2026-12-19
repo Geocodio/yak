@@ -8,6 +8,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ReviewStatusData;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
@@ -395,3 +396,23 @@ it('starts the count again for a teammate and leaves the stop of a person', func
 
     expect(($this->row)())->review_rounds->toBeNull()->review_stopped_for->toBe($left);
 })->with([['rounds', null], ['person', 'person']]);
+
+it('lifts a stop once a review of the head leaves nothing to fix', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'failed']);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBe('failed');
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBeNull();
+});
+
+it('keeps the stop of the usage limit when the thread resumes a message of a person', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'usage_limit']);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Rename it', 'author_user_id' => $this->jane->id]);
+
+    ($this->loop)()->afterTurn($this->thread->refresh(), $run);
+
+    expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
+});

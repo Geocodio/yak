@@ -264,8 +264,8 @@ it('stores no pushed commits when another turn started since, or the sandbox hel
     'other work' => [fn ($test) => ($test->row)()->update(['review_fix_is_clean' => false])],
 ]);
 
-it('knows at the start whether the sandbox holds only what GitHub has', function (string $output, bool $isClean): void {
-    ($this->row)()->update(['pull_request_opened_by_yak' => false, 'review_fix_run_id' => null, 'review_fix_is_clean' => null]);
+it('knows at the start whether the sandbox holds only what GitHub has', function (string $output, bool $isClean, bool $isOpenedByYak): void {
+    ($this->row)()->update(['pull_request_opened_by_yak' => $isOpenedByYak, 'review_fix_run_id' => null, 'review_fix_is_clean' => null]);
     $this->run->update(['turn_state' => TurnState::Completed]);
     $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
     $this->mock(SandboxManager::class)->shouldReceive('exec')->once()->andReturn(new FakeProcessResult(output: $output));
@@ -276,7 +276,7 @@ it('knows at the start whether the sandbox holds only what GitHub has', function
     'clean' => [FIX_BEFORE . "\n", true],
     'uncommitted work' => [FIX_BEFORE . "\n M app/Exports/UsageCsv.php\n", false],
     'an unpushed commit' => [FIX_AFTER . "\n", false],
-]);
+])->with(['opened by a person' => [false], 'opened by Yak' => [true]]);
 
 /** A card with one answered step, sent while the fix turn of the scenario runs. */
 /** @param array<string, mixed> $answer */
@@ -500,3 +500,21 @@ it('finishes a fix turn that was stopped at once', function (TurnState $state): 
 
     Queue::assertPushed(FinishFixTurnJob::class, fn (FinishFixTurnJob $job): bool => $job->taskRunId === $this->run->id);
 })->with([TurnState::Interrupted, TurnState::StoppedByGuard]);
+
+it('keeps a pressed revert on the plan when a teammate writes during the turn', function (): void {
+    $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    $revert = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$settled->id}", 'request' => 'revert', 'status' => 'queued']);
+
+    app(ReviewAddressItems::class)->syncPlan($this->thread, $this->run, [], [$this->url]);
+
+    expect($revert->refresh()->status)->toBe('queued')->and($this->item->refresh()->status)->toBe('withdrawn');
+});
+
+it('does not stop when the turn ended early for a person\'s message', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    app(ReviewFixTurn::class)->askToFinish($this->thread->refresh(), $this->run);
+
+    endFixTurn($this);
+
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull();
+});
