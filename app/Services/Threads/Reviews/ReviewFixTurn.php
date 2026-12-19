@@ -13,7 +13,9 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
 use Throwable;
@@ -33,6 +35,8 @@ class ReviewFixTurn
     public function __construct(
         private readonly ThreadTurns $turns,
         private readonly ReviewAddressItems $items,
+        private readonly ThreadSandbox $sandbox,
+        private readonly SandboxManager $sandboxes,
     ) {}
 
     /**
@@ -53,6 +57,7 @@ class ReviewFixTurn
 
         $number = (int) $row->pull_request_number;
         $url = (string) $row->pull_request_url;
+        $isClean = ! $row->pull_request_opened_by_yak && $this->isClean($thread, $row, $headSha);
         $latestBefore = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
         $prompt = view('prompts.review-fix', [
             'number' => $number,
@@ -85,7 +90,7 @@ class ReviewFixTurn
         }
 
         try {
-            $row->forceFill(['review_fix_run_id' => $run->id, 'review_fix_base_sha' => $headSha])->save();
+            $row->forceFill(['review_fix_run_id' => $run->id, 'review_fix_base_sha' => $headSha, 'review_fix_is_clean' => $isClean])->save();
             // What people pressed joins the turn; the plan then holds the open items beside it.
             ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->update(['task_run_id' => $run->id]);
             $this->items->syncPlan($thread, $run, $items, []);
@@ -94,6 +99,27 @@ class ReviewFixTurn
         }
 
         return $run;
+    }
+
+    /**
+     * Whether the sandbox holds exactly the commit GitHub has, with nothing uncommitted. Work an earlier turn left
+     * behind would go out with the fixes, and an approval by Yak must never cover it. False when it cannot be read.
+     */
+    private function isClean(Thread $thread, ThreadRepository $row, string $headSha): bool
+    {
+        try {
+            if (! $this->sandbox->ensureAwake($thread)->ready) {
+                return false;
+            }
+
+            $result = $this->sandboxes->exec($thread->refresh(), ['bash', '-lc', 'cd ' . escapeshellarg((string) $row->sandbox_path) . ' && git rev-parse HEAD && git status --porcelain'], timeout: 60);
+
+            return $result->successful() && trim($result->output()) === $headSha;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
     }
 
     /**

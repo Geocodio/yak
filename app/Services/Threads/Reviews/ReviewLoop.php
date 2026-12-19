@@ -69,7 +69,7 @@ class ReviewLoop
     public function advance(string $prUrl): ?string
     {
         try {
-            return Cache::lock("review-loop:{$prUrl}", 120)->block(5, fn (): ?string => $this->advanceLocked($prUrl));
+            return Cache::lock("review-loop:{$prUrl}", 600)->block(5, fn (): ?string => $this->advanceLocked($prUrl));
         } catch (LockTimeoutException) {
             return null;
         }

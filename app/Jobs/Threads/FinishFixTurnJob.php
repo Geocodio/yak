@@ -116,8 +116,8 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
     /**
      * The commits between the head before and after the turn, read from GitHub. Null when anything is uncertain: no
-     * base, a person spoke in the turn, the list is cut short, or a commit is older than the turn: one an earlier
-     * request left unpushed. An approval depends on it.
+     * base, the sandbox held other work at the start, a person spoke in the turn, another turn started since, the list
+     * is cut short, or a commit is older than the turn. An approval depends on it.
      *
      * @return list<string>|null
      */
@@ -126,7 +126,10 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         $didPersonSpeak = ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereNotNull('author_user_id')->exists()
             || ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->where('source', '!=', 'system')->exists();
 
-        if ($base === null || $didPersonSpeak) {
+        // The head was read before this, so another turn that pushed into the range exists by now.
+        $hasLaterTurn = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '>', $run->id)->exists();
+
+        if ($base === null || $didPersonSpeak || $hasLaterTurn || $run->finished_at === null || $row->review_fix_is_clean !== true) {
             return null;
         }
 

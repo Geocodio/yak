@@ -58,6 +58,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $review_acted_at when a person last acted on the loop
  * @property int|null $review_fix_run_id the fix turn that runs, or ended and is not finished by the server yet
  * @property string|null $review_fix_base_sha the head the latest fix turn started from
+ * @property bool|null $review_fix_is_clean whether the sandbox held that head and nothing else when the turn started
  * @property int $ci_retry_count
  * @property string|null $last_refresh_commit
  * @property string|null $setup_output
@@ -146,6 +147,7 @@ class ThreadRepository extends Model
             'pull_request_closed_at' => 'datetime',
             'pull_request_head_moved_at' => 'immutable_datetime',
             'review_acted_at' => 'immutable_datetime',
+            'review_fix_is_clean' => 'boolean',
             'pull_request_is_draft' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',

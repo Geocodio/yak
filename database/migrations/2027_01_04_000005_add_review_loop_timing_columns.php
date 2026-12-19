@@ -17,13 +17,14 @@ return new class extends Migration
             $table->timestamp('review_acted_at')->nullable();
             $table->unsignedBigInteger('review_fix_run_id')->nullable();
             $table->string('review_fix_base_sha', 64)->nullable();
+            $table->boolean('review_fix_is_clean')->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::table('thread_repositories', function (Blueprint $table) {
-            $table->dropColumn(['pull_request_head_moved_at', 'review_acted_at', 'review_fix_run_id', 'review_fix_base_sha']);
+            $table->dropColumn(['pull_request_head_moved_at', 'review_acted_at', 'review_fix_run_id', 'review_fix_base_sha', 'review_fix_is_clean']);
         });
     }
 };

@@ -25,6 +25,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ReviewFindings\ReviewFindingRecorder;
 use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
@@ -34,6 +35,7 @@ use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Http\Client\Request;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -57,6 +59,7 @@ beforeEach(function (): void {
     app(ReviewLoop::class)->advance($this->url);
     $this->run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
     $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
+    ($this->row)()->update(['review_fix_is_clean' => true]);
     $this->item = ReviewAddressItem::query()->where('task_run_id', $this->run->id)->sole();
 });
 
@@ -73,7 +76,7 @@ function fakeGitHubAfterFixTurn(array $pullRequest = [], int $aheadBy = 1, ?stri
 
 function endFixTurn(object $test, TurnState $state = TurnState::Completed, array $attributes = []): void
 {
-    $test->run->update(['turn_state' => $state, ...$attributes]);
+    $test->run->update(['turn_state' => $state, 'finished_at' => now(), ...$attributes]);
     (new FinishFixTurnJob($test->run->id))->handle(app(AppService::class), app(ReviewAddressRounds::class), app(ThreadReviews::class));
 }
 
@@ -229,3 +232,30 @@ it('treats a reply as public by the repository it goes to, also when the thread 
     expect(ReviewReplyBody::isLimited($this->thread, 'acme/app'))->toBeTrue()
         ->and(ReviewReplyBody::isLimited($this->thread, 'acme/unknown'))->toBeTrue();
 });
+
+it('stores no pushed commits when another turn started since, or the sandbox held other work', function (Closure $change): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    $change($this);
+
+    endFixTurn($this);
+
+    expect(ReviewAddressRound::query()->sole()->pushed_shas)->toBeNull();
+})->with([
+    'another turn' => [fn ($test) => TaskRun::factory()->create(['thread_id' => $test->thread->id])],
+    'other work' => [fn ($test) => ($test->row)()->update(['review_fix_is_clean' => false])],
+]);
+
+it('knows at the start whether the sandbox holds only what GitHub has', function (string $output, bool $isClean): void {
+    ($this->row)()->update(['pull_request_opened_by_yak' => false, 'review_fix_run_id' => null, 'review_fix_is_clean' => null]);
+    $this->run->update(['turn_state' => TurnState::Completed]);
+    $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->once()->andReturn(new FakeProcessResult(output: $output));
+
+    expect(app(ReviewLoop::class)->advance($this->url))->toBe('fix')
+        ->and(($this->row)()->review_fix_is_clean)->toBe($isClean);
+})->with([
+    'clean' => [FIX_BEFORE . "\n", true],
+    'uncommitted work' => [FIX_BEFORE . "\n M app/Exports/UsageCsv.php\n", false],
+    'an unpushed commit' => [FIX_AFTER . "\n", false],
+]);
