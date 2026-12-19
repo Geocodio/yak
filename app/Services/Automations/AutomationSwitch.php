@@ -29,6 +29,7 @@ class AutomationSwitch
         private readonly ConnectionToolKind $toolKind,
         private readonly AutomationAccess $automationAccess,
         private readonly ClaudeAccountResolver $accounts,
+        private readonly AutomationVersions $versions,
     ) {}
 
     /**
@@ -54,7 +55,11 @@ class AutomationSwitch
             $locked->forceFill(['allowed_writes' => $allowedWrites, 'timezone' => $locked->timezone ?? $timezone ?? config('app.timezone'), 'is_private' => $isPrivate ?? $locked->is_private]);
             $this->settleWhoItIsFor($locked, $actor);
 
-            return $this->turnOnLocked($locked, $actor);
+            $token = $this->turnOnLocked($locked, $actor);
+            $this->versions->snapshot($locked, $actor);
+            $locked->forceFill(['consented_version_id' => $locked->current_version_id])->save();
+
+            return $token;
         });
         $this->bump($automation);
 

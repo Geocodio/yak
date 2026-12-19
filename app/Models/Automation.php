@@ -8,6 +8,7 @@ use App\Enums\BuiltInAutomation;
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
 use App\Models\Concerns\HasPublicId;
+use App\Services\Automations\AutomationVersions;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use Carbon\CarbonImmutable;
 use Database\Factories\AutomationFactory;
@@ -103,12 +104,12 @@ class Automation extends Model
     }
 
     /**
-     * What a card shows of the automation, as one short key. A person agrees to exactly what they saw, so a click that
-     * sends an older key is refused.
+     * What a card shows of the automation, as one short key: the card hash of its current version. A person agrees to
+     * exactly what they saw, so a click that sends an older key is refused.
      */
     public function revision(): string
     {
-        return sha1((string) json_encode($this->only(['name', 'prompt', 'trigger', 'schedule', 'timezone', 'check', 'repository', 'claude_account_id', 'model', 'effort', 'tell_user_ids', 'daily_limit', 'allowed_writes', 'is_private'])));
+        return app(AutomationVersions::class)->cardHash($this);
     }
 
     /**
@@ -211,10 +212,11 @@ class Automation extends Model
 
     /**
      * What the person who turned the automation on agreed to. A change of any of these by somebody else switches it off.
+     * Loosening of the other limits does too: see {@see AutomationVersions::LOOSENING_COLUMNS}.
      *
      * @var list<string>
      */
-    public const CONSENT_COLUMNS = ['prompt', 'repository', 'claude_account_id', 'check', 'trigger', 'allowed_writes'];
+    public const CONSENT_COLUMNS = ['prompt', 'repository', 'claude_account_id', 'check', 'trigger'];
 
     /**
      * @return BelongsTo<User, $this>

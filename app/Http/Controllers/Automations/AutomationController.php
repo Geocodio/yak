@@ -7,6 +7,7 @@ use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureNotDesktopSession;
+use App\Http\Requests\Automations\StoreAutomationRequest;
 use App\Http\Requests\Automations\UpdateAutomationRequest;
 use App\Http\Resources\AutomationRowData;
 use App\Models\Automation;
@@ -16,67 +17,48 @@ use App\Services\Automations\AutomationDraft;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
+use App\Services\Automations\AutomationVersions;
 use App\Services\Threads\ThreadAccess;
-use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class AutomationController extends Controller
 {
     public function __construct(private readonly AutomationAccess $access) {}
 
-    public function store(Request $request, AutomationDraft $draft): RedirectResponse
+    public function store(StoreAutomationRequest $request, AutomationDraft $draft, AutomationVersions $versions): RedirectResponse
     {
         $user = $this->user($request);
-        $validated = $request->validate([
-            'text' => ['required', 'string', 'max:2000'],
-            'repository' => ['nullable', 'string', Rule::exists('repositories', 'slug')->where('is_active', true)->where('is_workspace', false)],
-            'claude_account_id' => ['nullable', 'integer', Rule::exists('claude_accounts', 'id')->where(fn (Builder $accounts): Builder => $accounts->whereNull('owner_user_id')->when($request->boolean('is_private', true), fn (Builder $query): Builder => $query->orWhere('owner_user_id', $user->id)))],
-            'is_private' => ['sometimes', 'boolean'],
-            'timezone' => ['nullable', 'string', 'max:100'],
-            'model' => ['nullable', 'string', 'max:100'],
-            'effort' => ['nullable', 'string', 'max:20'],
-        ]);
-        $automation = $draft->fromText($user, $validated['text'], Arr::except($validated, 'text'));
+        $columns = $request->columns();
 
-        return redirect()->route('automations.index')->with('draftId', $automation->public_id);
+        if (isset($columns['text'])) {
+            $automation = $draft->fromText($user, $columns['text'], Arr::except($columns, 'text'));
+
+            return redirect()->route('automations.index')->with('draftId', $automation->public_id);
+        }
+
+        $automation = Automation::query()->create([
+            'trigger' => AutomationTrigger::Time,
+            'timezone' => config('app.timezone'),
+            'is_private' => true,
+            'tell_user_ids' => [$user->id],
+            'allowed_writes' => [],
+            'created_by_user_id' => $user->id,
+            'name' => '',
+            'prompt' => '',
+        ]);
+        $versions->save($automation, $columns, $user, 'Created');
+
+        return redirect()->route('automations.show', $automation);
     }
 
-    public function update(UpdateAutomationRequest $request, Automation $automation, AutomationSwitch $switch, AutomationSchedule $schedule): RedirectResponse
+    public function update(UpdateAutomationRequest $request, Automation $automation, AutomationVersions $versions): RedirectResponse
     {
-        // Under the lock, so a change never lands on an automation that another person turned on a moment ago.
-        DB::transaction(function () use ($request, $automation, $switch, $schedule): void {
-            $automation = Automation::query()->lockForUpdate()->findOrFail($automation->id);
-            abort_unless($this->access->canChange($automation, $this->user($request)), 403);
-            $automation->fill($request->columns());
-            $switch->settleWhoItIsFor($automation, $this->user($request));
-
-            // An address that was made for the Call trigger stops working when the trigger goes, and does not come back with it.
-            if ($automation->trigger !== AutomationTrigger::Call) {
-                $automation->call_token_hash = null;
-            }
-
-            // Somebody else changing what it does withdraws the consent of the person it acts for: it stays off until a person turns it on again.
-            if ($automation->is_active && $automation->created_by_user_id !== $this->user($request)->id && $automation->isDirty(Automation::CONSENT_COLUMNS)) {
-                $automation->forceFill(['is_active' => false, 'next_run_at' => null]);
-            }
-
-            if ($automation->is_active) {
-                $creator = $automation->createdBy ?? $this->user($request);
-                $switch->assertReady($automation, $creator);
-
-                if ($automation->trigger === AutomationTrigger::Time) {
-                    $automation->next_run_at = $schedule->next($automation, CarbonImmutable::now());
-                }
-            }
-
-            $automation->save();
-        });
+        abort_unless($this->access->canChange($automation, $this->user($request)), 403);
+        $versions->save($automation, $request->columns(), $this->user($request));
 
         return redirect()->route('automations.index');
     }
