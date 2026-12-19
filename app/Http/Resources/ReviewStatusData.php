@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\ReviewFailureKind;
 use App\Models\PrReviewFinding;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
@@ -70,7 +69,6 @@ final class ReviewStatusData
         $counts = self::counts($row, $review, $items);
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
-        $isUsageLimit = ($review['failure']['kind'] ?? null) === ReviewFailureKind::UsageLimit->value;
         $reason = $next['reason'];
         $make = fn (string $key, ?string $at = null, ?string $why = null) => self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
 
@@ -113,8 +111,9 @@ final class ReviewStatusData
             return $make('fixing');
         }
 
-        if ($review['state'] === 'failed' || ($review['state'] === 'deep_failed' && $isUsageLimit)) {
-            return $make($isUsageLimit ? 'paused' : 'failed', $isUsageLimit ? $resetsAt : null);
+        // A stop was handled above, so there is nothing to continue: a failed review can only be asked for again.
+        if ($review['state'] === 'failed') {
+            return $make('failed');
         }
 
         return self::settled($row, $review, $counts, $next['at']?->toIso8601String());

@@ -8,6 +8,7 @@ use App\Enums\ToolSource;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
 use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
+use App\Http\Resources\ReviewStatusData;
 use App\Jobs\ProcessWebhookJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\CheckArmedMergeJob;
@@ -594,4 +595,15 @@ it('goes on waiting to tell the person after a comment and a new head', function
     ]);
 
     expect(runArmedCheck($armed))->state->toBe('cancelled')->reason->toBe('ready');
+});
+
+it('tells the person when no review of the pull request will come', function () {
+    $world = armedMergeWorld();
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
+    Http::fake(['api.github.com/graphql' => Http::response(armedMergePullRequest([], [armedMergeCheck('tests')]))]);
+    $armed = armIt($world);
+    $armed->update(['tells_only' => true]);
+
+    expect(ReviewStatusData::for($world['row']->refresh())['key'])->toBe('not_reviewed')
+        ->and(runArmedCheck($armed))->state->toBe('cancelled')->reason->toBe('ready');
 });

@@ -32,6 +32,9 @@ class SweepReviewLoops extends Command
     /** The after-turn work of a fix turn has its own time limit; past it, the job that finishes the turn was lost. */
     private const FINISH_MINUTES = 35;
 
+    /** A release must not ask GitHub about every pull request in the same minute. */
+    private const SYNCS_PER_SWEEP = 3;
+
     private const BACKLOG_KEY = 'review-loops:backlog';
 
     /** How long a backlog pull request gets to start before the next one does. */
@@ -120,8 +123,11 @@ class SweepReviewLoops extends Command
         $unknown = PrTeammateReview::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url')
             ->merge(PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url'))->unique();
 
+        $left = self::SYNCS_PER_SWEEP;
+
         foreach ($rows->whereIn('pull_request_url', $unknown) as $row) {
-            if (Cache::add("review-loops:teammates:{$row->id}", true, now()->addHour())) {
+            if ($left > 0 && Cache::add("review-loops:teammates:{$row->id}", true, now()->addHour())) {
+                $left--;
                 SyncPullRequestReviewThreadsJob::dispatch(Repository::githubNameFor($row->repo), (int) $row->pull_request_number);
             }
         }

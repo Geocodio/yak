@@ -460,6 +460,7 @@ it('stores no pushed commits when a person may have steered the turn or a commit
 })->with([
     'a thread comment came along' => [fn ($test) => ThreadComment::factory()->create(['thread_id' => $test->thread->id, 'delivered_task_run_id' => $test->run->id])],
     'a note came along' => [fn ($test) => ThreadTurnMessage::query()->create(['task_run_id' => $test->run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => 'sent', 'text' => 'Also rename it', 'pending_steering_message_id' => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Also rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])->id])],
+    'a prompt that is not Yak\'s own' => [fn ($test) => ThreadTurnMessage::query()->where('task_run_id', $test->run->id)->where('kind', TurnMessageKind::Prompt)->update(['source' => 'slack'])],
     'an older commit' => [fn ($test) => null, '2020-01-01T00:00:00Z'],
 ]);
 
@@ -517,4 +518,29 @@ it('does not stop when the turn ended early for a person\'s message', function (
     endFixTurn($this);
 
     expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull();
+});
+
+it('gives back what a person pressed when the turn ended before it got to it', function (Closure $end): void {
+    $settled = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    $revert = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$settled->id}", 'request' => 'revert', 'status' => 'queued']);
+
+    $end($this);
+
+    expect($revert->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+})->with([
+    'for a message' => [function ($test): void {
+        app(ReviewFixTurn::class)->askToFinish($test->thread->refresh(), $test->run);
+        endFixTurn($test);
+    }],
+    'stopped' => [fn ($test) => endFixTurn($test, TurnState::Interrupted)],
+]);
+
+it('keeps the other options of a choice a person switched', function (): void {
+    $options = fn (string ...$labels): array => array_map(fn (string $label): array => ['label' => $label, 'description' => "About {$label}"], $labels);
+    $this->run->update(['turn_state' => TurnState::Running]);
+    $this->item->update(['choice' => ['label' => 'Stream', 'reason' => 'Less memory', 'options' => $options('Chunk', 'Queue')]]);
+
+    $item = app(ReviewAddressItems::class)->mark($this->thread, $this->item->item_key, 'fixed', FIX_AFTER, null, false, ['label' => 'Chunk']);
+
+    expect($item->choice['label'])->toBe('Chunk')->and(array_column($item->choice['options'], 'label'))->toBe(['Stream', 'Queue']);
 });

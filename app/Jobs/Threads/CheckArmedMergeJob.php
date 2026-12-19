@@ -135,9 +135,9 @@ class CheckArmedMergeJob implements ShouldQueue
 
         // Yak still works on the review, or a person must answer or act: the merge waits for it. Where Yak reviews
         // nothing, a person who only wants to be told waits for the checks alone.
-        $settled = ['ready', 'reviewed', ...($armed->tells_only ? ['off', 'skipped'] : [])];
+        $isUnreviewed = $reviewStatus !== null && $reviewStatus['at'] === null && in_array($reviewStatus['key'], ['off', 'skipped', 'not_reviewed', 'unreviewed_commits'], true);
 
-        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], $settled, true)) {
+        if ($reviewStatus !== null && ! in_array($reviewStatus['key'], ['ready', 'reviewed'], true) && ! ($armed->tells_only && $isUnreviewed)) {
             return;
         }
 

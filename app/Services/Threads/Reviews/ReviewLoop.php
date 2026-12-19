@@ -601,7 +601,9 @@ class ReviewLoop
             return [];
         }
 
-        $left = ReviewAddressItem::query()->where('pr_url', $url)->where(fn ($query) => $query
+        // The last word on an item counts: an older row must not hide a finding that is open again.
+        $latest = ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)');
+        $left = ReviewAddressItem::query()->whereIn('id', $latest)->where(fn ($query) => $query
             ->whereNotNull('taken_off_by_user_id')
             ->orWhere(fn ($settled) => $settled->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', self::SETTLED_FINDING))
             ->orWhereIn('status', ['skipped', 'held']))->pluck('item_key')->all();

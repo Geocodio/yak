@@ -416,3 +416,11 @@ it('keeps the stop of the usage limit when the thread resumes a message of a per
 
     expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
 });
+
+it('takes up a finding that is open again although an older row held it', function (): void {
+    foreach (['held', 'fixed'] as $status) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'finished_at' => now()])->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}", 'status' => $status]);
+    }
+
+    expect(array_column(($this->loop)()->itemsToFix(($this->row)()), 'key'))->toBe(["finding:{$this->finding->id}"]);
+});

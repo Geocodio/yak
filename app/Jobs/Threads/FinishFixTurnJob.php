@@ -58,10 +58,24 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         foreach (ThreadRepository::query()->where('thread_id', $thread->id)->where('review_fix_run_id', $run->id)->get() as $row) {
+            $this->releasePresses($run, $row);
             $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row);
             ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
             AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
         }
+    }
+
+    /**
+     * A turn that ended before it got to what a person pressed gives it back, so the next fix turn takes it up.
+     */
+    private function releasePresses(TaskRun $run, ThreadRepository $row): void
+    {
+        if ($run->turn_state === TurnState::Completed && ! $run->endedInError() && ! ReviewFixTurn::wasAskedToFinish($run)) {
+            return;
+        }
+
+        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
+            ->whereIn('status', ['queued', 'fixing'])->update(['task_run_id' => null, 'status' => 'queued']);
     }
 
     private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): void
