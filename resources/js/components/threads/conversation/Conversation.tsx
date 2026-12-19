@@ -65,7 +65,8 @@ import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { AddressPlanLine, AddressRoundLine, ReviewEventLine } from './ReviewEventLine';
-import { ReviewResultCard } from './ReviewResultCard';
+import { ReviewResultCard } from './review/ReviewResultCard';
+import { useReviewCards } from './review/useReviewCards';
 import { SideSwitchDivider } from './SideSwitchDivider';
 import { CompactionDivider } from './CompactionDivider';
 import { switchPosition } from './switchPosition';
@@ -477,6 +478,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
     const threadReviews = useThreadReviews();
+    const reviewCards = useReviewCards(threadReviews);
     const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status }))), [messages, reviewEvents, reviewAddress, threadReviews]);
     const toldByTurns = new Set([...reviewTurns.values()].flatMap((turn) => turn.claims));
 
@@ -516,9 +518,12 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                     return <AddressPlanLine key={event.key} plan={event.plan} />;
                 case 'address_round':
                     return <AddressRoundLine key={event.key} round={event.round} />;
-                case 'review_posted':
-                    // A clean review keeps its LGTM card; every other review is one line of history.
-                    return event.findings.length === 0 && event.totalFindings === 0 ? <ReviewResultCard key={event.key} event={event} /> : <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
+                case 'review_posted': {
+                    // The newest clean review is a card; every other review is one line of history.
+                    const card = reviewCards.get(event.key);
+
+                    return card === undefined ? <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
+                }
                 default:
                     return <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
             }

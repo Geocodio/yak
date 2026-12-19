@@ -161,6 +161,14 @@ it('says ready when nothing is open and everything is in, and reviewed with the 
     expect(($this->status)()['blockers'])->toBe([['kind' => 'approval', 'name' => null]]);
 });
 
+it('stays reviewed while CI runs, and names CI after what a person must fix', function (): void {
+    ($this->row)()->update(['ci_status' => 'running']);
+    expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'blockers' => [['kind' => 'checks_running', 'name' => null]]]);
+
+    ($this->row)()->update(['pull_request_mergeable_state' => 'dirty']);
+    expect(array_column(($this->status)()['blockers'], 'kind'))->toBe(['conflict', 'checks_running']);
+});
+
 it('stays reviewed with a teammate blocker while a teammate has not answered', function (): void {
     ($this->row)()->update(['ci_status' => 'passing', 'pull_request_requested_reviewers' => ['priya']]);
 

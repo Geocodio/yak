@@ -51,7 +51,7 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
  * The one button of a status, the same on the bar and in the Review tab. A press shows at once that it was taken, and a
  * refusal hands its reason to `onRefusal`.
  */
-export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, testId, className }: { threadId: string; view: ReviewView; isPrimary: boolean; onSelect: (key: string) => void; onRefusal: (reason: string | null) => void; testId: string; className?: string }) {
+export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, testId, className, mergeLabel }: { threadId: string; view: ReviewView; isPrimary: boolean; onSelect: (key: string) => void; onRefusal: (reason: string | null) => void; testId: string; className?: string; /** A short label where the button has little room; its full name stays for a screen reader. */ mergeLabel?: string }) {
     const now = useNow(view.status.key === 'paused');
     const loop = useLoopAction(threadId);
     const flow = usePullRequestFlow();
@@ -97,7 +97,7 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
             const shape = cn('inline-flex h-8 cursor-pointer items-center justify-center rounded-control border px-3 text-[13px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', style, className);
 
             return menuId === null ? (
-                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId}>Merge on GitHub</a>
+                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId} aria-label={mergeLabel === undefined ? undefined : 'Merge on GitHub'}>{mergeLabel ?? 'Merge on GitHub'}</a>
             ) : (
                 <button type="button" onClick={() => flow.setOpenMenu(menuId)} className={shape} data-testid={testId}>Merge</button>
             );
