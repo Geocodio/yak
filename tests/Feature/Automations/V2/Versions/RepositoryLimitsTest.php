@@ -1,8 +1,13 @@
 <?php
 
+use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
+use App\Services\Automations\AutomationRunner;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
@@ -25,4 +30,17 @@ it('keeps a limit for a repository the automation runs in', function (): void {
         ->assertSessionHasNoErrors();
 
     expect($this->automation->fresh()->guardrails['repositories'])->toBe(['acme/app' => ['runs_per_day' => 2]]);
+});
+
+it('holds a repository to its own runs a day, and the others to the automation', function (): void {
+    $this->automation->update(['is_active' => true, 'is_draft' => false, 'daily_limit' => 4, 'repositories' => ['acme/app', 'acme/api'], 'guardrails' => ['repositories' => ['acme/app' => ['runs_per_day' => 1]]]]);
+
+    foreach (['acme/app', 'acme/api'] as $repository) {
+        AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => $repository, 'state' => AutomationRunState::Result, 'thread_id' => Thread::factory()->create()->id, 'finished_at' => now()]);
+    }
+
+    $runner = app(AutomationRunner::class);
+
+    expect($runner->skipReason($this->automation->fresh(), AutomationRunReason::Time, 'acme/app'))->toBe('The limit of 1 runs a day is used.')
+        ->and($runner->skipReason($this->automation->fresh(), AutomationRunReason::Time, 'acme/api'))->toBeNull();
 });

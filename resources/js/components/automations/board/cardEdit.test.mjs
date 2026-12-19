@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GUARDRAIL_ROWS, cardDiff, changesOf, clampLimit, isRowCustomized, payloadOf, resetRows, withGuardrail } from './cardEdit.ts';
+import { GUARDRAIL_ROWS, cardDiff, changesOf, clampLimit, isRowCustomized, payloadOf, resetRows, withGuardrail, withRepositoryLimit } from './cardEdit.ts';
 
 const card = { prompt: 'Find it.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', eventTrigger: null, repositoryMode: 'one', repositories: ['acme/app'], repositoryNotes: {}, startMode: 'draft', outcomes: {}, steps: [], tell: [{ id: 3, name: 'Jane Cooper' }], allowedWrites: [], dailyLimit: 4 };
-const guardrails = { values: { open_at_once: 6, merge_rate_closed: 3, merge_rate_window: 5 }, defaults: { open_at_once: 5, merge_rate_closed: 3, merge_rate_window: 5, same_work_days: 30 }, ceilings: { open_at_once: 15 }, overrides: { open_at_once: 6 }, customized: ['open_at_once'], prBudgets: {} };
+const guardrails = { values: { open_at_once: 6, merge_rate_closed: 3, merge_rate_window: 5 }, defaults: { open_at_once: 5, merge_rate_closed: 3, merge_rate_window: 5, same_work_days: 30 }, ceilings: { open_at_once: 15 }, overrides: { open_at_once: 6 }, repositoryLimits: { 'acme/app': { runs_per_day: 2 } }, customized: ['open_at_once'], prBudgets: {} };
 
 test('only what differs from the saved card is sent', () => {
     const changes = changesOf(card, guardrails, { prompt: 'Find it.', startMode: 'by_itself', tellUserIds: [3], dailyLimit: 6 });
@@ -61,4 +61,23 @@ test('a suggestion reads as one line, with a single value unwrapped', () => {
     assert.equal(suggestionLine('start_mode', 'draft', 'by_itself'), 'Starting threads: draft to by_itself');
     assert.equal(suggestionLine('open_at_once', null, 8), 'Open at once: none to 8');
     assert.equal(suggestionLine('allowed_writes', [], ['github.add_label']), 'May change: none to github.add_label');
+});
+
+test('a change to one repository limit sends all guardrails, so none is lost', () => {
+    const changes = changesOf(card, guardrails, { repositoryLimits: { 'acme/app': { runs_per_day: 2, open_at_once: 1 } } });
+    assert.deepEqual(payloadOf(changes), { guardrails: { open_at_once: 6, repositories: { 'acme/app': { runs_per_day: 2, open_at_once: 1 } } } });
+});
+
+test('a change to a team limit keeps the limits of each repository', () => {
+    const changes = changesOf(card, guardrails, { guardrails: { open_at_once: 7 } });
+    assert.deepEqual(payloadOf(changes), { guardrails: { open_at_once: 7, repositories: { 'acme/app': { runs_per_day: 2 } } } });
+});
+
+test('an emptied repository limit follows the automation again', () => {
+    assert.deepEqual(withRepositoryLimit({ 'acme/app': { runs_per_day: 2 } }, 'acme/app', 'runs_per_day', null), {});
+    assert.deepEqual(withRepositoryLimit({}, 'acme/api', 'open_at_once', 3), { 'acme/api': { open_at_once: 3 } });
+});
+
+test('limits per repository sent as an empty list read as none, and clearing them is no change', () => {
+    assert.deepEqual(changesOf(card, { ...guardrails, repositoryLimits: [] }, { repositoryLimits: {} }), {});
 });

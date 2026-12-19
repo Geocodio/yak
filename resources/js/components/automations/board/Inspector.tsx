@@ -1,14 +1,14 @@
 import { Button, Checkbox, Select, Textarea, TextInput, cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { ChevronRight, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Segmented } from '@/components/connections/Segmented';
 import { index as automationsIndex } from '@/routes/automations';
 import type { AutomationSchedule } from '@/types/automations';
 import type { AutomationBoardProps, GuardrailValue, OutcomeMode, RepositoryMode, StartMode } from '@/types/automationBoard';
 import { SchedulePicker } from '../SchedulePicker';
 import { EVENT_LABELS, STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
-import { GUARDRAIL_ROWS, changesOf, guardrailValue, isRowCustomized, resetRows, withGuardrail, type CardDraft, type GuardrailRow } from './cardEdit.ts';
+import { GUARDRAIL_ROWS, changesOf, clampLimit, guardrailValue, isRowCustomized, resetRows, withGuardrail, withRepositoryLimit, type CardDraft, type GuardrailRow } from './cardEdit.ts';
 import { Alert, Chip, NumberField } from './parts';
 
 export type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 'failed'; message: string; isNetwork: boolean };
@@ -129,7 +129,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
     const overrides = draft.guardrails ?? guardrails.overrides;
     const setOverride = (key: string, value: GuardrailValue) => change({ guardrails: withGuardrail(guardrails, overrides, key, value) });
     const value = (key: string): GuardrailValue => guardrailValue(guardrails, overrides, key);
-    const advanced = (rows: string[], extra?: { customized: boolean; node: ReactNode }) => (
+    const advanced = (rows: string[], extra?: { customized: boolean; node: ReactNode; onReset?: () => void }) => (
         <Advanced
             rows={rows.map((name) => GUARDRAIL_ROWS[name])}
             extra={extra}
@@ -181,6 +181,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
             const mode = draft.repositoryMode ?? automation.repositoryMode;
             const slugs = draft.repositories ?? automation.repositories;
             const choices = options.repositories.filter((slug) => !slugs.includes(slug)).map((slug) => ({ value: slug, label: slug }));
+            const limits = draft.repositoryLimits ?? { ...guardrails.repositoryLimits };
             const setMode = (next: RepositoryMode) => change({ repositoryMode: next, repositories: next === 'all' ? [] : next === 'one' ? slugs.slice(0, 1) : slugs });
 
             return (
@@ -204,6 +205,11 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                         </Field>
                     )}
                     <p className="text-[12px] text-muted">Adding a repository is more access. Someone other than the person who turned it on switches it off by doing that.</p>
+                    {advanced([], {
+                        customized: Object.keys(limits).length > 0,
+                        onReset: () => change({ repositoryLimits: {} }),
+                        node: <RepositoryLimitRows repositories={mode === 'all' ? options.repositories : slugs} limits={limits} dailyLimit={draft.dailyLimit ?? automation.dailyLimit} openAtOnce={Number(value('open_at_once'))} ceilings={guardrails.ceilings} onChange={(repository, key, next) => change({ repositoryLimits: withRepositoryLimit(limits, repository, key, next) })} />,
+                    })}
                 </>
             );
         }
@@ -396,7 +402,7 @@ function Row({ label, isCustomized = false, help, children }: { label: string; i
 }
 
 /** The fine limits of a box, folded away. The header says how many differ from the team defaults, and each row says which. */
-function Advanced({ rows, extra, guardrails, overrides, onChange, onReset }: { rows: GuardrailRow[]; extra?: { customized: boolean; node: ReactNode }; guardrails: AutomationBoardProps['guardrails']; overrides: Record<string, GuardrailValue>; onChange: (key: string, value: GuardrailValue) => void; onReset: (rows: GuardrailRow[]) => void }) {
+function Advanced({ rows, extra, guardrails, overrides, onChange, onReset }: { rows: GuardrailRow[]; extra?: { customized: boolean; node: ReactNode; onReset?: () => void }; guardrails: AutomationBoardProps['guardrails']; overrides: Record<string, GuardrailValue>; onChange: (key: string, value: GuardrailValue) => void; onReset: (rows: GuardrailRow[]) => void }) {
     const [isOpen, setIsOpen] = useState(false);
     const customized = rows.filter((row) => isRowCustomized(guardrails, overrides, row)).length + (extra?.customized === true ? 1 : 0);
     const id = useRef(`advanced-${Math.random().toString(36).slice(2, 8)}`).current;
@@ -413,7 +419,7 @@ function Advanced({ rows, extra, guardrails, overrides, onChange, onReset }: { r
                     {rows.map((row) => <GuardrailInput key={row.label} row={row} guardrails={guardrails} overrides={overrides} onChange={onChange} />)}
                     {extra?.node}
                     <div className="flex justify-end border-t border-hair px-3 py-2">
-                        <Button variant="tertiary" disabled={customized === 0} onClick={() => onReset(rows)}>Reset to defaults</Button>
+                        <Button variant="tertiary" disabled={customized === 0} onClick={() => { onReset(rows); extra?.onReset?.(); }}>Reset to defaults</Button>
                     </div>
                 </div>
             </div>
@@ -444,5 +450,49 @@ function GuardrailInput({ row, guardrails, overrides, onChange }: { row: Guardra
                 </>
             )}
         </Row>
+    );
+}
+
+type LimitKey = 'runs_per_day' | 'open_at_once';
+
+/** A repository may have fewer runs a day or fewer open threads than the automation. An empty field follows the automation. */
+function RepositoryLimitRows({ repositories, limits, dailyLimit, openAtOnce, ceilings, onChange }: { repositories: string[]; limits: AutomationBoardProps['guardrails']['repositoryLimits']; dailyLimit: number; openAtOnce: number; ceilings: Record<string, number>; onChange: (repository: string, key: LimitKey, value: number | null) => void }) {
+    if (repositories.length === 0) {
+        return null;
+    }
+
+    return (
+        <div className="border-t border-hair px-3 py-2.5 text-[13px]" data-testid="repository-limits">
+            <p className="font-medium">Per repository</p>
+            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5">
+                <span aria-hidden="true" />
+                <span className="text-[11.5px] text-faint">Runs a day</span>
+                <span className="text-[11.5px] text-faint">Open at once</span>
+                {repositories.map((repository) => (
+                    <Fragment key={repository}>
+                        <span className="truncate" title={repository}>{repository.split('/').pop()}</span>
+                        <OptionalNumberField label={`Runs a day in ${repository}`} value={limits[repository]?.runs_per_day} placeholder={dailyLimit} max={ceilings.runs_per_day} onChange={(next) => onChange(repository, 'runs_per_day', next)} />
+                        <OptionalNumberField label={`Open at once in ${repository}`} value={limits[repository]?.open_at_once} placeholder={openAtOnce} max={ceilings.open_at_once} onChange={(next) => onChange(repository, 'open_at_once', next)} />
+                    </Fragment>
+                ))}
+            </div>
+            <small className="mt-2 block text-[11.5px] text-faint">Empty uses the automation's value{ceilings.runs_per_day === undefined ? '' : `, team max ${ceilings.runs_per_day} runs a day`}.</small>
+        </div>
+    );
+}
+
+function OptionalNumberField({ label, value, placeholder, max, onChange }: { label: string; value: number | undefined; placeholder: number; max: number | undefined; onChange: (value: number | null) => void }) {
+    return (
+        <input
+            type="number"
+            inputMode="numeric"
+            aria-label={label}
+            min={1}
+            max={max}
+            value={value ?? ''}
+            placeholder={String(placeholder)}
+            onChange={(event) => onChange(clampLimit(event.target.value, max))}
+            className="h-7 w-14 rounded-control border border-hair-strong bg-panel text-center text-[13px] tabular-nums text-body transition-[border-color,box-shadow] duration-150 placeholder:text-faint focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft motion-reduce:transition-none"
+        />
     );
 }

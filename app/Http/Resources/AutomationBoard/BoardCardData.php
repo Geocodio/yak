@@ -27,7 +27,7 @@ use App\Services\Automations\Guardrails;
  *     version: array{number: int, count: int}|null,
  *     setupProblem: array{title: string, text: string}|null
  * }
- * @phpstan-type GuardrailsShape array{values: array<string, int|string>, defaults: array<string, int|string>, ceilings: array<string, int>, overrides: array<string, int|string>, customized: list<string>, prBudgets: array<string, int>}
+ * @phpstan-type GuardrailsShape array{values: array<string, int|string>, defaults: array<string, int|string>, ceilings: array<string, int>, overrides: array<string, int|string>, repositoryLimits: array<string, array{runs_per_day?: int, open_at_once?: int}>, customized: list<string>, prBudgets: array<string, int>}
  */
 final class BoardCardData
 {
@@ -101,7 +101,11 @@ final class BoardCardData
     public static function guardrails(Automation $automation): array
     {
         $guardrails = app(Guardrails::class);
-        $overrides = $guardrails->clamp($automation->guardrails ?? []);
+        $clamped = $guardrails->clamp($automation->guardrails ?? []);
+        /** @var array<string, array{runs_per_day?: int, open_at_once?: int}> $repositoryLimits */
+        $repositoryLimits = $clamped[Guardrails::REPOSITORIES] ?? [];
+        /** @var array<string, int|string> $overrides */
+        $overrides = array_diff_key($clamped, [Guardrails::REPOSITORIES => 1]);
         $defaults = $guardrails->defaults();
         $customized = array_keys(array_filter($overrides, fn (int|string $value, string $key): bool => $defaults[$key] !== $value, ARRAY_FILTER_USE_BOTH));
 
@@ -110,6 +114,7 @@ final class BoardCardData
             'defaults' => $defaults,
             'ceilings' => $guardrails->ceilings(),
             'overrides' => $overrides,
+            'repositoryLimits' => $repositoryLimits,
             'customized' => $customized,
             'prBudgets' => Repository::query()->whereIn('slug', self::repositories($automation))->pluck('automation_pr_budget', 'slug')->map(fn (mixed $budget): int => (int) $budget)->all(),
         ];

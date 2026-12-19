@@ -107,6 +107,16 @@ class Guardrails
     }
 
     /**
+     * The limit a repository has of its own, held under the team ceiling; null when it follows the automation.
+     */
+    public function repositoryValue(Automation $automation, string $repository, string $key): ?int
+    {
+        $value = ($automation->guardrails ?? [])[self::REPOSITORIES][$repository][$key] ?? null;
+
+        return is_numeric($value) ? max(1, min((int) $value, $this->ceilings()[$key] ?? PHP_INT_MAX)) : null;
+    }
+
+    /**
      * Whether the automation has an override that differs from the team defaults.
      */
     public function isCustomized(Automation $automation): bool

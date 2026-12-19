@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "0s72d2a3",
-            "revision": "28b57d150708ae49a37fa0cfa63b836860d178c0",
+            "id": "6b9srkb3",
+            "revision": "976fada7bd5d47b31d2153f64c1d12fe733e1da3",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread.",
             "builtIn": null,
@@ -228,6 +228,7 @@
                 "open_at_once": 15
             },
             "overrides": [],
+            "repositoryLimits": [],
             "customized": [],
             "prBudgets": {
                 "acme/app": 5
@@ -300,8 +301,8 @@
             "byRun": []
         }
     },
-    "url": "/automations/0s72d2a3",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "url": "/automations/6b9srkb3",
+    "version": "f38105e76be487b4a23d712c9c90fda9",
     "sharedProps": [
         "errors",
         "userActionRuns",

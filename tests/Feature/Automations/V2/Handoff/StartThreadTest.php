@@ -121,6 +121,18 @@ it('refuses past the threads open at once, and drafts do not count', function ()
     expect($result->isError)->toBeTrue()->and($result->content)->toContain('1 may be open at once');
 });
 
+it('refuses past the open threads a repository allows of its own, and other repositories go on', function () {
+    $this->automation->update(['repository_mode' => 'list', 'repositories' => ['acme/app', 'acme/api'], 'guardrails' => ['open_at_once' => 5, 'repositories' => ['acme/app' => ['open_at_once' => 1]]]]);
+    $first = ($this->run)();
+    expect(($this->startThread)($first, ['key' => 'a'])->isError)->toBeFalse();
+
+    $refused = ($this->startThread)($first, ['key' => 'b']);
+    $elsewhere = ($this->startThread)($first, ['key' => 'c', 'repo' => 'acme/api']);
+
+    expect($refused->isError)->toBeTrue()->and($refused->content)->toContain('in acme/app are still open, and 1 may be open there at once')
+        ->and($elsewhere->isError)->toBeFalse();
+});
+
 it('refuses a fix past the pull request budget of the repository but not research', function () {
     $this->repository->update(['automation_pr_budget' => 0]);
     $run = ($this->run)();

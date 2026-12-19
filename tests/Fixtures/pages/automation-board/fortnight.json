@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "f0apy1s3",
-            "revision": "c65f4a6a5a3adfc9f48eaacb3680a4d087b49f77",
+            "id": "744bz6e8",
+            "revision": "cbd35ec97d9950d72535d07ee15428ff40fdd60f",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
             "builtIn": null,
@@ -249,6 +249,7 @@
             "overrides": {
                 "open_at_once": 6
             },
+            "repositoryLimits": [],
             "customized": [
                 "open_at_once"
             ],
@@ -300,7 +301,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "2c8t0436",
+                        "id": "e9angma3",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -320,7 +321,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "gwbrtjxm",
+                        "id": "xrf72jwk",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -332,7 +333,7 @@
                         }
                     },
                     {
-                        "id": "5hn65ajp",
+                        "id": "v82t3zx9",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -342,7 +343,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "r16y3f1r",
+                        "id": "rg70n36m",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -401,7 +402,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "z4zkaga8",
+                        "id": "1345jqcr",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -440,7 +441,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "3h1qrb8s",
+                        "id": "xfkghjqj",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -466,7 +467,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "pcq3k87d",
+                        "id": "fmprdcy4",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -517,7 +518,7 @@
         ],
         "drafts": [
             {
-                "id": "2c8t0436",
+                "id": "e9angma3",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -528,7 +529,7 @@
         ],
         "suggestions": [
             {
-                "id": "cfw6rvra",
+                "id": "5h4xz0q6",
                 "setting": "runs_per_day",
                 "from": [
                     4
@@ -547,7 +548,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "pcq3k87d",
+                "subject": "fmprdcy4",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -764,8 +765,8 @@
             }
         }
     },
-    "url": "/automations/f0apy1s3",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "url": "/automations/744bz6e8",
+    "version": "f38105e76be487b4a23d712c9c90fda9",
     "sharedProps": [
         "errors",
         "userActionRuns",

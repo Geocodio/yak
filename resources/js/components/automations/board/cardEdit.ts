@@ -1,5 +1,5 @@
 import type { AutomationSchedule } from '@/types/automations';
-import type { BoardCard, BoardGuardrails, GuardrailValue, OutcomeMode, RepositoryMode, StartMode } from '@/types/automationBoard';
+import type { BoardCard, BoardGuardrails, GuardrailValue, OutcomeMode, RepositoryLimits, RepositoryMode, StartMode } from '@/types/automationBoard';
 
 /** Editing the card from the board: what changed, what is sent, and how two versions differ. Pure, so it is tested without a browser. */
 
@@ -20,6 +20,8 @@ export type CardDraft = {
     dailyLimit?: number;
     /** The overrides of the team defaults that the card should keep. A key that is missing follows the team. */
     guardrails?: Record<string, GuardrailValue>;
+    /** The limits each repository has of its own. Saved inside the guardrails, so the two always travel together. */
+    repositoryLimits?: Record<string, RepositoryLimits>;
 };
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -42,6 +44,7 @@ export function changesOf(card: BoardCard, guardrails: BoardGuardrails, draft: C
         allowedWrites: card.allowedWrites,
         dailyLimit: card.dailyLimit,
         guardrails: guardrails.overrides,
+        repositoryLimits: { ...guardrails.repositoryLimits },
     };
     const changed: Record<string, unknown> = {};
 
@@ -49,6 +52,12 @@ export function changesOf(card: BoardCard, guardrails: BoardGuardrails, draft: C
         if (value !== undefined && !same(value, current[key as keyof CardDraft])) {
             changed[key] = value;
         }
+    }
+
+    // The server replaces all guardrails at once: a change to either part sends both.
+    if ('guardrails' in changed || 'repositoryLimits' in changed) {
+        changed.guardrails = draft.guardrails ?? guardrails.overrides;
+        changed.repositoryLimits = draft.repositoryLimits ?? { ...guardrails.repositoryLimits };
     }
 
     return changed as CardDraft;
@@ -61,6 +70,12 @@ export function changesOf(card: BoardCard, guardrails: BoardGuardrails, draft: C
 export function payloadOf(changes: CardDraft): Record<string, unknown> {
     const body: Record<string, unknown> = { ...changes };
     const renamed: Record<string, string> = { eventTrigger: 'event_trigger', repositoryMode: 'repository_mode', repositoryNotes: 'repository_notes', startMode: 'start_mode' };
+
+    if (changes.repositoryLimits !== undefined) {
+        const limits = Object.fromEntries(Object.entries(changes.repositoryLimits).filter(([, own]) => Object.keys(own).length > 0));
+        body.guardrails = { ...changes.guardrails, ...(Object.keys(limits).length > 0 ? { repositories: limits } : {}) };
+        delete body.repositoryLimits;
+    }
 
     for (const [camel, snake] of Object.entries(renamed)) {
         if (camel in changes) {
@@ -111,6 +126,25 @@ export function withGuardrail(guardrails: BoardGuardrails, overrides: Record<str
     return next;
 }
 
+/** The limits per repository after one value is set; an empty value follows the automation again. */
+export function withRepositoryLimit(limits: Record<string, RepositoryLimits>, repository: string, key: keyof RepositoryLimits, value: number | null): Record<string, RepositoryLimits> {
+    const own: RepositoryLimits = { ...limits[repository] };
+
+    if (value === null) {
+        delete own[key];
+    } else {
+        own[key] = value;
+    }
+
+    const next = { ...limits, [repository]: own };
+
+    if (Object.keys(own).length === 0) {
+        delete next[repository];
+    }
+
+    return next;
+}
+
 /** The overrides after the keys of a row go back to the team default. */
 export function resetRows(overrides: Record<string, GuardrailValue>, rows: GuardrailRow[]): Record<string, GuardrailValue> {
     const next = { ...overrides };
@@ -150,6 +184,7 @@ export const CARD_LABELS: Record<string, string> = {
     allowedWrites: 'May change',
     dailyLimit: 'Runs per day',
     guardrails: 'Limits',
+    repositoryLimits: 'Limits per repository',
     model: 'Model',
     effort: 'Effort',
     isPrivate: 'Only me',

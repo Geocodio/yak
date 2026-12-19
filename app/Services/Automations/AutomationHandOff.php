@@ -279,6 +279,22 @@ class AutomationHandOff
     }
 
     /**
+     * A repository may hold fewer open threads of this automation than the automation as a whole.
+     */
+    private function refuseOpenInRepository(Automation $automation, string $repository, string $then): ?string
+    {
+        $limit = $this->guardrails->repositoryValue($automation, $repository, 'open_at_once');
+
+        if ($limit === null) {
+            return null;
+        }
+
+        $open = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'))->where('repo', $repository)->where('status', ThreadStatus::Open)->count();
+
+        return $open >= $limit ? "{$open} threads that this automation started in {$repository} are still open, and {$limit} may be open there at once.{$then}" : null;
+    }
+
+    /**
      * The limits that still hold when a person starts a draft: the card may have changed since the run drafted it, and
      * the open threads and the pull request budget may have filled up.
      */
@@ -293,6 +309,12 @@ class AutomationHandOff
 
         if ($open >= $openAtOnce) {
             return "{$open} threads that this automation started are still open, and {$openAtOnce} may be open at once. Finish or close one first.";
+        }
+
+        $inRepository = $this->refuseOpenInRepository($automation, $repository, ' Finish or close one first.');
+
+        if ($inRepository !== null) {
+            return $inRepository;
         }
 
         if ($kind === 'fix' && $this->budget->used($repository) >= $this->budget->budget($repository)) {
@@ -324,6 +346,12 @@ class AutomationHandOff
 
         if ($open >= $openAtOnce) {
             return "{$open} threads that this automation started are still open, and {$openAtOnce} may be open at once. Wait for people to finish some, and note the rest in memory.{$suggest}";
+        }
+
+        $inRepository = $this->refuseOpenInRepository($automation, $repository, " Wait for people to finish some, and note the rest in memory.{$suggest}");
+
+        if ($inRepository !== null) {
+            return $inRepository;
         }
 
         if ($kind === 'fix' && $this->budget->used($repository) >= $this->budget->budget($repository)) {

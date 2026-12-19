@@ -154,8 +154,8 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "5412wcrb",
-            "revision": "cd95279e6653367b8ed80d9f33c7957abf1ba20c",
+            "id": "pgz75gtb",
+            "revision": "d938236c697f88d4a0e96bc6069051e63c8d9b05",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
             "builtIn": null,
@@ -245,6 +245,7 @@
             "overrides": {
                 "open_at_once": 6
             },
+            "repositoryLimits": [],
             "customized": [
                 "open_at_once"
             ],
@@ -310,7 +311,7 @@
                 "repository": "acme/app",
                 "headline": "Browser shard 2 is still the long pole. May I try splitting it again, even though an earlier try flaked?",
                 "versionNumber": 3,
-                "threadId": "15car1ee",
+                "threadId": "y268jzzj",
                 "threads": [],
                 "drafts": [],
                 "memory": null
@@ -327,7 +328,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "ass502yy",
+                        "id": "42vrbfc7",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -347,7 +348,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "a5m3vpp4",
+                        "id": "vt4bky5c",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -359,7 +360,7 @@
                         }
                     },
                     {
-                        "id": "e0wg92am",
+                        "id": "vhggsmxy",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -369,7 +370,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "fafn92v2",
+                        "id": "qwqs59bw",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -428,7 +429,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "g541ed9j",
+                        "id": "dpb0nktd",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -467,7 +468,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "fhrd60me",
+                        "id": "v8zgxqch",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -493,7 +494,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "qajj7tdc",
+                        "id": "5yz3jkm9",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -544,7 +545,7 @@
         ],
         "drafts": [
             {
-                "id": "ass502yy",
+                "id": "42vrbfc7",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -555,7 +556,7 @@
         ],
         "suggestions": [
             {
-                "id": "bay4v68n",
+                "id": "wxjmem9b",
                 "setting": "runs_per_day",
                 "from": [
                     4
@@ -574,7 +575,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "qajj7tdc",
+                "subject": "5yz3jkm9",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -789,8 +790,8 @@
             }
         }
     },
-    "url": "/automations/5412wcrb",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "url": "/automations/pgz75gtb",
+    "version": "f38105e76be487b4a23d712c9c90fda9",
     "sharedProps": [
         "errors",
         "userActionRuns",

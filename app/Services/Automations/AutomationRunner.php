@@ -270,7 +270,9 @@ class AutomationRunner
 
         $today = $ofRepository($automation->runs())->whereNotNull('thread_id')->where('state', '!=', AutomationRunState::Skipped)->where('created_at', '>', now()->subDay())->count();
 
-        return $today >= $automation->daily_limit ? "The limit of {$automation->daily_limit} runs a day is used." : null;
+        $limit = ($repository === null ? null : app(Guardrails::class)->repositoryValue($automation, $repository, 'runs_per_day')) ?? $automation->daily_limit;
+
+        return $today >= $limit ? "The limit of {$limit} runs a day is used." : null;
     }
 
     /**

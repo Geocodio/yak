@@ -69,6 +69,21 @@ test.describe('the inspector', () => {
         expect(sent.body).toMatchObject({ prompt: 'Find the slowest job in CI.' });
     });
 
+    test('gives one repository fewer runs a day under Advanced, and keeps the other limits', async ({ yak, page }) => {
+        const saved = await yak.open('automation-board/fortnight');
+        yak.answer('PATCH', /^\/automations\/[^/]+$/, () => undefined);
+
+        await page.getByTestId('box-where').click();
+        await page.getByTestId('inspector').getByRole('button', { name: /Advanced/ }).click();
+        await expect(page.getByTestId('repository-limits')).toBeVisible();
+        await page.getByLabel('Runs a day in acme/app').fill('1');
+        await expect(page.getByTestId('inspector').getByText('1 changed')).toBeVisible();
+        await page.getByTestId('inspector-save').click();
+
+        const sent = await yak.waitForSent('PATCH', new RegExp(`^/automations/${saved.props.automation.id}$`));
+        expect(sent.body).toMatchObject({ guardrails: { open_at_once: 6, repositories: { 'acme/app': { runs_per_day: 1 } } } });
+    });
+
     test('says so, with a way to try again, when the save cannot reach the server', async ({ yak, page }) => {
         await yak.open('automation-board/fortnight');
         await page.route(/\/automations\/[^/]+$/, (route) => (route.request().method() === 'PATCH' ? route.abort('failed') : route.fallback()));

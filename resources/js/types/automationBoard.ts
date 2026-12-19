@@ -50,11 +50,15 @@ export type BoardCard = {
 export type GuardrailKey = 'runs_per_day' | 'threads_per_run' | 'open_at_once' | 'merge_rate_closed' | 'merge_rate_window' | 'same_work_days' | 'failure_pause' | 'attention_days' | 'event_batch';
 export type GuardrailValue = number | string;
 
+export type RepositoryLimits = { runs_per_day?: number; open_at_once?: number };
+
 export type BoardGuardrails = {
     values: Record<string, GuardrailValue>;
     defaults: Record<string, GuardrailValue>;
     ceilings: Record<string, number>;
     overrides: Record<string, GuardrailValue>;
+    /** Limits a repository has of its own; a missing key follows the automation. */
+    repositoryLimits: Record<string, RepositoryLimits>;
     customized: string[];
     prBudgets: Record<string, number>;
 };
