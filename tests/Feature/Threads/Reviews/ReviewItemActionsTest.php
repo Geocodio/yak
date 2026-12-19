@@ -9,6 +9,7 @@ use App\Jobs\Threads\DismissReviewItemJob;
 use App\Jobs\Threads\StartReviewOfHeadJob;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -160,4 +161,50 @@ it('makes no outside call in the request', function (): void {
     pressLoop($this, 'fix_all')->assertRedirect();
 
     Http::assertNothingSent();
+});
+
+it('lets a person overrule Yak on an item it left', function (string $status): void {
+    $this->finding->update(['resolution_status' => 'wont_fix']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => 'https://github.com/acme/app/pull/214', 'item_key' => $this->key, 'status' => $status, 'task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed'])->id]);
+
+    pressItem($this, 'fix')->assertRedirect();
+
+    expect(ReviewAddressItem::query()->latest('id')->first())->request->toBe('fix')->status->toBe('queued')
+        ->and(app(ReviewLoop::class)->nextStep(($this->row)())['step'])->toBe('fix');
+})->with(['wont_fix', 'handled', 'skipped']);
+
+it('stores a press in the main thread on the sub-thread that holds the pull request', function (): void {
+    $parent = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
+    YakTask::factory()->create(['thread_id' => $parent->id, 'repo' => 'acme/app']);
+    $this->thread->forceFill(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id])->save();
+
+    $this->actingAs($this->jane)->postJson(route('threads.review-items', $parent), ['repo' => 'acme/app', 'number' => 214, 'key' => $this->key, 'action' => 'fix'])->assertRedirect();
+
+    expect(ReviewAddressItem::query()->sole()->thread_id)->toBe($this->thread->id);
+});
+
+it('refuses a review while Yak fixes', function (): void {
+    ($this->row)()->update(['review_fix_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id])->id]);
+
+    pressLoop($this, 'review')->assertStatus(422);
+    Queue::assertNotPushed(StartReviewOfHeadJob::class);
+});
+
+it('reviews a draft when a person asks, and leaves it alone until then', function (): void {
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['number' => 214, 'html_url' => 'https://github.com/acme/app/pull/214', 'state' => 'open', 'draft' => true, 'title' => 'Export', 'body' => '', 'user' => ['login' => 'yak[bot]', 'type' => 'Bot'], 'head' => ['sha' => 'c93e5a2000000000000000000000000000000000', 'ref' => 'yak/fix-214', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'b0', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']]])]);
+    useGitHubAppKey();
+    $this->finding->update(['resolution_status' => 'fixed']);
+    ($this->row)()->update(['pull_request_head_sha' => 'c93e5a2000000000000000000000000000000000']);
+    $this->travel(1)->hours();
+    $reviews = fn (): int => YakTask::query()->where('mode', 'review')->count();
+    $before = $reviews();
+
+    expect(app(ReviewLoop::class)->advance('https://github.com/acme/app/pull/214'))->toBeNull()
+        ->and(app(ReviewLoop::class)->nextStep(($this->row)()))->toMatchArray(['step' => 'none', 'reason' => 'skipped'])
+        ->and($reviews())->toBe($before);
+
+    pressLoop($this, 'review')->assertRedirect();
+    app()->call([new StartReviewOfHeadJob('https://github.com/acme/app/pull/214'), 'handle']);
+
+    expect($reviews())->toBe($before + 1);
 });

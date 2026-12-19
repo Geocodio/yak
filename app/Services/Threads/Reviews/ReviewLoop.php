@@ -7,6 +7,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\QueuePauseReason;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewFailureKind;
+use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
@@ -17,6 +18,7 @@ use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -84,7 +86,7 @@ class ReviewLoop
     public function startReview(Repository $repository, array $pullRequest): ?YakTask
     {
         try {
-            return Cache::lock('review-loop:' . (string) ($pullRequest['html_url'] ?? ''), 120)->block(5, fn (): ?YakTask => app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest));
+            return Cache::lock('review-loop:' . (string) ($pullRequest['html_url'] ?? ''), 120)->block(5, fn (): ?YakTask => $this->enqueueReview($repository, $pullRequest));
         } catch (LockTimeoutException) {
             return null;
         }
@@ -93,8 +95,10 @@ class ReviewLoop
     /**
      * A person acted: an answer, Fix it, Try again, Continue or a turn they spoke for. The count starts again and a
      * stop is lifted.
+     *
+     * @param  bool  $advances  false when the caller starts the next step itself
      */
-    public function personActed(string $prUrl): void
+    public function personActed(string $prUrl, bool $advances = true): void
     {
         if ($prUrl === '') {
             return;
@@ -103,7 +107,9 @@ class ReviewLoop
         ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value)
             ->update(['review_rounds' => null, 'review_stopped_for' => null, 'review_notified_for' => null, 'review_acted_at' => now()]);
 
-        AdvanceReviewLoopJob::dispatch($prUrl);
+        if ($advances) {
+            AdvanceReviewLoopJob::dispatch($prUrl);
+        }
     }
 
     /**
@@ -180,6 +186,10 @@ class ReviewLoop
 
         if ($review['reviewedSha'] === null || ! $review['isBehindHead']) {
             return self::step('none');
+        }
+
+        if (PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->exists()) {
+            return self::step('none', 'skipped');
         }
 
         return $this->afterReviewTask($thread, $row, $url);
@@ -352,7 +362,26 @@ class ReviewLoop
 
         $pullRequest = $this->openPullRequest($row);
 
-        return $pullRequest === null || app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) === null ? null : 'review';
+        return $pullRequest === null || $this->enqueueReview($repository, $pullRequest) === null ? null : 'review';
+    }
+
+    /**
+     * Queues the review. A head Yak must not review is recorded as skipped, so the loop does not ask again for it; a
+     * draft is reviewed once a person asked.
+     *
+     * @param  array<string, mixed>  $pullRequest
+     */
+    private function enqueueReview(Repository $repository, array $pullRequest): ?YakTask
+    {
+        $enqueue = app(EnqueuePrReview::class);
+        $bypass = ReviewSkipCode::tryFrom((string) ThreadRepository::query()->where('pull_request_url', (string) ($pullRequest['html_url'] ?? ''))->whereNotNull('review_bypass')->value('review_bypass'));
+        $task = $enqueue->dispatchReReview($repository, $pullRequest, $bypass);
+
+        if ($task === null && ($code = $enqueue->skipCodeUnless($repository, $pullRequest, $bypass)) !== null) {
+            $enqueue->recordSkip($repository, $pullRequest, $code);
+        }
+
+        return $task;
     }
 
     /**

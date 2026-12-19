@@ -285,7 +285,10 @@ class ReviewAddressItems
             } elseif ($request === 'fix') {
                 $open = collect($this->openItems($thread))->firstWhere('key', $key);
 
-                if ($open === null || $open['pr']['url'] !== $prUrl || $prior?->status === 'wont_fix') {
+                // A person may overrule Yak on an item it decided to leave.
+                $isLeft = $prior !== null && in_array($prior->status, ['wont_fix', 'handled', 'skipped', 'held'], true);
+
+                if (! $isLeft && ($open === null || $open['pr']['url'] !== $prUrl)) {
                     throw self::refused('This item is not open any more.');
                 }
 
@@ -293,7 +296,7 @@ class ReviewAddressItems
                     throw self::refused('Yak is already working on this item.');
                 }
 
-                $attributes = ['repo' => $open['pr']['repo'], 'pr_number' => $open['pr']['number'], 'pr_url' => $open['pr']['url'], 'kind' => $open['kind'], 'source' => $open['source'], 'author_login' => $open['author'], 'severity' => $open['severity'], 'is_question' => $open['isQuestion'], 'file_path' => $open['file'], 'line_number' => $open['line'], 'summary' => Str::limit($open['summary'], 290)];
+                $attributes = $open === null ? [] : ['repo' => $open['pr']['repo'], 'pr_number' => $open['pr']['number'], 'pr_url' => $open['pr']['url'], 'kind' => $open['kind'], 'source' => $open['source'], 'author_login' => $open['author'], 'severity' => $open['severity'], 'is_question' => $open['isQuestion'], 'file_path' => $open['file'], 'line_number' => $open['line'], 'summary' => Str::limit($open['summary'], 290)];
             } else {
                 throw self::refused('Yak does not know that request.');
             }

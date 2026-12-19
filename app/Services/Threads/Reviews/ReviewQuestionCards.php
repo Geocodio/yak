@@ -292,10 +292,12 @@ class ReviewQuestionCards
             return $card;
         });
 
-        // An old-style address turn a person started waits for the answer: steer it in. A thread that holds no pull
-        // request has no loop to deliver it, so it goes as a message. Everything else stores the answer, and the next
-        // fix turn delivers it.
-        if ($this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
+        // A fix turn runs with Yak's own GitHub rights, so an answer in a person's own words never joins it: it goes as
+        // that person's message, like the answer an address turn of a person waits for and one in a thread without a
+        // pull request. A picked option is stored, and the next fix turn delivers it.
+        $hasOwnWords = collect($card->steps)->contains(fn (array $step): bool => in_array($step['id'], $sentIds, true) && filled($step['answer']['other'] ?? null));
+
+        if ($hasOwnWords || $this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
             try {
                 $this->deliverAsMessage($thread, $person, $card, $sentIds);
             } catch (ThreadActionRefused $refusal) {

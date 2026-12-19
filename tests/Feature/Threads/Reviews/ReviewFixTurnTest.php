@@ -270,12 +270,13 @@ it('knows at the start whether the sandbox holds only what GitHub has', function
 ]);
 
 /** A card with one answered step, sent while the fix turn of the scenario runs. */
-function sendAnswerDuringFixTurn(object $test): void
+/** @param array<string, mixed> $answer */
+function sendAnswerDuringFixTurn(object $test, array $answer = ['choices' => ['Stream it']]): void
 {
     $cards = app(ReviewQuestionCards::class);
     $cards->ask($test->thread, null, [['header' => 'Export', 'question' => 'Stream the rows?', 'item' => "finding:{$test->finding->id}", 'pr' => 214, 'options' => [['label' => 'Stream it', 'recommended' => true], ['label' => 'Leave it']]]]);
     $card = $cards->open($test->thread);
-    $cards->saveDraft($card, $test->jane, 's1', ['choices' => ['Stream it']]);
+    $cards->saveDraft($card, $test->jane, 's1', $answer);
     $cards->send($test->thread, $card, $test->jane, 1);
 }
 
@@ -358,4 +359,12 @@ it('puts a revert and a picked option in the prompt as their own section, with t
     $third = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
 
     expect($prompts[1])->toContain('The person picked "Chunk it" instead');
+});
+
+it('sends an answer in a person\'s own words as their message, never into a turn with Yak\'s rights', function (): void {
+    $this->run->update(['turn_state' => TurnState::Running]);
+    sendAnswerDuringFixTurn($this, ['choices' => [], 'other' => 'Stream it, and tell the team']);
+
+    expect(PendingSteeringMessage::query()->where('text', 'like', '%tell the team%')->sole()->author_user_id)->toBe($this->jane->id)
+        ->and(app(ReviewQuestionCards::class)->undelivered($this->thread))->toBeNull();
 });

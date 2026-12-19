@@ -2,12 +2,14 @@
 
 namespace App\Services\Threads\Reviews;
 
+use App\Enums\ReviewSkipCode;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\StartReviewOfHeadJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 
 /**
@@ -33,14 +35,16 @@ class ReviewLoopActions
 
         match ($action) {
             'continue' => $this->assertMayContinue($row, $review),
-            'review' => $this->assertMayReview($review),
+            'review' => $this->assertMayReview($thread, $row, $review),
             default => null,
         };
 
         // The loop takes every open item by itself, so Fix everything only lifts a stop and starts it.
-        $this->loop->personActed($url);
+        $this->loop->personActed($url, advances: $action !== 'review');
 
         if ($action === 'review') {
+            // A person may ask for a review of a draft, and then Yak also checks its fixes there.
+            $row->forceFill(['review_bypass' => ReviewSkipCode::Draft->value])->save();
             StartReviewOfHeadJob::dispatch($url);
         }
 
@@ -72,8 +76,12 @@ class ReviewLoopActions
      *
      * @throws ThreadActionRefused
      */
-    private function assertMayReview(?array $review): void
+    private function assertMayReview(Thread $thread, ThreadRepository $row, ?array $review): void
     {
+        if ($row->review_fix_run_id !== null || ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread))) {
+            throw self::refused('Yak is fixing. The next review starts when it is done.');
+        }
+
         if ($review === null) {
             throw self::refused('There is no review to run again.');
         }

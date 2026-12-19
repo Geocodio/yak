@@ -63,7 +63,7 @@ class ReviewFixTurn
         $keys = array_column($items, 'key');
         $requests = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->orderBy('id')->get()
             ->filter(fn (ReviewAddressItem $request): bool => $request->request !== 'fix' || ! in_array($request->item_key, $keys, true))->values();
-        $answers = $this->cards->undelivered($thread);
+        $answers = $this->cards->undelivered($thread, $number);
         $prompt = view('prompts.review-fix', [
             'number' => $number,
             'repo' => $row->repo,

@@ -94,14 +94,17 @@ class ThreadReviewAddressController extends Controller
      */
     public function item(ReviewItemActionRequest $request, Thread $thread, ReviewAddressItems $items, ReviewLoop $loop): RedirectResponse
     {
-        $url = (string) $this->pullRequest($thread, $request->validated('repo'), (int) $request->validated('number'), $items)['pullRequest']['url'];
+        $row = $this->pullRequest($thread, $request->validated('repo'), (int) $request->validated('number'), $items);
+        $url = (string) $row['pullRequest']['url'];
+        // A main thread also shows the pull requests of its sub-threads; the press belongs to the one that fixes it.
+        $holder = Thread::query()->withoutGlobalScopes()->findOrFail((int) $row['threadId']);
         $key = (string) $request->validated('key');
         $person = $this->person();
 
         match ($action = (string) $request->validated('action')) {
-            'undo' => $items->undo($thread, $key),
-            'dismiss' => $this->dismiss($items->dismiss($thread, $person, $url, $key)),
-            default => $items->request($thread, $person, $url, $key, match ($action) {
+            'undo' => $items->undo($holder, $key),
+            'dismiss' => $this->dismiss($items->dismiss($holder, $person, $url, $key)),
+            default => $items->request($holder, $person, $url, $key, match ($action) {
                 'option' => 'option:' . $request->validated('option'),
                 'revert' => 'revert',
                 default => 'fix',
@@ -119,11 +122,12 @@ class ThreadReviewAddressController extends Controller
     public function loop(ReviewLoopActionRequest $request, Thread $thread, ReviewAddressItems $items, ReviewLoopActions $actions): RedirectResponse
     {
         $row = $this->pullRequest($thread, $request->validated('repo'), (int) $request->validated('number'), $items);
-        $held = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $row['pullRequest']['url'])->firstOrFail();
+        $holder = Thread::query()->withoutGlobalScopes()->findOrFail((int) $row['threadId']);
+        $held = ThreadRepository::query()->where('thread_id', $holder->id)->where('pull_request_url', $row['pullRequest']['url'])->firstOrFail();
 
         /** @var 'fix_all'|'continue'|'review' $action */
         $action = $request->validated('action');
-        $actions->run($thread, $held, $action);
+        $actions->run($holder, $held, $action);
 
         return back()->with('success', 'Done.');
     }

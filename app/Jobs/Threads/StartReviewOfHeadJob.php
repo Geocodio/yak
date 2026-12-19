@@ -11,7 +11,8 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * "Review again" on a pull request: asks GitHub for the head and starts a review of it. A web request never waits for
- * GitHub, so this is the job behind the button. A review already queued for the head starts nothing.
+ * GitHub, so this is the job behind the button. A review already queued for the head starts nothing,
+ * and the loop goes on from there.
  */
 class StartReviewOfHeadJob implements ShouldQueue
 {
@@ -38,5 +39,7 @@ class StartReviewOfHeadJob implements ShouldQueue
         if ($pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha'])) {
             $loop->startReview($repository, $pullRequest);
         }
+
+        AdvanceReviewLoopJob::dispatch($this->pullRequestUrl);
     }
 }
