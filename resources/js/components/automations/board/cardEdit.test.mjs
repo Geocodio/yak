@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GUARDRAIL_ROWS, cardDiff, changesOf, clampLimit, isRowCustomized, payloadOf, resetRows, withGuardrail } from './cardEdit.ts';
 
-const card = { prompt: 'Find it.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', eventTrigger: null, repositoryMode: 'one', repositories: ['acme/app'], repositoryNotes: {}, startMode: 'draft', outcomes: {}, steps: [], tell: [{ id: 3, name: 'Mathias' }], allowedWrites: [], dailyLimit: 4 };
+const card = { prompt: 'Find it.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', eventTrigger: null, repositoryMode: 'one', repositories: ['acme/app'], repositoryNotes: {}, startMode: 'draft', outcomes: {}, steps: [], tell: [{ id: 3, name: 'Jane Cooper' }], allowedWrites: [], dailyLimit: 4 };
 const guardrails = { values: { open_at_once: 6, merge_rate_closed: 3, merge_rate_window: 5 }, defaults: { open_at_once: 5, merge_rate_closed: 3, merge_rate_window: 5, same_work_days: 30 }, ceilings: { open_at_once: 15 }, overrides: { open_at_once: 6 }, customized: ['open_at_once'], prBudgets: {} };
 
 test('only what differs from the saved card is sent', () => {

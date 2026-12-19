@@ -254,7 +254,7 @@
                 "state": "quiet",
                 "isAsking": false,
                 "at": "2026-03-02T09:30:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": null,
                 "threadId": null,

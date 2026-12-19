@@ -3,7 +3,7 @@ import test from 'node:test';
 import { canReplay, replayPlan, runHeadline, runKind, startedChip, stripRuns } from './runs.ts';
 
 const run = (over = {}) => ({ id: 1, state: 'result', isAsking: false, at: '2026-12-17T06:00:00Z', repository: 'acme/app', headline: null, versionNumber: 5, threadId: 't1', threads: [], drafts: [], memory: null, ...over });
-const gated = { steps: [{ step: 'ci_timing', settings: {} }], tell: [{ id: 1, name: 'Mathias' }] };
+const gated = { steps: [{ step: 'ci_timing', settings: {} }], tell: [{ id: 1, name: 'Jane Cooper' }] };
 const plain = { steps: [], tell: [] };
 
 test('a run that asks is waiting for you, whatever else its state says', () => {
@@ -42,7 +42,7 @@ test('a run that went all the way lights the check, the prompt, memory, the thre
     assert.deepEqual(steps.map((step) => step.to), ['when', 'gate', 'prompt', 'mem', 'threads', 'tell']);
     assert.equal(steps[3].caption, 'Claude read its memory and changed it (+1)');
     assert.equal(steps[4].caption, 'Started 1 thread, drafted 2 threads for you');
-    assert.equal(steps[5].caption, 'Told Mathias');
+    assert.equal(steps[5].caption, 'Told Jane Cooper');
 });
 
 test('without steps the first line goes straight to the prompt', () => {

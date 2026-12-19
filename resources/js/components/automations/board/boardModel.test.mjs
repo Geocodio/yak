@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildBoxes, buildEdges, eventPhrase, firstLine, needsYou, repositoriesText, sentenceParts, stepLabel, writeGroups } from './boardModel.ts';
 
-const card = { id: 'a1', name: 'Trim CI', prompt: 'Find the slowest part of CI and make it faster. One idea per thread.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', check: null, eventTrigger: null, repositoryMode: 'list', repositories: ['acme/geocodio', 'acme/atlas'], repositoryNotes: {}, startMode: 'draft', outcomes: { close_own: 'by_itself', mockup: 'draft' }, steps: [{ step: 'ci_timing', settings: {} }], tell: [{ id: 1, name: 'Mathias' }], allowedWrites: ['github.add_label', 'github.comment'], dailyLimit: 4 };
+const card = { id: 'a1', name: 'Trim CI', prompt: 'Find the slowest part of CI and make it faster. One idea per thread.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', check: null, eventTrigger: null, repositoryMode: 'list', repositories: ['acme/app', 'acme/api'], repositoryNotes: {}, startMode: 'draft', outcomes: { close_own: 'by_itself', mockup: 'draft' }, steps: [{ step: 'ci_timing', settings: {} }], tell: [{ id: 1, name: 'Jane Cooper' }], allowedWrites: ['github.add_label', 'github.comment'], dailyLimit: 4 };
 const guardrails = { values: { threads_per_run: 3 }, defaults: {}, ceilings: {}, overrides: {}, customized: [], prBudgets: {} };
-const counts = { days: 14, runs: 11, wentOn: 7, stopped: 4, started: 6, pullRequests: 6, merged: 4, open: 1, closed: 1, asked: 1, memoryRuns: 5, memoryPeople: ['Mathias'] };
+const counts = { days: 14, runs: 11, wentOn: 7, stopped: 4, started: 6, pullRequests: 6, merged: 4, open: 1, closed: 1, asked: 1, memoryRuns: 5, memoryPeople: ['Jane Cooper'] };
 
 test('the board has the inputs, the check, the prompt, memory and the outputs, with Never last', () => {
     const boxes = buildBoxes(card, guardrails, counts);
@@ -23,7 +23,7 @@ test('the counts of the last days sit on the boxes and the edges, and wait while
     assert.equal(boxes.find((box) => box.id === 'when').sub, '11 runs');
     assert.equal(boxes.find((box) => box.id === 'gate').sub, 'Stopped 4 runs before they cost anything');
     assert.deepEqual(boxes.find((box) => box.id === 'threads').chips.map((chip) => chip.label), ['4 merged', '1 open', '1 closed']);
-    assert.equal(boxes.find((box) => box.id === 'mem').sub, 'Read first, updated after. Changed by 5 runs and Mathias.');
+    assert.equal(boxes.find((box) => box.id === 'mem').sub, 'Read first, updated after. Changed by 5 runs and Jane Cooper.');
     const edges = buildEdges(boxes, counts);
     assert.equal(edges.find((edge) => edge.to === 'prompt' && edge.from === 'gate').label, '7 went on');
     assert.equal(edges.find((edge) => edge.to === 'threads').label, '6 PRs');
@@ -51,7 +51,7 @@ test('write tools group by connection', () => {
 });
 
 test('texts: repositories, events, steps and the first line of a prompt', () => {
-    assert.equal(repositoriesText(card), 'geocodio, atlas');
+    assert.equal(repositoriesText(card), 'app, api');
     assert.equal(repositoriesText({ repositoryMode: 'all', repositories: [] }), 'All repositories');
     assert.equal(repositoriesText({ repositoryMode: 'list', repositories: ['a/1', 'a/2', 'a/3', 'a/4', 'a/5'] }), '1, 2, 3 and 2 more');
     assert.equal(eventPhrase(['pull_request.merged', 'ci.failed_default_branch']), 'a pull request is merged or CI fails on the default branch');
@@ -63,7 +63,7 @@ test('texts: repositories, events, steps and the first line of a prompt', () => 
 
 test('the card reads as one sentence', () => {
     const text = sentenceParts(card, guardrails, { zone: 'UTC', locale: 'en-US' }).map((part) => part.text).join('');
-    assert.match(text, /^When it's .*weekday.*in geocodio, atlas, find the slowest part of CI and make it faster, and it may draft up to 3 fix threads for you to start\.$/i);
+    assert.match(text, /^When it's .*weekday.*in app, api, find the slowest part of CI and make it faster, and it may draft up to 3 fix threads for you to start\.$/i);
     const never = sentenceParts({ ...card, startMode: 'never' }, guardrails).map((part) => part.text).join('');
     assert.ok(!never.includes('may'));
 });

@@ -177,7 +177,7 @@
             "eventTrigger": null,
             "repositoryMode": "one",
             "repositories": [
-                "acme/geocodio"
+                "acme/app"
             ],
             "repositoryNotes": [],
             "startMode": "draft",
@@ -230,16 +230,16 @@
             "overrides": [],
             "customized": [],
             "prBudgets": {
-                "acme/geocodio": 5
+                "acme/app": 5
             }
         },
         "memory": {
             "limit": 8000,
             "repositories": [
-                "acme/geocodio"
+                "acme/app"
             ],
             "versions": {
-                "acme/geocodio": null
+                "acme/app": null
             },
             "lockedBy": []
         },
@@ -268,7 +268,7 @@
         ],
         "options": {
             "repositories": [
-                "acme/geocodio"
+                "acme/app"
             ],
             "people": [
                 {

@@ -48,7 +48,7 @@ export function rowStatus(row: { isActive: boolean; isDraft: boolean; pausedReas
     return latest === 'failed' ? 'failing' : latest === 'running' || latest === 'waiting' ? 'running' : 'on';
 }
 
-/** `Geocodio`, `Geocodio and Atlas`, `3 repositories`, or null when it is not tied to one. */
+/** `app`, `app and api`, `3 repositories`, or null when it is not tied to one. */
 export function whereText(repositories: string[], mode: AutomationRow['repositoryMode']): string | null {
     if (mode === 'all') {
         return 'every repository';

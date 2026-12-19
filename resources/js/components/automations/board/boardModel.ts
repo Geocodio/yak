@@ -89,7 +89,7 @@ export function startsText(card: BoardCard, viewer?: { zone: string; locale?: st
     }
 }
 
-/** A list of slugs as the board writes it: `Geocodio, Atlas`, with the owner part left out when it is the same for all. */
+/** A list of slugs as the board writes it: `app, api`, with the owner part left out when it is the same for all. */
 export function repositoriesText(card: Pick<BoardCard, 'repositoryMode' | 'repositories'>): string {
     if (card.repositoryMode === 'all') {
         return 'All repositories';

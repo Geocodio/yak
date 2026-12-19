@@ -177,11 +177,11 @@
             "eventTrigger": null,
             "repositoryMode": "list",
             "repositories": [
-                "acme/geocodio",
-                "acme/atlas"
+                "acme/app",
+                "acme/api"
             ],
             "repositoryNotes": {
-                "acme/atlas": "Leave the browser tests alone."
+                "acme/api": "Leave the browser tests alone."
             },
             "startMode": "draft",
             "outcomes": {
@@ -253,18 +253,18 @@
                 "open_at_once"
             ],
             "prBudgets": {
-                "acme/atlas": 2,
-                "acme/geocodio": 8
+                "acme/api": 2,
+                "acme/app": 8
             }
         },
         "memory": {
             "limit": 8000,
             "repositories": [
-                "acme/geocodio",
-                "acme/atlas"
+                "acme/app",
+                "acme/api"
             ],
             "versions": {
-                "acme/geocodio": {
+                "acme/app": {
                     "number": 3,
                     "content": "# Trim CI run-time\n\n## Don't\n- Touch docker/, infra owns the CI images\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
                     "characters": 122,
@@ -272,14 +272,14 @@
                     "by": "Jane Cooper",
                     "runId": null
                 },
-                "acme/atlas": null
+                "acme/api": null
             },
             "lockedBy": []
         },
         "memoryEdits": [
             {
                 "number": 3,
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "by": "Jane Cooper",
                 "at": "2026-02-24T09:30:00+00:00",
                 "before": "# Trim CI run-time\n\n## Tried\n- Cache vendor/: #801 merged, 38s faster\n",
@@ -293,7 +293,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-26T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -314,7 +314,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-25T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -356,7 +356,7 @@
                 "state": "failed",
                 "isAsking": false,
                 "at": "2026-02-24T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": "GitHub answered 502 while reading CI timing",
                 "versionNumber": 3,
                 "threadId": null,
@@ -369,7 +369,7 @@
                 "state": "skipped",
                 "isAsking": false,
                 "at": "2026-02-23T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": "No job got slower and no idea was waiting",
                 "versionNumber": 3,
                 "threadId": null,
@@ -382,7 +382,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-22T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -395,7 +395,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-21T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -421,7 +421,7 @@
                 "state": "skipped",
                 "isAsking": false,
                 "at": "2026-02-20T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": "No job got slower and no idea was waiting",
                 "versionNumber": 3,
                 "threadId": null,
@@ -434,7 +434,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-19T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -460,7 +460,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-18T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -493,7 +493,7 @@
                 "state": "quiet",
                 "isAsking": false,
                 "at": "2026-02-17T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -506,7 +506,7 @@
                 "state": "result",
                 "isAsking": false,
                 "at": "2026-02-16T06:00:00+00:00",
-                "repository": "acme/geocodio",
+                "repository": "acme/app",
                 "headline": null,
                 "versionNumber": 3,
                 "threadId": null,
@@ -560,7 +560,7 @@
                 "id": 1,
                 "kind": "label_added",
                 "label": "Added a label",
-                "subject": "acme/geocodio#829",
+                "subject": "acme/app#829",
                 "subjectType": "pull_request",
                 "summary": "Labelled ci-speed",
                 "at": "2026-02-28T09:30:00+00:00",
@@ -622,8 +622,8 @@
         ],
         "options": {
             "repositories": [
-                "acme/atlas",
-                "acme/geocodio"
+                "acme/api",
+                "acme/app"
             ],
             "people": [
                 {

@@ -21,7 +21,7 @@ it('gives the board the card, the guardrails, the memory and the lists', functio
             ->component('Automations/Show')
             ->where('automation.canEdit', true)
             ->where('automation.startMode', 'draft')
-            ->where('automation.repositories', ['acme/geocodio', 'acme/atlas'])
+            ->where('automation.repositories', ['acme/app', 'acme/api'])
             ->where('automation.version.number', 3)
             ->where('guardrails.customized', fn ($customized) => collect($customized)->contains('open_at_once') || isset($customized['open_at_once']))
             ->has('guardrails.defaults')
