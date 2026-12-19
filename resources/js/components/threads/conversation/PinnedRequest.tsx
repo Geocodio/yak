@@ -94,17 +94,18 @@ export function PinnedRequest({ scroller, requests, onLeaveBottom }: { scroller:
             <div className="mx-auto max-w-[760px] pt-2">
                 <div data-testid="thread-pinned-request" data-shown={isShown ? 'true' : 'false'} data-message-id={pinnedId ?? undefined}>
                     {message !== null && (
-                        <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 shadow-card backdrop-blur-sm transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">
-                            <span className="mt-0.5 shrink-0">
+                        <div className="pointer-events-auto flex items-start gap-2.5 rounded-[12px] border border-hair bg-panel/95 py-2 pr-2 pl-3 max-lg:items-center max-lg:py-1 shadow-card backdrop-blur-sm transition-opacity duration-200 ease-out starting:opacity-0 motion-reduce:transition-none">
+                            {/* Below desktop width the card is one line: who asked and the start of the request. */}
+                            <span className="mt-0.5 shrink-0 max-lg:hidden">
                                 <PersonAvatar name={name} avatarUrl={message.channelCard?.avatarUrl ?? message.author?.avatarUrl ?? null} size={20} colour={message.author?.colour ?? null} initials={message.author?.initials ?? message.authorInitials} />
                             </span>
-                            <button type="button" onClick={() => setIsExpanded((expanded) => !expanded)} aria-expanded={isExpanded} className="min-w-0 flex-1 cursor-pointer text-left" data-testid="thread-pinned-request-toggle">
-                                <span className="flex items-baseline gap-2 text-[12px]">
+                            <button type="button" onClick={() => setIsExpanded((expanded) => !expanded)} aria-expanded={isExpanded} className={cn('min-w-0 flex-1 cursor-pointer text-left', !isExpanded && 'max-lg:flex max-lg:items-baseline max-lg:gap-1.5')} data-testid="thread-pinned-request-toggle">
+                                <span className="flex shrink-0 items-baseline gap-2 text-[12px]">
                                     <span className="font-medium text-body">{isViewer ? 'You' : name}</span>
-                                    <Timestamp at={message.sentAt} className="cursor-pointer text-faint" />
+                                    <Timestamp at={message.sentAt} className={cn('cursor-pointer text-faint', !isExpanded && 'max-lg:hidden')} />
                                     <span className="sr-only">{isExpanded ? 'Show less' : 'Show the whole message'}</span>
                                 </span>
-                                <Prose html={message.bodyHtml} className={cn('text-[13px] [&_*]:my-0', isExpanded ? 'max-h-[40vh] overflow-y-auto' : 'line-clamp-2')} />
+                                <Prose html={message.bodyHtml} className={cn('text-[13px] [&_*]:my-0', isExpanded ? 'max-h-[40vh] overflow-y-auto' : 'line-clamp-2 max-lg:min-w-0 max-lg:line-clamp-1')} />
                             </button>
                             <div className="flex shrink-0 items-center gap-0.5">
                                 <button type="button" onClick={jump} className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-[7px] px-2 text-[12px] text-muted hover:bg-panel-2 hover:text-body" data-testid="thread-pinned-request-jump">

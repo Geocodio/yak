@@ -27,8 +27,8 @@ export function MobileTabBar() {
     const { props, url } = usePage<SharedProps>();
     const badge = useBadgeCount(props);
 
-    // A thread page owns the whole phone screen below `sm`; the header's navigation button opens the drawer with the
-    // thread list and the sections. Wider screens keep the bar.
+    // A thread page owns the whole screen below `lg`; the header's navigation button opens the drawer with the thread
+    // list and the sections.
     const isThreadPage = threadIdOfUrl(url) !== null;
 
     const slots = [
@@ -56,7 +56,7 @@ export function MobileTabBar() {
 
     return (
         <TabBar
-            className={isThreadPage ? 'max-sm:hidden lg:hidden' : 'lg:hidden'}
+            className={isThreadPage ? 'hidden' : 'lg:hidden'}
             LinkComponent={PrefetchingTabLink}
             items={items}
             action={{ label: 'New thread', icon: <Plus size={24} />, onSelect: () => openNewThread(), testId: 'tab-new-task' }}

@@ -16,7 +16,7 @@ export function MentionMenu({ people, activeId, onPick, failed = false }: { peop
     }, [activeId]);
 
     // In the flow, at the top of the composer box: it grows the composer upwards instead of floating over the recap card or the conversation.
-    const base = 'max-h-44 overflow-y-auto border-b border-hair p-1.5 max-sm:basis-full';
+    const base = 'max-h-44 overflow-y-auto border-b border-hair p-1.5 max-lg:basis-full';
 
     if (failed || people.length === 0) {
         return (
@@ -41,7 +41,7 @@ export function MentionMenu({ people, activeId, onPick, failed = false }: { peop
                         // The textarea must keep focus, so the press is not allowed to move it.
                         onMouseDown={(event) => event.preventDefault()}
                         onClick={() => onPick(person)}
-                        className={cn('flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13px] text-body max-sm:min-h-11', isActive && 'bg-panel-2')}
+                        className={cn('flex cursor-pointer items-center gap-2.5 rounded-[7px] px-2.5 py-2 text-[13px] text-body max-lg:min-h-11', isActive && 'bg-panel-2')}
                         data-testid={`mention-option-${person.id}`}
                     >
                         <PersonAvatar name={person.name} avatarUrl={person.avatarUrl} initials={person.initials} colour={person.colour} size={20} />

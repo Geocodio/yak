@@ -36,9 +36,11 @@ function PanelFrameShell({ url, children }: { url: string; children: ReactNode }
 export function AppLayout({ children }: { children: ReactNode }) {
     const { props, url } = usePage<SharedProps>();
     const activeTaskCount = props.nav?.activeTaskCount ?? 0;
-    // On a phone toasts sit at the top, clear of the composer and the tab bar, whatever their height. Up to `lg` they
-    // sit above the tab bar.
-    const toastOffset = 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
+    // On a phone, and on a thread page below `lg`, toasts sit at the top, clear of the composer and the tab bar, whatever
+    // their height. Elsewhere up to `lg` they sit above the tab bar.
+    const toastOffset = threadIdOfUrl(url) !== null
+        ? 'max-lg:top-[calc(1rem+env(safe-area-inset-top))] max-lg:bottom-auto'
+        : 'max-sm:top-[calc(1rem+env(safe-area-inset-top))] max-sm:bottom-auto sm:max-lg:bottom-[calc(5.75rem+env(safe-area-inset-bottom))]';
 
     // Below `lg` the tab bar or a thread's tools row sits at the bottom, and on a thread page the composer spans the
     // conversation column; below `sm` the card is at the top.
