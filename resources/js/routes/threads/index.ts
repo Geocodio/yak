@@ -28,7 +28,7 @@ import sharedFiles from './shared-files'
 import diff from './diff'
 import reviews from './reviews'
 import reviewQuestions from './review-questions'
-import reviewItems from './review-items'
+import reviewItemsDae946 from './review-items'
 import runs from './runs'
 import tasks from './tasks'
 import environment from './environment'
@@ -47,7 +47,7 @@ import repositories from './repositories'
 import pullRequests from './pull-requests'
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:87
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 export const stop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -62,7 +62,7 @@ stop.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:87
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 stop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -95,7 +95,7 @@ stop.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:87
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:86
 * @route '/threads/{thread}/stop'
 */
 stop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1150,6 +1150,122 @@ destroy.delete = (args: { thread: string | { public_id: string } } | [thread: st
 })
 
 /**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:95
+* @route '/threads/{thread}/review-items'
+*/
+export const reviewItems = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reviewItems.url(args, options),
+    method: 'post',
+})
+
+reviewItems.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/review-items',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:95
+* @route '/threads/{thread}/review-items'
+*/
+reviewItems.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return reviewItems.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:95
+* @route '/threads/{thread}/review-items'
+*/
+reviewItems.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reviewItems.url(args, options),
+    method: 'post',
+})
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:119
+* @route '/threads/{thread}/review-loop'
+*/
+export const reviewLoop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reviewLoop.url(args, options),
+    method: 'post',
+})
+
+reviewLoop.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/review-loop',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:119
+* @route '/threads/{thread}/review-loop'
+*/
+reviewLoop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return reviewLoop.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:119
+* @route '/threads/{thread}/review-loop'
+*/
+reviewLoop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: reviewLoop.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\LocalTurnsController::__invoke
 * @see app/Http/Controllers/Threads/LocalTurnsController.php:14
 * @route '/threads/{thread}/local-turns'
@@ -1452,7 +1568,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:802
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1466,7 +1582,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:802
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1492,7 +1608,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:802
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1501,7 +1617,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:802
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1559,7 +1675,8 @@ const threads = {
     diff: Object.assign(diff, diff),
     reviews: Object.assign(reviews, reviews),
     reviewQuestions: Object.assign(reviewQuestions, reviewQuestions),
-    reviewItems: Object.assign(reviewItems, reviewItems),
+    reviewItems: Object.assign(reviewItems, reviewItemsDae946),
+    reviewLoop: Object.assign(reviewLoop, reviewLoop),
     runs: Object.assign(runs, runs),
     tasks: Object.assign(tasks, tasks),
     localTurns: Object.assign(localTurns, localTurns),

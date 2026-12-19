@@ -7,6 +7,27 @@ Call review_items first. It lists these items and puts them on the plan card peo
   {!! trim($item['summary']) !!}
 @endforeach
 
+@if ($requests->isNotEmpty())
+A person pressed these on the Review tab. They are on the plan card too; call review_items, then do what each says:
+
+@foreach ($requests as $request)
+@if ($request->request === 'revert')
+- {{ $request->item_key }} {!! trim($request->summary) !!}
+  Revert your change{{ $request->sha === null ? '' : " (commit {$request->sha})" }} with a new commit, then mark the item with mark_review_item as `handled` and say in `why` that it was reverted.
+@elseif (str_starts_with((string) $request->request, 'option:'))
+- {{ $request->item_key }} {!! trim($request->summary) !!}
+  Your choice was "{!! $request->choice['label'] ?? '' !!}". The person picked "{!! substr((string) $request->request, 7) !!}" instead. Redo the item that way, mark it `fixed` with the new commit and give that option as `choice.label`.
+@else
+- {{ $request->item_key }} [{{ $request->file === null ? 'review body' : "{$request->file_path}:{$request->line_number}" }}] {!! trim($request->summary) !!}
+  Fix it now, also if you left it earlier.
+@endif
+@endforeach
+
+@endif
+@if ($answers !== null)
+{!! $answers !!}
+
+@endif
 {!! $rules !!}
 
 QUESTIONS WITH FILES:

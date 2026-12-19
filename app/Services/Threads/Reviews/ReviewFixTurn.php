@@ -35,6 +35,7 @@ class ReviewFixTurn
     public function __construct(
         private readonly ThreadTurns $turns,
         private readonly ReviewAddressItems $items,
+        private readonly ReviewQuestionCards $cards,
         private readonly ThreadSandbox $sandbox,
         private readonly SandboxManager $sandboxes,
     ) {}
@@ -59,10 +60,16 @@ class ReviewFixTurn
         $url = (string) $row->pull_request_url;
         $isClean = ! $row->pull_request_opened_by_yak && $this->isClean($thread, $row, $headSha);
         $latestBefore = (int) TaskRun::query()->where('thread_id', $thread->id)->max('id');
+        $keys = array_column($items, 'key');
+        $requests = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->orderBy('id')->get()
+            ->filter(fn (ReviewAddressItem $request): bool => $request->request !== 'fix' || ! in_array($request->item_key, $keys, true))->values();
+        $answers = $this->cards->undelivered($thread);
         $prompt = view('prompts.review-fix', [
             'number' => $number,
             'repo' => $row->repo,
             'items' => $items,
+            'requests' => $requests,
+            'answers' => $answers['text'] ?? null,
             'rules' => ReviewAddressRules::text($thread),
         ])->render();
 
@@ -74,6 +81,7 @@ class ReviewFixTurn
                 null,
                 shownText: "Fix the review feedback on #{$number}",
                 intent: ReviewAddressFlow::INTENT_ADDRESS,
+                answeredQuestions: $answers['answeredQuestions'] ?? null,
                 speaker: TurnSpeaker::nobody(),
             );
 
@@ -87,6 +95,11 @@ class ReviewFixTurn
             if ($run === null) {
                 return null;
             }
+        }
+
+        // The answers count as delivered only now that the turn has started.
+        if ($answers !== null) {
+            rescue(fn () => $this->cards->markDelivered($thread, $answers['delivered']));
         }
 
         try {

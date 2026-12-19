@@ -164,7 +164,7 @@ class ReviewLoop
         }
 
         $items = $this->openItems($thread, $url, (int) $row->pull_request_number);
-        $pressed = $this->pressedItems($thread, $url)->isNotEmpty();
+        $pressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
         if ($items !== [] || $pressed) {
             if ($this->hasReturned($items)) {
@@ -323,7 +323,7 @@ class ReviewLoop
         $url = (string) $row->pull_request_url;
         $items = $this->openItems($thread, $url, (int) $row->pull_request_number, mayLookUp: true);
         $rounds = (int) $row->review_rounds;
-        $isPressed = $this->pressedItems($thread, $url)->isNotEmpty();
+        $isPressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
         if ($items === [] && ! $isPressed) {
             return null;
@@ -459,6 +459,15 @@ class ReviewLoop
         }
 
         return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)));
+    }
+
+    /**
+     * Whether a person pressed something for the next fix turn or answered a question it has not yet been told about.
+     * Neither waits for the round count.
+     */
+    private function hasPersonInput(Thread $thread, string $url, int $number): bool
+    {
+        return $this->pressedItems($thread, $url)->isNotEmpty() || app(ReviewQuestionCards::class)->hasUndelivered($thread, $number);
     }
 
     /**

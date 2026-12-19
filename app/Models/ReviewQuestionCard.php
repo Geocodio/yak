@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Model;
  * @phpstan-type ReviewQuestionOption array{label: string, example?: string, description: string, recommended: bool, preview?: ?string, attachments?: list<ReviewQuestionFile>}
  * @phpstan-type ReviewQuestionAnswer array{choices: list<string>, other: ?string, byUserId: int, byName: string, at: string}
  * @phpstan-type ReviewQuestionDraft array{choices: list<string>, other: ?string, at: string}
- * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, found?: ?string, why: ?string, recommendation?: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer, attachments?: list<ReviewQuestionFile>, sentAt?: ?string}
+ * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, found?: ?string, why: ?string, recommendation?: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer, attachments?: list<ReviewQuestionFile>, sentAt?: ?string, deliveredAt?: ?string}
  *
  * @property int $id
  * @property int $thread_id

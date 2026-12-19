@@ -14,8 +14,10 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -155,7 +157,7 @@ class ReviewAddressItems
      *
      * @throws ThreadActionRefused
      */
-    public function mark(Thread $thread, string $key, string $status, ?string $sha, ?string $why, bool $asSuggested): ReviewAddressItem
+    public function mark(Thread $thread, string $key, string $status, ?string $sha, ?string $why, bool $asSuggested, mixed $choice = null): ReviewAddressItem
     {
         if (! in_array($status, ReviewAddressItem::MARKS, true)) {
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'status is one of ' . implode(', ', ReviewAddressItem::MARKS) . '.', [], 422);
@@ -174,10 +176,34 @@ class ReviewAddressItems
             'sha' => $sha ?? $item->sha,
             'why' => $why === null || trim($why) === '' ? $item->why : Str::limit(trim($why), 290),
             'as_suggested' => $status === 'fixed' && $asSuggested,
+            'choice' => self::choice($choice) ?? $item->choice,
         ]);
         ThreadPageRevision::bump($thread->id);
 
         return $item;
+    }
+
+    /**
+     * What Yak picked between real alternatives: the label and reason it chose, and the options it left. Anything
+     * else is dropped.
+     *
+     * @return array{label: string, reason: string, options: list<array{label: string, description: string}>}|null
+     */
+    private static function choice(mixed $choice): ?array
+    {
+        if (! is_array($choice) || ! is_string($choice['label'] ?? null) || trim($choice['label']) === '') {
+            return null;
+        }
+
+        $options = [];
+
+        foreach ((array) ($choice['options'] ?? []) as $option) {
+            if (is_array($option) && is_string($option['label'] ?? null) && trim($option['label']) !== '') {
+                $options[] = ['label' => Str::limit(trim($option['label']), 80, ''), 'description' => Str::limit(trim((string) ($option['description'] ?? '')), 300)];
+            }
+        }
+
+        return ['label' => Str::limit(trim($choice['label']), 80, ''), 'reason' => Str::limit(trim((string) ($choice['reason'] ?? '')), 300), 'options' => array_slice($options, 0, 4)];
     }
 
     /**
@@ -218,6 +244,141 @@ class ReviewAddressItems
 
         $item->update(['status' => 'skipped', 'taken_off_by_user_id' => $person->id, 'why' => "Taken off the plan by {$person->name}."]);
         ThreadPageRevision::bump($item->thread_id);
+    }
+
+    /**
+     * A person's press on an item: a row that waits for the next fix turn, which takes it into its plan. `fix` needs an
+     * open item or one the loop left; `revert` a settled item with a commit; `option:<label>` a settled item that
+     * carries a choice and one of its other options. Pressing the same thing again keeps the one row.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function request(Thread $thread, User $person, string $prUrl, string $key, string $request): ReviewAddressItem
+    {
+        return DB::transaction(function () use ($thread, $person, $prUrl, $key, $request): ReviewAddressItem {
+            Thread::query()->whereKey($thread->id)->lockForUpdate()->first();
+
+            $waiting = $this->waitingRequest($thread, $key);
+
+            if ($waiting !== null) {
+                return $waiting->request === $request ? $waiting : throw self::refused('Another request waits for this item. Undo it first.');
+            }
+
+            $prior = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('item_key', $key)->latest('id')->first();
+            $isSettled = $prior !== null && ! in_array($prior->status, ReviewAddressItem::OPEN_STATUSES, true);
+            $attributes = [];
+
+            if ($prior !== null && $prior->pr_url !== $prUrl) {
+                throw self::refused('That item belongs to another pull request.');
+            }
+
+            if ($request === 'revert') {
+                if (! $isSettled || $prior->sha === null || $prior->status !== 'fixed') {
+                    throw self::refused('Only a fix with a commit can be reverted.');
+                }
+            } elseif (str_starts_with($request, 'option:')) {
+                $labels = array_column($prior->choice['options'] ?? [], 'label');
+
+                if (! $isSettled || ! in_array(substr($request, 7), $labels, true)) {
+                    throw self::refused('Yak made no choice on this item that has that option.');
+                }
+            } elseif ($request === 'fix') {
+                $open = collect($this->openItems($thread))->firstWhere('key', $key);
+
+                if ($open === null || $open['pr']['url'] !== $prUrl || $prior?->status === 'wont_fix') {
+                    throw self::refused('This item is not open any more.');
+                }
+
+                if ($prior !== null && $prior->task_run_id !== null && in_array($prior->status, ['queued', 'fixing'], true) && ThreadTurns::activeTurn($thread)?->id === $prior->task_run_id) {
+                    throw self::refused('Yak is already working on this item.');
+                }
+
+                $attributes = ['repo' => $open['pr']['repo'], 'pr_number' => $open['pr']['number'], 'pr_url' => $open['pr']['url'], 'kind' => $open['kind'], 'source' => $open['source'], 'author_login' => $open['author'], 'severity' => $open['severity'], 'is_question' => $open['isQuestion'], 'file_path' => $open['file'], 'line_number' => $open['line'], 'summary' => Str::limit($open['summary'], 290)];
+            } else {
+                throw self::refused('Yak does not know that request.');
+            }
+
+            return ReviewAddressItem::query()->create([
+                ...($prior === null ? [] : $prior->only(['repo', 'pr_number', 'pr_url', 'kind', 'source', 'author_login', 'severity', 'is_question', 'file_path', 'line_number', 'summary', 'sha', 'choice'])),
+                ...$attributes,
+                'thread_id' => $thread->id,
+                'item_key' => $key,
+                'task_run_id' => null,
+                'status' => 'queued',
+                'request' => $request,
+                'requested_by_user_id' => $person->id,
+            ]);
+        });
+    }
+
+    /**
+     * Takes back a press the next fix turn has not taken up.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function undo(Thread $thread, string $key): void
+    {
+        $waiting = $this->waitingRequest($thread, $key) ?? throw self::refused('Yak has already started on this item.');
+        $waiting->delete();
+        ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * Settles an item as not to be fixed, as a person's decision. The row stands in for Yak's own "won't fix": the
+     * loop leaves the item alone, and a finding's thread is answered and resolved by a job.
+     *
+     * @throws ThreadActionRefused
+     */
+    public function dismiss(Thread $thread, User $person, string $prUrl, string $key): ReviewAddressItem
+    {
+        return DB::transaction(function () use ($thread, $person, $prUrl, $key): ReviewAddressItem {
+            Thread::query()->whereKey($thread->id)->lockForUpdate()->first();
+
+            $prior = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('item_key', $key)->latest('id')->first();
+            $open = collect($this->openItems($thread))->firstWhere('key', $key);
+
+            if ($open === null || $open['pr']['url'] !== $prUrl || $prior?->status === 'wont_fix') {
+                throw self::refused('This item is not open any more.');
+            }
+
+            $this->waitingRequest($thread, $key)?->delete();
+
+            $item = ReviewAddressItem::query()->create([
+                'thread_id' => $thread->id,
+                'task_run_id' => null,
+                'repo' => $open['pr']['repo'],
+                'pr_number' => $open['pr']['number'],
+                'pr_url' => $open['pr']['url'],
+                'item_key' => $key,
+                'kind' => $open['kind'],
+                'source' => $open['source'],
+                'author_login' => $open['author'],
+                'severity' => $open['severity'],
+                'is_question' => $open['isQuestion'],
+                'file_path' => $open['file'],
+                'line_number' => $open['line'],
+                'summary' => Str::limit($open['summary'], 290),
+                'status' => 'wont_fix',
+                'why' => "Dismissed by {$person->name}.",
+                'requested_by_user_id' => $person->id,
+            ]);
+            ThreadPageRevision::bump($thread->id);
+
+            return $item;
+        });
+    }
+
+    /**
+     * The press on an item that no fix turn has taken up yet.
+     */
+    private function waitingRequest(Thread $thread, string $key): ?ReviewAddressItem
+    {
+        return ReviewAddressItem::query()->where('thread_id', $thread->id)->where('item_key', $key)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->first();
+    }
+
+    private static function refused(string $sentence): ThreadActionRefused
+    {
+        return new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, $sentence, [], 422);
     }
 
     /**

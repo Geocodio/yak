@@ -609,6 +609,10 @@ Route::middleware(['auth'])->group(function () {
     Route::put('threads/{thread}/review-questions/{card}/draft', [ThreadReviewAddressController::class, 'draft'])
         ->name('threads.review-questions.draft')
         ->where(['card' => '[0-9]+']);
+    Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
+        ->name('threads.review-items');
+    Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
+        ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
         ->name('threads.review-items.take-off')
         ->where(['item' => '[0-9]+']);

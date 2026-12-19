@@ -17,6 +17,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
+use App\Models\ReviewQuestionCard;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -28,8 +29,11 @@ use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
+use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\Reviews\ReviewReplyBody;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
@@ -264,3 +268,94 @@ it('knows at the start whether the sandbox holds only what GitHub has', function
     'uncommitted work' => [FIX_BEFORE . "\n M app/Exports/UsageCsv.php\n", false],
     'an unpushed commit' => [FIX_AFTER . "\n", false],
 ]);
+
+/** A card with one answered step, sent while the fix turn of the scenario runs. */
+function sendAnswerDuringFixTurn(object $test): void
+{
+    $cards = app(ReviewQuestionCards::class);
+    $cards->ask($test->thread, null, [['header' => 'Export', 'question' => 'Stream the rows?', 'item' => "finding:{$test->finding->id}", 'pr' => 214, 'options' => [['label' => 'Stream it', 'recommended' => true], ['label' => 'Leave it']]]]);
+    $card = $cards->open($test->thread);
+    $cards->saveDraft($card, $test->jane, 's1', ['choices' => ['Stream it']]);
+    $cards->send($test->thread, $card, $test->jane, 1);
+}
+
+/** Captures the prompt text of the turns started from now on. */
+function capturePrompts(object $test): ArrayObject
+{
+    $prompts = new ArrayObject;
+    $test->fakes['commands']->shouldReceive('turn')->andReturnUsing(function (mixed $thread, string $uuid, string $text) use ($prompts): void {
+        $prompts[] = $text;
+    });
+
+    return $prompts;
+}
+
+function endFirstFixTurnWithoutFinishing(object $test): void
+{
+    $test->run->update(['turn_state' => TurnState::Completed]);
+    $test->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
+}
+
+it('delivers an answer given while a fix turn runs in the next fix turn, exactly once', function (): void {
+    sendAnswerDuringFixTurn($this);
+
+    $card = ReviewQuestionCard::query()->sole();
+    expect($card->steps[0]['sentAt'])->not->toBeNull()->and($card->steps[0]['deliveredAt'] ?? null)->toBeNull();
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+
+    endFirstFixTurnWithoutFinishing($this);
+    $prompts = capturePrompts($this);
+    $second = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
+
+    expect($second)->not->toBeNull()
+        ->and($prompts[0])->toContain('Answers to your review questions')->toContain('Stream the rows?')->toContain('Stream it (answered by Jane Cooper)')
+        ->and(ThreadTurnMessage::query()->where('task_run_id', $second->id)->where('kind', TurnMessageKind::Prompt)->first()->answered_questions['questions'][0]['question'])->toBe('Stream the rows?')
+        ->and(ReviewQuestionCard::query()->sole()->steps[0]['deliveredAt'])->not->toBeNull();
+
+    $second->update(['turn_state' => TurnState::Completed]);
+    $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
+    $third = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
+
+    expect($third)->not->toBeNull()->and($prompts[1])->not->toContain('Answers to your review questions');
+});
+
+it('keeps an answer for the next try when the fix turn could not start', function (): void {
+    sendAnswerDuringFixTurn($this);
+
+    // The first turn still holds the thread, so the start is refused.
+    expect(app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE))->toBeNull()
+        ->and(ReviewQuestionCard::query()->sole()->steps[0]['deliveredAt'] ?? null)->toBeNull();
+});
+
+it('says fix when an answer waits, also after three rounds', function (): void {
+    endFirstFixTurnWithoutFinishing($this);
+    ($this->row)()->update(['review_fix_run_id' => null, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
+    ReviewAddressItem::query()->update(['status' => 'skipped']);
+    $this->finding->update(['resolution_status' => 'fixed']);
+
+    expect(app(ReviewLoop::class)->nextStep(($this->row)())['step'])->not->toBe('fix');
+
+    sendAnswerDuringFixTurn($this);
+
+    expect(app(ReviewLoop::class)->nextStep(($this->row)()))->toMatchArray(['step' => 'fix']);
+});
+
+it('puts a revert and a picked option in the prompt as their own section, with the commit to revert', function (): void {
+    $this->item->update(['status' => 'fixed', 'sha' => 'b72d4f1', 'choice' => ['label' => 'Stream it', 'reason' => 'Low memory.', 'options' => [['label' => 'Chunk it', 'description' => 'Fixed pages.']]]]);
+    $this->finding->update(['resolution_status' => 'fixed']);
+    app(ReviewAddressItems::class)->request($this->thread, $this->jane, $this->url, $this->item->item_key, 'revert');
+    endFirstFixTurnWithoutFinishing($this);
+    $prompts = capturePrompts($this);
+    $second = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
+    $text = $prompts[0];
+
+    expect($text)->toContain("{$this->item->item_key}")->toContain('Revert your change (commit b72d4f1)');
+
+    $second->update(['turn_state' => TurnState::Completed]);
+    $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
+    ReviewAddressItem::query()->where('task_run_id', $second->id)->update(['status' => 'fixed', 'request' => null]);
+    app(ReviewAddressItems::class)->request($this->thread, $this->jane, $this->url, $this->item->item_key, 'option:Chunk it');
+    $third = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
+
+    expect($prompts[1])->toContain('The person picked "Chunk it" instead');
+});

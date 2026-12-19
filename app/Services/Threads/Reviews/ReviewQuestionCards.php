@@ -4,12 +4,14 @@ namespace App\Services\Threads\Reviews;
 
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
+use App\Enums\RepositoryRole;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadQuestionData;
 use App\Models\Artifact;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\ThreadArtifacts;
@@ -23,8 +25,9 @@ use Throwable;
 
 /**
  * The review question card of a thread. Unlike Claude's own question card it is kept on the server and does not pause
- * the turn: Yak asks, goes on fixing the clear items, and the answers arrive as a message into the running turn, or
- * start the next one. Anyone who can drive the thread may answer.
+ * the turn: Yak asks, goes on fixing the clear items, and a sent answer is stored. The next fix turn of the review loop
+ * carries every answer not delivered yet; an address turn a person started, and a thread that holds no pull request,
+ * get it as a message. Anyone who can drive the thread may answer.
  *
  * @phpstan-import-type ReviewQuestionStep from ReviewQuestionCard
  * @phpstan-import-type ReviewQuestionFile from ReviewQuestionCard
@@ -289,30 +292,143 @@ class ReviewQuestionCards
             return $card;
         });
 
-        $sent = array_values(array_filter($card->currentSteps(), fn (array $step): bool => in_array($step['id'], $sentIds, true)));
-        $open = count(array_filter($card->currentSteps(), fn (array $step): bool => ($step['sentAt'] ?? null) === null));
-        $round = [
-            'questions' => array_map(fn (array $step): array => ['id' => $step['id'], 'header' => $this->label($step), 'question' => $step['question'], 'options' => $step['options']], $sent),
-            'answers' => array_column(array_map(fn (array $step): array => ['id' => $step['id'], 'choices' => $step['answer']['choices'] ?? [], 'other' => $step['answer']['other'] ?? null], $sent), null, 'id'),
-        ];
+        // An old-style address turn a person started waits for the answer: steer it in. A thread that holds no pull
+        // request has no loop to deliver it, so it goes as a message. Everything else stores the answer, and the next
+        // fix turn delivers it.
+        if ($this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
+            try {
+                $this->deliverAsMessage($thread, $person, $card, $sentIds);
+            } catch (ThreadActionRefused $refusal) {
+                $this->unsend($card, $person, $sentIds, $before);
 
-        try {
-            app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput(
-                $this->textForClaude($sent, $open),
-                null,
-                null,
-                null,
-                MessageDelivery::Steer,
-                null,
-                answeredQuestions: ThreadBuilder::answeredQuestions($round),
-            ));
-        } catch (ThreadActionRefused $refusal) {
-            $this->unsend($card, $person, $sentIds, $before);
-
-            throw $refusal;
+                throw $refusal;
+            }
+        } else {
+            foreach ($this->openPullRequestUrls($thread) as $url) {
+                app(ReviewLoop::class)->personActed($url);
+            }
         }
 
         ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * The sent answers no fix turn has taken yet, as the text of the turn's prompt and as the card the conversation
+     * shows, with where to mark them delivered once the turn has started. Null when there are none.
+     *
+     * @return array{text: string, answeredQuestions: array<string, mixed>, delivered: array<int, list<string>>}|null
+     */
+    public function undelivered(Thread $thread, ?int $pullRequestNumber = null): ?array
+    {
+        $steps = [];
+        $delivered = [];
+
+        foreach ($this->sentCards($thread) as $card) {
+            foreach ($card->currentSteps() as $step) {
+                if (($step['sentAt'] ?? null) !== null && ($step['deliveredAt'] ?? null) === null && ($pullRequestNumber === null || $step['pr'] === null || $step['pr'] === $pullRequestNumber)) {
+                    $steps[] = $step;
+                    $delivered[$card->id][] = $step['id'];
+                }
+            }
+        }
+
+        return $steps === [] ? null : ['text' => $this->textForClaude($steps, $this->stillOpen($thread)), 'answeredQuestions' => $this->answeredCard($steps), 'delivered' => $delivered];
+    }
+
+    public function hasUndelivered(Thread $thread, int $pullRequestNumber): bool
+    {
+        return $this->undelivered($thread, $pullRequestNumber) !== null;
+    }
+
+    /**
+     * Marks answers delivered once the turn that carries them has started, so a failed start loses nothing.
+     *
+     * @param  array<int, list<string>>  $delivered  step ids by card id
+     */
+    public function markDelivered(Thread $thread, array $delivered): void
+    {
+        DB::transaction(function () use ($delivered): void {
+            foreach (ReviewQuestionCard::query()->whereIn('id', array_keys($delivered))->lockForUpdate()->get() as $card) {
+                $steps = $card->steps;
+
+                foreach ($steps as $index => $step) {
+                    if (in_array($step['id'], $delivered[$card->id], true)) {
+                        $steps[$index]['deliveredAt'] = now()->toIso8601String();
+                    }
+                }
+
+                $card->forceFill(['steps' => $steps])->save();
+            }
+        });
+    }
+
+    /**
+     * @return Collection<int, ReviewQuestionCard>
+     */
+    private function sentCards(Thread $thread): Collection
+    {
+        return ReviewQuestionCard::query()->where('thread_id', $thread->id)->whereIn('state', ['open', 'sent'])->orderBy('id')->get();
+    }
+
+    private function stillOpen(Thread $thread): int
+    {
+        $card = $this->open($thread);
+
+        return $card === null ? 0 : count(array_filter($card->currentSteps(), fn (array $step): bool => ($step['sentAt'] ?? null) === null));
+    }
+
+    /**
+     * @param  list<ReviewQuestionStep>  $steps
+     * @return array<string, mixed>
+     */
+    private function answeredCard(array $steps): array
+    {
+        return ThreadBuilder::answeredQuestions([
+            'questions' => array_map(fn (array $step): array => ['id' => $step['id'], 'header' => $this->label($step), 'question' => $step['question'], 'options' => $step['options']], $steps),
+            'answers' => array_column(array_map(fn (array $step): array => ['id' => $step['id'], 'choices' => $step['answer']['choices'] ?? [], 'other' => $step['answer']['other'] ?? null], $steps), null, 'id'),
+        ]);
+    }
+
+    /**
+     * Whether the running turn is an address turn a person started: its agent waits for the answers.
+     */
+    private function isWaitedFor(Thread $thread): bool
+    {
+        $run = app(ReviewAddressFlow::class)->runningAddressTurn($thread);
+
+        return $run !== null && ! ReviewLoop::isFixTurn($run);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function openPullRequestUrls(Thread $thread): array
+    {
+        return array_values(array_map(strval(...), ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('pull_request_url')
+            ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->pluck('pull_request_url')->all()));
+    }
+
+    /**
+     * @param  list<string>  $sentIds
+     *
+     * @throws ThreadActionRefused
+     */
+    private function deliverAsMessage(Thread $thread, User $person, ReviewQuestionCard $card, array $sentIds): void
+    {
+        $sent = array_values(array_filter($card->currentSteps(), fn (array $step): bool => in_array($step['id'], $sentIds, true)));
+        $open = count(array_filter($card->currentSteps(), fn (array $step): bool => ($step['sentAt'] ?? null) === null));
+
+        app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput(
+            $this->textForClaude($sent, $open),
+            null,
+            null,
+            null,
+            MessageDelivery::Steer,
+            null,
+            answeredQuestions: $this->answeredCard($sent),
+        ));
+
+        $this->markDelivered($thread, [$card->id => $sentIds]);
     }
 
     /**
