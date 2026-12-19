@@ -13,10 +13,11 @@ use Illuminate\Database\Eloquent\Model;
  * steps change. Each change raises the version. A person's pick and note that are not saved as the answer yet are kept
  * as their own draft.
  *
- * @phpstan-type ReviewQuestionOption array{label: string, example?: string, description: string, recommended: bool}
+ * @phpstan-type ReviewQuestionFile array{artifactId: string, caption: string}
+ * @phpstan-type ReviewQuestionOption array{label: string, example?: string, description: string, recommended: bool, preview?: ?string, attachments?: list<ReviewQuestionFile>}
  * @phpstan-type ReviewQuestionAnswer array{choices: list<string>, other: ?string, byUserId: int, byName: string, at: string}
  * @phpstan-type ReviewQuestionDraft array{choices: list<string>, other: ?string, at: string}
- * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, found?: ?string, why: ?string, recommendation?: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer}
+ * @phpstan-type ReviewQuestionStep array{id: string, pr: ?int, header: string, question: string, found?: ?string, why: ?string, recommendation?: ?string, findingId: ?int, itemKey: ?string, multiSelect: bool, options: list<ReviewQuestionOption>, addedInVersion: int, removedReason: ?string, answer: ?ReviewQuestionAnswer, attachments?: list<ReviewQuestionFile>, sentAt?: ?string}
  *
  * @property int $id
  * @property int $thread_id

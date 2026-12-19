@@ -996,15 +996,21 @@
                                     "label": "Team and date range",
                                     "example": "acme-usage-2026-11.csv",
                                     "description": "Each month gets its own file.",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Team only",
                                     "example": "acme-usage.csv",
                                     "description": "Monthly downloads still collide.",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": {
@@ -1037,15 +1043,21 @@
                                     "label": "No, keep it a download",
                                     "example": "",
                                     "description": "",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Yes, queue it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": {
@@ -1078,15 +1090,21 @@
                                     "label": "Keep it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Remove it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": null
@@ -1391,7 +1409,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "31e862c0b84688fabadf7f4a2f79c95f",
     "sharedProps": [
         "errors",
         "userActionRuns",

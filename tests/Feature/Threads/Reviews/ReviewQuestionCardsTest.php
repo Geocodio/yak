@@ -111,7 +111,9 @@ it('sends the answers into the thread, and only once the sender saw the current 
 
     $this->mock(ThreadMessageSender::class, function ($mock): void {
         $mock->shouldReceive('send')->once()->withArgs(fn ($thread, $user, ThreadMessageInput $input): bool => str_contains($input->text, '[s1 finding:1] #214 · Export: What about Export? → Stream it (answered by Jane Cooper)')
-            && str_contains($input->text, '[s2 thread:3] #214 · Header')
+            && ! str_contains($input->text, 's2')
+            && str_contains($input->text, '1 more question stays open')
+            && ! str_contains($input->text, 'the card is closed')
             && $input->answeredQuestions['questions'][0]['options'][0]['chosen'] === true
             && $input->intent === null)->andReturn(new ThreadMessageResult('sent', 'u', null));
     });
@@ -121,7 +123,7 @@ it('sends the answers into the thread, and only once the sender saw the current 
 
     $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 2])->assertSessionHasNoErrors();
 
-    expect($card->refresh()->state)->toBe('sent')->and($card->sent_by_user_id)->toBe($this->jane->id);
+    expect($card->refresh()->state)->toBe('open')->and($card->steps[0]['sentAt'])->not->toBeNull()->and($card->steps[1]['sentAt'] ?? null)->toBeNull();
 });
 
 it('keeps each person their own private draft, and only a send makes it the answer', function (): void {
@@ -160,4 +162,74 @@ it('puts the draft back when the answers could not be sent', function (): void {
     expect($card->state)->toBe('open')
         ->and($card->steps[0]['answer'])->toBeNull()
         ->and($card->drafts[(string) $this->jane->id]['s1']['choices'])->toBe(['Stream it']);
+});
+
+it('sends one of three answers and leaves two open to answer later', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('One', 'finding:1'), reviewStep('Two', 'finding:2'), reviewStep('Three', 'finding:3')]);
+    $card = $this->cards->open($this->thread);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $sender = $this->mock(ThreadMessageSender::class);
+    $sender->shouldReceive('send')->times(3)->andReturn(new ThreadMessageResult('sent', 'u', null));
+
+    $this->cards->saveDraft($card, $this->jane, 's1', ['choices' => ['Stream it']]);
+    $this->cards->saveDraft($card, $this->jane, 's2', ['choices' => ['Leave it']]);
+    $this->cards->send($this->thread, $card, $this->jane, 1, ['s1', 's3']);
+
+    $card->refresh();
+    expect($card->state)->toBe('open')
+        ->and(ThreadReviewAddressData::for($this->thread, $this->jane, [])['questions']['steps'][0]['isSent'])->toBeTrue()
+        ->and(ThreadReviewAddressData::for($this->thread, $this->jane, [])['questions']['steps'][1]['isSent'])->toBeFalse();
+
+    // The sent step is locked, and sending it again sends nothing.
+    expect(fn () => $this->cards->answer($card, $priya, ['s1' => ['choices' => ['Leave it']]]))->toThrow(ThreadActionRefused::class)
+        ->and(fn () => $this->cards->saveDraft($card, $this->jane, 's1', ['choices' => ['Leave it']]))->toThrow(ThreadActionRefused::class)
+        ->and(fn () => $this->cards->send($this->thread, $card, $this->jane, 1, ['s1']))->toThrow(ThreadActionRefused::class);
+
+    // The two others are still answerable; the last send closes the card.
+    $this->cards->send($this->thread, $card, $this->jane, 1);
+    $card->refresh();
+    expect($card->state)->toBe('open')->and($card->steps[2]['sentAt'] ?? null)->toBeNull();
+
+    $this->cards->saveDraft($card, $priya, 's3', ['choices' => ['Stream it']]);
+    $this->cards->send($this->thread, $card, $priya, 1);
+    expect($card->refresh()->state)->toBe('sent');
+});
+
+it('lets two people send different steps and sends a step once', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('One', 'finding:1'), reviewStep('Two', 'finding:2')]);
+    $card = $this->cards->open($this->thread);
+    $priya = User::factory()->create(['name' => 'Priya Shah']);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->twice()->andReturn(new ThreadMessageResult('sent', 'u', null));
+    $this->cards->saveDraft($card, $this->jane, 's1', ['choices' => ['Stream it']]);
+    $this->cards->saveDraft($card, $priya, 's2', ['choices' => ['Leave it']]);
+
+    $this->cards->send($this->thread, $card, $this->jane, 1, ['s1']);
+    $this->cards->send($this->thread, $card, $priya, 1, ['s2']);
+
+    expect($card->refresh()->state)->toBe('sent')->and($card->steps[0]['answer']['byName'])->toBe('Jane Cooper')->and($card->steps[1]['answer']['byName'])->toBe('Priya Shah');
+});
+
+it('puts only the failed steps back to unsent when the message cannot be sent', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('One', 'finding:1'), reviewStep('Two', 'finding:2')]);
+    $card = $this->cards->open($this->thread);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andThrow(new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'Busy.', [], 422));
+    $this->cards->saveDraft($card, $this->jane, 's1', ['choices' => ['Stream it']]);
+
+    expect(fn () => $this->cards->send($this->thread, $card, $this->jane, 1, ['s1']))->toThrow(ThreadActionRefused::class);
+
+    $card->refresh();
+    expect($card->state)->toBe('open')->and($card->steps[0]['sentAt'])->toBeNull()->and($card->steps[0]['answer'])->toBeNull()
+        ->and($card->drafts[(string) $this->jane->id]['s1']['choices'])->toBe(['Stream it']);
+});
+
+it('passes the named steps from the form to the send', function (): void {
+    $this->cards->ask($this->thread, null, [reviewStep('One', 'finding:1'), reviewStep('Two', 'finding:2')]);
+    $card = $this->cards->open($this->thread);
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', 'u', null));
+    $this->cards->saveDraft($card, $this->jane, 's1', ['choices' => ['Stream it']]);
+    $this->cards->saveDraft($card, $this->jane, 's2', ['choices' => ['Leave it']]);
+
+    $this->actingAs($this->jane)->post(route('threads.review-questions.send', [$this->thread, $card]), ['version' => 1, 'steps' => ['s2']])->assertSessionHasNoErrors();
+
+    expect($card->refresh()->steps[1]['sentAt'])->not->toBeNull()->and($card->steps[0]['sentAt'] ?? null)->toBeNull();
 });

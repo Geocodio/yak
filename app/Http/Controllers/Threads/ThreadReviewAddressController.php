@@ -75,7 +75,7 @@ class ThreadReviewAddressController extends Controller
         $this->guard($thread, $card->thread_id);
 
         try {
-            $cards->send($thread, $card, $this->person(), (int) $request->validated('version'));
+            $cards->send($thread, $card, $this->person(), (int) $request->validated('version'), $request->validated('steps'));
         } catch (ThreadActionRefused $refusal) {
             return back()->withErrors(['answers' => $refusal->getMessage()]);
         }

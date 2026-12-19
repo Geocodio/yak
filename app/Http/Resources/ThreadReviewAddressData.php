@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\Artifact;
 use App\Models\PrReviewFinding;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -16,6 +17,7 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
 use App\Support\Markdown;
+use Illuminate\Support\Collection;
 
 /**
  * What a thread page shows of addressing review feedback: which pull requests the viewer
@@ -28,9 +30,11 @@ use App\Support\Markdown;
  * or `failed`. A round's `state` is `requested`, `skipped` or `done`.
  *
  * @phpstan-import-type ReviewQuestionStep from ReviewQuestionCard
+ * @phpstan-import-type ReviewQuestionFile from ReviewQuestionCard
+ * @phpstan-import-type QuestionAttachment from ThreadQuestionData
  *
  * @phpstan-type AddressFinding array{id: int, severity: string, source: string, isQuestion: bool, file: string, line: int, proof: ?string, bodyHtml: string, pullRequest: array{number: int, repo: string}}
- * @phpstan-type AddressStep array{id: string, label: string, question: string, found: ?string, why: ?string, recommendation: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, example: string, description: string, recommended: bool}>, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, draft: ?array{choices: list<string>, other: ?string}, finding: ?AddressFinding}
+ * @phpstan-type AddressStep array{id: string, label: string, question: string, found: ?string, why: ?string, recommendation: ?string, isNew: bool, removedReason: ?string, multiSelect: bool, options: list<array{label: string, example: string, description: string, recommended: bool, attachments: list<QuestionAttachment>, previewHtml: ?string}>, context: list<QuestionAttachment>, isSent: bool, answer: ?array{choices: list<string>, other: ?string, byName: string, at: string}, draft: ?array{choices: list<string>, other: ?string}, finding: ?AddressFinding}
  * @phpstan-type AddressQuestions array{id: int, version: int, steps: list<AddressStep>, canAnswer: bool}
  * @phpstan-type AddressItem array{id: int, key: string, pullRequest: array{number: int, repo: string}, group: string, source: string, authorLogin: ?string, severity: ?string, isQuestion: bool, file: ?string, line: ?int, findingId: ?int, summary: string, status: string, why: ?string, sha: ?string, canTakeOff: bool, reply: ?array{body: string, status: string, error: ?string, canPost: bool}}
  * @phpstan-type AddressPlan array{runId: int, at: string, isRunning: bool, tier: ?string, closedNote: ?string, pullRequests: list<array{number: int, repo: string}>, items: list<AddressItem>}
@@ -155,12 +159,22 @@ final class ThreadReviewAddressData
 
         $findings = PrReviewFinding::query()->whereIn('id', array_filter(array_column($card->steps, 'findingId')))->get()->keyBy('id');
         $cards = app(ReviewQuestionCards::class);
+        $ids = [];
+
+        foreach ($card->steps as $step) {
+            foreach ([$step['attachments'] ?? [], ...array_map(fn (array $option): array => $option['attachments'] ?? [], $step['options'])] as $files) {
+                array_push($ids, ...array_column($files, 'artifactId'));
+            }
+        }
+
+        $files = $ids === [] ? collect() : Artifact::query()->shared()->whereIn('public_id', $ids)->get()->keyBy('public_id');
+        $isPublic = $thread->hasPublicRepoLimits();
 
         return [
             'id' => $card->id,
             'version' => $card->version,
             'canAnswer' => $canDrive,
-            'steps' => array_map(function (array $step) use ($findings, $cards, $drafts): array {
+            'steps' => array_map(function (array $step) use ($findings, $cards, $drafts, $files, $isPublic): array {
                 $finding = $step['findingId'] === null ? null : $findings->get($step['findingId']);
 
                 return [
@@ -173,7 +187,16 @@ final class ThreadReviewAddressData
                     'isNew' => $step['addedInVersion'] > 1,
                     'removedReason' => $step['removedReason'],
                     'multiSelect' => $step['multiSelect'],
-                    'options' => array_map(fn (array $option): array => ['label' => $option['label'], 'example' => $option['example'] ?? '', 'description' => $option['description'], 'recommended' => $option['recommended']], $step['options']),
+                    'options' => array_map(fn (array $option): array => [
+                        'label' => $option['label'],
+                        'example' => $option['example'] ?? '',
+                        'description' => $option['description'],
+                        'recommended' => $option['recommended'],
+                        'attachments' => self::attachments($option['attachments'] ?? [], $files, $isPublic),
+                        'previewHtml' => ($option['preview'] ?? null) === null ? null : Markdown::toHtml($option['preview']),
+                    ], $step['options']),
+                    'context' => self::attachments($step['attachments'] ?? [], $files, $isPublic),
+                    'isSent' => ($step['sentAt'] ?? null) !== null,
                     'answer' => $step['answer'] === null ? null : ['choices' => $step['answer']['choices'], 'other' => $step['answer']['other'], 'byName' => $step['answer']['byName'], 'at' => $step['answer']['at']],
                     'draft' => isset($drafts[$step['id']]) ? ['choices' => $drafts[$step['id']]['choices'], 'other' => $drafts[$step['id']]['other']] : null,
                     'finding' => $finding === null ? null : [
@@ -190,6 +213,34 @@ final class ThreadReviewAddressData
                 ];
             }, $card->steps),
         ];
+    }
+
+    /**
+     * @param  list<ReviewQuestionFile>  $stored
+     * @param  Collection<string, Artifact>  $files  by public id
+     * @return list<QuestionAttachment>
+     */
+    private static function attachments(array $stored, Collection $files, bool $isPublic): array
+    {
+        return array_map(fn (array $file): array => self::attachment($files->get($file['artifactId']), $file, $isPublic), $stored);
+    }
+
+    /**
+     * One stored file as the thread's questions show it. A deleted file is a quiet tile; an HTML report in a thread
+     * with public repo limits is never a live frame.
+     *
+     * @param  ReviewQuestionFile  $stored
+     * @return QuestionAttachment
+     */
+    private static function attachment(?Artifact $file, array $stored, bool $isPublic): array
+    {
+        if ($file === null) {
+            return ['id' => $stored['artifactId'], 'name' => $stored['caption'], 'alt' => $stored['caption'], 'kind' => 'file', 'url' => '', 'rawUrl' => '', 'missing' => true];
+        }
+
+        $attachment = ThreadQuestionData::attachment($file, $stored['caption']);
+
+        return $isPublic && $attachment['kind'] === 'report' ? [...$attachment, 'kind' => 'file'] : $attachment;
     }
 
     /**

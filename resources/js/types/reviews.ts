@@ -1,4 +1,5 @@
 import type { ActionRun } from '@/types/async';
+import type { QuestionAttachmentData } from '@/types/tasks';
 
 /** What the thread page knows of the reviews of its pull requests. Mirrors the array shapes of `ThreadReviewsData`. */
 export type ReviewTone = 'fail' | 'warn' | 'ok';
@@ -192,7 +193,11 @@ export type AddressStep = {
     removedReason: string | null;
     multiSelect: boolean;
     /** `description` says what would happen; `example` is a short concrete result, or empty. */
-    options: { label: string; example: string; description: string; recommended: boolean }[];
+    options: { label: string; example: string; description: string; recommended: boolean; attachments: QuestionAttachmentData[]; previewHtml: string | null }[];
+    /** Shared files at the end of the question, as the thread's own questions show them. */
+    context: QuestionAttachmentData[];
+    /** Sent into the thread: locked, it takes no answer and no second send. */
+    isSent: boolean;
     /** `other` is the note the person wrote under the options. */
     answer: { choices: string[]; other: string | null; byName: string; at: string } | null;
     /** The viewer's own pick and note that are not saved as the answer yet; they survive a reload and a failed send. */

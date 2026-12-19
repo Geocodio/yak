@@ -102,6 +102,17 @@ it('asks questions without pausing and withdraws a step', function (): void {
     expect(app(ReviewQuestionCards::class)->open($this->thread)->steps[0]['removedReason'])->toBe('Settled by Priya\'s comment.');
 });
 
+it('names a missing attachment in the answer of both question tools and still asks', function (): void {
+    $step = ['header' => 'Export', 'question' => "Which way?\n\n![Flow](flow.png)", 'options' => [['label' => 'Stream it'], ['label' => 'Leave it', 'preview' => '![Out](out.csv)']]];
+
+    $asked = reviewTool($this->thread, 'ask_review_questions', ['steps' => [$step]]);
+    $updated = reviewTool($this->thread, 'update_review_questions', ['add' => [$step]]);
+
+    expect($asked->content)->toContain('(s1)')->toContain('flow.png, out.csv')->toContain('.yak-artifacts/shared/')
+        ->and($updated->content)->toContain('Added s2')->toContain('flow.png, out.csv')
+        ->and(app(ReviewQuestionCards::class)->open($this->thread)->steps)->toHaveCount(2);
+});
+
 it('finishes the round of a pull request the thread holds', function (): void {
     Queue::fake();
     $finding = addressFinding($this->review, 'must_fix');
