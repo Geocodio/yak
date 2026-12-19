@@ -10,12 +10,15 @@ use App\Models\AutomationSuggestion;
 use App\Models\DigestPreference;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationLedger;
 use App\Services\Automations\AutomationNotice;
 use App\Services\Threads\ThreadStarter;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
     $this->person = User::factory()->create(['email' => 'person@example.com', 'direct_messages_enabled' => false]);
@@ -80,7 +83,7 @@ it('sends the digest once a day at the time of the person, as text and without a
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
     $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
     $notice = $this->mock(AutomationNotice::class);
-    $notice->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $person->is($this->person) && $thread === null && $channel === 'email' && str_contains($summary, 'Invites rose by a fifth'));
+    $notice->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $person->is($this->person) && $thread?->isPrivate() === true && $channel === 'email' && str_contains($summary, 'automations-digest/open') && str_contains($summary, 'signature='));
 
     $this->artisan('automations:send-digests')->assertSuccessful();
     $this->artisan('automations:send-digests')->assertSuccessful();
@@ -106,12 +109,12 @@ it('waits for the time of the person, skips a person who turned it off and sends
     $this->artisan('automations:send-digests')->assertSuccessful();
 });
 
-it('sends the digest by email when the person chose Yak, since no thread holds it', function () {
+it('sends the digest by email when the person chose Yak', function () {
     $this->travelTo(now()->setTime(8, 10));
     DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'yak']);
     AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
     $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
-    $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $thread === null && $channel === 'email' && str_contains($summary, 'Invites rose by a fifth'));
+    $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->withArgs(fn (User $person, string $summary, ?Thread $thread, string $channel) => $thread !== null && $channel === 'email');
 
     $this->artisan('automations:send-digests')->assertSuccessful();
 });
@@ -128,4 +131,59 @@ it('delivers a digest by email only for the email and Slack channels', function 
     $notice->deliverDigest($this->person, 'Slack falls back to email', null, 'slack');
 
     expect($sent)->toBe(['By email', 'Slack falls back to email']);
+});
+
+it('holds the digest in a private thread without any agent turn', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    $this->travelTo(now()->setTime(8, 10));
+    DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'yak']);
+    AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
+    $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
+    Mail::fake();
+
+    $this->artisan('automations:send-digests')->assertSuccessful();
+
+    $thread = Thread::query()->sole();
+    expect($thread->isPrivate())->toBeTrue()->and($thread->owner_user_id)->toBe($this->person->id)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'entry')->get()->pluck('payload.blocks.0.text')->implode(''))->toContain('Invites rose by a fifth')->toContain('## What happened');
+    Queue::assertNothingPushed();
+    $this->withoutVite()->actingAs($this->person)->get(route('threads.show', $thread))->assertOk();
+    $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden();
+});
+
+it('signs the links of the digest and counts attention only for a logged-in person who lands', function () {
+    $thread = Thread::factory()->create();
+    AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id, 'thread_id' => $thread->id]);
+    $text = app(AutomationDigest::class)->markdown(app(AutomationDigest::class)->build($this->person, now()->subDay()));
+    preg_match('/\]\(([^)]+)\)/', $text, $found);
+    $url = $found[1];
+
+    expect($url)->toContain('signature=')->toContain('expires=');
+
+    $this->get($url)->assertRedirect(route('login'));
+    expect($this->automation->refresh()->last_attended_at)->toBeNull();
+
+    $this->actingAs($this->person)->get($url)->assertRedirect(route('threads.show', $thread));
+    expect($this->automation->refresh()->last_attended_at)->not->toBeNull();
+});
+
+it('refuses a tampered or expired link and does not count it', function () {
+    $valid = app(AutomationDigest::class)->openUrl($this->automation, null);
+
+    $this->actingAs($this->person)->get($valid . '0')->assertForbidden();
+    $this->actingAs($this->person)->get(str_replace('automation=' . $this->automation->id, 'automation=999', $valid))->assertForbidden();
+    $this->travel(8)->days();
+    $this->actingAs($this->person)->get($valid)->assertForbidden();
+
+    expect($this->automation->refresh()->last_attended_at)->toBeNull();
+});
+
+it('does not count a person who may not open the target', function () {
+    $stranger = User::factory()->create();
+    $private = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->person->id, 'created_by_user_id' => $this->person->id]);
+
+    $this->actingAs($stranger)->get(app(AutomationDigest::class)->openUrl($this->automation, $private))->assertNotFound();
+
+    expect($this->automation->refresh()->last_attended_at)->toBeNull();
 });

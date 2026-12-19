@@ -6,6 +6,7 @@ use App\Models\Automation;
 use App\Models\DigestPreference;
 use App\Models\User;
 use App\Services\Automations\AutomationDigest;
+use App\Services\Automations\AutomationDigestThread;
 use App\Services\Automations\AutomationNotice;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -16,14 +17,14 @@ use Throwable;
 #[Signature('automations:send-digests')]
 #[Description('Send each person the digest of their automations at their chosen time')]
 /**
- * Runs every 15 minutes. A person gets one digest a day, in the first run after their time, by Slack or email as they chose. No agent turn runs for it, and no Yak thread holds it: what runs wrote
+ * Runs every 15 minutes. A person gets one digest a day, in the first run after their time, as a private Yak thread and a push, then by Slack or email as they chose with a signed link to it. No agent turn runs for it: what runs wrote
  * is shown as text, never given to an agent as instructions. A day with nothing to say sends nothing.
  *
  * Owner: ledger
  */
 class SendAutomationDigestsCommand extends Command
 {
-    public function handle(AutomationDigest $digest, AutomationNotice $notice): int
+    public function handle(AutomationDigest $digest, AutomationNotice $notice, AutomationDigestThread $threads): int
     {
         foreach ($this->people() as $person) {
             $preference = DigestPreference::query()->firstOrCreate(['user_id' => $person->id]);
@@ -44,7 +45,10 @@ class SendAutomationDigestsCommand extends Command
                 $content = $digest->build($person, now()->subDay());
 
                 if (! $digest->isEmpty($content)) {
-                    $this->deliver($person, $preference->channel, $digest->summary($content), $digest->markdown($content), $notice);
+                    $thread = $threads->create($person, $digest->markdown($content));
+                    $summary = $digest->summary($content) . ' ' . $digest->openUrl(null, $thread);
+
+                    $notice->deliverDigest($person, $summary, $thread, $preference->channel === 'yak' ? 'email' : $preference->channel);
                 }
             } catch (Throwable $exception) {
                 report($exception);
@@ -67,10 +71,5 @@ class SendAutomationDigestsCommand extends Command
             ->filter()->unique()->values();
 
         return User::query()->whereIn('id', $ids)->get();
-    }
-
-    private function deliver(User $person, string $channel, string $summary, string $markdown, AutomationNotice $notice): void
-    {
-        $notice->deliverDigest($person, "{$summary}\n\n{$markdown}", null, $channel === 'yak' ? 'email' : $channel);
     }
 }
