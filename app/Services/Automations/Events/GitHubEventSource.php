@@ -84,7 +84,7 @@ class GitHubEventSource
             default => null,
         };
 
-        if ($kind === null) {
+        if ($kind === null || ! $this->isTrusted($repository, $request->input('pull_request.author_association'))) {
             return;
         }
 
@@ -100,6 +100,10 @@ class GitHubEventSource
 
     private function review(Request $request, Repository $repository): void
     {
+        if (! $this->isTrusted($repository, $request->input('pull_request.author_association'), $request->input('review.author_association'))) {
+            return;
+        }
+
         $url = (string) $request->input('pull_request.html_url', '');
         $state = strtolower((string) $request->input('review.state'));
         $payload = [
@@ -146,7 +150,7 @@ class GitHubEventSource
             default => null,
         };
 
-        if ($kind === null) {
+        if ($kind === null || ! $this->isTrusted($repository, $request->input('issue.author_association'))) {
             return;
         }
 
@@ -171,6 +175,25 @@ class GitHubEventSource
             'is_prerelease' => (bool) $request->input('release.prerelease'),
             'body' => (string) $request->input('release.body', ''),
         ], 'release:' . $request->input('release.id', $request->input('release.tag_name')));
+    }
+
+    /**
+     * In a public repository anybody can write an issue, a pull request or a review, and the text goes to an agent. Only
+     * the owner, members and collaborators are taken in. A private repository has no such outsiders.
+     */
+    private function isTrusted(Repository $repository, mixed ...$associations): bool
+    {
+        if (! $repository->isPublicOnGitHub()) {
+            return true;
+        }
+
+        foreach ($associations as $association) {
+            if (! in_array($association, ['OWNER', 'MEMBER', 'COLLABORATOR'], true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

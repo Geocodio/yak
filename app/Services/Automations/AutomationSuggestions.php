@@ -124,6 +124,10 @@ class AutomationSuggestions
             return [403, "Only an admin can accept this: it is above the team's limit for {$setting}."];
         }
 
+        if (in_array($setting, ['repositories', 'allowed_writes'], true) && $suggestion->automation->created_by_user_id !== $by->id) {
+            return [403, 'Only the person this automation acts for can allow this, because its runs act in their name.'];
+        }
+
         if ($setting === 'repositories') {
             foreach ((array) $suggestion->to as $slug) {
                 $repository = Repository::query()->selectable()->where('slug', $slug)->first();
