@@ -114,11 +114,18 @@ class AutomationHandOff
         }
 
         $run = $draft->run;
+        $repository = (string) ($draft->payload['repo'] ?? ($run === null ? $draft->automation->repository : $this->repositoryOf($run))) ?: Repository::workspace()->slug;
+        $refusal = $this->refuseDraftStart($draft->automation, $draft->kind, $repository);
+
+        if ($refusal !== null) {
+            AutomationDraft::query()->whereKey($draft->id)->update(['state' => AutomationDraftState::Waiting, 'decided_by_user_id' => null, 'decided_at' => null]);
+
+            throw ValidationException::withMessages(['draft' => $refusal]);
+        }
 
         try {
             $thread = $this->launch(
-                $draft->automation, $run, $draft->kind, $draft->title, (string) ($draft->payload['what'] ?? $draft->title), (string) $draft->key,
-                (string) ($draft->payload['repo'] ?? ($run === null ? $draft->automation->repository : $this->repositoryOf($run))) ?: Repository::workspace()->slug,
+                $draft->automation, $run, $draft->kind, $draft->title, (string) ($draft->payload['what'] ?? $draft->title), (string) $draft->key, $repository,
             );
         } catch (ThreadAccountUnavailable|ValidationException $exception) {
             AutomationDraft::query()->whereKey($draft->id)->update(['state' => AutomationDraftState::Waiting, 'decided_by_user_id' => null, 'decided_at' => null]);
@@ -259,8 +266,37 @@ class AutomationHandOff
             return "{$repository} is not an active repository.";
         }
 
+        // What a private run knows must not end up in a public repository's thread.
+        if (Repository::isPublicByName($repository)) {
+            return "{$repository} is public and this run works in a private repository, so it may not start threads there.";
+        }
+
         if ($automation->repository_mode !== RepositoryMode::All && ! in_array($repository, $automation->repositories ?? [], true)) {
             return "{$repository} is not one of the repositories of this automation. You may suggest adding it with suggest_change.";
+        }
+
+        return null;
+    }
+
+    /**
+     * The limits that still hold when a person starts a draft: the card may have changed since the run drafted it, and
+     * the open threads and the pull request budget may have filled up.
+     */
+    private function refuseDraftStart(Automation $automation, string $kind, string $repository): ?string
+    {
+        if ($automation->start_mode === StartMode::Never) {
+            return 'This automation may not start threads any more.';
+        }
+
+        $openAtOnce = (int) $this->guardrails->for($automation)['open_at_once'];
+        $open = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'))->where('status', ThreadStatus::Open)->count();
+
+        if ($open >= $openAtOnce) {
+            return "{$open} threads that this automation started are still open, and {$openAtOnce} may be open at once. Finish or close one first.";
+        }
+
+        if ($kind === 'fix' && $this->budget->used($repository) >= $this->budget->budget($repository)) {
+            return "Automations have used the pull request budget of {$repository}. Wait until one is merged or closed, or raise the budget in the repository settings.";
         }
 
         return null;
