@@ -3,6 +3,7 @@
 namespace App\Services\Automations;
 
 use App\Enums\AutomationTrigger;
+use App\Enums\RepositoryMode;
 use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
@@ -71,8 +72,9 @@ class AutomationSwitch
         $this->assertReady($automation, $actor);
 
         $token = null;
-        // The pause checks count only what happened after this, so a person who turns it back on gives it a fresh start.
-        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null, 'resumed_at' => now()];
+        // The pause checks count only what happened after this, so a person who turns it back on gives it a fresh start,
+        // and turning it on is attending to it.
+        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null, 'resumed_at' => now(), 'last_attended_at' => now()];
 
         if ($automation->trigger === AutomationTrigger::Call) {
             $token = Str::random(40);
@@ -184,6 +186,11 @@ class AutomationSwitch
 
         if ($automation->trigger === AutomationTrigger::Time && (($automation->schedule === null && $automation->built_in === null) || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
             $errors['schedule'] = 'Pick when it runs and a time zone.';
+        }
+
+        // A copy or an earlier version can carry all repositories, which only an admin may pick.
+        if ($automation->built_in === null && $automation->repository_mode === RepositoryMode::All && ! $actor->isAdmin()) {
+            $errors['repository_mode'] = 'Only an admin can run it in all repositories. Pick the repositories it runs in.';
         }
 
         if ($automation->trigger === AutomationTrigger::Check) {

@@ -287,7 +287,8 @@ class AutomationRunner
     private function openThreadOfSameProblem(Automation $automation, AutomationRun $run): ?Thread
     {
         $previous = $automation->runs()->where('state', AutomationRunState::Result)->whereNotNull('thread_id')
-            ->when($run->repository !== null, fn ($runs) => $runs->where('repository', $run->repository))
+            // A run from before an automation had repositories has none; the thread's repository is checked below.
+            ->when($run->repository !== null, fn ($runs) => $runs->where(fn ($same) => $same->where('repository', $run->repository)->orWhereNull('repository')))
             ->latest('id')->first();
 
         if ($previous === null || $run->acts_for_user_id === null || $previous->acts_for_user_id !== $run->acts_for_user_id

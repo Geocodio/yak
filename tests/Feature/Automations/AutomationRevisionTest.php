@@ -149,3 +149,21 @@ it('a try of a draft leaves the draft to everybody in the thread', function () {
     });
     app(AutomationOutcomes::class)->finish($run, $run->thread, 'result', 'Two reports are old.');
 });
+
+it('lets only an admin turn on an automation that runs in all repositories', function () {
+    $automation = Automation::factory()->time()->create(['repository_mode' => 'all', 'created_by_user_id' => $this->jane->id]);
+
+    ($this->turnOn)($this->jane, $automation, $automation->revision())->assertSessionHasErrors('repository_mode');
+    expect($automation->fresh()->is_active)->toBeFalse();
+
+    ($this->turnOn)($this->admin, $automation, $automation->revision())->assertSessionHasNoErrors();
+    expect($automation->fresh()->is_active)->toBeTrue();
+});
+
+it('counts turning an automation back on as attending to it', function () {
+    $automation = Automation::factory()->time()->create(['created_by_user_id' => $this->jane->id, 'last_attended_at' => now()->subMonths(2)]);
+
+    ($this->turnOn)($this->jane, $automation, $automation->revision())->assertSessionHasNoErrors();
+
+    expect($automation->fresh()->last_attended_at->isToday())->toBeTrue();
+});

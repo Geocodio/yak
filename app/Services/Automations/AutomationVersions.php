@@ -84,9 +84,9 @@ class AutomationVersions
             if ($locked->is_active) {
                 $switch->assertReady($locked, $locked->createdBy ?? $actor);
 
-                // A built-in without a schedule of its own runs on the one Yak keeps for it, not on this one.
+                // Yak's own triggers start a built-in, never the clock of this runner, which refuses built-ins.
                 if ($locked->trigger === AutomationTrigger::Time) {
-                    $locked->next_run_at = $locked->schedule === null && $locked->built_in !== null ? null : app(AutomationSchedule::class)->next($locked, CarbonImmutable::now());
+                    $locked->next_run_at = $locked->built_in !== null ? null : app(AutomationSchedule::class)->next($locked, CarbonImmutable::now());
                 }
             }
 
