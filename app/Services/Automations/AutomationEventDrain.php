@@ -4,7 +4,6 @@ namespace App\Services\Automations;
 
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
-use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
@@ -38,6 +37,7 @@ class AutomationEventDrain
         private readonly AutomationRunner $runner,
         private readonly Guardrails $guardrails,
         private readonly EventOrigin $origin,
+        private readonly AutomationEvents $events,
     ) {}
 
     public function drain(): void
@@ -102,7 +102,7 @@ class AutomationEventDrain
             }
 
             $batch = $this->fit($group);
-            $runs = $this->runner->startFor(
+            $this->runner->startFor(
                 $automation,
                 AutomationRunReason::Event,
                 UntrustedFence::wrap($this->json($batch), 'json'),
@@ -112,10 +112,8 @@ class AutomationEventDrain
                 originChain: array_values(array_unique($batch->flatMap(fn (AutomationEvent $event): array => $event->origin_chain ?? [])->all())),
             );
 
-            if (collect($runs)->every(fn ($run): bool => $run->state === AutomationRunState::Skipped)) {
-                continue;
-            }
-
+            // Limits and a working run were asked about above, so a run skipped now was skipped by its steps, which have
+            // looked at these events: keeping them would run the steps again every minute.
             AutomationEvent::query()->whereKey($batch->pluck('id')->all())->delete();
         }
     }
@@ -151,6 +149,14 @@ class AutomationEventDrain
 
             if ($originId === $automation->id || in_array($automation->id, $chain, true)) {
                 $event->delete();
+
+                return false;
+            }
+
+            // The origin read now can make the chain deeper than it looked when the event came in.
+            if (max($depth, $event->trigger_depth) + 1 > AutomationEvents::MAX_DEPTH) {
+                $event->delete();
+                $this->events->refuseDepth($automation);
 
                 return false;
             }

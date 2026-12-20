@@ -159,7 +159,7 @@ class AutomationEvents
     /**
      * A chain of automations that wakes automations too deep is refused, counted as dropped, and the owner is told once a day.
      */
-    private function refuseDepth(Automation $automation): void
+    public function refuseDepth(Automation $automation): void
     {
         $automation->increment('events_dropped');
 
