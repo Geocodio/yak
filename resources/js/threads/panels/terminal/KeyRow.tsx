@@ -3,6 +3,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react';
 import { ESCAPE, INTERRUPT, SYMBOL_KEYS, TAB, arrowSequence, type Arrow } from './keyCodes';
 import type { TerminalControls } from './TerminalView';
+import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 
 const PHONE_QUERY = '(max-width: 767px), (pointer: coarse)';
 
@@ -19,28 +20,6 @@ export function useShowKeyRow(): boolean {
     }, []);
 
     return matches;
-}
-
-/** How far the on-screen keyboard covers the layout viewport, so the row can ride above it. */
-function useKeyboardOffset(): number {
-    const [offset, setOffset] = useState(0);
-    useEffect(() => {
-        const viewport = window.visualViewport;
-        if (!viewport) {
-            return;
-        }
-        const update = () => setOffset(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
-        viewport.addEventListener('resize', update);
-        viewport.addEventListener('scroll', update);
-        update();
-
-        return () => {
-            viewport.removeEventListener('resize', update);
-            viewport.removeEventListener('scroll', update);
-        };
-    }, []);
-
-    return offset;
 }
 
 type KeyProps = { testId?: string; label: ReactNode; ariaLabel?: string; pressed?: boolean; onPress: () => void; wide?: boolean };

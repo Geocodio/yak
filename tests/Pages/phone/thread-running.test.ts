@@ -5,7 +5,7 @@ import { boxOf, phone } from './helpers.ts';
 test.describe('a running thread on a phone', () => {
     test.use({ ...phone, viewport: { width: 375, height: 812 } });
 
-    test('shows a toast at the top, clear of the composer and its Send button', async ({ yak, page }) => {
+    test('shows a toast at the top, clear of the composer', async ({ yak, page }) => {
         await yak.open('thread/questions/live', (props) => {
             props.question!.questions = [props.question!.questions[1]];
         });
@@ -15,8 +15,8 @@ test.describe('a running thread on a phone', () => {
         const toast = page.getByLabel('Notifications').getByText('Sent to Yak.');
         await expect(toast).toBeVisible();
 
-        const [note, send] = [await boxOf(toast), await boxOf(page.getByTestId('thread-send'))];
-        expect(note.y + note.height).toBeLessThanOrEqual(send.y);
+        const [note, composer] = [await boxOf(toast), await boxOf(page.getByTestId('thread-composer'))];
+        expect(note.y + note.height).toBeLessThanOrEqual(composer.y);
         expect(note.y).toBeLessThan(120);
     });
 
@@ -66,6 +66,42 @@ test.describe('a running thread on a phone', () => {
         await expect(page.getByTestId('changes-panel')).toBeVisible();
         await page.getByTestId('thread-phone-tab-overview').click();
         await expect(page.getByTestId('thread-sidebar')).toBeVisible();
+    });
+});
+
+test.describe('a running thread on an unfolded phone', () => {
+    test.use({ viewport: { width: 712, height: 1000 }, isMobile: true, hasTouch: true });
+
+    test('rests the composer on one line, opens it on a tap of the field and closes it on a tap outside', async ({ yak, page }) => {
+        await yak.open('thread/phone/running');
+        const composer = page.getByTestId('thread-composer');
+        await expect(composer).toHaveAttribute('data-collapsed', 'true');
+        await expect(page.getByTestId('thread-send')).toBeHidden();
+        await expect(page.getByTestId('thread-stop')).toBeVisible();
+        await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
+
+        await page.getByTestId('thread-composer-input').tap();
+        await expect(composer).toHaveAttribute('data-collapsed', 'false');
+        await expect(page.getByTestId('thread-send')).toBeVisible();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
+
+        await page.getByTestId('thread-conversation-scroller').tap({ position: { x: 20, y: 20 } });
+        await expect(composer).toHaveAttribute('data-collapsed', 'true');
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
+    });
+
+    test('brings the tabs back when the thread closes while the field has the focus', async ({ yak, page }) => {
+        await yak.open('thread/phone/running');
+        await page.getByTestId('thread-composer-input').tap();
+        await expect(page.getByTestId('thread-phone-tabs')).toBeHidden();
+
+        yak.props.thread.status = 'closed';
+        yak.props.closedInfo = { reason: 'Nobody used it for a while.', closedAt: '2026-03-02T09:30:00+00:00', canReopen: true, openPullRequests: 0 };
+        yak.append('thread', { status: 'closed', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'closed' });
+
+        await expect(page.getByTestId('thread-composer')).toHaveCount(0);
+        await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
     });
 });
 

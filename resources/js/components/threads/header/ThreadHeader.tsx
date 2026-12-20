@@ -6,7 +6,6 @@ import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions'
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { StatusPill } from '@/components/threads/StatusPill';
-import { SourceLink } from '@/components/threads/header/SourceLink';
 import { threadStatus } from '@/threads/threadStatus';
 import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
 import { useLiveProps } from '@/components/async/useLiveProps';
@@ -15,7 +14,7 @@ import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsBu
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
 import { shownRepository } from '@/threads/workspaceRepository';
-import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
+import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
@@ -164,8 +163,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
     const pill = headerPill(pillInput);
     const isLongPill = (pill?.label.length ?? 0) > 12;
-    const hasChannelSource = CHANNEL_SOURCES.includes(request.source.key);
-    const phoneRepo = thread.repo === 'unknown' ? null : repositories.length > 1 ? `${repositories.length} repositories` : (shownRepository(thread) ?? 'No repository');
     useCommandPaletteActions(THREAD_GROUP, actions);
 
     const startRenaming = () => {
@@ -309,16 +306,14 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         )}
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
-                    <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted sm:hidden" data-testid="thread-header-phone-meta">
-                        {parent !== null ? (
-                            <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
-                        ) : hasChannelSource ? (
-                            <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
-                        ) : null}
-                        {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
-                        {isPublicRepo && <PublicRepoHeaderBadge />}
-                    </div>
-                    <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
+                    {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent, and a public repo its badge. */}
+                    {(parent !== null || isPublicRepo) && (
+                        <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted lg:hidden" data-testid="thread-header-phone-meta">
+                            {parent !== null && <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>}
+                            {isPublicRepo && <PublicRepoHeaderBadge />}
+                        </div>
+                    )}
+                    <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
                         <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
