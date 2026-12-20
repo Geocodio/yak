@@ -121,3 +121,9 @@ it('asks a job for the files of a pull request when a filter names paths, and ke
     expect(AutomationEvent::query()->pluck('automation_id')->all())->toBe([$billing->id])
         ->and(AutomationEvent::query()->sole()->payload['paths'])->toBe(['app/Billing/Invoice.php']);
 });
+
+it('keeps no event for a list of no repositories', function () {
+    $empty = listening(attributes: ['repository_mode' => RepositoryMode::List, 'repositories' => [], 'repository' => null]);
+
+    expect($this->events->matches($empty, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeFalse();
+});

@@ -2,9 +2,11 @@
 
 namespace App\Actions\Repositories;
 
+use App\Models\Automation;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ThreadListView;
+use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -40,6 +42,43 @@ class RenameRepositorySlug
         'ci_default_branch_greens',
     ];
 
+    /** Automation tables that key their rows by the slug in a `repository` column. */
+    private const array AUTOMATION_REPOSITORY_TABLES = ['automation_runs', 'automation_memory_versions', 'automation_events', 'automation_follow_ups', 'automation_readings'];
+
+    /**
+     * Automations keep the slug in columns and inside JSON (the list, notes and limits per repository), so their memory
+     * and limits follow the repository to its new name.
+     */
+    private function renameInAutomations(string $oldSlug, string $newSlug): void
+    {
+        foreach (self::AUTOMATION_REPOSITORY_TABLES as $table) {
+            DB::table($table)->where('repository', $oldSlug)->update(['repository' => $newSlug]);
+        }
+
+        $rename = fn (array $keyed): array => array_combine(array_map(fn ($key) => $key === $oldSlug ? $newSlug : $key, array_keys($keyed)), array_values($keyed));
+
+        Automation::query()->where('repository', $oldSlug)->update(['repository' => $newSlug]);
+
+        // JSON escapes the slash of a slug, so the rows are matched here rather than with LIKE; a team has few automations.
+        foreach (Automation::query()->whereNotNull('repositories')->orWhereNotNull('repository_notes')->orWhereNotNull('guardrails')->lazyById() as $automation) {
+            if (! in_array($oldSlug, $automation->repositories ?? [], true) && ! array_key_exists($oldSlug, $automation->repository_notes ?? []) && ! array_key_exists($oldSlug, (array) (($automation->guardrails ?? [])[Guardrails::REPOSITORIES] ?? []))) {
+                continue;
+            }
+
+            $guardrails = $automation->guardrails ?? [];
+
+            if (is_array($guardrails[Guardrails::REPOSITORIES] ?? null)) {
+                $guardrails[Guardrails::REPOSITORIES] = $rename($guardrails[Guardrails::REPOSITORIES]);
+            }
+
+            $automation->forceFill([
+                'repositories' => $automation->repositories === null ? null : array_map(fn (string $slug): string => $slug === $oldSlug ? $newSlug : $slug, $automation->repositories),
+                'repository_notes' => $automation->repository_notes === null ? null : $rename($automation->repository_notes),
+                'guardrails' => $guardrails,
+            ])->saveQuietly();
+        }
+    }
+
     /**
      * Rename the repository's slug everywhere it is stored and keep the old
      * slug as an alias. Returns false, changing nothing, when the new slug is
@@ -70,6 +109,7 @@ class RenameRepositorySlug
             }
 
             DB::table('review_tuning_suggestions')->where('scope', $oldSlug)->update(['scope' => $newSlug]);
+            $this->renameInAutomations($oldSlug, $newSlug);
             ThreadListView::renameRepo($oldSlug, $newSlug);
 
             $locked->update(['slug' => $newSlug]);

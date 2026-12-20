@@ -369,7 +369,9 @@ class AutomationVersions
             }
         }
 
-        if ((int) $new['same_work_days'] < (int) $old['same_work_days']
+        // Fewer pull requests in the merge-rate window make the pause harder to reach, and a window below the closed count turns it off.
+        if ((int) $new['merge_rate_window'] < (int) $old['merge_rate_window']
+            || (int) $new['same_work_days'] < (int) $old['same_work_days']
             || (self::BATCHES[$new['event_batch']] ?? 0) > (self::BATCHES[$old['event_batch']] ?? 0)) {
             return true;
         }

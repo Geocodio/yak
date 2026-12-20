@@ -323,7 +323,7 @@
                 "name": "Tune PR reviews",
                 "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
                 "trigger": "time",
-                "triggerText": "Mondays at 08:00, from the last four weeks of reviews",
+                "triggerText": "Mondays at 8:00 AM, from the last four weeks of reviews",
                 "may": [
                     "Read the code and a file of the last four weeks of review feedback",
                     "Write suggestions for the admins to apply or dismiss",

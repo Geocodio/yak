@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\URL;
  * The daily digest of the automations of one person. It is built for that person: only the automations they may read
  * and tell, only the repositories they can open, and a thread link only for the threads they may see.
  *
- * An event that an automation dropped carries `dropped_reason` in its payload.
+ * Dropped events are counted per automation and day (see AutomationEvents::countDropped), so each digest reads its own last day.
  */
 class AutomationDigest
 {
@@ -104,7 +104,7 @@ class AutomationDigest
             'needsYou' => $needsYou,
             'happened' => $happened,
             'quiet' => $this->countsByName($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Quiet), $automations),
-            'dropped' => $this->countsByName(AutomationEvent::query()->whereIn('automation_id', $ids)->where('created_at', '>=', $since)->get()->filter(fn (AutomationEvent $event): bool => filled($event->payload['dropped_reason'] ?? null) && $canOpen($event->repository)), $automations),
+            'dropped' => $this->droppedByName($automations, $since),
         ];
     }
 
@@ -170,6 +170,25 @@ class AutomationDigest
     public function openUrl(?Automation $automation, ?Thread $thread): string
     {
         return URL::temporarySignedRoute('automations.digest.open', now()->addDays(self::LINK_DAYS), array_filter(['automation' => $automation?->id, 'thread' => $thread?->public_id]));
+    }
+
+    /**
+     * @param  array<int, Automation>  $automations
+     * @return array<string, int>
+     */
+    private function droppedByName(array $automations, CarbonInterface $since): array
+    {
+        $counts = [];
+
+        foreach ($automations as $automation) {
+            $dropped = AutomationEvents::droppedSince($automation->id, $since);
+
+            if ($dropped > 0) {
+                $counts[$automation->name] = ($counts[$automation->name] ?? 0) + $dropped;
+            }
+        }
+
+        return $counts;
     }
 
     /**

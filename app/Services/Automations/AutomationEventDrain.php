@@ -68,7 +68,7 @@ class AutomationEventDrain
         $old = fn () => AutomationEvent::query()->where('created_at', '<', now()->subDays(self::KEEP_DAYS));
 
         foreach ($old()->selectRaw('automation_id, count(*) as total')->groupBy('automation_id')->get() as $row) {
-            Automation::query()->whereKey($row->automation_id)->increment('events_dropped', (int) $row->getAttribute('total'));
+            AutomationEvents::countDropped((int) $row->automation_id, (int) $row->getAttribute('total'));
         }
 
         $old()->delete();
@@ -78,7 +78,7 @@ class AutomationEventDrain
         foreach ($crowded as $automationId) {
             $oldestToKeep = AutomationEvent::query()->where('automation_id', $automationId)->orderByDesc('id')->skip(self::KEEP_PER_AUTOMATION - 1)->take(1)->value('id');
             $dropped = AutomationEvent::query()->where('automation_id', $automationId)->where('id', '<', $oldestToKeep)->delete();
-            Automation::query()->whereKey($automationId)->increment('events_dropped', $dropped);
+            AutomationEvents::countDropped((int) $automationId, $dropped);
         }
     }
 
@@ -110,10 +110,11 @@ class AutomationEventDrain
                 triggerDepth: $batch->max('trigger_depth') + 1,
                 originAutomationId: $batch->first(fn (AutomationEvent $event): bool => $event->origin_automation_id !== null)?->origin_automation_id,
                 originChain: array_values(array_unique($batch->flatMap(fn (AutomationEvent $event): array => $event->origin_chain ?? [])->all())),
+                stepsInBackground: true,
             );
 
-            // Limits and a working run were asked about above, so a run skipped now was skipped by its steps, which have
-            // looked at these events: keeping them would run the steps again every minute.
+            // Limits and a working run were asked about above, and the run now holds the batch in its payload (its steps run
+            // in the background on it), so keeping the events would start the same run again every minute.
             AutomationEvent::query()->whereKey($batch->pluck('id')->all())->delete();
         }
     }

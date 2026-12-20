@@ -8,6 +8,7 @@ use App\Enums\RepositoryMode;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -132,8 +133,13 @@ class AutomationEvents
     {
         $slugs = $automation->repositories ?? array_filter([$automation->repository]);
 
-        if ($automation->repository_mode === RepositoryMode::All || $slugs === []) {
+        if ($automation->repository_mode === RepositoryMode::All) {
             return true;
+        }
+
+        // An automation in list mode with no repositories listens nowhere; one without a mode works in the workspace.
+        if ($slugs === []) {
+            return $automation->repository_mode !== RepositoryMode::List;
         }
 
         return $repository !== null && in_array($repository, $slugs, true);
@@ -157,11 +163,44 @@ class AutomationEvents
     }
 
     /**
+     * Counts events an automation threw away: in its running total, and in a count per day that the digest reads, so each
+     * person's digest says what was dropped in its own last day without resetting anything for the others.
+     */
+    public static function countDropped(int $automationId, int $count): void
+    {
+        if ($count <= 0) {
+            return;
+        }
+
+        Automation::query()->whereKey($automationId)->increment('events_dropped', $count);
+        $key = self::droppedKey($automationId, now()->toDateString());
+        Cache::add($key, 0, now()->addDays(3));
+        Cache::increment($key, $count);
+    }
+
+    /** How many events the automation dropped from `$since` until now, by calendar day. */
+    public static function droppedSince(int $automationId, CarbonInterface $since): int
+    {
+        $total = 0;
+
+        for ($day = $since->toImmutable()->startOfDay(); $day->lessThanOrEqualTo(now()); $day = $day->addDay()) {
+            $total += (int) Cache::get(self::droppedKey($automationId, $day->toDateString()), 0);
+        }
+
+        return $total;
+    }
+
+    private static function droppedKey(int $automationId, string $date): string
+    {
+        return "automation-events-dropped:{$automationId}:{$date}";
+    }
+
+    /**
      * A chain of automations that wakes automations too deep is refused, counted as dropped, and the owner is told once a day.
      */
     public function refuseDepth(Automation $automation): void
     {
-        $automation->increment('events_dropped');
+        self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-depth:{$automation->id}", true, now()->addDay())) {
             $this->notice->tellCreator($automation, 'did not run on an event. It would be the ' . (self::MAX_DEPTH + 1) . 'th automation in a row that woke the next one, so Yak stopped the chain.');
@@ -174,7 +213,7 @@ class AutomationEvents
      */
     private function refuseLoop(Automation $automation): void
     {
-        $automation->increment('events_dropped');
+        self::countDropped($automation->id, 1);
 
         if (Cache::add("automation-event-loop:{$automation->id}", true, now()->addDay())) {
             $this->notice->tellCreator($automation, 'did not run on an event. Its own earlier work led to this event through other automations, so Yak stopped the loop.');

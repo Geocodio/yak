@@ -53,7 +53,7 @@ class RunAutomation extends YakTool
 
         try {
             $ready = $this->switch->readyForTry($automation, $person, is_string($revision) ? $revision : null);
-            $run = $this->runner->start($ready, AutomationRunReason::Manual, pressedBy: $person);
+            $run = $this->runner->start($ready, AutomationRunReason::Manual, pressedBy: $person, stepsInBackground: true);
         } catch (AuthorizationException) {
             throw new ToolRefused('You may not run this automation. Ask the person it acts for, or an admin.');
         } catch (ValidationException $invalid) {

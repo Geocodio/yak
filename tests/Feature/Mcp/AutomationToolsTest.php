@@ -86,7 +86,7 @@ it('runs an automation the person may run and answers with the thread', function
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
     $thread = Thread::factory()->create();
     app(ThreadParticipants::class)->record($thread, $this->ben);
-    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($this->ana))
+    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($this->ana) && $arguments[11] === true)
         ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $thread->id]));
 
     [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);

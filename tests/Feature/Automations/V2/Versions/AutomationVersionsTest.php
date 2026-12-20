@@ -68,6 +68,9 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'longer same work wait' => [['guardrails' => ['same_work_days' => 60]], false],
     'shorter same work wait' => [['guardrails' => ['same_work_days' => 3]], true],
     'a new prompt' => [['prompt' => 'Something else'], true],
+    'a shorter merge-rate window' => [['guardrails' => ['runs_per_day' => 4, 'merge_rate_window' => 2]], true],
+    'a longer merge-rate window' => [['guardrails' => ['runs_per_day' => 4, 'merge_rate_window' => 20]], false],
+    'changed event filters' => [['event_trigger' => ['kinds' => [], 'batch' => 'each', 'filters' => ['labels' => ['bug']]]], true],
     'only the name' => [['name' => 'New name'], false],
 ]);
 

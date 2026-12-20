@@ -42,7 +42,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => 'Every 2 hours, from the CI logs',
             self::SentryIssues => 'When a Sentry issue in a linked project passes the threshold',
             self::PreviewRepairs => 'When a preview does not start',
-            self::TunePrReviews => 'Mondays at 08:00, from the last four weeks of reviews',
+            self::TunePrReviews => 'Mondays at 8:00 AM, from the last four weeks of reviews',
         };
     }
 

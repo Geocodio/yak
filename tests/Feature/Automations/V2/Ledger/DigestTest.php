@@ -4,7 +4,6 @@ use App\Enums\AutomationEffectKind;
 use App\Enums\ThreadVisibility;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
-use App\Models\AutomationEvent;
 use App\Models\AutomationRun;
 use App\Models\AutomationSuggestion;
 use App\Models\DigestPreference;
@@ -13,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Services\Automations\AutomationDigest;
+use App\Services\Automations\AutomationEvents;
 use App\Services\Automations\AutomationLedger;
 use App\Services\Automations\AutomationNotice;
 use App\Services\Threads\ThreadStarter;
@@ -34,7 +34,7 @@ it('builds the sections for one person', function () {
     AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'asked_at' => now()]);
     AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'title' => 'Fix the flaky test']);
     AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'runs_per_day']);
-    AutomationEvent::factory()->create(['automation_id' => $this->automation->id, 'payload' => ['dropped_reason' => 'depth']]);
+    AutomationEvents::countDropped($this->automation->id, 1);
     app(AutomationLedger::class)->record(AutomationRun::factory()->create(['automation_id' => $this->automation->id]), AutomationEffectKind::ThreadStarted, 'thread', 'abc', [], true);
 
     $content = app(AutomationDigest::class)->build($this->person, now()->subDay());
