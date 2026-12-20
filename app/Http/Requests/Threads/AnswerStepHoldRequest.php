@@ -9,6 +9,7 @@ use App\Services\Threads\Holds\HoldAnswerers;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -29,7 +30,7 @@ class AnswerStepHoldRequest extends FormRequest
     {
         return [
             'answer' => ['required', Rule::in([StepHoldAnswer::AllowOnce->value, StepHoldAnswer::AllowSimilar->value, StepHoldAnswer::DontAllow->value])],
-            'scope' => ['required_if:answer,allow_similar', 'nullable', 'string', 'max:200', 'not_regex:/[\r\n]/'],
+            'scope' => ['required_if:answer,allow_similar', 'nullable', 'string', 'max:200', 'not_regex:/[\r\n\x{2028}\x{2029}]/u'],
         ];
     }
 
@@ -37,6 +38,12 @@ class AnswerStepHoldRequest extends FormRequest
     public function after(): array
     {
         return [function (Validator $validator): void {
+            $scope = $this->input('scope');
+
+            if ($this->input('answer') === StepHoldAnswer::AllowSimilar->value && is_string($scope) && trim(Str::replaceEnd('.', '', trim($scope))) === '') {
+                $validator->errors()->add('scope', 'Describe what to allow.');
+            }
+
             $hold = $this->route('hold');
             $kind = $hold instanceof StepHold ? $hold->kind : null;
 

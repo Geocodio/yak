@@ -24,7 +24,7 @@ class SendThreadMessageRequest extends FormRequest
             'message' => ['required', 'string', 'max:20000'],
             'model' => ['nullable', 'string', ClaudeModelCatalog::rule()],
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
-            'intent' => ['nullable', 'string', 'in:add_preview_manifest,fix_preview,record_walkthrough,record_walkthrough_and_open_pr,held_step,allowed_list'],
+            'intent' => ['nullable', 'string', 'in:add_preview_manifest,fix_preview,record_walkthrough,record_walkthrough_and_open_pr'],
             ThreadPublishGuard::ACKNOWLEDGEMENT_KEY => ['sometimes', 'boolean'],
             'send_key' => ['nullable', 'uuid'],
             'delivery' => ['nullable', Rule::enum(MessageDelivery::class)],

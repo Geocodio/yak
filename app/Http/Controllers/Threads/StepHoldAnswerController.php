@@ -15,6 +15,7 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * A person's answer to a held step. The answer closes every open hold of the thread and goes to Claude as the person's own message.
@@ -35,7 +36,10 @@ class StepHoldAnswerController extends Controller
                 // A retry of the same person's answer whose reply never went out sends it again.
                 abort_unless($target->answer === $answer && $target->answered_by_user_id === $user->id && $target->reply_sent_at === null, 409, 'This step was already answered.');
 
-                return $locked->filter(fn (StepHold $row): bool => $row->answer === $answer && $row->answered_by_user_id === $user->id && $row->reply_sent_at === null)->pluck('id')->all();
+                $retryIds = $locked->filter(fn (StepHold $row): bool => $row->answer === $answer && $row->answered_by_user_id === $user->id && $row->reply_sent_at === null)->pluck('id')->all();
+                StepHold::query()->whereIn('id', $retryIds)->update(['reply_sent_at' => now()]);
+
+                return $retryIds;
             }
 
             $openIds = $locked->whereNull('answer')->pluck('id')->all();
@@ -45,25 +49,33 @@ class StepHoldAnswerController extends Controller
             }
 
             $holds->closeAll($thread, $answer, $user, null);
+            // The reply is claimed here, under the lock, so two retries never both send it.
+            StepHold::query()->whereIn('id', $openIds)->update(['reply_sent_at' => now()]);
 
             return $openIds;
         });
 
-        $result = $sender->send($thread, $user, new ThreadMessageInput(
-            match ($answer) {
-                StepHoldAnswer::AllowOnce => 'Go on',
-                StepHoldAnswer::AllowSimilar => 'For the rest of this thread you may ' . ThreadAllowance::phrase((string) $scope) . '.',
-                default => "Don't do that.",
-            },
-            null,
-            'held_step',
-            null,
-            MessageDelivery::Steer,
-            null,
-        ));
+        try {
+            $result = $sender->send($thread, $user, new ThreadMessageInput(
+                match ($answer) {
+                    StepHoldAnswer::AllowOnce => 'Go on',
+                    StepHoldAnswer::AllowSimilar => 'For the rest of this thread you may ' . ThreadAllowance::phrase((string) $scope) . '.',
+                    default => "Don't do that.",
+                },
+                null,
+                'held_step',
+                null,
+                MessageDelivery::Steer,
+                null,
+                isHoldAnswer: true,
+            ));
+        } catch (Throwable $failure) {
+            StepHold::query()->whereIn('id', $closedIds)->update(['reply_sent_at' => null]);
+
+            throw $failure;
+        }
 
         StepHold::query()->whereIn('id', $closedIds)->update([
-            'reply_sent_at' => now(),
             'reply_message_id' => $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'),
         ]);
 

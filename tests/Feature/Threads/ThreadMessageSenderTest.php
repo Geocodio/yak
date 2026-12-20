@@ -11,12 +11,15 @@ use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\SteeringDelivery;
@@ -271,12 +274,27 @@ it('keeps the questions of an answer on its message, on an idle thread and in a 
         ->and(ThreadTurnMessage::where('uuid', $result->uuid)->sole()->answered_questions)->toBe($card);
 })->with(['idle' => false, 'running' => true]);
 
-it('closes every open held step as replied when a person types a message, and not for a hold answer intent', function () {
-    [$thread, $user] = runningThreadForSender();
-    $first = StepHold::factory()->create(['thread_id' => $thread->id]);
+/** @return array{0: Thread, 1: User, 2: User} */
+function holdThreadWithTwoWriters(): array
+{
+    [$thread, $requester] = runningThreadForSender();
+    $repository = Repository::factory()->create();
+    $thread->forceFill(['repo' => $repository->slug, 'owner_user_id' => $requester->id])->save();
+    $requester->forceFill(['github_id' => 801, 'name' => 'Dana Scully'])->save();
+    $other = User::factory()->create(['github_id' => 802, 'name' => 'Sam Rivera']);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $requester), 'write');
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $other), 'write');
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    return [$thread, $requester, $other];
+}
+
+it('closes every open held step as replied when a person types a message, and not for a hold answer', function () {
+    [$thread, $user] = holdThreadWithTwoWriters();
+    $first = StepHold::query()->firstOrFail();
     $second = StepHold::factory()->create(['thread_id' => $thread->id]);
 
-    app(ThreadMessageSender::class)->send($thread, $user, senderInput('Skip it', MessageDelivery::AfterTurn, null, 'held_step'));
+    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Skip it', null, 'held_step', null, MessageDelivery::AfterTurn, null, isHoldAnswer: true));
     expect($first->refresh()->answer)->toBeNull();
 
     app(ThreadMessageSender::class)->send($thread, $user, senderInput('Skip it', MessageDelivery::AfterTurn, null));
@@ -284,4 +302,25 @@ it('closes every open held step as replied when a person types a message, and no
     expect($first->refresh()->answer?->value)->toBe('replied')
         ->and($second->refresh()->answer?->value)->toBe('replied')
         ->and($second->answered_by_user_id)->toBe($user->id);
+});
+
+it('refuses a message from a person without write access while a held step is open', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $reader), 'read');
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $reader, senderInput('go on', MessageDelivery::Steer, null)))
+        ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
+
+    expect(StepHold::query()->whereNull('answer')->count())->toBe(1);
+});
+
+it('steers the running turn with the answer of a person who did not start it, and keeps the intent', function () {
+    [$thread, $requester, $other] = holdThreadWithTwoWriters();
+    $input = new ThreadMessageInput('Go on', null, 'held_step', null, MessageDelivery::Steer, null, isHoldAnswer: true);
+
+    app(ThreadMessageSender::class)->send($thread, $other, $input);
+
+    $message = PendingSteeringMessage::query()->where('text', 'Go on')->firstOrFail();
+    expect($message->mode->value)->toBe('steer')->and($message->intent)->toBe('held_step');
 });

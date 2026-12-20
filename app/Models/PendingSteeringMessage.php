@@ -61,7 +61,7 @@ class PendingSteeringMessage extends Model
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -477,7 +477,7 @@ class PendingSteeringMessage extends Model
             foreach ($messages->where('source', '!=', 'system') as $message) {
                 $row = ThreadTurnMessage::query()->updateOrCreate(
                     ['pending_steering_message_id' => $message->id],
-                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
+                    ['task_run_id' => $run->id, 'uuid' => $message->uuid ?? (string) Str::uuid(), 'kind' => TurnMessageKind::Steer, 'state' => TurnMessageState::Sent, 'text' => $message->text, 'send_key' => $message->send_key, 'intent' => $message->intent, 'review_feedback' => $message->review_feedback, 'channel_card' => $message->channel_card, 'answered_questions' => $message->answered_questions, 'note_set' => $message->note_set, 'decision' => $message->decision, ...$message->conversationAuthor()],
                 );
                 $row->forceFill(['created_at' => $message->created_at])->save();
 

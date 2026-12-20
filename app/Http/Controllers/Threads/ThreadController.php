@@ -32,12 +32,15 @@ use App\Http\Resources\ThreadRunLogData;
 use App\Http\Resources\ThreadSendRunData;
 use App\Http\Resources\ThreadShowData;
 use App\Jobs\Threads\ResolveExistingWorkJob;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadView;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\DeployDrain;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
+use App\Services\Remote\RemoteAudience;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
@@ -64,6 +67,11 @@ class ThreadController extends Controller
         $lastReadSequence = ThreadView::query()->where('user_id', $viewer->id)->where('thread_id', $thread->id)->value('last_read_sequence');
 
         $page = ThreadShowData::build($thread, $viewer);
+
+        // Answering a held step needs the viewer's write access: ask for it now, in the background, and reload the page when it lands.
+        if ($thread->hasRepository() && $thread->holds()->whereNull('answer')->exists() && ($holdRepository = Repository::query()->where('slug', $thread->repo)->first()) !== null) {
+            app(GitHubWriteAccess::class)->forPage($holdRepository, $viewer, RemoteAudience::forThread($thread));
+        }
         $page['thread']['hasRepository'] = $thread->hasRepository();
 
         return Inertia::render('Threads/Show', [

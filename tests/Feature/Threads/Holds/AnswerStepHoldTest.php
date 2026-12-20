@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\StepHoldKind;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -13,6 +14,7 @@ use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 /**
  * @return array{0: Thread, 1: User}
@@ -107,7 +109,7 @@ it('rejects a scope that is empty, blank, too long or has a line break', functio
     $this->actingAs($dana)->postJson(answerUrl($thread, $hold), ['answer' => 'allow_similar', 'scope' => $scope])->assertUnprocessable();
 
     expect($hold->refresh()->answer)->toBeNull();
-})->with(['empty' => [''], 'spaces' => ['   '], 'long' => [str_repeat('a', 201)], 'newline' => ["push\nnow"]]);
+})->with(['empty' => [''], 'spaces' => ['   '], 'long' => [str_repeat('a', 201)], 'newline' => ["push\nnow"], 'only a period' => [' . '], 'line separator' => ["push\u{2028}now"]]);
 
 it('rejects similar for a safety check and any answer for a blocked step', function () {
     [$thread, $dana] = holdWorld();
@@ -139,4 +141,41 @@ it('names the first names of people who can answer, owner first', function () {
     }
 
     expect(HoldAnswerers::names($thread))->toBe(['Dana', 'Sam']);
+});
+
+it('claims the reply before sending, and releases the claim when sending fails', function () {
+    [$thread, $dana] = holdWorld();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $claimedWhileSending = null;
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturnUsing(function () use ($hold, &$claimedWhileSending) {
+        $claimedWhileSending = $hold->fresh()->reply_sent_at !== null;
+
+        throw new RuntimeException('down');
+    });
+
+    $this->actingAs($dana)->postJson(answerUrl($thread, $hold), ['answer' => 'allow_once'])->assertStatus(500);
+
+    expect($claimedWhileSending)->toBeTrue()->and($hold->refresh()->reply_sent_at)->toBeNull();
+});
+
+it('does not take a hold answer intent from the public message endpoint', function () {
+    [$thread, $dana] = holdWorld();
+
+    foreach (['held_step', 'allowed_list'] as $intent) {
+        $this->actingAs($dana)->postJson(route('threads.messages.store', $thread), ['message' => 'Go on', 'intent' => $intent])->assertUnprocessable();
+    }
+});
+
+it('warms the write access of a viewer of a thread with an open hold without calling GitHub', function () {
+    $this->withoutVite();
+    Http::preventStrayRequests();
+    Queue::fake();
+    $repository = Repository::factory()->create();
+    $sam = User::factory()->create(['github_id' => 777]);
+    $thread = Thread::factory()->create(['repo' => $repository->slug, 'owner_user_id' => $sam->id, 'created_by_user_id' => $sam->id]);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    $this->actingAs($sam)->get("/threads/{$thread->public_id}")->assertOk();
+
+    Queue::assertPushed(RefreshRemoteReadJob::class);
 });

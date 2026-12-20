@@ -29,7 +29,7 @@ class ThreadAllowanceController extends Controller
 
         if ($removed === 1) {
             try {
-                $sender->send($thread, $user, new ThreadMessageInput('You may no longer ' . ThreadAllowance::phrase($allowance->scope) . '.', null, 'allowed_list', null, MessageDelivery::Steer, null));
+                $sender->send($thread, $user, new ThreadMessageInput('You may no longer ' . ThreadAllowance::phrase($allowance->scope) . '.', null, 'allowed_list', null, MessageDelivery::Steer, null, isHoldAnswer: true));
             } catch (\Throwable $failure) {
                 ThreadAllowance::query()->whereKey($allowance->id)->update(['removed_at' => null, 'removed_by_user_id' => null]);
 

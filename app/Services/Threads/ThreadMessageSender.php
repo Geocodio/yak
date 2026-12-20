@@ -25,6 +25,7 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PullRequests\OpenPullRequest;
@@ -33,6 +34,7 @@ use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -43,8 +45,6 @@ use Throwable;
  */
 class ThreadMessageSender
 {
-    private const HOLD_ANSWER_INTENTS = ['held_step', 'allowed_list'];
-
     private const DEVICE_SENTENCE = 'Your computer is working on this thread. Hand it back to Yak before sending a message.';
 
     private const CANNOT_SEND_SENTENCE = 'You cannot send messages to this thread.';
@@ -82,7 +82,7 @@ class ThreadMessageSender
         $result = $this->sendOnce($thread, $user, $input);
 
         // Typing a reply answers every open held step; the answer buttons close them themselves.
-        if (! in_array($input->intent, self::HOLD_ANSWER_INTENTS, true)) {
+        if ($input->intent === null && ! $input->isHoldAnswer) {
             app(StepHolds::class)->closeAll($thread, StepHoldAnswer::Replied, $user, $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'));
         }
 
@@ -98,6 +98,13 @@ class ThreadMessageSender
     {
         if (! app(ThreadAccess::class)->canDrive($user, $thread)) {
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, self::CANNOT_SEND_SENTENCE);
+        }
+
+        // A turn that reaches Claude counts as consent to a held step, so only people who may answer it send while one is open.
+        if (! $input->isHoldAnswer && $thread->holds()->whereNull('answer')->exists() && ! HoldAnswerers::canAnswer($thread, $user)) {
+            $names = HoldAnswerers::names($thread);
+
+            throw ThreadActionRefused::because(ThreadActionRefused::HOLD_OPEN, 'Waits for ' . ($names === [] ? 'someone with write access' : Arr::join($names, ', ', ' and ')));
         }
 
         if ($thread->owner_side === ThreadOwnerSide::Device) {
@@ -245,7 +252,7 @@ class ThreadMessageSender
                 return new ThreadMessageResult('sent', null, ClearCommand::apply($thread, $task)->public_id);
             }
 
-            if ($input->intent !== null && $isRunning && ! in_array($input->intent, self::HOLD_ANSWER_INTENTS, true)) {
+            if ($input->intent !== null && $isRunning && ! $input->isHoldAnswer) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'Yak is already working on this thread.');
             }
 
@@ -284,7 +291,7 @@ class ThreadMessageSender
                         throw $busy;
                     }
 
-                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, noteSet: $input->noteSet, answeredQuestions: $input->answeredQuestions);
+                    $message = $this->turns->steer($thread, $input->text, $user, $input->model, $input->storeAttachments, 'thread', $input->sendKey, true, $input->effort, noteSet: $input->noteSet, answeredQuestions: $input->answeredQuestions, intent: $input->intent);
 
                     return new ThreadMessageResult('queued', $message->uuid, null);
                 }
@@ -293,7 +300,7 @@ class ThreadMessageSender
             }
 
             // Only the person Claude works for steers and answers its questions; anyone else's message waits as its own request.
-            $mayRedirect = TurnRequester::mayRedirect($activeTurn, $user);
+            $mayRedirect = $input->isHoldAnswer || TurnRequester::mayRedirect($activeTurn, $user);
             $walkthrough = app(WalkthroughTurn::class);
             $isRecording = $walkthrough->isRecording($activeTurn);
             $isFixTurn = ReviewLoop::isFixTurn($activeTurn);
@@ -318,6 +325,7 @@ class ThreadMessageSender
                 noteSet: $input->noteSet,
                 answeredQuestions: $input->answeredQuestions,
                 // A message sent while the turn is still being prepared is stored with that turn and joins it once it starts.
+                intent: $input->intent,
                 joinsTaskRunId: ! $waitsForOwnTurn && $input->noteSet === null && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true) ? $activeTurn->id : null,
             );
 
