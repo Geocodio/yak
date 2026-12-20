@@ -131,7 +131,7 @@ class AutomationInventory
                 'name' => $automation->name,
                 'trigger' => $automation->trigger->value,
                 'is_active' => $automation->is_active,
-                'repositories' => $automation->repositories ?? array_filter([$automation->repository]),
+                'repositories' => $automation->repositories ?: array_filter([$automation->repository]),
             ])->all(),
             'people' => User::query()->orderBy('name')->pluck('name')->all(),
             'team' => ['defaults' => $this->guardrails->defaults(), 'ceilings' => $this->guardrails->ceilings()],

@@ -87,12 +87,24 @@ class Guardrails
     }
 
     /**
-     * One limit of a built-in job for a repository: the override of that repository, else the override of the
-     * automation, else `$default` (Yak's own value), held between 1 and the team ceiling.
+     * One limit of a built-in job for a repository: the override of that repository, else what the board shows for the
+     * automation (its override, else the team default), else `$default` (Yak's own value), held between 1 and the team ceiling.
      */
     public function cap(Automation $automation, string $key, int $default, ?Repository $repository = null): int
     {
-        return $this->explicitCap($automation, $key, $repository) ?? max(1, min($default, $this->ceilings()[$key] ?? PHP_INT_MAX));
+        $shown = $this->for($automation)[$key] ?? $default;
+
+        return $this->explicitCap($automation, $key, $repository) ?? max(1, min((int) $shown, $this->ceilings()[$key] ?? PHP_INT_MAX));
+    }
+
+    /**
+     * The runs a day the automation may start: the limit of the repository, else the daily limit of its card, held under the team ceiling.
+     */
+    public function dailyLimit(Automation $automation, ?string $repository = null): int
+    {
+        $limit = ($repository === null ? null : $this->repositoryValue($automation, $repository, 'runs_per_day')) ?? $automation->daily_limit;
+
+        return max(1, min($limit, $this->ceilings()['runs_per_day'] ?? PHP_INT_MAX));
     }
 
     /**

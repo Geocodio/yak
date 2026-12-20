@@ -262,6 +262,31 @@ class AutomationVersions
     }
 
     /**
+     * Moves every version of the automation to a repository's new name, so a version agreed to before the rename still
+     * matches the card after it and nobody's next save reads the rename as more access.
+     */
+    public function renameRepository(Automation $automation, string $oldSlug, string $newSlug): void
+    {
+        $swap = fn (mixed $slug): mixed => $slug === $oldSlug ? $newSlug : $slug;
+        $swapKeys = fn (mixed $keyed): mixed => is_array($keyed) && ! array_is_list($keyed) ? array_combine(array_map($swap, array_keys($keyed)), array_values($keyed)) : $keyed;
+
+        foreach ($automation->versions()->get() as $version) {
+            $card = $version->card;
+            $card['repository'] = $swap($card['repository'] ?? null);
+            $card['repositories'] = $this->canonical(array_map($swap, (array) ($card['repositories'] ?? [])), true);
+            $card['repository_notes'] = $swapKeys($card['repository_notes'] ?? null);
+
+            if (is_array($card['guardrails'] ?? null) && isset($card['guardrails'][Guardrails::REPOSITORIES])) {
+                $card['guardrails'][Guardrails::REPOSITORIES] = $swapKeys($card['guardrails'][Guardrails::REPOSITORIES]);
+            }
+
+            if ($card !== $version->card) {
+                $version->forceFill(['card' => $card, 'card_hash' => $this->hash($card), 'consent_hash' => $this->consentHash($card)])->save();
+            }
+        }
+    }
+
+    /**
      * What the person looked at, as one short key.
      */
     public function cardHash(Automation $automation): string

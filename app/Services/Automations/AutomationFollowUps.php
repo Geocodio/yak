@@ -27,7 +27,7 @@ class AutomationFollowUps
         $automation = $run->automation;
         $waiting = AutomationFollowUp::query()->where('automation_id', $automation->id)->whereNull('started_at');
         $dueAt = CarbonImmutable::now()->addDays($inDays);
-        $perDay = (int) $this->guardrails->for($automation)['runs_per_day'];
+        $perDay = $this->guardrails->dailyLimit($automation, $run->repository);
 
         if ((clone $waiting)->count() >= $perDay) {
             return "{$perDay} follow-ups wait for this automation already, which is as many as it may run in a day. Wait until they ran.";

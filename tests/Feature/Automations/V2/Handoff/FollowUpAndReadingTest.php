@@ -41,7 +41,7 @@ it('refuses a follow-up with bad input, on the same day twice, and past the runs
         ->and($handler->handle($this->thread, ['in_days' => 2, 'why' => 'a'])->isError)->toBeFalse()
         ->and($handler->handle($this->thread, ['in_days' => 2, 'why' => 'b'])->content)->toContain('already planned');
 
-    $this->automation->update(['guardrails' => ['runs_per_day' => 1]]);
+    $this->automation->update(['daily_limit' => 1]);
 
     expect($handler->handle($this->thread, ['in_days' => 5, 'why' => 'c'])->content)->toContain('1 follow-ups wait');
 });

@@ -6,6 +6,7 @@ use App\Enums\AutomationEventKind;
 use App\Enums\AutomationTrigger;
 use App\Enums\RepositoryMode;
 use App\Enums\StartMode;
+use App\Models\Automation;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationSchedule;
@@ -90,7 +91,7 @@ trait ValidatesAutomationCard
             'tellUserIds.*' => ['integer', 'exists:users,id'],
             'allowedWrites' => ['sometimes', 'array', 'max:50'],
             'allowedWrites.*' => ['string', 'max:300'],
-            'dailyLimit' => ['sometimes', 'integer', 'between:1,48'],
+            'dailyLimit' => ['sometimes', 'integer', 'between:1,' . (app(Guardrails::class)->ceilings()['runs_per_day'] ?? 48)],
         ];
     }
 
@@ -113,8 +114,14 @@ trait ValidatesAutomationCard
                 $validator->errors()->add('repository_mode', 'Only an admin can pick all repositories.');
             }
 
+            // The board sends only what changed, so the mode and the list it keeps count as well as the ones sent.
+            $stored = $this->route('automation');
+            $stored = $stored instanceof Automation ? $stored : null;
+            $mode ??= $stored?->repository_mode->value;
+            $repositories = $this->has('repositories') ? (array) $this->input('repositories', []) : ($stored->repositories ?? []);
+
             $ownLimits = array_keys((array) $this->input('guardrails.repositories', []));
-            $listed = $mode === RepositoryMode::List->value ? (array) $this->input('repositories', []) : null;
+            $listed = $mode === RepositoryMode::List->value ? $repositories : null;
             $known = Repository::query()->whereIn('slug', $ownLimits)->pluck('slug')->all();
 
             foreach ($ownLimits as $slug) {
@@ -123,7 +130,7 @@ trait ValidatesAutomationCard
                 }
             }
 
-            if ($mode === RepositoryMode::List->value && $this->has('repositories') && $this->input('repositories') === []) {
+            if ($mode === RepositoryMode::List->value && ($this->has('repositories') || $this->has('repository_mode')) && $repositories === []) {
                 $validator->errors()->add('repositories', 'Pick at least one repository.');
             }
 

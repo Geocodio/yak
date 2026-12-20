@@ -117,7 +117,7 @@ it('records no run for an issue that is turned off', function () {
 
 it('reads the caps of preview repair from the guardrails of its automation', function () {
     $repository = Repository::factory()->create(['deployments_enabled' => true]);
-    app(BuiltInAutomations::class)->row(BuiltInAutomation::PreviewRepairs)->update(['guardrails' => ['runs_per_day' => 1]]);
+    app(BuiltInAutomations::class)->row(BuiltInAutomation::PreviewRepairs)->update(['daily_limit' => 1]);
 
     $report = fn (string $reason): ?YakTask => (function () use ($repository, $reason) {
         app(PreviewFailureReporter::class)->report(BranchDeployment::factory()->for($repository)->failed($reason)->create(['current_commit_sha' => fake()->sha1(), 'status' => DeploymentStatus::Failed]));

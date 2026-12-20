@@ -3,6 +3,7 @@
 use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
 use App\Enums\StartMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
@@ -225,4 +226,13 @@ it('refuses when the outcome level for threads is never, even if the start mode 
     $this->automation->update(['start_mode' => StartMode::ByItself, 'outcomes' => ['threads' => 'never']]);
 
     expect(($this->startThread)(($this->run)())->content)->toContain('may not start threads');
+});
+
+it('refuses once the run has ended', function () {
+    $run = ($this->run)();
+    $run->forceFill(['state' => AutomationRunState::Result])->save();
+
+    $result = ($this->startThread)($run);
+
+    expect($result->isError)->toBeTrue()->and($result->content)->toContain('still going');
 });

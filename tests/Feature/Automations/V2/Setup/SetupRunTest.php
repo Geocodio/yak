@@ -3,6 +3,7 @@
 use App\Ai\Agents\AutomationDraftAgent;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionAccess;
+use App\Enums\GitHubVisibility;
 use App\Enums\TaskMode;
 use App\Enums\ThreadVisibility;
 use App\Models\Automation;
@@ -191,6 +192,7 @@ it('turns on: copies the proposal, saves memory version 1 for each repository, m
         'memory' => ['text' => 'Known: tests take 9 minutes (2026-12-01).', 'reason' => 'Measured.'],
     ]);
     $draft = Automation::query()->sole();
+    Repository::query()->where('slug', 'acme/api')->update(['github_visibility' => GitHubVisibility::Public]);
     $versions = $this->partialMock(AutomationVersions::class);
     // Turning on takes its own snapshot without a note; only the one with the reasons is checked here.
     $versions->shouldReceive('snapshot')->withArgs(fn (Automation $automation, User $actor, ?string $note = null) => $note === null)->passthru();
@@ -210,7 +212,8 @@ it('turns on: copies the proposal, saves memory version 1 for each repository, m
         ->and($automation->start_mode->value)->toBe('never')
         ->and($automation->allowed_writes)->toBe(['tracker.create_issue'])
         ->and(AutomationMemoryVersion::query()->where('automation_id', $automation->id)->orderBy('repository')->get()->map(fn ($memory) => [$memory->repository, $memory->number, $memory->content])->all())
-        ->toBe([['acme/api', 1, 'Known: tests take 9 minutes (2026-12-01).'], ['acme/app', 1, 'Known: tests take 9 minutes (2026-12-01).']]);
+        ->toBe([['acme/api', 1, 'Known: tests take 9 minutes (2026-12-01).'], ['acme/app', 1, 'Known: tests take 9 minutes (2026-12-01).']])
+        ->and(AutomationMemoryVersion::query()->where('automation_id', $automation->id)->orderBy('repository')->get()->map(fn ($memory) => (bool) $memory->is_public)->all())->toBe([true, false]);
 });
 
 it('checks the proposal again at turn on and refuses a stale one', function () {

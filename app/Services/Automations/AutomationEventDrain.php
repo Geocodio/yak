@@ -93,13 +93,18 @@ class AutomationEventDrain
             return;
         }
 
-        $waiting = $this->withoutOwnWork($automation, $waiting);
-
         foreach ($waiting->groupBy(fn (AutomationEvent $event): string => (string) $event->repository) as $slug => $group) {
             $repository = $this->repositoryOf((string) $slug, $automation);
 
-            // The runner is asked first: a limit or a working run in this repository leaves its events waiting and the batch grows.
+            // The runner is asked first: a limit or a working run in this repository leaves its events waiting and the batch
+            // grows, and the origins of its thread events are read only for a group that may start.
             if ($this->runner->skipReason($automation, AutomationRunReason::Event, $repository) !== null) {
+                continue;
+            }
+
+            $group = $this->withoutOwnWork($automation, $group);
+
+            if ($group->isEmpty()) {
                 continue;
             }
 

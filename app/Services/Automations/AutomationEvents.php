@@ -131,7 +131,7 @@ class AutomationEvents
 
     private function isInScope(Automation $automation, ?string $repository): bool
     {
-        $slugs = $automation->repositories ?? array_filter([$automation->repository]);
+        $slugs = $automation->repositories ?: array_filter([$automation->repository]);
 
         if ($automation->repository_mode === RepositoryMode::All) {
             return true;

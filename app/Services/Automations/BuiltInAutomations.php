@@ -79,6 +79,7 @@ class BuiltInAutomations
             'trigger' => $automation->trigger(),
             'is_active' => $legacy['isOn'],
             'is_draft' => false,
+            'daily_limit' => $automation->defaultGuardrails()['runs_per_day'] ?? 4,
             'repository_mode' => RepositoryMode::All,
             'start_mode' => StartMode::ByItself,
             'excluded_repository_ids' => $legacy['excludedRepositoryIds'],
@@ -178,10 +179,15 @@ class BuiltInAutomations
     }
 
     /**
-     * A cap of the job as its automation says it (a guardrail value), or the one Yak ships.
+     * A cap of the job as its automation says it (a guardrail value, or for runs per day the daily limit the board
+     * saves), or the one Yak ships.
      */
     public function cap(BuiltInAutomation $automation, string $guardrail, int $default, ?Repository $repository = null): int
     {
+        if ($guardrail === 'runs_per_day') {
+            return app(Guardrails::class)->dailyLimit($this->row($automation), $repository?->slug);
+        }
+
         return app(Guardrails::class)->cap($this->row($automation), $guardrail, $default, $repository);
     }
 

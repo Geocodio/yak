@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
@@ -49,4 +50,22 @@ it('brings a person who saved the card back to the board', function (): void {
     $this->actingAs($this->admin)
         ->patch(route('automations.update', $this->automation), ['prompt' => 'Find the slowest job.'])
         ->assertRedirect(route('automations.show', $this->automation));
+});
+
+it('holds the daily limit of a card under the team ceiling when the runner reads it', function (): void {
+    app(Guardrails::class)->saveTeam([], ['runs_per_day' => 2]);
+    $this->automation->update(['is_active' => true, 'is_draft' => false, 'daily_limit' => 40, 'repositories' => ['acme/app']]);
+
+    foreach (range(1, 2) as $ignored) {
+        AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'state' => AutomationRunState::Result, 'thread_id' => Thread::factory()->create()->id, 'finished_at' => now()]);
+    }
+
+    expect(app(AutomationRunner::class)->skipReason($this->automation->fresh(), AutomationRunReason::Time, 'acme/app'))->toBe('The limit of 2 runs a day is used.');
+});
+
+it('refuses a daily limit above the team ceiling', function (): void {
+    app(Guardrails::class)->saveTeam([], ['runs_per_day' => 6]);
+
+    $this->actingAs($this->admin)->patch(route('automations.update', $this->automation), ['dailyLimit' => 7])->assertSessionHasErrors('dailyLimit');
+    $this->actingAs($this->admin)->patch(route('automations.update', $this->automation), ['dailyLimit' => 6])->assertSessionHasNoErrors();
 });

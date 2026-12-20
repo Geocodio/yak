@@ -13,6 +13,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
 use App\Services\Automations\AutomationInventory;
+use App\Services\Automations\AutomationMemory;
 use App\Services\Automations\AutomationProposal;
 use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
@@ -148,10 +149,13 @@ class AutomationProposalController extends Controller
             ? Repository::query()->selectable()->where('is_active', true)->orderBy('slug')->pluck('slug')->all()
             : ($automation->repositories ?? []);
 
+        $memory = app(AutomationMemory::class);
+
+        // The person who saves the setup has read the starting memory, so it is marked public like any reviewed version.
         foreach ($slugs as $slug) {
             AutomationMemoryVersion::query()->firstOrCreate(
                 ['automation_id' => $automation->id, 'repository' => $slug, 'number' => 1],
-                ['content' => $content, 'sha256' => hash('sha256', $content), 'created_by_user_id' => $user->id, 'note' => 'Starting memory from the setup run.'],
+                ['content' => $content, 'sha256' => hash('sha256', $content), 'created_by_user_id' => $user->id, 'note' => 'Starting memory from the setup run.', 'is_public' => $memory->isPublicNote($slug, null)],
             );
         }
     }

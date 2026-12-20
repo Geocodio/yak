@@ -150,3 +150,31 @@ it('takes the Sentry daily limit from the guardrails, and from the saved Sentry 
     expect($builtIns->sentryDailyLimit($repository))->toBe(9)
         ->and($builtIns->sentryDailyLimit(Repository::factory()->create()))->toBe(2);
 });
+
+it('limits runs a day by the daily limit of the card held under the team ceiling, and the board value of a built-in', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $guardrails = app(Guardrails::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
+    $row = $builtIns->row(BuiltInAutomation::PreviewRepairs);
+
+    expect($row->daily_limit)->toBe(BuiltInAutomation::PREVIEW_INVESTIGATIONS_PER_DAY);
+
+    $row->update(['daily_limit' => 20]);
+    $guardrails->saveTeam([], ['runs_per_day' => 6]);
+
+    expect($guardrails->dailyLimit($row->refresh()))->toBe(6)
+        ->and($builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', 3, $repository))->toBe(6);
+
+    $row->update(['daily_limit' => 2]);
+
+    expect($builtIns->cap(BuiltInAutomation::PreviewRepairs, 'runs_per_day', 3, $repository))->toBe(2);
+});
+
+it('caps a built-in at the team default when its own limit equals it, as the board shows', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/api']);
+    $builtIns->row(BuiltInAutomation::CiFailures)->update(['guardrails' => null]);
+    app(Guardrails::class)->saveTeam(['open_at_once' => 7], []);
+
+    expect($builtIns->cap(BuiltInAutomation::CiFailures, 'open_at_once', 3, $repository))->toBe(7);
+});

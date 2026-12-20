@@ -2,10 +2,13 @@
 
 namespace App\Actions\Repositories;
 
+use App\Enums\AutomationDraftState;
 use App\Models\Automation;
+use App\Models\AutomationDraft;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ThreadListView;
+use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -57,7 +60,19 @@ class RenameRepositorySlug
 
         $rename = fn (array $keyed): array => array_combine(array_map(fn ($key) => $key === $oldSlug ? $newSlug : $key, array_keys($keyed)), array_values($keyed));
 
-        Automation::query()->where('repository', $oldSlug)->update(['repository' => $newSlug]);
+        // A waiting draft keeps the repository it starts its thread in inside its payload.
+        foreach (AutomationDraft::query()->where('state', AutomationDraftState::Waiting)->lazyById() as $draft) {
+            if (($draft->payload['repo'] ?? null) === $oldSlug) {
+                $draft->forceFill(['payload' => ['repo' => $newSlug] + $draft->payload])->saveQuietly();
+            }
+        }
+
+        $versions = app(AutomationVersions::class);
+
+        foreach (Automation::query()->where('repository', $oldSlug)->get() as $automation) {
+            $automation->forceFill(['repository' => $newSlug])->saveQuietly();
+            $versions->renameRepository($automation, $oldSlug, $newSlug);
+        }
 
         // JSON escapes the slash of a slug, so the rows are matched here rather than with LIKE; a team has few automations.
         foreach (Automation::query()->whereNotNull('repositories')->orWhereNotNull('repository_notes')->orWhereNotNull('guardrails')->lazyById() as $automation) {
@@ -76,6 +91,7 @@ class RenameRepositorySlug
                 'repository_notes' => $automation->repository_notes === null ? null : $rename($automation->repository_notes),
                 'guardrails' => $guardrails,
             ])->saveQuietly();
+            $versions->renameRepository($automation, $oldSlug, $newSlug);
         }
     }
 

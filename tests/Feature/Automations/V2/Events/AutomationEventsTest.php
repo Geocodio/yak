@@ -127,3 +127,10 @@ it('keeps no event for a list of no repositories', function () {
 
     expect($this->events->matches($empty, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeFalse();
 });
+
+it('keeps an event of a one-repository card only for its own repository when its list is empty', function () {
+    $one = listening(attributes: ['repository_mode' => RepositoryMode::One, 'repositories' => [], 'repository' => 'acme/app']);
+
+    expect($this->events->matches($one, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeTrue()
+        ->and($this->events->matches($one, AutomationEventKind::PullRequestMerged, 'acme/other', merged()))->toBeFalse();
+});
