@@ -91,6 +91,16 @@ it('shows one status in every thread that holds the pull request, that of the th
         ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
 });
 
+it('says in another thread when a stopped review waits in the thread that owns the pull request', function (ReviewFailureKind $kind, string $key): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    $child = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app', 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]), 214);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, 'failure_kind' => $kind, 'resets_at' => now()->addHour()]);
+
+    expect(ReviewStatusData::for($other))->toMatchArray(['key' => $key, 'reason' => 'In another thread'])
+        ->and(ReviewStatusData::for($child))->toMatchArray(['key' => $key, 'reason' => null]);
+})->with([[ReviewFailureKind::UsageLimit, 'paused'], [ReviewFailureKind::Timeout, 'failed']]);
+
 it('says resolving while Yak fixes a merge conflict', function (): void {
     ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
 

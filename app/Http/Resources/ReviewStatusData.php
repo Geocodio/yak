@@ -46,7 +46,7 @@ final class ReviewStatusData
     ];
 
     /** What waits for a person in the thread that owns the pull request, not in another thread that holds it. */
-    private const WAITS_IN_THREAD = ['needs_you', 'reply', 'blocked'];
+    private const WAITS_IN_THREAD = ['needs_you', 'reply', 'blocked', 'paused', 'failed'];
 
     private const SETTLED = ['fixed', 'handled', 'skipped', 'wont_fix', 'held'];
 
@@ -63,7 +63,10 @@ final class ReviewStatusData
         if ($owner !== null && $owner->id !== $row->id) {
             $status = self::for($owner);
 
-            return in_array($status['key'], self::WAITS_IN_THREAD, true) ? [...$status, 'reason' => 'In another thread'] : $status;
+            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread.
+            $roots = Thread::query()->withoutGlobalScopes()->whereIn('id', [$owner->thread_id, $row->thread_id])->get()->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id)->unique();
+
+            return in_array($status['key'], self::WAITS_IN_THREAD, true) && $roots->count() > 1 ? [...$status, 'reason' => 'In another thread'] : $status;
         }
 
         $review ??= app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;

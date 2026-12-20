@@ -52,6 +52,10 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
         case 'reviewing': return question ?? (counts.round > 0 ? `Round ${counts.round}` : null);
         case 'deep_waiting': return at === null ? question : `Starts at ${time(at)}`;
         case 'paused': {
+            if (reason !== null) {
+                return reason;
+            }
+
             const done = counts.total > 0 ? `${counts.done} of ${counts.total} fixed` : null;
 
             return at === null ? done : done === null ? `Resets at ${time(at)}` : `${done} · resets at ${time(at)}`;
