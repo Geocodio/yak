@@ -56,7 +56,7 @@ final class TurnOrigin
             return null;
         }
 
-        $owner = $thread->creator ?? $thread->rootThread()->owner;
+        $owner = $thread->rootThread()->owner;
 
         return "Started by {$origin->label()}" . ($owner === null ? '' : ' · ' . Str::before($owner->name, ' ') . ' notified');
     }

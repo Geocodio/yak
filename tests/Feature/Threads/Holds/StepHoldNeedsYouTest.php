@@ -100,3 +100,13 @@ it('names the origin and the notified owner when no person started the turn', fu
     'review' => ['github_review', 'a review request'],
     'system' => ['system', 'Yak'],
 ]);
+
+it('names the root owner who is notified, not the thread creator', function () {
+    [$thread, $run] = runningTurnFor();
+    $creator = User::factory()->create(['name' => 'Sam Rivera']);
+    $owner = User::factory()->create(['name' => 'Dana Scully']);
+    $thread->forceFill(['created_by_user_id' => $creator->id, 'owner_user_id' => $owner->id])->save();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'sentry']);
+
+    expect(TurnOrigin::footer($thread->fresh()))->toBe('Started by a Sentry alert · Dana notified');
+});
