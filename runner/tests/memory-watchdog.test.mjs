@@ -13,8 +13,9 @@ function watchdog(usage) {
     listMemoryProcesses: () => [
       { command: 'node', rssBytes: 6 * GB }, { command: 'node', rssBytes: 0.1 * GB }, { command: 'php', rssBytes: 0.7 * GB },
     ],
-    setPoller: (callback, delay) => { state.polls.push({ callback, delay }); return state.polls.length; },
-    clearPoller: () => { state.cleared += 1; },
+    // The shared files watch uses the same poller with another delay.
+    setPoller: (callback, delay) => { if (delay !== 5_000) return 'other'; state.polls.push({ callback, delay }); return state.polls.length; },
+    clearPoller: (timer) => { if (timer !== 'other') state.cleared += 1; },
     newUuid: () => 'steer-1',
   };
   return { state, options, poll: () => state.polls.at(-1).callback() };
