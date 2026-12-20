@@ -46,8 +46,13 @@ class FilesystemSandboxManager extends FakeSandboxManager
             return $this->result($lines);
         }
 
-        if (preg_match("/^tail -c \\+(\\d+) '(.+)' \\| head -c (\\d+)$/", $shell, $matches) === 1) {
-            return $this->result(substr($files[$matches[2]] ?? '', (int) $matches[1] - 1, (int) $matches[3]));
+        if (preg_match("/^(set -o pipefail; )?tail -c \\+(\\d+) '(.+)' \\| head -c (\\d+)$/", $shell, $matches) === 1) {
+            // As in bash: with pipefail a missing file fails the read, without it the read is empty.
+            if (! isset($files[$matches[3]]) && $matches[1] !== '') {
+                return $this->result('', "tail: cannot open '{$matches[3]}' for reading: No such file or directory", 1);
+            }
+
+            return $this->result(substr($files[$matches[3]] ?? '', (int) $matches[2] - 1, (int) $matches[4]));
         }
 
         if (preg_match("/^sha256sum '(.+)'$/", $shell, $matches) === 1) {

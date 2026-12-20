@@ -85,9 +85,21 @@ it('goes on with a try of an automation that is off, as a person may try it befo
     $this->automation->forceFill(['is_active' => false, 'is_draft' => false])->save();
     $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'reason' => AutomationRunReason::Manual, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
 
-    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+    app()->call([new ProceedAutomationRunJob($run->id, wasActive: false), 'handle']);
 
     expect($run->fresh()->state)->toBe(AutomationRunState::Running);
+});
+
+it('stops a try that started while it was on once its owner switches it off', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldNotReceive('run');
+    app()->instance(AutomationStepGate::class, $gate);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'reason' => AutomationRunReason::Manual, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $this->automation->forceFill(['is_active' => false, 'is_draft' => false])->save();
+
+    app()->call([new ProceedAutomationRunJob($run->id, wasActive: true), 'handle']);
+
+    expect($run->fresh())->state->toBe(AutomationRunState::Skipped)->headline->toBe('It was switched off before the run went on.');
 });
 
 it('never runs a built-in by hand, which would pause it for having nobody behind it', function (): void {

@@ -286,6 +286,7 @@ class AutomationSuggestions
             'sha256' => hash('sha256', $content),
             'created_by_user_id' => $by->id,
             'note' => "Dismissed a suggestion for {$suggestion->setting}",
+            'is_public' => app(AutomationMemory::class)->isPublicNote($repository, $last),
         ]);
     }
 

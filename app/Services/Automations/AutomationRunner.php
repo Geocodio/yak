@@ -108,7 +108,7 @@ class AutomationRunner
 
         // Code steps read GitHub and CI, which a web request never waits on.
         if ($stepsInBackground && ($automation->steps ?? []) !== []) {
-            ProceedAutomationRunJob::dispatch($run->id, $continued?->id);
+            ProceedAutomationRunJob::dispatch($run->id, $continued?->id, $automation->is_active);
 
             return $run;
         }

@@ -202,6 +202,7 @@ class AutomationHandOff
                 'sha256' => hash('sha256', $content),
                 'created_by_user_id' => $by?->id,
                 'note' => 'A draft was decided',
+                'is_public' => app(AutomationMemory::class)->isPublicNote($repository, $latest),
             ]);
         });
     }

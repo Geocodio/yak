@@ -47,7 +47,8 @@ class AutomationMemoryFile
      */
     public function read(Thread $thread, string $repositorySlug, ?int $timeout = null): ?string
     {
-        $command = 'tail -c +1 ' . escapeshellarg($this->path($repositorySlug)) . ' | head -c ' . (self::MAX_CHARACTERS * 4 + 1);
+        // pipefail: a missing file fails the read instead of reading as empty.
+        $command = 'set -o pipefail; tail -c +1 ' . escapeshellarg($this->path($repositorySlug)) . ' | head -c ' . (self::MAX_CHARACTERS * 4 + 1);
         $result = $this->sandboxes->exec($thread, ['bash', '-c', $command], timeout: $timeout);
 
         return $result->successful() ? $result->output() : null;

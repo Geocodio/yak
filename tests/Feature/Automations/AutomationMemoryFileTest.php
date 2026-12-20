@@ -43,3 +43,10 @@ it('throws when seeding fails and counts characters, not bytes, against the cap'
         ->and($this->memory->isTooLong(str_repeat('é', 8000)))->toBeFalse()
         ->and($this->memory->isTooLong(str_repeat('é', 8001)))->toBeTrue();
 });
+
+it('reads null when the agent deleted the file, not an empty memory', function () {
+    $this->memory->seed($this->thread, 'acme/api', "# Notes\n");
+    unset($this->sandbox->disks[$this->thread->id][$this->memory->path('acme/api')]);
+
+    expect($this->memory->read($this->thread, 'acme/api'))->toBeNull();
+});

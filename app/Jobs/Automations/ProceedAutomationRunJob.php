@@ -23,7 +23,13 @@ class ProceedAutomationRunJob implements ShouldQueue
 
     public int $timeout = 300;
 
-    public function __construct(public int $runId, public ?int $continuedThreadId = null) {}
+    /** Whether the automation was on when the run started. A job queued before this was known reads as on, the safe side. */
+    public bool $wasActive = true;
+
+    public function __construct(public int $runId, public ?int $continuedThreadId = null, bool $wasActive = true)
+    {
+        $this->wasActive = $wasActive;
+    }
 
     public function handle(AutomationRunner $runner): void
     {
@@ -44,8 +50,8 @@ class ProceedAutomationRunJob implements ShouldQueue
 
             $refusal = match (true) {
                 $automation->current_version_id !== $run->automation_version_id => 'It changed a moment ago.',
-                // A person may try an automation that is off; only a run its trigger started stops when it is switched off.
-                $run->reason !== AutomationRunReason::Manual && ! $automation->is_active && ! $automation->is_draft => 'It was switched off before the run went on.',
+                // A person may try an automation that is off; a run that started while it was on stops once it is switched off.
+                ($run->reason !== AutomationRunReason::Manual || $this->wasActive) && ! $automation->is_active && ! $automation->is_draft => 'It was switched off before the run went on.',
                 default => null,
             };
 

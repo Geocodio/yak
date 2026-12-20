@@ -118,6 +118,28 @@ it('reads the file back when the turn ends and saves what changed', function () 
         ->and($run->refresh()->memory_version_saved_id)->toBe($saved->id);
 });
 
+it('keeps the lines a version saved during the turn added, beside what the agent wrote', function () {
+    $this->memory->save($this->automation, 'acme/app', "# Notes\n- old fact\n");
+    [$run, $thread, $turn] = ($this->start)();
+    app(AutomationOutcomes::class)->turnStarting($thread, $turn);
+    $this->memory->save($this->automation, 'acme/app', "# Notes\n- old fact\n- A person skipped the draft \"Split lint\".\n", note: 'A draft was decided');
+    $this->sandbox->disks[$thread->id][$this->path] = "# Notes\n- old fact\n- new fact\n";
+
+    ($this->end)($turn);
+
+    expect($this->memory->current($this->automation, 'acme/app')->content)->toBe("# Notes\n- old fact\n- new fact\n- A person skipped the draft \"Split lint\".\n");
+});
+
+it('keeps a note on a draft public in a public repository, and a frozen memory frozen', function (bool $wasPublic, bool $isPublic) {
+    $this->repository->forceFill(['github_visibility' => GitHubVisibility::Public])->save();
+    AutomationMemoryVersion::query()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'number' => 1, 'content' => 'notes', 'sha256' => hash('sha256', 'notes'), 'is_public' => $wasPublic]);
+
+    expect($this->memory->isPublicNote('acme/app', AutomationMemoryVersion::query()->sole()))->toBe($isPublic);
+})->with([
+    'public memory' => [true, true],
+    'frozen memory' => [false, false],
+]);
+
 it('saves nothing when the file did not change', function () {
     $this->memory->save($this->automation, 'acme/app', 'same');
     [$run, $thread, $turn] = ($this->start)();

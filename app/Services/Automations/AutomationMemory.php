@@ -194,6 +194,7 @@ class AutomationMemory
                 return;
             }
 
+            $content = $this->withLinesSavedDuringTheRun($run, $repository, $content);
             $version = $this->save($run->automation, $repository, $content, run: $run);
 
             if ($version !== null) {
@@ -204,12 +205,44 @@ class AutomationMemory
         }
     }
 
+    /**
+     * The agent edited the version it was given. A version saved meanwhile (a draft decided, a suggestion dismissed, a
+     * person's edit) keeps what it added: those lines follow the agent's file, unless the agent wrote them too.
+     */
+    private function withLinesSavedDuringTheRun(AutomationRun $run, string $repository, string $content): string
+    {
+        $current = $this->current($run->automation, $repository);
+
+        if ($current === null || $current->id === $run->memory_version_seen_id) {
+            return $content;
+        }
+
+        $seen = $run->memory_version_seen_id === null ? '' : (string) AutomationMemoryVersion::query()->whereKey($run->memory_version_seen_id)->value('content');
+        $seenLines = array_map('trim', explode("\n", $seen));
+        $agentLines = array_map('trim', explode("\n", $content));
+        $added = array_values(array_filter(
+            explode("\n", $current->content),
+            fn (string $line): bool => trim($line) !== '' && ! in_array(trim($line), $seenLines, true) && ! in_array(trim($line), $agentLines, true),
+        ));
+
+        return $added === [] ? $content : rtrim($content) . "\n" . implode("\n", $added) . "\n";
+    }
+
     private function rememberNotSaved(AutomationRun $run, Thread $thread, int $characters): void
     {
         $limit = number_format(AutomationMemoryFile::MAX_CHARACTERS);
         $note = "Memory not saved: {$characters} characters, limit {$limit}.";
         $run->forceFill(['memory_note' => $note])->save();
         $this->notice->tellCreator($run->automation, $note, $thread);
+    }
+
+    /**
+     * The public mark of a note Yak appends for a person (a draft decided, a suggestion dismissed): public in a public
+     * repository, unless the memory before it was frozen, since a note is not a review of it.
+     */
+    public function isPublicNote(string $repository, ?AutomationMemoryVersion $last): bool
+    {
+        return $this->isPublic($repository) && ($last === null || $last->is_public);
     }
 
     private function isPublic(string $repository): bool
