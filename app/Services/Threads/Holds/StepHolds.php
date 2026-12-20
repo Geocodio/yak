@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -27,8 +28,8 @@ class StepHolds
      */
     public function open(Thread $thread, ?TaskRun $run, array $line): ?StepHold
     {
-        $toolUseId = $line['toolUseId'] ?? null;
-        $toolName = $line['toolName'] ?? null;
+        $toolUseId = is_string($line['toolUseId'] ?? null) ? Str::limit($line['toolUseId'], 255, '') : null;
+        $toolName = is_string($line['toolName'] ?? null) ? Str::limit($line['toolName'], 255, '') : null;
 
         if (! is_string($toolUseId) || $toolUseId === '' || ! is_string($toolName) || $toolName === '') {
             return null;
@@ -47,7 +48,7 @@ class StepHolds
                 'tool_input' => $input,
                 'kind' => self::kindFor($line['reasonType'] ?? null, $line['approvable'] ?? null),
                 'reason' => is_string($reason) && $reason !== '' ? $reason : null,
-                'title' => is_string($description) && trim($description) !== '' ? trim($description) : $toolName,
+                'title' => is_string($description) && trim($description) !== '' ? Str::limit(trim($description), 255, '') : $toolName,
             ],
         );
 

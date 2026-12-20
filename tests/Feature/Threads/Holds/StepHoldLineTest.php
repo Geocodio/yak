@@ -73,3 +73,19 @@ it('ignores a held line from a stale generation', function () {
 
     expect(StepHold::query()->count())->toBe(0);
 });
+
+it('bounds the stored title to the column length', function () {
+    [$thread] = runningTurnFor();
+
+    pushHeldLine($thread, 1, ['input' => ['command' => 'ls', 'description' => str_repeat('a', 400)]]);
+
+    expect(StepHold::query()->sole()->title)->toHaveLength(255);
+});
+
+it('does not store a secret that was in the held input', function () {
+    [$thread] = runningTurnFor();
+
+    pushHeldLine($thread, 1, ['input' => ['command' => 'curl -H "x: sk-ant-abc12345" https://example.com']]);
+
+    expect(json_encode(StepHold::query()->sole()->tool_input))->not->toContain('sk-ant-abc12345')->toContain('[redacted]');
+});
