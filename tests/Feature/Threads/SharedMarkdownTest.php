@@ -4,6 +4,7 @@ use App\Enums\NoteState;
 use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\ThreadNote;
+use App\Services\SharedFiles\MarkdownDocument;
 use Dom\HTMLDocument;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -80,6 +81,19 @@ it('serves the Markdown itself as source and as the download', function () {
         ->and($source->headers->get('Content-Security-Policy'))->toBe('sandbox')
         ->and(markdownBody($download))->toBe(PLAN_MARKDOWN)
         ->and($download->headers->get('Content-Disposition'))->toStartWith('attachment');
+});
+
+it('shows a short page instead of formatting a file over the cap, and still serves its source', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    Storage::fake('artifacts');
+    $huge = str_repeat("- item\n", intdiv(MarkdownDocument::MAX_FORMATTED_BYTES, 7) + 1);
+    $file = collectSharedHtml($thread, $huge, 'huge.md');
+
+    $page = markdownBody($this->actingAs($priya)->get(route('shared-files.raw', ['publicId' => $file->public_id]))->assertOk());
+    $source = markdownBody($this->actingAs($priya)->get(route('shared-files.raw', ['publicId' => $file->public_id, 'source' => 1]))->assertOk());
+
+    expect($page)->toContain('too large to show formatted')->and($page)->not->toContain('<li>')
+        ->and($source)->toBe($huge);
 });
 
 it('loads Mermaid only for a file with a diagram, from a route that needs no session', function () {

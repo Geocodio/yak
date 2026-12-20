@@ -21,13 +21,20 @@ final class MarkdownDocument
         return strtolower(pathinfo($filename, PATHINFO_EXTENSION)) === 'md';
     }
 
-    /** Files larger than this are rendered on every view rather than held in the cache. */
-    private const int MAX_CACHED_BYTES = 1_048_576;
+    /**
+     * The largest file that is formatted. Rendering runs in the web request and its output is a multiple of its input,
+     * so a larger file gets a short page that points to its source and download instead.
+     */
+    public const int MAX_FORMATTED_BYTES = 2_097_152;
 
     public static function render(string $markdown, string $title): string
     {
-        if (strlen($markdown) > self::MAX_CACHED_BYTES) {
-            return self::build($markdown, $title);
+        if (strlen($markdown) > self::MAX_FORMATTED_BYTES) {
+            return view('shared-files.markdown', [
+                'title' => $title,
+                'body' => '<p>This file is too large to show formatted. Switch to Source, or download it.</p>',
+                'hasDiagrams' => false,
+            ])->render();
         }
 
         return Cache::remember('shared-markdown:v1:' . md5($title . "\0" . $markdown), now()->addDay(), fn (): string => self::build($markdown, $title));
