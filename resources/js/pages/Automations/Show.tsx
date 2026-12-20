@@ -1,8 +1,9 @@
 import { Head, router, usePoll } from '@inertiajs/react';
-import { PageHeader } from '@geocodio/console-ui';
+import { ConfirmDialog, PageHeader } from '@geocodio/console-ui';
 import { Copy, RotateCcw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
+import { scrollToId } from '@/components/automations/board/parts';
 import { Banners } from '@/components/automations/board/Banners';
 import { Board } from '@/components/automations/board/Board';
 import { BoardHeader } from '@/components/automations/board/BoardHeader';
@@ -38,6 +39,8 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
     const [isVersionsOpen, setIsVersionsOpen] = useState(false);
     const [isToggling, setIsToggling] = useState(false);
     const [isTrying, setIsTrying] = useState(false);
+    const [isResetAsked, setIsResetAsked] = useState(false);
+    const [isResetting, setIsResetting] = useState(false);
 
     // A run works: a slow poll is the fallback for the live event, a fast one follows the run to its end.
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: LIVE_PROPS, isWaiting: false });
@@ -98,13 +101,14 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
 
     const editMemory = () => {
         setOpenBox(null);
-        document.getElementById('memory')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-        window.setTimeout(() => document.querySelector<HTMLElement>('[data-testid="memory-editor"] .cm-content')?.focus({ preventScroll: true }), 350);
+        scrollToId('memory');
+        // The scroll is the only movement: focus must not start a second, jumping one. Before the first line the note field stands where the editor will be.
+        document.querySelector<HTMLElement>('[data-testid="memory-note"], [data-testid="memory-editor"] .cm-content')?.focus({ preventScroll: true });
     };
 
     const showRun = (id: number) => {
         setSelectedRunId(id);
-        document.getElementById('value-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        scrollToId('value-title');
     };
 
     return (
@@ -113,7 +117,7 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
             <PageHeader
                 crumbs={['Automations', automation.name]}
                 overflow={automation.builtIn !== null && automation.canEdit ? [
-                    { key: 'reset', label: "Reset to Yak's version", icon: <RotateCcw size={13} />, onSelect: () => router.post(reset.url(automation.id), {}, { preserveScroll: true }), testId: 'builtin-reset' },
+                    { key: 'reset', label: "Reset to Yak's version", icon: <RotateCcw size={13} />, onSelect: () => setIsResetAsked(true), testId: 'builtin-reset' },
                     { key: 'duplicate', label: 'Duplicate as a custom automation', icon: <Copy size={13} />, onSelect: () => router.post(duplicate.url(automation.id), {}), testId: 'builtin-duplicate' },
                 ] : undefined}
             />
@@ -124,9 +128,11 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
                         <BoardHeader automation={automation} guardrails={guardrails} needs={needs} onToggle={turn} isToggling={isToggling} onTry={tryNow} isTrying={isTrying} onVersions={() => setIsVersionsOpen(true)} />
                         <Banners automation={automation} runs={runs} onTurnOn={() => turn(true)} isToggling={isToggling} onTry={tryNow} isTrying={isTrying} onOpenRun={(run) => showRun(run.id)} onChangeWhere={() => open('where')} />
                         <NeedsYouStrip automation={automation} needs={needs} runs={runs} />
+                        <div className={automation.isActive ? undefined : '[&_.ab-node]:opacity-70'} data-testid="board-wrap" data-active={automation.isActive}>
                         <Board automation={automation} guardrails={guardrails} memory={memory} counts={counts} cost={cost} repository={activeRepository} selectedRun={selectedRun} openBox={openBox} onOpen={open}>
-                            {(isStacked) => <Inspector boxKey={openBox} automation={automation} guardrails={guardrails} options={options} isAdmin={auth.user?.isAdmin === true} isStacked={isStacked} save={save} onSave={saveChanges} onClose={() => open(null)} onEditMemory={editMemory} questionThreadUrl={questionRun === null ? null : showThread.url(questionRun.threadId as string)} />}
+                            {(isStacked) => <Inspector boxKey={openBox} automation={automation} guardrails={guardrails} options={options} isAdmin={auth.user?.isAdmin === true} isStacked={isStacked} save={save} onSave={saveChanges} onClose={() => open(null)} onOpen={open} onEditMemory={editMemory} questionThreadUrl={questionRun === null ? null : showThread.url(questionRun.threadId as string)} />}
                         </Board>
+                        </div>
                     </section>
 
                     <ValueSection automation={automation} runs={runs} counts={counts} value={value} cost={cost} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} onTry={tryNow} isTrying={isTrying} />
@@ -136,6 +142,19 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
                 </div>
             </div>
 
+            <ConfirmDialog
+                open={isResetAsked}
+                onOpenChange={setIsResetAsked}
+                title="Reset to Yak's version?"
+                body={`${automation.name} goes back to how Yak ships it. Your changes to the card are replaced, and that saves a new version; nothing is deleted.`}
+                confirmLabel="Reset"
+                busy={isResetting}
+                confirmTestId="builtin-reset-confirm"
+                onConfirm={() => {
+                    setIsResetting(true);
+                    router.post(reset.url(automation.id), {}, { preserveScroll: true, onFinish: () => { setIsResetting(false); setIsResetAsked(false); } });
+                }}
+            />
             {isVersionsOpen && <VersionsDialog automationId={automation.id} versions={versions} canRestore={automation.canEdit} onClose={() => setIsVersionsOpen(false)} />}
         </AppLayout>
     );

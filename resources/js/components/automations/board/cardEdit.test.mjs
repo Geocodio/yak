@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GUARDRAIL_ROWS, cardDiff, changesOf, clampLimit, isRowCustomized, payloadOf, resetRows, withGuardrail, withRepositoryLimit } from './cardEdit.ts';
+import { GUARDRAIL_ROWS, boxRequest, cardDiff, changesOf, clampLimit, isRowCustomized, payloadOf, resetRows, withGuardrail, withRepositoryLimit } from './cardEdit.ts';
 
 const card = { prompt: 'Find it.', trigger: 'time', schedule: { every: 'weekday', at: '06:00' }, timezone: 'UTC', eventTrigger: null, repositoryMode: 'one', repositories: ['acme/app'], repositoryNotes: {}, startMode: 'draft', outcomes: {}, steps: [], tell: [{ id: 3, name: 'Jane Cooper' }], allowedWrites: [], dailyLimit: 4 };
 const guardrails = { values: { open_at_once: 6, merge_rate_closed: 3, merge_rate_window: 5 }, defaults: { open_at_once: 5, merge_rate_closed: 3, merge_rate_window: 5, same_work_days: 30 }, ceilings: { open_at_once: 15 }, overrides: { open_at_once: 6 }, repositoryLimits: { 'acme/app': { runs_per_day: 2 } }, customized: ['open_at_once'], prBudgets: {} };
@@ -80,4 +80,11 @@ test('an emptied repository limit follows the automation again', () => {
 
 test('limits per repository sent as an empty list read as none, and clearing them is no change', () => {
     assert.deepEqual(changesOf(card, { ...guardrails, repositoryLimits: [] }, { repositoryLimits: {} }), {});
+});
+
+test('asks before another box or a close only when something changed', () => {
+    assert.equal(boxRequest(true, 'prompt', 'where'), 'ask');
+    assert.equal(boxRequest(true, 'prompt', null), 'ask');
+    assert.equal(boxRequest(false, 'prompt', 'where'), 'show');
+    assert.equal(boxRequest(true, 'prompt', 'prompt'), 'show');
 });

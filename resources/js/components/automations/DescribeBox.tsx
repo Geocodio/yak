@@ -52,6 +52,7 @@ export function DescribeBox({ text, onTextChange, isHero, isAvailable, textareaR
     return (
         <section aria-labelledby="describe-heading" data-testid="automation-describe">
             <h2 id="describe-heading" className={cn('font-semibold tracking-[-0.01em] text-body', isHero ? 'text-center text-[22px] max-sm:text-[19px]' : 'px-1 text-[14px]')}>What do you want to keep an eye on?</h2>
+            {!isHero && <p className="mt-0.5 px-1 text-[12.5px] text-muted">Yak reads your repositories and draws it for you to check.</p>}
             {isHero && <p className="mx-auto mt-1.5 max-w-[470px] text-center text-[13.5px] leading-relaxed text-muted">Describe it in a sentence. Yak looks at your repositories and draws the automation for you to check.</p>}
             <div className={cn('overflow-hidden bg-panel transition-shadow duration-200 motion-reduce:transition-none', PROMPT_CARD, isHero ? 'mt-4' : 'mt-2', isDrawing && 'opacity-95')}>
                 <div className="px-4 pb-1 pt-3.5">
@@ -88,7 +89,7 @@ export function DescribeBox({ text, onTextChange, isHero, isAvailable, textareaR
                 )}
             </div>
             {error !== null && (
-                <p id="describe-error" role="alert" className="row-enter mt-2.5 flex items-start gap-2 rounded-lg bg-fail-soft px-3 py-2 text-[13px] text-body" data-testid="automation-describe-error">
+                <p id="describe-error" role="alert" className="row-enter mt-2.5 flex items-start gap-2 rounded-control bg-fail-soft px-3 py-2 text-[13px] text-body" data-testid="automation-describe-error">
                     <TriangleAlert size={15} className="mt-0.5 shrink-0 text-fail" aria-hidden="true" />
                     <span className="min-w-0 wrap-anywhere">{error} Your sentence is still here, so you can try again.</span>
                 </p>

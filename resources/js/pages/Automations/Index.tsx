@@ -6,11 +6,12 @@ import { CallAddressCard } from '@/components/automations/CallAddressCard';
 import { DescribeBox } from '@/components/automations/DescribeBox';
 import { DrawingBoard } from '@/components/automations/DrawingBoard';
 import { listRows } from '@/components/automations/listRows';
-import { NeedsYou } from '@/components/automations/NeedsYou';
+import { NeedsYou, OUTLINE_BUTTON } from '@/components/automations/NeedsYou';
 import { RunLegend } from '@/components/automations/RunStrip';
 import { homeZone } from '@/components/automations/schedule';
 import { SetupRunCard } from '@/components/automations/SetupRunCard';
 import { Templates } from '@/components/automations/Templates';
+import { TEMPLATES, type Template } from '@/components/automations/templates';
 import { AppLayout } from '@/layouts/AppLayout';
 import { repos } from '@/routes';
 import type { AutomationsPageProps } from '@/types/automations';
@@ -23,6 +24,7 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
     usePoll(15000, { only: LIVE_ONLY });
 
     const [text, setText] = useState('');
+    const [pending, setPending] = useState<Template | null>(null);
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const isDrawing = settingUp.some((run) => run.state === 'drawing' || run.state === 'waiting');
     const rows = useMemo(() => listRows({ automations, builtInRows, builtIns }, { zone: homeZone() }), [automations, builtInRows, builtIns]);
@@ -38,6 +40,21 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
         return () => window.clearInterval(timer);
     }, [isDrawing]);
 
+    const write = (template: Template) => {
+        setText(template.text);
+        setPending(null);
+        textareaRef.current?.focus();
+    };
+
+    // A typed sentence is never overwritten without asking; an empty box or an unchanged idea is.
+    const pick = (template: Template) => {
+        if (text.trim() === '' || TEMPLATES.some((one) => one.text === text)) {
+            write(template);
+        } else {
+            setPending(template);
+        }
+    };
+
     const describe = (
         <>
             <DescribeBox text={text} onTextChange={setText} isHero={isEmpty} isAvailable={hasRepositories} textareaRef={textareaRef} />
@@ -46,13 +63,24 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                     Yak needs a repository to look at first. <Link href={repos.url()} className="text-accent-text underline underline-offset-2">Add one</Link>, then describe what to keep an eye on.
                 </p>
             )}
-            <Templates
-                isCentered={isEmpty}
-                onPick={(template) => {
-                    setText(template.text);
-                    textareaRef.current?.focus();
-                }}
-            />
+            {pending !== null && (
+                <div role="group" aria-label="Replace what you wrote?" className="row-enter mt-2.5 flex flex-wrap items-center gap-2 px-1 text-[13px] text-body" data-testid="automation-replace">
+                    <span>Replace what you wrote?</span>
+                    <button type="button" className={OUTLINE_BUTTON} onClick={() => write(pending)} data-testid="automation-replace-yes">Replace</button>
+                    <button
+                        type="button"
+                        className={OUTLINE_BUTTON}
+                        onClick={() => {
+                            setPending(null);
+                            textareaRef.current?.focus();
+                        }}
+                        data-testid="automation-replace-no"
+                    >
+                        Keep
+                    </button>
+                </div>
+            )}
+            <Templates isCentered={isEmpty} onPick={pick} />
         </>
     );
 
@@ -79,11 +107,11 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                             {describe}
                         </div>
                     ) : (
-                        <div className="max-w-[760px]">{describe}</div>
+                        <div>{describe}</div>
                     )}
 
                     {rows.length > 0 && (
-                        <section aria-labelledby="automations-heading" className="mt-8">
+                        <section aria-labelledby="automations-heading" className="@container mt-8">
                             <div className="mb-2 flex items-baseline gap-2 px-1">
                                 <h2 id="automations-heading" className="text-[14px] font-semibold text-body">{isEmpty ? 'Yak already does these' : 'Automations'}</h2>
                                 <span className="tnum text-[12.5px] text-faint">{rows.length}</span>

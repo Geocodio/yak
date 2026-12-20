@@ -10,7 +10,7 @@ export const RUN_KIND_LABELS: Record<RunKind, string> = {
     result: 'Found something',
     quiet: 'Nothing to report',
     skipped: 'Stopped by the check',
-    asked: 'Waiting for you',
+    asked: 'Asked a question',
     failed: 'Failed',
     running: 'Working',
     waiting: 'Waiting for a sandbox',
@@ -39,6 +39,28 @@ export function runHeadline(run: Pick<BoardRun, 'state' | 'isAsking' | 'headline
 /** The runs on the strip: the newest `count`, oldest on the left. */
 export function stripRuns(runs: BoardRun[], count = 30): BoardRun[] {
     return runs.slice(0, count).reverse();
+}
+
+/**
+ * The label under each square: the day of the month, with the month on the first square and where it changes, and the time when
+ * another run is on the same day. With more than 14 squares every other day label is left out, but never one that names a month.
+ */
+export function stripLabels(runs: Pick<BoardRun, 'at'>[]): { day: string; time: string | null }[] {
+    const dates = runs.map((run) => new Date(run.at));
+    const dayKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+
+    return dates.map((date, at) => {
+        const isMonthMark = at === 0 || date.getMonth() !== dates[at - 1].getMonth();
+        const isThinned = runs.length > 14 && at % 2 === 1 && at !== runs.length - 1;
+        const isShared = dates.some((other, index) => index !== at && dayKey(other) === dayKey(date));
+        const time = isShared ? date.toLocaleTimeString('en-US', { hour: 'numeric', ...(date.getMinutes() === 0 ? {} : { minute: '2-digit' }) }) : null;
+
+        if (isThinned && !isMonthMark) {
+            return { day: '', time: null };
+        }
+
+        return { day: isMonthMark ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : String(date.getDate()), time };
+    });
 }
 
 /** Whether the board has anything to replay for this run: it ran somewhere other than waiting for a sandbox. */

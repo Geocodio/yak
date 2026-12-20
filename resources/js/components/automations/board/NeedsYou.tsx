@@ -23,7 +23,7 @@ export function NeedsYouStrip({ automation, needs, runs }: Props) {
     return (
         <section id="needs-you" aria-labelledby="needs-you-heading" className="ab-rise scroll-mt-16 border-b border-hair bg-accent-soft/40 px-4 py-3" data-testid="needs-you">
             <h2 id="needs-you-heading" className="mb-2 flex items-baseline gap-2 text-[13px] font-semibold">
-                Waiting for you
+                Needs you
                 <span className="font-normal text-faint" data-testid="needs-you-summary">{needs.summary}</span>
             </h2>
             <div className="divide-y divide-hair">
@@ -70,8 +70,9 @@ function DraftNeed({ automationId, draft, canAct }: { automationId: string; draf
             <div className="ab-disclosure" data-open={isAsking} inert={!isAsking}>
                 <div>
                     <form className="flex flex-wrap items-center gap-2 pb-0.5 pl-[27px] pt-2.5" onSubmit={(event) => { event.preventDefault(); setPending('skip'); router.post(skipDraft.url({ automation: automationId, draft: draft.id }), reason.trim() === '' ? {} : { reason: reason.trim() }, done); }}>
-                        <input aria-label="Why skip it? It goes into memory." placeholder="Why? It goes into memory, so it does not suggest it again. Optional." value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="h-8 min-w-0 flex-1 basis-56 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
+                        <input aria-label="Why skip it? It goes into memory." placeholder="Why? (optional)" value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="h-8 min-w-0 flex-1 basis-56 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
                         <Button type="submit" pending={pending === 'skip'}>Skip it</Button>
+                        <p className="basis-full text-[12px] text-muted">The reason goes into memory, so it does not suggest the same again.</p>
                     </form>
                 </div>
             </div>
@@ -106,8 +107,9 @@ function SuggestionNeed({ automationId, suggestion, canAct, runs }: { automation
             <div className="ab-disclosure" data-open={isAsking} inert={!isAsking}>
                 <div>
                     <form className="flex flex-wrap items-center gap-2 pb-0.5 pl-[27px] pt-2.5" onSubmit={(event) => { event.preventDefault(); setPending('dismiss'); router.post(dismissSuggestion.url({ automation: automationId, suggestion: suggestion.id }), reason.trim() === '' ? {} : { reason: reason.trim() }, done); }}>
-                        <input aria-label="Why dismiss it? It goes into memory." placeholder="Why? It does not come back for 30 days. Optional." value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="h-8 min-w-0 flex-1 basis-56 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
+                        <input aria-label="Why dismiss it? It goes into memory." placeholder="Why? (optional)" value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="h-8 min-w-0 flex-1 basis-56 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
                         <Button type="submit" pending={pending === 'dismiss'}>Dismiss it</Button>
+                        <p className="basis-full text-[12px] text-muted">It does not come back for 30 days. The reason goes into memory.</p>
                     </form>
                 </div>
             </div>

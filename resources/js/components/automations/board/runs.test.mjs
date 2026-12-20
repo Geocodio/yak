@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canReplay, replayPlan, runHeadline, runKind, startedChip, stripRuns } from './runs.ts';
+import { canReplay, replayPlan, runHeadline, runKind, startedChip, stripLabels, stripRuns } from './runs.ts';
 
 const run = (over = {}) => ({ id: 1, state: 'result', isAsking: false, at: '2026-12-17T06:00:00Z', repository: 'acme/app', headline: null, versionNumber: 5, threadId: 't1', threads: [], drafts: [], memory: null, ...over });
 const gated = { steps: [{ step: 'ci_timing', settings: {} }], tell: [{ id: 1, name: 'Jane Cooper' }] };
@@ -66,4 +66,12 @@ test('a started thread is told by its pull request first', () => {
     assert.deepEqual(startedChip({ kind: 'fix', isOpen: false, pullRequest: { number: 812, state: 'closed' } }), { label: '#812 closed', tone: 'fail' });
     assert.deepEqual(startedChip({ kind: 'research', isOpen: false, pullRequest: null }), { label: 'reported', tone: 'ok' });
     assert.deepEqual(startedChip({ kind: 'fix', isOpen: true, pullRequest: null }), { label: 'working', tone: 'accent' });
+});
+
+test('the labels under the strip name the month at the first square and where it changes, and the time when a day has two runs', () => {
+    const at = (month, day, hour = 6) => ({ at: new Date(2026, month, day, hour, 0).toISOString() });
+    const labels = stripLabels([at(1, 27), at(1, 28), at(2, 2, 6), at(2, 2, 14)]);
+
+    assert.deepEqual(labels.map((label) => label.day), ['Feb 27', '28', 'Mar 2', '2']);
+    assert.deepEqual(labels.map((label) => label.time), [null, null, '6 AM', '2 PM']);
 });

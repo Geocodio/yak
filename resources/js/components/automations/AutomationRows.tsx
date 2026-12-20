@@ -49,7 +49,7 @@ function RowBody({ row }: { row: ListRow }) {
                 )}
             </span>
             <span className="min-w-0 text-[12.5px] @max-2xl:hidden">
-                {row.next === null ? <span className="text-faint">{row.status === 'draft' ? 'Not on yet' : 'Not scheduled'}</span> : <><span className="block text-faint">Next</span><span className="block truncate text-body">{row.next}</span></>}
+                {row.next === null ? <span className="text-faint">{row.status === 'draft' ? 'Not on yet' : row.status === 'off' || row.status === 'paused' ? 'Not scheduled' : 'On its schedule'}</span> : <><span className="block text-faint">Next</span><span className="block truncate text-body">{row.next}</span></>}
             </span>
         </>
     );
@@ -59,12 +59,12 @@ function lastText(row: ListRow): string | null {
     return row.last === null ? null : `${row.last.label}, ${formatAgo(row.last.at)}`;
 }
 
-const GRID = 'grid items-center gap-x-4 px-3.5 py-3 @2xl:grid-cols-[minmax(0,1fr)_120px_132px] @4xl:grid-cols-[minmax(0,1fr)_144px_120px_132px]';
+const GRID = 'grid items-center gap-x-4 py-3 pl-3.5 pr-9 @2xl:grid-cols-[minmax(0,1fr)_120px_132px] @4xl:grid-cols-[minmax(0,1fr)_144px_120px_132px]';
 
 /** The list: custom and built-in automations together. A row with a page of its own is one link to it. */
 export function AutomationRows({ rows }: { rows: ListRow[] }) {
     return (
-        <ul className="@container divide-y divide-hair overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
+        <ul className="@container divide-y divide-hair overflow-hidden rounded-card border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
             {rows.map((row, index) => (
                 <li key={row.key} className="row-enter" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }} data-testid="automation-row" data-status={row.status}>
                     {row.id === null
@@ -72,7 +72,7 @@ export function AutomationRows({ rows }: { rows: ListRow[] }) {
                         : (
                             <Link
                                 href={show.url(row.id)}
-                                className={cn(GRID, 'group relative grid-cols-1 pr-9 transition-colors duration-150 hover:bg-panel-2/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none')}
+                                className={cn(GRID, 'group relative grid-cols-1 transition-colors duration-150 hover:bg-panel-2/55 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none')}
                                 data-testid="automation-link"
                             >
                                 <RowBody row={row} />

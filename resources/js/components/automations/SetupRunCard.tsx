@@ -5,8 +5,7 @@ import { formatAgo } from '@/lib/format';
 import { show as showThread } from '@/routes/threads';
 import type { SetupRun } from '@/types/automations';
 import { DrawingBoard } from './DrawingBoard';
-
-const LINK = 'inline-flex h-8 shrink-0 items-center rounded-lg border border-hair-strong bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-edge)] motion-reduce:transition-none';
+import { OUTLINE_BUTTON } from './NeedsYou';
 
 /** The setup runs that have not drawn an automation yet: drawing it, waiting for a sandbox, or stopped before it finished. */
 export function SetupRunCard({ run }: { run: SetupRun }) {
@@ -14,13 +13,13 @@ export function SetupRunCard({ run }: { run: SetupRun }) {
 
     if (run.state === 'failed') {
         return (
-            <div className="row-enter flex flex-wrap items-start gap-3 rounded-xl border border-hair-strong bg-panel p-3.5 shadow-card" role="alert" data-testid="setup-run" data-state="failed">
-                <span className="grid size-[30px] shrink-0 place-items-center rounded-lg bg-fail-soft text-fail" aria-hidden="true"><TriangleAlert size={16} /></span>
+            <div className="row-enter flex flex-wrap items-start gap-3 rounded-card border border-hair-strong bg-panel p-3.5 shadow-card" role="alert" data-testid="setup-run" data-state="failed">
+                <span className="grid size-[30px] shrink-0 place-items-center rounded-control bg-fail-soft text-fail" aria-hidden="true"><TriangleAlert size={16} /></span>
                 <div className="min-w-0 flex-1">
                     <h3 className="text-[14px] font-semibold text-body">Setup could not finish</h3>
                     <p className="mt-0.5 text-[13px] text-muted">The run stopped before it drew an automation, {formatAgo(run.startedAt)}. Open its thread to see where it stopped, or describe it again above.</p>
                 </div>
-                <Link href={href} className={cn(LINK, 'max-sm:ml-[42px]')}>Open the thread</Link>
+                <Link href={href} className={cn(OUTLINE_BUTTON, 'max-sm:ml-[42px]')}>Open the thread</Link>
             </div>
         );
     }
@@ -28,7 +27,7 @@ export function SetupRunCard({ run }: { run: SetupRun }) {
     const isWaiting = run.state === 'waiting';
 
     return (
-        <div className="row-enter overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" role="status" data-testid="setup-run" data-state={run.state}>
+        <div className="row-enter overflow-hidden rounded-card border border-hair-strong bg-panel shadow-card" role="status" data-testid="setup-run" data-state={run.state}>
             <div className="flex flex-wrap items-center gap-3 px-3.5 py-3">
                 {isWaiting
                     ? (
@@ -44,7 +43,7 @@ export function SetupRunCard({ run }: { run: SetupRun }) {
                         <span className="text-faint"> Started {formatAgo(run.startedAt)}.</span>
                     </p>
                 </div>
-                <Link href={href} className={cn(LINK, 'max-sm:ml-[42px]')}>Watch it work</Link>
+                <Link href={href} className={cn(OUTLINE_BUTTON, 'max-sm:ml-[42px]')}>Watch it work</Link>
             </div>
             {!isWaiting && <div className="border-t border-hair bg-panel-2/40 px-4 py-4"><DrawingBoard isDrawing className="max-w-[360px]" /></div>}
         </div>

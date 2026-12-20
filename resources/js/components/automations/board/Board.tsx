@@ -59,12 +59,12 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
                     title={canPlay || view.isPlaying ? undefined : selectedRun === null ? 'Replay shows up after its first run.' : 'This run has not started yet.'}
                     data-testid="board-replay"
                 >
-                    {view.isPlaying ? 'Stop the replay' : selectedRun === null ? 'Replay a run' : `Replay ${new Date(selectedRun.at).toLocaleDateString('en-US', { weekday: 'long' })}'s run`}
+                    {view.isPlaying ? 'Stop the replay' : selectedRun === null ? 'Replay a run' : `Replay the run of ${new Date(selectedRun.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`}
                 </Button>
             </div>
 
             <div className="ab-ground relative">
-                <div ref={grid} className={cn('relative grid items-center gap-y-8 px-[clamp(14px,3vw,26px)] py-8', isStacked ? 'grid-cols-1' : 'min-h-[480px] grid-cols-[minmax(120px,1fr)_minmax(170px,1.15fr)_minmax(130px,1fr)] gap-x-[clamp(30px,6vw,76px)]')} data-testid="board-grid" data-stacked={isStacked}>
+                <div ref={grid} className={cn('relative grid items-center gap-y-8 px-[clamp(14px,3vw,26px)] py-8', isStacked ? 'grid-cols-1' : cn(openBox === null ? 'min-h-[480px]' : 'min-h-[680px]', 'grid-cols-[minmax(120px,1fr)_minmax(170px,1.15fr)_minmax(130px,1fr)] gap-x-[clamp(30px,6vw,76px)]'))} data-testid="board-grid" data-stacked={isStacked}>
                     {!isStacked && (
                         <svg className="ab-edges" aria-hidden="true">
                             <defs>

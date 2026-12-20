@@ -1,4 +1,4 @@
-import { Button, Checkbox, Select, Textarea, TextInput, cn } from '@geocodio/console-ui';
+import { Button, Checkbox, Combobox, Select, Textarea, TextInput, cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { ChevronRight, X } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -8,7 +8,7 @@ import type { AutomationSchedule } from '@/types/automations';
 import type { AutomationBoardProps, GuardrailValue, OutcomeMode, RepositoryMode, StartMode } from '@/types/automationBoard';
 import { SchedulePicker } from '../SchedulePicker';
 import { EVENT_LABELS, STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
-import { GUARDRAIL_ROWS, changesOf, clampLimit, guardrailValue, isRowCustomized, resetRows, withGuardrail, withRepositoryLimit, type CardDraft, type GuardrailRow } from './cardEdit.ts';
+import { GUARDRAIL_ROWS, boxRequest, changesOf, clampLimit, guardrailValue, isRowCustomized, resetRows, withGuardrail, withRepositoryLimit, type CardDraft, type GuardrailRow } from './cardEdit.ts';
 import { Alert, Chip, NumberField } from './parts';
 
 export type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 'failed'; message: string; isNetwork: boolean };
@@ -21,6 +21,8 @@ type Props = Pick<AutomationBoardProps, 'automation' | 'guardrails' | 'options'>
     /** Sends the changes of the card. The page owns the request, so a failed save keeps what was typed. */
     onSave: (changes: CardDraft) => void;
     onClose: () => void;
+    /** Asks the page to show a box again, when a person keeps editing instead of switching. */
+    onOpen?: (key: InspectorKey | null) => void;
     onEditMemory: () => void;
     /** The thread of the run that is waiting for an answer, if one is. */
     questionThreadUrl: string | null;
@@ -47,11 +49,55 @@ const ROWS_OF: Record<string, string[]> = {
 
 /** The panel that slides over the board for one box: two or three plain controls, and the fine ones folded under Advanced. */
 export function Inspector({ boxKey, ...rest }: Props) {
-    const titles = boxKey === null ? null : boxKey.startsWith('writes:') ? [connectionName(boxKey.slice(7)), 'Team tools it may use by itself.'] : TITLES[boxKey];
     const panel = useRef<HTMLElement>(null);
-    const isOpen = boxKey !== null && titles !== null;
+    // The box it shows can lag the one that was asked for while there are unsaved changes and a person is asked what to do with them.
+    const [shown, setShown] = useState<InspectorKey | null>(boxKey);
+    const [asked, setAsked] = useState<{ to: InspectorKey | null } | null>(null);
+    const [hasChanges, setHasChanges] = useState(false);
+    const [requested, setRequested] = useState<InspectorKey | null>(boxKey);
+    const titles = shown === null ? null : shown.startsWith('writes:') ? [connectionName(shown.slice(7)), 'Team tools it may use by itself.'] : TITLES[shown];
+    const isOpen = shown !== null && titles !== null;
 
-    // Escape closes it, and what was open gets the focus back.
+    if (requested !== boxKey) {
+        setRequested(boxKey);
+
+        // A close that the page did itself (a replay, the memory editor) has nothing left to ask about.
+        if (boxKey === null || boxRequest(hasChanges, shown, boxKey) === 'show') {
+            setShown(boxKey);
+            setAsked(null);
+            setHasChanges(false);
+        } else {
+            setAsked({ to: boxKey });
+        }
+    }
+
+    const requestClose = () => (boxRequest(hasChanges, shown, null) === 'ask' ? setAsked({ to: null }) : rest.onClose());
+    const latest = useRef(requestClose);
+    latest.current = requestClose;
+    const keepEditing = () => {
+        if (asked?.to !== null && asked !== null) {
+            rest.onOpen?.(shown);
+        }
+
+        setAsked(null);
+    };
+    const discard = () => {
+        if (asked?.to === null || asked === null) {
+            rest.onClose();
+        } else {
+            setShown(asked.to);
+        }
+
+        setAsked(null);
+        setHasChanges(false);
+    };
+    const isAsking = asked !== null;
+    const askingRef = useRef(isAsking);
+    askingRef.current = isAsking;
+    const keepEditingRef = useRef(keepEditing);
+    keepEditingRef.current = keepEditing;
+
+    // Escape closes it, and what was open gets the focus back. On a phone the panel covers the page, so Tab stays inside it.
     useEffect(() => {
         if (!isOpen) {
             return undefined;
@@ -59,30 +105,54 @@ export function Inspector({ boxKey, ...rest }: Props) {
 
         const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         panel.current?.querySelector<HTMLElement>('[data-inspector-close]')?.focus({ preventScroll: true });
-        const onKey = (event: KeyboardEvent) => event.key === 'Escape' && rest.onClose();
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                // Escape belongs to an open list first.
+                if (!(event.target instanceof Element && event.target.closest('[role="combobox"][aria-expanded="true"]'))) {
+                    (askingRef.current ? keepEditingRef : latest).current();
+                }
+            } else if (event.key === 'Tab' && rest.isStacked && panel.current !== null) {
+                const stops = [...panel.current.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((stop) => !stop.matches(':disabled') && stop.closest('[inert]') === null);
+                const first = stops[0];
+                const last = stops[stops.length - 1];
+
+                if (first !== undefined && last !== undefined && !panel.current.contains(document.activeElement)) {
+                    event.preventDefault();
+                    first.focus();
+                } else if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault();
+                    last?.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault();
+                    first?.focus();
+                }
+            }
+        };
         window.addEventListener('keydown', onKey);
 
         return () => {
             window.removeEventListener('keydown', onKey);
             opener?.focus({ preventScroll: true });
         };
-        // oxlint-disable-next-line react-hooks/exhaustive-deps -- opening again is what moves the focus; the close handler is fresh each render and harmless
-    }, [isOpen, boxKey]);
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- opening again is what moves the focus; the handlers are read through refs
+    }, [isOpen, shown, rest.isStacked]);
 
     return (
         <>
-            <div className={cn('ab-scrim z-[9] bg-app/40', rest.isStacked ? 'fixed inset-0 z-40' : 'absolute inset-0')} data-open={isOpen} onClick={rest.onClose} aria-hidden="true" />
-            <aside ref={panel} aria-label="Change this box" data-open={isOpen} data-testid="inspector" className={cn('ab-inspector flex flex-col border-l border-hair-strong bg-panel shadow-overlay', rest.isStacked ? 'fixed inset-y-0 right-0 z-50 w-[min(420px,100%)]' : 'absolute inset-y-0 right-0 z-10 w-[min(380px,92%)]')}>
-                {isOpen && titles !== null && <InspectorBody key={boxKey} boxKey={boxKey} title={titles[0]} subtitle={titles[1]} {...rest} />}
+            <div className={cn('ab-scrim z-[9] bg-app/40', rest.isStacked ? 'fixed inset-0 z-40' : 'absolute inset-0')} data-open={isOpen} onClick={requestClose} aria-hidden="true" />
+            <aside ref={panel} role={rest.isStacked ? 'dialog' : undefined} aria-modal={rest.isStacked ? true : undefined} aria-label="Change this box" data-open={isOpen} data-testid="inspector" className={cn('ab-inspector flex flex-col border-l border-hair-strong bg-panel shadow-overlay', rest.isStacked ? 'fixed inset-y-0 right-0 z-50 w-[min(420px,100%)]' : 'absolute inset-y-0 right-0 z-10 w-[min(380px,92%)]')}>
+                {isOpen && titles !== null && <InspectorBody key={shown} boxKey={shown} title={titles[0]} subtitle={titles[1]} {...rest} onClose={requestClose} onChangesChange={setHasChanges} isAsking={isAsking} onDiscard={discard} onKeepEditing={keepEditing} />}
             </aside>
         </>
     );
 }
 
-function InspectorBody({ boxKey, title, subtitle, automation, guardrails, options, isAdmin, save, onSave, onClose, onEditMemory, questionThreadUrl }: Props & { boxKey: InspectorKey; title: string; subtitle: string }) {
+function InspectorBody({ boxKey, title, subtitle, automation, guardrails, options, isAdmin, save, onSave, onClose, onEditMemory, questionThreadUrl, onChangesChange, isAsking, onDiscard, onKeepEditing }: Props & { boxKey: InspectorKey; title: string; subtitle: string; onChangesChange: (hasChanges: boolean) => void; isAsking: boolean; onDiscard: () => void; onKeepEditing: () => void }) {
     const [draft, setDraft] = useState<CardDraft>({});
     const canEdit = automation.canEdit;
     const changes = useMemo(() => changesOf(automation, guardrails, draft), [automation, guardrails, draft]);
+    const hasChanges = Object.keys(changes).length > 0;
+    useEffect(() => onChangesChange(hasChanges), [hasChanges, onChangesChange]);
     const change = (next: CardDraft) => setDraft((current) => ({ ...current, ...next }));
     const hasSave = canEdit && boxKey !== 'mem' && boxKey !== 'ask';
     const isSaving = save.status === 'saving';
@@ -112,11 +182,21 @@ function InspectorBody({ boxKey, title, subtitle, automation, guardrails, option
 
             {hasSave && (
                 <div className="flex items-center gap-2 border-t border-hair bg-panel-2/50 px-4 py-3">
-                    <span className="min-w-0 flex-1 text-[12px] text-muted" data-testid="inspector-note">
-                        {loosens ? `Saving makes version ${nextVersion}. A change that gives it more room switches it off until ${automation.createdBy ?? 'the person who turned it on'} agrees.` : `Saving makes version ${nextVersion}. This change keeps it on.`}
-                    </span>
-                    <Button variant="tertiary" onClick={onClose}>Cancel</Button>
-                    <Button variant="primary" disabled={Object.keys(changes).length === 0} pending={isSaving} onClick={() => onSave(changes)} data-testid="inspector-save">Save</Button>
+                    {isAsking ? (
+                        <>
+                            <span className="min-w-0 flex-1 text-[13px] font-medium" role="alert" data-testid="inspector-discard-ask">Discard your changes?</span>
+                            <Button variant="tertiary" onClick={onKeepEditing} data-testid="inspector-keep">Keep editing</Button>
+                            <Button variant="primary" onClick={onDiscard} data-testid="inspector-discard">Discard</Button>
+                        </>
+                    ) : (
+                        <>
+                            <span className="min-w-0 flex-1 text-[12px] text-muted" data-testid="inspector-note">
+                                {loosens ? `Saving makes version ${nextVersion}. A change that gives it more room switches it off until ${automation.createdBy ?? 'the person who turned it on'} agrees.` : `Saving makes version ${nextVersion}. This change keeps it on.`}
+                            </span>
+                            <Button variant="tertiary" onClick={onClose}>Cancel</Button>
+                            <Button variant="primary" disabled={!hasChanges} pending={isSaving} onClick={() => onSave(changes)} data-testid="inspector-save">Save</Button>
+                        </>
+                    )}
                 </div>
             )}
         </>
@@ -201,7 +281,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                                     </span>
                                 ))}
                             </div>
-                            <Select options={choices} value={null} placeholder={mode === 'one' ? 'Pick another repository' : 'Add a repository'} onChange={(next) => next !== null && change({ repositories: mode === 'one' ? [next] : [...slugs, next] })} aria-label="Add a repository" />
+                            <Combobox options={choices} value={null} placeholder={mode === 'one' ? 'Search for a repository' : 'Search to add a repository'} onChange={(next) => next !== null && change({ repositories: mode === 'one' ? [next] : [...slugs, next] })} aria-label="Add a repository" />
                         </Field>
                     )}
                     <p className="text-[12px] text-muted">Adding a repository is more access. Someone other than the person who turned it on switches it off by doing that.</p>
@@ -260,8 +340,8 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                     {advanced(ROWS_OF.prompt, {
                         customized: (draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day,
                         node: (
-                            <Row label="Runs per day" isCustomized={(draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day} help={`Most runs it starts in a day. Default ${guardrails.defaults.runs_per_day}, team max ${guardrails.ceilings.runs_per_day ?? 48}.`}>
-                                <NumberField label="Runs per day" value={draft.dailyLimit ?? automation.dailyLimit} max={guardrails.ceilings.runs_per_day ?? 48} onChange={(next) => change({ dailyLimit: next })} />
+                            <Row label="Runs per day" isCustomized={(draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day} help={`Most runs it starts in a day. Default ${guardrails.defaults.runs_per_day}${guardrails.ceilings.runs_per_day === undefined ? '' : `, the team allows up to ${guardrails.ceilings.runs_per_day}`}.`}>
+                                <NumberField label="Runs per day" value={draft.dailyLimit ?? automation.dailyLimit} max={guardrails.ceilings.runs_per_day} onChange={(next) => change({ dailyLimit: next })} />
                             </Row>
                         ),
                     })}
@@ -290,14 +370,14 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                             <span className="flex items-center gap-2 text-[13px]">
                                 <NumberField label="Threads a run" value={Number(value('threads_per_run'))} max={guardrails.ceilings.threads_per_run} onChange={(next) => setOverride('threads_per_run', next)} />
                                 threads a run
-                                {isRowCustomized(guardrails, overrides, { keys: ['threads_per_run'], label: '', help: '', kind: 'number' }) && <span className="text-[11px] font-semibold text-accent-text">Customized</span>}
+                                {isRowCustomized(guardrails, overrides, { keys: ['threads_per_run'], label: '', help: '', kind: 'number' }) && <span className="text-[11px] font-semibold text-accent-text">Changed</span>}
                             </span>
                         </Field>
                     )}
                     {advanced(ROWS_OF.threads, {
                         customized: false,
                         node: (
-                            <Row label="PR budget" help="Pull requests all automations together may have open in a repository. Its admins set it.">
+                            <Row label="Pull requests it may have open" help="Pull requests all automations together may have open in a repository. Its admins set it.">
                                 <span className="text-right text-[12.5px] tabular-nums text-muted">{Object.keys(guardrails.prBudgets).length === 0 ? 'Not set' : Object.entries(guardrails.prBudgets).map(([slug, budget]) => `${slug.split('/').pop()} ${budget}`).join(', ')}</span>
                             </Row>
                         ),
@@ -413,7 +493,7 @@ function Row({ label, isCustomized = false, help, children }: { label: string; i
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-2.5 gap-y-1 border-t border-hair px-3 py-2.5 text-[13px]">
             <span className="flex items-center gap-1.5">
                 {label}
-                {isCustomized && <span className="text-[11px] font-semibold text-accent-text">Customized</span>}
+                {isCustomized && <span className="text-[11px] font-semibold text-accent-text">Changed</span>}
             </span>
             <span className="flex items-center gap-2">{children}</span>
             {help !== undefined && <small className="col-span-2 text-[11.5px] text-faint">{help}</small>}
@@ -451,7 +531,7 @@ function GuardrailInput({ row, guardrails, overrides, onChange }: { row: Guardra
     const isCustomized = isRowCustomized(guardrails, overrides, row);
     const first = row.keys[0];
     const defaults = row.keys.map((key) => guardrails.defaults[key]);
-    const help = row.kind === 'pair' ? `Default ${defaults[0]} of ${defaults[1]}.` : row.kind === 'batch' ? row.help : `Default ${defaults[0]}${guardrails.ceilings[first] === undefined ? '' : `, team max ${guardrails.ceilings[first]}`}. ${row.help}`;
+    const help = row.kind === 'pair' ? `Default ${defaults[0]} of ${defaults[1]}.` : row.kind === 'batch' ? row.help : `Default ${defaults[0]}${guardrails.ceilings[first] === undefined ? '' : `, the team allows up to ${guardrails.ceilings[first]}`}. ${row.help}`;
 
     return (
         <Row label={row.label} isCustomized={isCustomized} help={help}>
@@ -496,7 +576,7 @@ function RepositoryLimitRows({ repositories, limits, dailyLimit, openAtOnce, cei
                     </Fragment>
                 ))}
             </div>
-            <small className="mt-2 block text-[11.5px] text-faint">A repository may get fewer runs or open threads than the rest. Empty follows the automation{ceilings.runs_per_day === undefined ? '' : `, team max ${ceilings.runs_per_day} runs a day`}.</small>
+            <small className="mt-2 block text-[11.5px] text-faint">A repository may get fewer runs or open threads than the rest. Empty follows the automation{ceilings.runs_per_day === undefined ? '' : `, the team allows up to ${ceilings.runs_per_day} runs a day`}.</small>
         </div>
     );
 }

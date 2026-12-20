@@ -125,7 +125,7 @@ test.describe('what needs a person', () => {
         await yak.open('automation-board/fortnight');
         yak.answer('POST', /^\/automations\/[^/]+\/drafts\/[^/]+\/start$/, () => undefined);
 
-        await expect(page.getByRole('heading', { name: /Waiting for you/ })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /Needs you/ })).toBeVisible();
         await expect(page.getByTestId('needs-you-summary')).toHaveText('1 draft, 1 suggestion');
         await expect(page.getByTestId('need-draft')).toHaveCount(1);
         await expect(page.getByTestId('need-draft')).toContainText('Draft fix');
@@ -243,5 +243,41 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('box-prompt')).toBeVisible();
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         expect(overflow).toBeLessThanOrEqual(0);
+    });
+});
+
+test.describe('the panel polish', () => {
+    test('asks before it discards an edited prompt, and keeping it keeps the text', async ({ yak, page }) => {
+        await yak.open('automation-board/fortnight');
+
+        await page.getByTestId('box-prompt').click();
+        await page.getByRole('textbox', { name: 'Prompt' }).fill('Something else entirely.');
+        await page.keyboard.press('Escape');
+
+        await expect(page.getByTestId('inspector-discard-ask')).toHaveText('Discard your changes?');
+        await expect(page.getByTestId('inspector')).toHaveAttribute('data-open', 'true');
+
+        await page.getByTestId('inspector-keep').click();
+        await expect(page.getByTestId('inspector-discard-ask')).toHaveCount(0);
+        await expect(page.getByRole('textbox', { name: 'Prompt' })).toHaveValue('Something else entirely.');
+
+        await page.getByRole('button', { name: 'Cancel' }).click();
+        await page.getByTestId('inspector-discard').click();
+        await expect(page.getByTestId('inspector')).toHaveAttribute('data-open', 'false');
+    });
+
+    test('picks a repository in the Where box by typing part of its name', async ({ yak, page }) => {
+        await yak.open('automation-board/fortnight', undefined, undefined, (saved) => {
+            saved.props.options.repositories = [...saved.props.options.repositories, 'acme/billing', 'acme/web'];
+        });
+
+        await page.getByTestId('box-where').click();
+        const search = page.getByTestId('inspector').getByRole('combobox', { name: 'Add a repository' });
+        await search.click();
+        await search.fill('bill');
+        await expect(page.getByRole('option')).toHaveText(['acme/billing']);
+        await page.getByRole('option').first().click();
+
+        await expect(page.getByTestId('inspector-save')).toBeEnabled();
     });
 });

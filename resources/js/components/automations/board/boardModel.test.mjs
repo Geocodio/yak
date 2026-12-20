@@ -70,7 +70,7 @@ test('what waits for a person is counted and named', () => {
     const asking = { id: 1, isAsking: true };
     const result = needsYou([asking, { id: 2, isAsking: false }], [{ id: 'd1' }, { id: 'd2' }], []);
     assert.equal(result.total, 3);
-    assert.equal(result.label, '1 question, 2 drafts for you');
+    assert.equal(result.label, 'Needs you: 1 question, 2 drafts');
     assert.equal(result.summary, '1 question, 2 drafts');
     assert.equal(needsYou([], [], []).label, '');
 });

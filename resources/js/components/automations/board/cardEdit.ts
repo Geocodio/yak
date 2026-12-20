@@ -237,3 +237,8 @@ export function suggestionLine(setting: string, from: unknown, to: unknown): str
 
     return `${label}: ${one(from)} to ${one(to)}`;
 }
+
+/** What to do when the panel is asked to show another box, or none, while it may hold unsaved changes. */
+export function boxRequest(hasChanges: boolean, shown: string | null, requested: string | null): 'show' | 'ask' {
+    return hasChanges && requested !== shown ? 'ask' : 'show';
+}

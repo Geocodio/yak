@@ -13,6 +13,10 @@ const threadLink = 'inline-flex h-8 items-center rounded-control border border-h
 export function RunDetail({ automation, run, cost }: { automation: AutomationBoardProps['automation']; run: BoardRun; cost: AutomationBoardProps['cost'] }) {
     const kind = runKind(run);
     const runCost = cost?.byRun[String(run.id)] ?? null;
+    const headline = runHeadline(run);
+    const isNothingStarted = run.threads.length === 0 && run.drafts.length === 0;
+    const cannotOpen = automation.isPrivate ? 'only its person can open its thread' : 'you cannot open its thread';
+    const negative = isNothingStarted ? (run.threadId === null ? `It started nothing, and ${cannotOpen}.` : 'It started nothing.') : null;
 
     return (
         <div className="grid gap-x-5 gap-y-4 px-4 pb-4 pt-3.5 @2xl:grid-cols-2" data-testid="run-detail">
@@ -23,11 +27,11 @@ export function RunDetail({ automation, run, cost }: { automation: AutomationBoa
                     {run.versionNumber !== null && <Chip tone="brand">v{run.versionNumber}</Chip>}
                     {runCost !== null && <span className="text-[12px] tabular-nums text-faint">{formatUsd(runCost)}</span>}
                 </div>
-                <p className="mb-2.5 mt-1 text-[13px] text-muted">{runHeadline(run)}</p>
-                {run.threads.length === 0 && run.drafts.length === 0 ? (
-                    <p className="text-[13px] text-muted">It started nothing.</p>
+                {headline !== RUN_KIND_LABELS[kind] && <p className="mt-1 text-[13px] text-muted">{headline}</p>}
+                {negative !== null ? (
+                    <p className="mt-1 text-[12.5px] text-faint" data-testid="run-nothing">{negative}</p>
                 ) : (
-                    <div role="list" aria-label="Threads of this run">
+                    <div role="list" aria-label="Threads of this run" className="mt-2.5">
                         {run.threads.map((thread, index) => <ThreadRow key={`${thread.key ?? ''}-${index}`} thread={thread} />)}
                         {run.drafts.map((draft) => <DraftRow key={draft.id} draft={draft} />)}
                     </div>
@@ -51,7 +55,7 @@ export function RunDetail({ automation, run, cost }: { automation: AutomationBoa
                 <div className="mt-3 flex flex-wrap gap-2">
                     {run.threadId !== null && <Link href={showThread.url(run.threadId)} className={threadLink} data-testid="run-open-thread">Open thread</Link>}
                     {run.isAsking && run.threadId !== null && <Link href={showThread.url(run.threadId)} className="inline-flex h-8 items-center rounded-control bg-accent px-3 text-[13px] font-medium text-accent-ink hover:opacity-90" data-testid="run-answer">Answer</Link>}
-                    {run.threadId === null && <span className="text-[12.5px] text-faint">{automation.isPrivate ? 'Only its person can open the thread.' : 'You cannot open this thread.'}</span>}
+                    {run.threadId === null && negative === null && <span className="text-[12.5px] text-faint">{automation.isPrivate ? 'Only its person can open the thread.' : 'You cannot open this thread.'}</span>}
                 </div>
             </div>
         </div>

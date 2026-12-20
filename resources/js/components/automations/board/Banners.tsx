@@ -1,7 +1,7 @@
 import { Button } from '@geocodio/console-ui';
 import { CircleX, Eye, Hourglass, PauseCircle, TriangleAlert } from 'lucide-react';
 import type { AutomationBoardProps, BoardRun } from '@/types/automationBoard';
-import { Alert } from './parts';
+import { Alert, scrollToId } from './parts';
 import { runHeadline } from './runs.ts';
 
 type Props = Pick<AutomationBoardProps, 'automation' | 'runs'> & {
@@ -39,7 +39,7 @@ export function Banners({ automation, runs, onTurnOn, isToggling, onTry, isTryin
                 </Alert>
             )}
             {isPaused && (
-                <Alert tone="warn" icon={<PauseCircle size={15} aria-hidden className="lead mt-0.5 shrink-0" />} title={automation.pausedReason as string} testId="banner-paused" actions={automation.canEdit ? (<><Button variant="primary" pending={isToggling} onClick={onTurnOn}>Turn on again</Button>{runs.length > 0 && <Button variant="tertiary" onClick={() => document.getElementById('value-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>See what it found</Button>}</>) : undefined}>
+                <Alert tone="warn" icon={<PauseCircle size={15} aria-hidden className="lead mt-0.5 shrink-0" />} title={automation.pausedReason as string} testId="banner-paused" actions={automation.canEdit ? (<><Button variant="primary" pending={isToggling} onClick={onTurnOn}>Turn on again</Button>{runs.length > 0 && <Button variant="tertiary" onClick={() => scrollToId('value-title')}>See what it found</Button>}</>) : undefined}>
                     It is paused so it does not keep working unseen. It does not run until someone turns it on.
                 </Alert>
             )}
@@ -51,11 +51,7 @@ export function Banners({ automation, runs, onTurnOn, isToggling, onTry, isTryin
             {hasQueue && (
                 <Alert tone="info" icon={<Hourglass size={15} aria-hidden className="lead mt-0.5 shrink-0 text-brand" />} title="Starts when a sandbox frees up" testId="banner-waiting">
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-                        <span aria-hidden="true" className="flex gap-1">
-                            {[0, 1, 2, 3, 4].map((i) => <i key={i} className="block h-5 w-3.5 rounded-[4px] bg-brand" />)}
-                            {[0, 1, 2].map((i) => <i key={i} className="block h-5 w-3.5 rounded-[4px] bg-accent" />)}
-                        </span>
-                        <span>People's threads go first, and automations use at most 3 of the 8 places. Usually a few minutes.</span>
+                        <span>People's threads go first, so an automation waits when every place is taken. Usually a few minutes.</span>
                     </span>
                 </Alert>
             )}

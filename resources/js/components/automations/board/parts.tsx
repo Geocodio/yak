@@ -3,6 +3,11 @@ import { BookOpen, CircleHelp, Clock, Filter, GitBranch, GitPullRequest, Lock, L
 import type { ComponentType, ReactNode } from 'react';
 import type { IconName, Tone } from './boardModel.ts';
 
+/** Scrolls an element of the page into view, without the glide for a person who asks the OS for less motion. */
+export function scrollToId(id: string, block: ScrollLogicalPosition = 'start'): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block });
+}
+
 const TONES: Record<Tone, string> = {
     accent: 'bg-accent-soft text-accent-text',
     mute: 'bg-panel-2 text-muted',

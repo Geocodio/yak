@@ -11,18 +11,26 @@ export const KIND_CLASS: Record<MarkKind, string> = {
     busy: 'bg-info animate-pulse motion-reduce:animate-none',
 };
 
-/** The last 24 runs as one strip, oldest on the left. A slot without a run is an outline, so the strip never changes width. */
+/** The last 24 runs as one strip, oldest on the left. A slot without a run is a faint fill, so it differs from the outline of a stopped run and the strip never changes width. */
 export function RunStrip({ runs, className }: { runs: AutomationRunMark[]; className?: string }) {
+    if (runs.length === 0) {
+        return (
+            <span role="img" aria-label={stripSummary(runs)} className={cn('flex h-4 items-center', className)} data-testid="automation-run-strip">
+                <i className="block h-px w-full bg-hair" />
+            </span>
+        );
+    }
+
     return (
         <span role="img" aria-label={stripSummary(runs)} className={cn('flex h-4 gap-0.5', className)} data-testid="automation-run-strip">
             {stripSlots(runs).map((run, index) => {
-                const meaning = run === null ? RUN_KINDS.skipped : RUN_KINDS[run.state];
+                const meaning = run === null ? null : RUN_KINDS[run.state];
 
                 return (
                     <i
                         key={run?.id ?? `empty-${index}`}
-                        title={run === null ? 'No run yet' : `${meaning.label}, ${formatAgo(run.at)}${run.headline ? `: ${run.headline}` : ''}`}
-                        className={cn('block min-w-0 flex-1 rounded-[2px] transition-colors duration-150 motion-reduce:transition-none', KIND_CLASS[meaning.kind])}
+                        title={run === null || meaning === null ? 'No run yet' : `${meaning.label}, ${formatAgo(run.at)}${run.headline ? `: ${run.headline}` : ''}`}
+                        className={cn('block min-w-0 flex-1 rounded-[2px] transition-colors duration-150 motion-reduce:transition-none', meaning === null ? 'bg-panel-2' : KIND_CLASS[meaning.kind])}
                     />
                 );
             })}
@@ -33,7 +41,7 @@ export function RunStrip({ runs, className }: { runs: AutomationRunMark[]; class
 /** What the colours of the strips mean, in words. */
 export function RunLegend() {
     return (
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-faint" data-testid="automation-legend">
+        <div className="mt-3 hidden flex-wrap gap-x-4 gap-y-1 px-1 text-[12px] text-faint @4xl:flex" data-testid="automation-legend">
             <span>Last 24 runs:</span>
             {LEGEND.map(({ kind, label }) => (
                 <span key={kind} className="inline-flex items-center gap-1.5">

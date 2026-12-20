@@ -50,3 +50,10 @@ test('what starts a row shows in place of a time when it has none', () => {
     assert.equal(rows[1].when, 'When a release was published');
     assert.equal(rows[2].next, null);
 });
+
+test('a built-in job without an automation of its own says what starts it while it is on', () => {
+    const legacy = (over) => ({ id: 'j', name: 'J', description: '', trigger: 'event', triggerText: 'When a pull request was merged', may: [], isActive: true, setUpUrl: null, repositories: [], runs: [], ...over });
+    const rows = listRows({ automations: [], builtIns: [legacy({}), legacy({ id: 'k', name: 'K', trigger: 'time' }), legacy({ id: 'l', name: 'L', isActive: false })] }, VIEWER, NOW);
+
+    assert.deepEqual(rows.map((one) => one.next), ['When it happens', null, null]);
+});

@@ -1,4 +1,4 @@
-import { Button, Dialog, Skeleton, cn } from '@geocodio/console-ui';
+import { Button, Combobox, Dialog, Skeleton, cn } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import type { EditorView } from '@codemirror/view';
 import { BookOpen, History, Lock, RotateCcw, TriangleAlert } from 'lucide-react';
@@ -35,8 +35,11 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
     const [saving, setSaving] = useState<Saving>({ status: 'idle' });
     const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [note, setNote] = useState('');
+    const [hasStarted, setHasStarted] = useState(false);
     const view = useRef<EditorView | null>(null);
+    const focusWhenReady = useRef(false);
     const savedRef = useRef({ repository, saved });
+    const isEmpty = saved.trim() === '' && draft.trim() === '';
     const state = editorState(draft, saved, memory.limit, isLocked, saving.status === 'saving');
     const extensions = useMemo(() => memoryExtensions(isLocked), []); // oxlint-disable-line react-hooks/exhaustive-deps -- the lock changes through its compartment, not by rebuilding the editor
 
@@ -50,6 +53,7 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
             setBase(version?.number ?? 0);
             setIsBehind(false);
             setConflict(null);
+            setHasStarted(false);
             setSaving({ status: 'idle' });
 
             return;
@@ -67,6 +71,12 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
             });
         }
     }, [repository, saved, version?.number]);
+
+    useEffect(() => {
+        if (!isEmpty) {
+            setHasStarted(true);
+        }
+    }, [isEmpty]);
 
     useEffect(() => {
         view.current?.dispatch({ effects: lockCompartment.reconfigure(lockExtension(isLocked)) });
@@ -122,7 +132,10 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
     };
 
     const repositoryOptions = memory.repositories.map((slug) => ({ value: slug, label: slug.split('/').pop() ?? slug }));
-    const isEmpty = saved.trim() === '' && draft.trim() === '';
+    const showsNote = isEmpty && !hasStarted && lock === null && automation.canEdit;
+    // The editor waits for the first line, then stays so it does not vanish when someone deletes everything they typed.
+    const showsEditor = !showsNote;
+    const lines = draft.split('\n').reduce((count, line) => count + Math.max(1, Math.ceil(line.length / 90)), 0);
 
     return (
         <section id="memory" aria-labelledby="memory-title" className="scroll-mt-16 overflow-hidden rounded-card border border-hair-strong bg-panel shadow-card" data-testid="memory-section" data-locked={isLocked}>
@@ -133,9 +146,7 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {memory.repositories.length > 1 && (memory.repositories.length <= 4 ? <Segmented label="Repository" value={repository} options={repositoryOptions} onChange={onRepository} /> : (
-                        <select aria-label="Repository" value={repository} onChange={(event) => onRepository(event.target.value)} className="h-8 rounded-control border border-hair-strong bg-panel px-2 text-[13px]">
-                            {memory.repositories.map((slug) => <option key={slug} value={slug}>{slug}</option>)}
-                        </select>
+                        <div className="w-56"><Combobox aria-label="Repository" placeholder="Search for a repository" value={repository} options={memory.repositories.map((slug) => ({ value: slug, label: slug }))} onChange={(next) => next !== null && onRepository(next)} /></div>
                     ))}
                     <Button icon={<History size={13} />} onClick={() => setIsHistoryOpen(true)} data-testid="memory-history">History</Button>
                 </div>
@@ -178,19 +189,21 @@ export function MemorySection({ automation, memory, repository, onRepository }: 
                 </div>
             )}
 
-            {isEmpty && lock === null && automation.canEdit && (
+            {showsNote && (
                 <div className="border-b border-hair px-4 py-3.5" data-testid="memory-empty">
                     <p className="text-[13px]"><b className="font-semibold">Nothing remembered yet.</b> <span className="text-muted">The first run writes down what it measured and tried. You can start it off with what you already know.</span></p>
-                    <form className="mt-2.5 flex gap-2" onSubmit={(event) => { event.preventDefault(); if (note.trim() !== '') { setDraft(addNote(draft, note)); setNote(''); view.current?.focus(); } }}>
-                        <input aria-label="Add to memory" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Don't touch docker/, infra owns the CI images" className="h-8 min-w-0 flex-1 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
+                    <form className="mt-2.5 flex gap-2" onSubmit={(event) => { event.preventDefault(); if (note.trim() !== '') { setDraft(addNote(draft, note)); setNote(''); focusWhenReady.current = true; } }}>
+                        <input aria-label="Add to memory" data-testid="memory-note" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Don't touch docker/, infra owns the CI images" className="h-8 min-w-0 flex-1 rounded-control border border-hair-strong bg-panel px-2.5 text-[13px] focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent-soft" />
                         <Button type="submit" disabled={note.trim() === ''}>Add</Button>
                     </form>
                 </div>
             )}
 
-            <div className={cn('h-[300px] transition-opacity duration-300 motion-reduce:transition-none', isLocked && 'opacity-70')}>
-                <CodeEditor key={repository} value={draft} onChange={setDraft} onSave={() => state.canSave && void send(draft, base)} languageExtensions={extensions} ariaLabel={`Memory for ${repository}`} data-testid="memory-editor" onReady={(next) => { view.current = next; }} />
-            </div>
+            {showsEditor && (
+                <div className={cn('transition-opacity duration-300 motion-reduce:transition-none', isLocked && 'opacity-70')} style={{ height: Math.min(Math.max(lines, 6), 22) * 21 + 16 }}>
+                    <CodeEditor key={repository} value={draft} onChange={setDraft} onSave={() => state.canSave && void send(draft, base)} languageExtensions={extensions} ariaLabel={`Memory for ${repository}`} data-testid="memory-editor" onReady={(next) => { view.current = next; if (next !== null && focusWhenReady.current) { focusWhenReady.current = false; next.focus(); } }} />
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-hair bg-app px-4 py-2 text-[12px] text-muted">
                 <span>{version === null ? 'Not saved yet' : <>Version {version.number}, {version.by !== null ? `edited by ${version.by}` : version.runId !== null ? 'written by a run' : 'saved'} {formatWhen(version.at)}</>}</span>

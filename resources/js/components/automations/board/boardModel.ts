@@ -1,6 +1,6 @@
 import type { BoardCard, BoardCounts, BoardDraft, BoardGuardrails, BoardRun, BoardSuggestion, OutcomeMode, StartMode } from '@/types/automationBoard';
 import type { EdgeSpec } from './edges.ts';
-import { whenText } from '../schedule.ts';
+import { clockText, whenText } from '../schedule.ts';
 
 /** What the board draws for an automation: its boxes, the lines between them, and the words on both. Pure, so it is tested without a browser. */
 
@@ -75,6 +75,11 @@ export function eventPhrase(kinds: string[]): string {
 
 const BATCH_WORDS: Record<string, string> = { each: 'each time', hour: 'batched every hour', day: 'batched daily' };
 
+/** A built-in describes its schedule in words with a 24-hour time; the board writes `8:00 AM` there, as it does for a custom schedule. */
+function twelveHourTimes(text: string | null, locale?: string): string | null {
+    return text === null ? null : text.replace(/\b([01]\d|2[0-3]):([0-5]\d)\b/g, (_, hours: string, minutes: string) => clockText(Number(hours) * 60 + Number(minutes), locale));
+}
+
 /** What starts a run, as a short line. A schedule is written in the clock of the viewer by `whenText`. */
 export function startsText(card: BoardCard, viewer?: { zone: string; locale?: string }): string {
     switch (card.trigger) {
@@ -85,7 +90,7 @@ export function startsText(card: BoardCard, viewer?: { zone: string; locale?: st
         case 'event':
             return `When ${eventPhrase(card.eventTrigger?.kinds ?? [])}${card.eventTrigger === null ? '' : `, ${BATCH_WORDS[card.eventTrigger.batch] ?? card.eventTrigger.batch}`}`;
         default:
-            return whenText({ triggerText: card.schedule === null ? (card.builtIn?.when ?? null) : null, schedule: card.schedule, timezone: card.timezone }, viewer);
+            return whenText({ triggerText: card.schedule === null ? twelveHourTimes(card.builtIn?.when ?? null, viewer?.locale) : null, schedule: card.schedule, timezone: card.timezone }, viewer);
     }
 }
 
@@ -133,7 +138,7 @@ export function buildBoxes(card: BoardCard, guardrails: BoardGuardrails, counts:
     const writeGroupsOf = writeGroups(card.allowedWrites);
     const outcomeKinds = Object.keys(card.outcomes);
     const boxes: BoxSpec[] = [
-        { id: 'when', column: 'in', kind: 'input', icon: 'clock', title: 'When', body: startsText(card, viewer), sub: counts === undefined ? null : plural(counts.runs, 'run'), inspector: 'when' },
+        { id: 'when', column: 'in', kind: 'input', icon: 'clock', title: 'When', body: startsText(card, viewer), sub: counts === undefined ? null : counts.runs === 0 ? '' : plural(counts.runs, 'run'), inspector: 'when' },
         { id: 'where', column: 'in', kind: 'input', icon: 'branch', title: 'Where', body: repositoriesText(card), sub: card.repositoryMode === 'one' ? 'One run, with its own memory' : 'One run per repository', inspector: 'where' },
     ];
 
@@ -246,5 +251,5 @@ export function needsYou(runs: BoardRun[], drafts: BoardDraft[], suggestions: Bo
     ];
     const total = questions.length + drafts.length + suggestions.length;
 
-    return { questions, drafts, suggestions, total, summary: parts.join(', '), label: total === 0 ? '' : `${parts.join(', ')} for you` };
+    return { questions, drafts, suggestions, total, summary: parts.join(', '), label: total === 0 ? '' : `Needs you: ${parts.join(', ')}` };
 }

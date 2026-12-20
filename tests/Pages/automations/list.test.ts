@@ -128,6 +128,8 @@ test.describe('a team with automations', () => {
         await expect(needs.nth(1)).toContainText('Stale flags drafted 2 threads for you to start');
         await expect(needs.nth(1).getByTestId('needs-you-action')).toHaveAttribute('href', `/automations/${idOf(yak, 'Stale flags')}`);
         await expect(needs.nth(2)).toContainText('Trim CI run-time suggests a change');
+        await expect(needs.nth(2).getByTestId('needs-you-action')).toHaveText('See the change');
+        await expect(needs.nth(3).getByTestId('needs-you-action')).toHaveText('Turn on again');
         await expect(needs.nth(3)).toContainText('Pest migration is paused. Nobody looked at its work for 14 days.');
         // The needs-you group is above the describe box and the list.
         const order = await page.evaluate(() => ['automations-needs-you', 'automation-describe', 'automation-list'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().top ?? -1));
@@ -160,6 +162,40 @@ test.describe('a team with automations', () => {
         await expect(page.getByTestId('automation-row').filter({ hasText: 'Learn from closed pull requests' })).toContainText('When a pull request was merged, once a day');
         await expect(page.getByTestId('automation-row').filter({ hasText: 'Release checklist' })).toContainText('When called');
         await expect(page.getByTestId('automation-row').filter({ hasText: 'Stale flags' })).toContainText('in app and api');
+    });
+
+    test('draws no run outlines for a row without runs, and tells a stopped run from an empty slot', async ({ yak, page }) => {
+        await yak.open('automations/list', (props) => {
+            props.automations.find((row: Row) => row.name === 'Trim CI run-time').runs = [];
+        });
+        const strip = (name: string) => page.getByTestId('automation-row').filter({ hasText: name }).getByTestId('automation-run-strip');
+
+        await expect(strip('Trim CI run-time')).toHaveAttribute('aria-label', 'No runs yet');
+        await expect(strip('Trim CI run-time').locator('i')).toHaveCount(1);
+        await expect(strip('Security advisories').locator('i')).toHaveCount(24);
+        await expect(page.getByTestId('automation-legend')).toContainText('Stopped by the check');
+    });
+
+    test('does not overwrite typed text when an idea is picked, unless it is asked for', async ({ yak, page }) => {
+        await yak.open('automations/list');
+        const box = page.getByTestId('automation-text');
+
+        await box.fill('Tell me when a release goes out');
+        await page.getByRole('button', { name: 'Flaky tests' }).click();
+        await expect(page.getByTestId('automation-replace')).toContainText('Replace what you wrote?');
+        await expect(box).toHaveValue('Tell me when a release goes out');
+
+        await page.getByTestId('automation-replace-no').click();
+        await expect(page.getByTestId('automation-replace')).toHaveCount(0);
+        await expect(box).toHaveValue('Tell me when a release goes out');
+
+        await page.getByRole('button', { name: 'Flaky tests' }).click();
+        await page.getByTestId('automation-replace-yes').click();
+        await expect(box).toHaveValue(/^Some of our tests fail and then pass on a re-run/);
+
+        await page.getByRole('button', { name: 'Weekly digest' }).click();
+        await expect(page.getByTestId('automation-replace')).toHaveCount(0);
+        await expect(box).toHaveValue(/^Every Friday afternoon/);
     });
 
     test('shows only the name of a private automation of somebody else, without a link', async ({ yak, page }) => {

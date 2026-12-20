@@ -9,7 +9,7 @@ export const RUN_KINDS: Record<AutomationRunState, { kind: MarkKind; label: stri
     quiet: { kind: 'quiet', label: 'Nothing to report' },
     result: { kind: 'found', label: 'Found something' },
     failed: { kind: 'failed', label: 'Failed' },
-    skipped: { kind: 'skipped', label: 'Did not run' },
+    skipped: { kind: 'skipped', label: 'Stopped by the check' },
     waiting: { kind: 'busy', label: 'Waiting to start' },
     running: { kind: 'busy', label: 'Running now' },
 };
@@ -18,7 +18,7 @@ export const LEGEND: { kind: MarkKind; label: string }[] = [
     { kind: 'quiet', label: 'Nothing to report' },
     { kind: 'found', label: 'Found something' },
     { kind: 'failed', label: 'Failed' },
-    { kind: 'skipped', label: 'Did not run' },
+    { kind: 'skipped', label: 'Stopped by the check' },
 ];
 
 /** The last 24 runs, oldest first, padded on the left so the strip keeps one width. `null` is a slot with no run. */

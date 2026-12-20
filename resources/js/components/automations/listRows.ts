@@ -72,7 +72,12 @@ function nextOf(row: AutomationRow, status: RowStatus, viewer: Viewer, now: numb
         return runText(new Date(row.nextRunAt), viewer, now);
     }
 
-    return row.trigger === 'call' ? 'When called' : row.trigger === 'event' ? 'When it happens' : null;
+    return startedByText(row.trigger);
+}
+
+/** What starts a job that has no time of its own, null for one that runs on a schedule. */
+function startedByText(trigger: AutomationRow['trigger']): string | null {
+    return trigger === 'call' ? 'When called' : trigger === 'event' || trigger === 'check' ? 'When it happens' : null;
 }
 
 function fromAutomation(row: AutomationsPageProps['automations'][number], viewer: Viewer, now: number): ListRow {
@@ -101,7 +106,7 @@ function fromAutomation(row: AutomationsPageProps['automations'][number], viewer
 function fromLegacy(row: BuiltInAutomationRow): ListRow {
     const status: RowStatus = row.isActive ? (row.runs[0]?.state === 'failed' ? 'failing' : 'on') : 'off';
 
-    return { key: `built-in-${row.id}`, id: null, name: row.name, isBuiltIn: true, isPrivate: false, isNameOnly: false, status, statusLabel: STATUS_LABELS[status], when: row.triggerText, where: null, last: lastOf(row.runs), next: null, runs: row.runs };
+    return { key: `built-in-${row.id}`, id: null, name: row.name, isBuiltIn: true, isPrivate: false, isNameOnly: false, status, statusLabel: STATUS_LABELS[status], when: row.triggerText, where: null, last: lastOf(row.runs), next: row.isActive ? startedByText(row.trigger) : null, runs: row.runs };
 }
 
 /** Every automation and built-in job as rows, the ones that need a look first and the quiet ones after, each group by name. */

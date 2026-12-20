@@ -1,13 +1,40 @@
 import { Button, ConfirmDialog, Dialog } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { RotateCcw } from 'lucide-react';
+import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatWhen } from '@/lib/format';
 import { restore } from '@/routes/automations/versions';
 import type { BoardVersion } from '@/types/automationBoard';
 import { DiffView } from './DiffView';
-import { cardDiff } from './cardEdit.ts';
+import { cardDiff, type CardChange } from './cardEdit.ts';
+import { humanize, outcomeLevel, startLevel } from './boardModel.ts';
 import { Chip } from './parts';
+
+const REPOSITORY_MODES: Record<string, string> = { one: 'One', list: 'Some', all: 'All' };
+
+/** The values of the card as the board words them (`Asks first`, not `draft`), so a change reads like the boxes do. */
+export function readableChange(change: CardChange): CardChange {
+    const word = (text: string): string => {
+        switch (change.key) {
+            case 'startMode':
+                return text === 'none' ? text : startLevel(text as Parameters<typeof startLevel>[0]).label;
+            case 'repositoryMode':
+                return REPOSITORY_MODES[text] ?? text;
+            case 'outcomes':
+                return text.split(', ').map((pair) => {
+                    const [kind, mode = ''] = pair.split(': ');
+
+                    return mode === '' ? pair : `${humanize(kind)}: ${outcomeLevel(mode as Parameters<typeof outcomeLevel>[0]).label}`;
+                }).join(', ');
+            default:
+                return text;
+        }
+    };
+
+    return { ...change, before: word(change.before), after: word(change.after) };
+}
+
+const summaryOf = (changes: CardChange[], isFirst: boolean): string => (isFirst ? 'First version' : changes.length === 0 ? 'No setting changed' : `${changes.length} setting${changes.length === 1 ? '' : 's'} changed`);
 
 /** The versions of the card, newest first. Each opens to what it changed, and an older one can be made current again as a new version. */
 export function VersionsDialog({ automationId, versions, canRestore, onClose }: { automationId: string; versions: BoardVersion[]; canRestore: boolean; onClose: () => void }) {
@@ -23,18 +50,23 @@ export function VersionsDialog({ automationId, versions, canRestore, onClose }: 
                     {versions.length === 0 && <p className="py-6 text-center text-[13px] text-muted">No version yet.</p>}
                     {versions.map((version) => {
                         const parent = version.parentNumber !== null ? byNumber.get(version.parentNumber) : byNumber.get(version.number - 1);
-                        const changes = openNumber === version.number ? cardDiff(parent?.card ?? null, version.card) : [];
+                        const changes = cardDiff(parent?.card ?? null, version.card).map(readableChange);
+                        const isOpen = openNumber === version.number;
 
                         return (
                             <div key={version.id} className="border-t border-hair first:border-t-0" data-testid={`version-${version.number}`}>
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2.5 text-[13px]">
-                                    <button type="button" aria-expanded={openNumber === version.number} onClick={() => setOpenNumber(openNumber === version.number ? null : version.number)} className="cursor-pointer font-semibold hover:underline">Version {version.number}</button>
+                                    <button type="button" aria-expanded={isOpen} onClick={() => setOpenNumber(isOpen ? null : version.number)} className="inline-flex cursor-pointer items-center gap-1 font-semibold hover:underline">
+                                        <ChevronRight size={14} aria-hidden className={isOpen ? 'rotate-90 transition-transform motion-reduce:transition-none' : 'transition-transform motion-reduce:transition-none'} />
+                                        Version {version.number}
+                                    </button>
                                     {version.isCurrent && <Chip tone="ok">Current</Chip>}
                                     <span className="text-muted">{version.by ?? (version.sourceRunId !== null ? 'an accepted suggestion' : 'Yak')}, {formatWhen(version.at)}</span>
+                                    <span className="text-faint" data-testid={`version-summary-${version.number}`}>{summaryOf(changes, parent === undefined)}</span>
                                     {canRestore && !version.isCurrent && <Button className="ml-auto" variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => setRestoring(version)}>Restore</Button>}
                                 </div>
                                 {version.note !== null && <p className="-mt-1 pb-2 text-[12.5px] text-muted">{version.note}</p>}
-                                {openNumber === version.number && (
+                                {isOpen && (
                                     <div className="ab-rise grid gap-2.5 pb-3">
                                         {changes.length === 0 && <p className="text-[12.5px] text-muted">{parent === undefined ? 'The first version of the card.' : 'No setting differs from the version before.'}</p>}
                                         {changes.map((change) => change.isText ? (

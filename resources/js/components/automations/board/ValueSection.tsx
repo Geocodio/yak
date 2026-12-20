@@ -1,11 +1,11 @@
 import { Button, Skeleton, cn } from '@geocodio/console-ui';
 import { LineChart } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { formatDay, formatUsd } from '@/lib/format';
 import type { AutomationBoardProps, BoardRun, ReadingSeries } from '@/types/automationBoard';
 import { Dot, SectionHead } from './parts';
 import { RunDetail } from './RunDetail';
-import { RUN_KIND_LABELS, RUN_KIND_ORDER, runHeadline, runKind, stripRuns, type RunKind } from './runs.ts';
+import { RUN_KIND_LABELS, RUN_KIND_ORDER, runHeadline, runKind, stripLabels, stripRuns, type RunKind } from './runs.ts';
 import { CHART_SIZE, chartLabel, chartModel, deltaText, formatReading, summarizeSeries, type ChartMarker } from './value.ts';
 
 type Props = Pick<AutomationBoardProps, 'automation' | 'runs' | 'counts' | 'value' | 'cost'> & {
@@ -69,19 +69,22 @@ function Chart({ value, runs }: { value: AutomationBoardProps['value']; runs: Bo
 }
 
 function ChartView({ series, all, index, onIndex, markers, tip, onTip }: { series: ReadingSeries; all: ReadingSeries[]; index: number; onIndex: (index: number) => void; markers: NonNullable<AutomationBoardProps['value']>['markers']; tip: { x: number; y: number; text: string } | null; onTip: (tip: { x: number; y: number; text: string } | null) => void }) {
-    const model = useMemo(() => chartModel(series, markers), [series, markers]);
+    const [box, setBox] = useState<HTMLDivElement | null>(null);
+    const width = useMeasuredWidth(box);
+    const size = useMemo(() => ({ ...CHART_SIZE, width, right: width - (CHART_SIZE.width - CHART_SIZE.right) }), [width]);
+    const model = useMemo(() => chartModel(series, markers, size), [series, markers, size]);
     const summary = useMemo(() => summarizeSeries(series.points), [series]);
 
     if (model === null || summary === null) {
         return null;
     }
 
-    const { width, height, left, right } = CHART_SIZE;
+    const { height, left, right } = size;
     const pin = (marker: ChartMarker) => `#${marker.number}${marker.title === null ? '' : ` ${marker.title}`}, ${marker.state}`;
     const colour = (state: ChartMarker['state']) => (state === 'merged' ? 'var(--merged)' : state === 'closed' ? 'var(--fail)' : 'var(--brand)');
 
     return (
-        <div className="relative" data-testid="chart">
+        <div ref={setBox} className="relative" data-testid="chart">
             <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-[14px] font-semibold">{series.name}</h3>
                 {all.length > 1 ? (
@@ -94,13 +97,13 @@ function ChartView({ series, all, index, onIndex, markers, tip, onTip }: { serie
                 {model.yTicks.map((tick) => (
                     <g key={tick.value}>
                         <line x1={left} x2={right} y1={tick.y} y2={tick.y} stroke="var(--border)" />
-                        <text x={left - 8} y={tick.y + 3.5} textAnchor="end" className="fill-faint text-[10.5px] tabular-nums">{formatReading(tick.value, series.unit)}</text>
+                        <text x={left - 8} y={tick.y + 3.5} textAnchor="end" className="fill-faint text-[11px] tabular-nums">{formatReading(tick.value, series.unit)}</text>
                     </g>
                 ))}
-                {model.xTicks.map((tick) => <text key={tick.at} x={tick.x} y={CHART_SIZE.bottom + 20} textAnchor="middle" className="fill-faint text-[10.5px] tabular-nums">{formatDay(tick.at)}</text>)}
+                {model.xTicks.map((tick) => <text key={tick.at} x={tick.x} y={CHART_SIZE.bottom + 20} textAnchor="middle" className="fill-faint text-[11px] tabular-nums">{formatDay(tick.at)}</text>)}
                 <path d={model.area} fill="var(--ok-soft)" />
                 <line x1={model.points[0].x} x2={right} y1={model.baseline} y2={model.baseline} stroke="var(--text-3)" strokeDasharray="3 4" />
-                <text x={right} y={model.baseline - 6} textAnchor="end" className="fill-faint text-[10.5px]">where it started</text>
+                <text x={right} y={model.baseline - 6} textAnchor="end" className="fill-faint text-[11px]">where it started</text>
                 <path d={model.line} className="ab-draw" pathLength={1} fill="none" stroke="var(--brand)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
                 {model.points.length <= 40 && model.points.map((point) => <circle key={point.at} cx={point.x} cy={point.y} r={2.2} fill="var(--panel)" stroke="var(--brand)" strokeWidth={1.5} />)}
                 {model.markers.map((marker) => (
@@ -120,6 +123,29 @@ function ChartView({ series, all, index, onIndex, markers, tip, onTip }: { serie
             </div>
         </div>
     );
+}
+
+/** The width of an element in pixels, so a drawing made in those units keeps its text the same size on any screen. */
+function useMeasuredWidth(element: HTMLElement | null): number {
+    const [width, setWidth] = useState<number>(CHART_SIZE.width);
+
+    useEffect(() => {
+        if (element === null) {
+            return;
+        }
+
+        const observer = new ResizeObserver(([entry]) => {
+            const next = Math.round(entry?.contentRect.width ?? 0);
+
+            // Left of the axis labels and right of the "where it started" label need room; below that the chart would fold on itself.
+            setWidth(Math.max(next, 240));
+        });
+        observer.observe(element);
+
+        return () => observer.disconnect();
+    }, [element]);
+
+    return width;
 }
 
 function NoReadings({ hasRuns }: { hasRuns: boolean }) {
@@ -144,18 +170,18 @@ function Figures({ value, counts, cost }: Pick<Props, 'value' | 'counts' | 'cost
     const merged = value?.markers.filter((marker) => marker.state === 'merged').length ?? 0;
     const total = value?.markers.length ?? 0;
     const fig = (id: string, main: string, text: React.ReactNode) => (
-        <div key={id} data-testid={`figure-${id}`} className="min-w-[130px] flex-1">
+        <div key={id} data-testid={`figure-${id}`} className="min-w-[130px] flex-1 @2xl:flex-none">
             <b className="block text-[20px] font-semibold tracking-[-0.02em] tabular-nums">{main}</b>
             <span className="text-[12.5px] text-muted">{text}</span>
         </div>
     );
 
     if (value === undefined || counts === undefined) {
-        return <div className="flex flex-wrap gap-4 p-4 @2xl:flex-col" aria-hidden="true" data-testid="figures-loading">{[0, 1, 2].map((i) => <div key={i} className="min-w-[130px] flex-1"><Skeleton className="mb-1.5 h-6 w-20" /><Skeleton className="h-3 w-32" /></div>)}</div>;
+        return <div className="flex flex-wrap gap-4 p-4 @2xl:flex-col @2xl:justify-start @2xl:gap-5" aria-hidden="true" data-testid="figures-loading">{[0, 1, 2].map((i) => <div key={i} className="min-w-[130px] flex-1 @2xl:flex-none"><Skeleton className="mb-1.5 h-6 w-20" /><Skeleton className="h-3 w-32" /></div>)}</div>;
     }
 
     return (
-        <div className="flex flex-wrap gap-4 p-4 @2xl:flex-col" data-testid="figures">
+        <div className="flex flex-wrap gap-4 p-4 @2xl:flex-col @2xl:justify-start @2xl:gap-5" data-testid="figures">
             {summary !== null && series !== undefined && fig('reading', formatReading(summary.last, series.unit), <>{series.name}, from {formatReading(summary.first, series.unit)} {summary.count > 1 && <span className="font-semibold text-body">{deltaText(summary)}</span>}</>)}
             {total > 0 && fig('prs', `${merged} of ${total}`, 'pull requests merged')}
             {fig('runs', String(counts.runs), `run${counts.runs === 1 ? '' : 's'} in the last ${counts.days} days`)}
@@ -178,7 +204,7 @@ function Strip({ runs, selectedRunId, onSelectRun, nextRunAt, isActive, onTry, i
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-card border border-dashed border-hair-strong px-4 py-4" data-testid="no-runs">
                     <div aria-hidden="true" className="flex gap-1">{Array.from({ length: 8 }, (_, i) => <i key={i} className="block h-8 w-3 rounded-[4px] border border-dashed border-hair-strong" />)}</div>
                     <p className="min-w-0 flex-1 basis-56 text-[13px] text-muted"><b className="font-semibold text-body">No runs yet.</b><br />{isActive && nextRunAt !== null ? `The first one starts ${new Date(nextRunAt).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}.` : isActive ? 'It starts when its trigger fires.' : 'It is off. Turn it on, or try it now.'}</p>
-                    {canTry && <Button variant="primary" onClick={onTry} pending={isTrying} data-testid="strip-try">Try it now</Button>}
+                    {canTry && <Button onClick={onTry} pending={isTrying} data-testid="strip-try">Try it now</Button>}
                 </div>
             ) : (
                 <>
@@ -192,8 +218,8 @@ function Strip({ runs, selectedRunId, onSelectRun, nextRunAt, isActive, onTry, i
                             );
                         })}
                     </div>
-                    <div aria-hidden="true" className="mt-1 grid gap-[5px] text-center text-[10.5px] text-faint tabular-nums" style={{ gridTemplateColumns: `repeat(${Math.max(ordered.length, 8)}, minmax(0, 1fr))` }}>
-                        {ordered.map((run, at) => <span key={run.id} className="overflow-hidden">{ordered.length > 14 && at % 2 === 1 && at !== ordered.length - 1 ? '' : new Date(run.at).getDate()}</span>)}
+                    <div aria-hidden="true" className="mt-1 grid gap-[5px] text-center text-[11px] text-faint tabular-nums" style={{ gridTemplateColumns: `repeat(${Math.max(ordered.length, 8)}, minmax(0, 1fr))` }}>
+                        {stripLabels(ordered).map((label, at) => <span key={ordered[at].id} className="overflow-hidden whitespace-nowrap">{label.day}{label.time !== null && <span className="block">{label.time}</span>}</span>)}
                     </div>
                     <div className="mt-3 flex flex-wrap gap-x-3.5 gap-y-1 text-[12px] text-muted" data-testid="run-legend">
                         {RUN_KIND_ORDER.filter((kind) => kind !== 'running' && kind !== 'waiting' ? true : present.has(kind)).map((kind) => (
