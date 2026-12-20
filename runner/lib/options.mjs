@@ -8,10 +8,11 @@ export const ENVIRONMENT_NOTE_HOOK_COMMAND = 'node /opt/yak-runner/hooks/environ
 
 // The CLI hands each Bash command a stdin that never sends anything and never closes, so a program that waits for
 // input (an interactive shell, a prompt) hangs until its time limit. With /dev/null it reads end of input and goes on.
-// Redirections inside the command still win, so heredocs, pipes and `< file` read what they name.
+// `exec` changes only the stdin of the shell that runs this one command, so redirections inside the command, heredocs
+// and pipes still read what they name, and nothing has to close after the command.
 export function withoutStdin(command) {
-  if (typeof command !== 'string' || command.trim() === '' || /\\\s*$/.test(command)) return command;
-  return `{ ${command}\n} < /dev/null`;
+  if (typeof command !== 'string' || command.trim() === '') return command;
+  return `exec < /dev/null\n${command}`;
 }
 
 const stdinHook = async (input) => {

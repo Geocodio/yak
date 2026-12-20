@@ -106,12 +106,11 @@ test('it gives every Bash command /dev/null as stdin and keeps the other inputs'
   assert.equal(entry.matcher, 'Bash');
   const toolInput = { command: 'php artisan tinker seed.php', description: 'Seed', timeout: 60000, run_in_background: false };
   const output = await entry.hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: toolInput });
-  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: '{ php artisan tinker seed.php\n} < /dev/null' } } });
+  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: 'exec < /dev/null\nphp artisan tinker seed.php' } } });
 });
 
-test('it leaves an empty command and one that ends in a line continuation as they are', async () => {
+test('it leaves an empty command as it is', async () => {
   assert.equal(withoutStdin('   '), '   ');
-  assert.equal(withoutStdin('echo a \\'), 'echo a \\');
   const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
   assert.deepEqual(await entry.hooks[0]({ tool_input: { command: '' } }), {});
 });
