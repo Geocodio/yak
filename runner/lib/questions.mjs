@@ -1,9 +1,13 @@
-// Bridges Claude's AskUserQuestion tool to Yak. The SDK offers the tool only when canUseTool is set,
-// so every other tool is allowed here with its input unchanged. A question becomes a runner line and
+// Bridges Claude's AskUserQuestion tool to Yak. The SDK offers the tool only when canUseTool is set. In auto mode
+// it calls canUseTool only for a step the classifier escalated, so every other tool is denied here and reported
+// as held; it is never allowed implicitly. A question becomes a runner line and
 // waits for answer_question or decline_question; every way a wait can end settles the promise.
 export const QUESTION_TOOL = 'AskUserQuestion';
 
-export function createQuestionBridge({ write, randomUuid = () => crypto.randomUUID() }) {
+export const HELD_MESSAGE = 'Held for the person. Tell them in one or two sentences what you wanted to do and why it was held, call describe_held_step, then end your turn.';
+export const NO_QUESTIONS_MESSAGE = 'Ask your question in your reply instead.';
+
+export function createQuestionBridge({ write, onHeld = () => {}, randomUuid = () => crypto.randomUUID() }) {
   const pending = new Map();
 
   const settle = (id, result, reason) => {
@@ -29,8 +33,16 @@ export function createQuestionBridge({ write, randomUuid = () => crypto.randomUU
 
   return {
     canUseTool(toolName, input, options) {
-      if (toolName !== QUESTION_TOOL) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+      if (toolName !== QUESTION_TOOL) {
+        onHeld(toolName, input, options);
+        return Promise.resolve(deny(HELD_MESSAGE));
+      }
       return ask(input, options);
+    },
+    // A thread that takes no live questions still passes canUseTool, so escalated steps are never allowed implicitly.
+    canUseToolWithoutQuestions(toolName, input, options) {
+      if (toolName === QUESTION_TOOL) return Promise.resolve(deny(NO_QUESTIONS_MESSAGE));
+      return this.canUseTool(toolName, input, options);
     },
     answer({ id, answers }) {
       const entry = pending.get(id);

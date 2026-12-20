@@ -33,9 +33,14 @@ test('it leaves options.agents unset without start.agents', () => {
   assert.equal('agents' in buildOptions(start(), {}), false);
 });
 
-test('it sets bypassPermissions with allowDangerouslySkipPermissions', () => {
+test('it defaults to auto mode without allowDangerouslySkipPermissions', () => {
   const options = buildOptions(start(), {});
-  assert.equal(options.permissionMode, 'bypassPermissions');
+  assert.equal(options.permissionMode, 'auto');
+  assert.equal('allowDangerouslySkipPermissions' in options, false);
+});
+
+test('it sets allowDangerouslySkipPermissions only for bypassPermissions', () => {
+  const options = buildOptions(start({ permissionMode: 'bypassPermissions' }), {});
   assert.equal(options.allowDangerouslySkipPermissions, true);
 });
 

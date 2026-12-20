@@ -10,6 +10,7 @@ import { buildOptions } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
+import { createHoldTracker } from './holds.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
 import { createSharedFilesWatch, SHARED_FILES_POLL_MS } from './shared-files-watch.mjs';
@@ -57,7 +58,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (!Array.isArray(start.yakTools)) { runnerLine('yak_tools_missing', { error: 'start has no yakTools list; starting without Yak tools' }); return {}; }
     return { yak: yak.createServer(start.yakTools) };
   };
-  const questions = createQuestionBridge({ write });
+  let holds = createHoldTracker(write);
+  const questions = createQuestionBridge({ write, onHeld: (toolName, input, options) => holds.escalated(toolName, input, options) });
   const runnerLine = (event, extra = {}) => emit({ type: 'runner', event, ...extra });
   const describe = (error) => String(error?.stack || error?.message || error);
 
@@ -172,13 +174,16 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     hasSecrets = secrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
     if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
+    holds = createHoldTracker(write);
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, (start.askUserQuestion ? questions.canUseTool : questions.canUseToolWithoutQuestions).bind(questions)) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {
       for await (const message of activeQuery) {
         if (message.type === 'result') sawResult = true;
         trackTurn(message);
+        holds.track(message);
+        if (message.type === 'system' && message.subtype === 'permission_denied') holds.denied(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);
         if (message.type === 'result' || (message.type === 'system' && message.subtype === 'compact_boundary')) reportContextUsage();

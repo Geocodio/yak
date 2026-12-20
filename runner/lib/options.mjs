@@ -11,7 +11,7 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   const options = {
     cwd: start.cwd || '/workspace',
     model: start.model,
-    permissionMode: start.permissionMode || 'bypassPermissions',
+    permissionMode: start.permissionMode || 'auto',
     env: buildChildEnvironment(start, environment),
     includePartialMessages: !!start.partial,
     settingSources: start.settingSources || ['user', 'project', 'local'],

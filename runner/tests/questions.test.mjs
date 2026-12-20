@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { HELD_MESSAGE } from '../lib/questions.mjs';
 import { createHarness, start } from './helpers/fake-sdk.mjs';
 
 const questions = [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }], multiSelect: false }];
@@ -7,12 +8,16 @@ const finish = async (run) => { run.release(); run.send({ type: 'end' }); return
 const boot = async () => { const run = createHarness(); run.send(start({ askUserQuestion: true })); await run.tick(); return run; };
 const questionLine = (run) => run.lines().find((line) => line.type === 'runner' && line.event === 'question');
 
-test('it registers canUseTool and allows every other tool with its input unchanged', async () => {
+const heldLines = (run) => run.lines().filter((line) => line.type === 'runner' && line.event === 'held');
+
+test('it denies every other tool as held and writes one held line', async () => {
   const run = await boot();
   const input = { command: 'ls' };
-  assert.deepEqual(await run.calls.options.canUseTool('Bash', input, {}), { behavior: 'allow', updatedInput: input });
-  assert.deepEqual(await run.calls.options.canUseTool('Agent', { prompt: 'x' }, { agentID: 'a1' }), { behavior: 'allow', updatedInput: { prompt: 'x' } });
+  const options = { toolUseID: 'toolu_9', decisionReasonType: 'classifier', decisionReason: 'x' };
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', input, options), { behavior: 'deny', message: HELD_MESSAGE });
   assert.equal(questionLine(run), undefined);
+  assert.deepEqual(heldLines(run).map(({ toolUseId, toolName, input: heldInput, reasonType, reason }) => ({ toolUseId, toolName, heldInput, reasonType, reason })),
+    [{ toolUseId: 'toolu_9', toolName: 'Bash', heldInput: input, reasonType: 'classifier', reason: 'x' }]);
   await finish(run);
 });
 
@@ -68,10 +73,12 @@ test('it denies a waiting question when the runner ends and ignores answers for 
   await run.exited;
 });
 
-test('it registers no canUseTool unless the start line asks for questions', async () => {
+test('it still registers canUseTool without questions and refuses AskUserQuestion without a held line', async () => {
   const run = createHarness();
   run.send(start());
   await run.tick();
-  assert.equal(run.calls.options.canUseTool, undefined);
+  assert.deepEqual(await run.calls.options.canUseTool('AskUserQuestion', { questions }, {}), { behavior: 'deny', message: 'Ask your question in your reply instead.' });
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', {}, { toolUseID: 't1' }), { behavior: 'deny', message: HELD_MESSAGE });
+  assert.equal(heldLines(run).length, 1);
   await finish(run);
 });
