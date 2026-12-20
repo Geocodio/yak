@@ -103,6 +103,25 @@ test.describe("Claude's live question", () => {
         expect((await yak.waitForSent('POST', answers)).body.answers.q2).toEqual({ choices: ['Laptop'], other: 'But keep it narrow on phones' });
     });
 
+    test('offers the note on every picked option and keeps it on the one it was opened on', async ({ yak, page }) => {
+        await yak.open('thread/questions/live', (props: { question: { questions: unknown[] } | null }) => {
+            props.question!.questions = [props.question!.questions[0]];
+        });
+        const question = page.getByTestId('question-q1');
+
+        await question.getByRole('checkbox', { name: 'Contacts' }).click();
+        await question.getByRole('checkbox', { name: 'Deals' }).click();
+        await expect(question.getByTestId('question-q1-add-note')).toHaveCount(2);
+
+        await question.getByTestId('question-q1-add-note').first().click();
+        await expect(question.getByTestId('question-q1-add-note')).toHaveCount(0);
+        await expect(question.getByRole('checkbox', { name: 'Contacts' }).locator('..').getByTestId('question-q1-note')).toBeVisible();
+        await page.getByTestId('question-q1-note').fill('Only active ones');
+        await page.getByTestId('questions-submit').click();
+
+        expect((await yak.waitForSent('POST', answers)).body.answers.q1).toEqual({ choices: ['Contacts', 'Deals'], other: 'Only active ones' });
+    });
+
     test('drops a removed note from the answer', async ({ yak, page }) => {
         await yak.open('thread/questions/live', keepWidthQuestion);
 
