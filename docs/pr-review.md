@@ -12,7 +12,7 @@ Yak reviews a pull request, fixes what the review finds and checks the fixes, un
 |---|---|---|
 | The pull request is opened, reopened or marked ready for review | Everything | No |
 | Yak pushed its review fixes | The new commits | Yes |
-| Other new commits, once the thread has been quiet for 10 minutes | The new commits | Yes |
+| Other new commits, once the thread has been quiet for 10 minutes. Not while Yak has stopped and waits for you | The new commits | Yes |
 | **Review now** or **Review again** in the thread, `/yak review`, or **Re-request review** on GitHub | The commits since the last review | Only for the buttons in the thread |
 
 You can ask for a review at any time, unless one is queued or running or Yak is fixing. Yak does not review pull requests from forks, repositories with reviews off, or authors who may not start Yak (see [Limitations](#limitations)). A draft is reviewed only when you ask. It never retries a review that stopped until a person asks.
@@ -50,7 +50,7 @@ After that:
 - Opening a new PR triggers a full review.
 - Marking a draft PR ready-for-review triggers a full review.
 - Reopening a closed PR triggers a full review.
-- Pushing new commits triggers a review of those commits only when a thread holds the PR, and only once the thread has been quiet for 10 minutes.
+- Pushing new commits triggers a review of those commits only when a thread holds the PR, and only once the thread has been quiet for 10 minutes. While Yak has stopped and waits for you, press **Try again** or **Review now**.
 
 Draft PRs are skipped.
 

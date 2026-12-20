@@ -262,6 +262,12 @@ it('stores no pushed commits when another turn started since, or the sandbox hel
         addressPullRequest($other, 214);
         TaskRun::factory()->create(['thread_id' => $other->id, 'finished_at' => null]);
     }],
+    'a turn of another thread that ended meanwhile' => [function ($test): void {
+        $other = Thread::factory()->create(['repo' => 'acme/app']);
+        addressPullRequest($other, 214);
+        TaskRun::factory()->create(['thread_id' => $other->id, 'finished_at' => now()]);
+    }],
+    'a request on GitHub' => [fn ($test) => TaskRun::factory()->create(['thread_id' => null, 'yak_task_id' => YakTask::factory()->create(['pr_url' => $test->url])->id, 'finished_at' => null])],
     'other work' => [fn ($test) => ($test->row)()->update(['review_fix_is_clean' => false])],
 ]);
 
@@ -408,7 +414,7 @@ it('does not believe a fix without a push', function (): void {
     fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
     $this->item->update(['status' => 'fixed']);
 
-    endFixTurn($this);
+    endFixTurn($this, attributes: ['finished_at' => now()->subMinutes(3)]);
 
     expect(($this->row)()->review_stopped_for)->toBe('no_push');
 });
@@ -564,4 +570,32 @@ it('waits for Continue when the fix turn hit the usage limit', function (): void
     endFixTurn($this, TurnState::Failed);
 
     expect(($this->row)()->review_stopped_for)->toBe('usage_limit');
+});
+
+it('gives a press that a finished turn left back once, and then lets a person press again', function (string $request, ?string $status): void {
+    fakeGitHubAfterFixTurn();
+    $this->item->update(['status' => 'fixed']);
+    $press = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => 'finding:999', 'request' => $request, 'status' => 'queued']);
+
+    endFixTurn($this);
+    expect($press->refresh())->task_run_id->toBeNull()->status->toBe('queued');
+
+    $press->update(['task_run_id' => $this->run->id]);
+    ($this->row)()->update(['review_fix_run_id' => $this->run->id]);
+    endFixTurn($this);
+    expect($press->fresh()?->status)->toBe($status);
+})->with(['a fix' => ['fix', 'held'], 'a revert' => ['revert', null]]);
+
+it('waits for GitHub to show the push of a fix turn before it decides', function (): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    ($this->row)()->update(['review_fix_is_clean' => true]);
+    $this->item->update(['status' => 'fixed', 'sha' => substr(FIX_AFTER, 0, 9)]);
+
+    endFixTurn($this);
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBe($this->run->id);
+
+    $this->pullRequestAfter['head']['sha'] = FIX_AFTER;
+    endFixTurn($this);
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_fix_run_id->toBeNull()
+        ->and(ReviewAddressRound::query()->sole()->pushed_shas)->toBe([FIX_AFTER]);
 });

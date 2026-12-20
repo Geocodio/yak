@@ -101,15 +101,17 @@ class ReviewLoop
      * stop is lifted.
      *
      * @param  bool  $advances  false when the caller starts the next step itself
+     * @param  bool  $isMessage  an ordinary message: a finding that came back stops the loop again at once, and that is told only once
      */
-    public function personActed(string $prUrl, bool $advances = true): void
+    public function personActed(string $prUrl, bool $advances = true, bool $isMessage = false): void
     {
         if ($prUrl === '') {
             return;
         }
 
-        ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value)
-            ->update(['review_rounds' => null, 'review_stopped_for' => null, 'review_notified_for' => null, 'review_acted_at' => now()]);
+        $rows = ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value);
+        $keepsNotice = $isMessage && (clone $rows)->where('review_stopped_for', 'returned')->exists();
+        $rows->update(['review_rounds' => null, 'review_stopped_for' => null, ...($keepsNotice ? [] : ['review_notified_for' => null]), 'review_acted_at' => now()]);
 
         if ($advances) {
             AdvanceReviewLoopJob::dispatch($prUrl);
@@ -321,7 +323,7 @@ class ReviewLoop
     {
         return ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('pull_request_url')
             ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->get()
-            ->contains(fn (ThreadRepository $row): bool => in_array($this->nextStep($row)['step'], ['fix', 'review', 'wait'], true));
+            ->contains(fn (ThreadRepository $row): bool => in_array($this->nextStep($row)['step'], self::isHeldBacklog($row) ? ['wait'] : ['fix', 'review', 'wait'], true));
     }
 
     /**
@@ -375,7 +377,7 @@ class ReviewLoop
         $limited = ThreadRepository::query()->where('thread_id', $thread->id)->where('review_stopped_for', 'usage_limit')->pluck('pull_request_url')->all();
 
         foreach ($urls as $url) {
-            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
+            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url, isMessage: true) : AdvanceReviewLoopJob::dispatch((string) $url);
         }
     }
 
@@ -391,6 +393,13 @@ class ReviewLoop
         $this->liftSettledStop($row);
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
+
+        // Past a stop, a later one is news again.
+        $told = explode(',', (string) $row->review_notified_for);
+
+        if (in_array($next['step'], ['fix', 'review', 'none'], true) && in_array('stuck', $told, true)) {
+            $row->forceFill(['review_notified_for' => implode(',', array_diff($told, ['stuck'])) ?: null])->save();
+        }
 
         // The thread itself goes on after the reset; the loop waits for a person, so its stop is stored.
         if ($next['step'] === 'stop' && (in_array($next['reason'], ['rounds', 'returned'], true) || ($thread !== null && $this->isStoppedByUsageLimit($thread, $next)))) {
