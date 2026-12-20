@@ -8,7 +8,6 @@ use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
-use App\Models\PrReviewFinding;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -25,7 +24,7 @@ use Illuminate\Support\Str;
 use Throwable;
 
 /**
- * Addressing review feedback from a thread: the Address and Apply buttons, and the news that reaches a running address
+ * Addressing review feedback from a thread: the Address button, and the news that reaches a running address
  * turn (a deep review that finished, teammates' new comments, a pull request that merged or closed).
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
@@ -34,6 +33,7 @@ class ReviewAddressFlow
 {
     public const INTENT_ADDRESS = 'address_review';
 
+    /** The intent of turns that applied ticked findings; only stored turns carry it. */
     public const INTENT_APPLY = 'apply_review_fixes';
 
     public function __construct(
@@ -61,28 +61,6 @@ class ReviewAddressFlow
         $text = 'Address the review feedback on ' . (count($numbers) > 1 ? implode(', ', array_slice($numbers, 0, -1)) . ' and ' . Arr::last($numbers) : $numbers[0]);
 
         return app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput($text, null, self::INTENT_ADDRESS, null, MessageDelivery::Steer, null));
-    }
-
-    /**
-     * The Apply button of a quick review: a short turn that applies the ticked findings, with no plan and no questions.
-     *
-     * @param  list<int>  $findingIds
-     *
-     * @throws ThreadActionRefused
-     */
-    public function apply(Thread $thread, User $person, int $number, ?string $repo, array $findingIds): ThreadMessageResult
-    {
-        $row = $this->addressable($thread, $person, $number, $repo)[0];
-        $open = app(ThreadReviews::class)->openFindings($row['pullRequest']['url'])->whereIn('id', $findingIds);
-
-        if ($open->isEmpty()) {
-            throw self::refused('Pick at least one open finding to apply.');
-        }
-
-        $count = $open->count();
-        $text = "Apply {$count} review " . ($count === 1 ? 'fix' : 'fixes') . " on #{$number}: " . $open->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id} ({$finding->file_path}:{$finding->line_number})")->implode(', ') . '.';
-
-        return app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput($text, null, self::INTENT_APPLY, null, MessageDelivery::Steer, null));
     }
 
     /**
@@ -166,6 +144,13 @@ class ReviewAddressFlow
         $this->forEachRunningPlan($prUrl, function (Thread $thread, TaskRun $run, Collection $before) use ($prUrl, $news, $removedReason): void {
             $number = (int) $before->first()?->pr_number;
             $fresh = array_values(array_filter($this->items->openItems($thread, $number, mayLookUp: true), fn (array $item): bool => $item['pr']['url'] === $prUrl));
+
+            // The loop's own turn takes only what the loop would: nothing a person took off or must answer first.
+            if (ReviewLoop::isFixTurn($run) && ($row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $prUrl)->first()) !== null) {
+                $allowed = [...$before->pluck('item_key')->all(), ...array_column(app(ReviewLoop::class)->itemsToFix($row), 'key')];
+                $fresh = array_values(array_filter($fresh, fn (array $item): bool => in_array($item['key'], $allowed, true)));
+            }
+
             $this->items->syncPlan($thread, $run, $fresh, [$prUrl], $removedReason);
 
             $after = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $prUrl)->get();

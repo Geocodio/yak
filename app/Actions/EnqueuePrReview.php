@@ -90,6 +90,16 @@ class EnqueuePrReview
     }
 
     /**
+     * The first reason that still holds when a person asked to ignore one.
+     *
+     * @param  array<string, mixed>  $pr
+     */
+    public function skipCodeUnless(Repository $repository, array $pr, ?ReviewSkipCode $bypass): ?ReviewSkipCode
+    {
+        return array_values(array_filter($this->skipCodes($repository, $pr), fn (ReviewSkipCode $code): bool => $code !== $bypass))[0] ?? null;
+    }
+
+    /**
      * Every reason a pull request must not be reviewed, in the order `skipCode()` gives the first of them. A review a
      * person asked for once may ignore one reason, never another one hidden behind it.
      *
@@ -191,9 +201,9 @@ class EnqueuePrReview
      *
      * @param  array<string, mixed>  $prPayload
      */
-    public function dispatchReReview(Repository $repository, array $prPayload): ?YakTask
+    public function dispatchReReview(Repository $repository, array $prPayload, ?ReviewSkipCode $bypass = null): ?YakTask
     {
-        if ($this->skipReason($repository, $prPayload) !== null) {
+        if ($this->skipCodeUnless($repository, $prPayload, $bypass) !== null) {
             return null;
         }
 
@@ -203,8 +213,8 @@ class EnqueuePrReview
             ->first();
 
         return $priorReview === null
-            ? $this->dispatch($repository, $prPayload, 'full')
-            : $this->dispatch($repository, $prPayload, 'incremental', $priorReview->commit_sha_reviewed);
+            ? $this->dispatch($repository, $prPayload, 'full', null, $bypass)
+            : $this->dispatch($repository, $prPayload, 'incremental', $priorReview->commit_sha_reviewed, $bypass);
     }
 
     /**

@@ -222,6 +222,16 @@ Symptoms: a PR opened on a repo with PR review enabled but no Yak review appears
 
 Use **Re-run review** on the review page to retry. See [PR review](pr-review.md).
 
+## Yak does not fix the review findings
+
+The status in the thread's header says where the review stands. Check these:
+
+1. **Does a thread hold the pull request?** Without one, Yak only reviews.
+2. **Does it need you?** After 3 rounds, or when the same finding comes back, Yak stops until you press **Try again** or **Don't fix**. The same holds after you stopped a fix turn.
+3. **Is the thread free?** Yak waits while a turn runs, a request waits, the queue is paused, a question to you is open, or the thread is on a paired computer.
+4. **Is it a usage limit?** After the reset, press **Continue**.
+5. **Who wrote the comment?** Yak takes comments only from people who may start it (see [Public repos](public-repos.md)).
+
 ## A task is stuck in `running`
 
 A task shows `running` for much longer than usual. The runner is a long-lived process, so look at the turn, not at a queue timeout.

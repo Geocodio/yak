@@ -15,6 +15,7 @@ use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Prompts\ReviewAddressRules;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\PublicRepos\LimitCardPublisher;
@@ -345,3 +346,15 @@ it('keeps the prompts of a thread without limits as they are', function (string 
             default => true,
         })->toBeTrue();
 })->with('limitedPromptSources');
+
+it('answers the review tools in a public repo and keeps its rules, with the plain reply line', function (): void {
+    $thread = limitedToolsThread();
+
+    foreach (['review_items', 'mark_review_item', 'queue_review_reply', 'ask_review_questions', 'update_review_questions', 'request_follow_up_review'] as $tool) {
+        expect(callLimitedToolsTool($thread, $tool)->content)->not->toBe(limitedToolsRefusal($tool));
+    }
+
+    expect(callLimitedToolsTool($thread, 'find_threads')->content)->toBe(limitedToolsRefusal('find_threads'))
+        ->and(callLimitedToolsTool($thread, 'add_repository')->content)->toBe(limitedToolsRefusal('add_repository'))
+        ->and(ReviewAddressRules::text($thread->fresh()))->toContain('"Fixed in <sha>."')->toContain('"Not fixing this."')->toContain('private facts');
+});

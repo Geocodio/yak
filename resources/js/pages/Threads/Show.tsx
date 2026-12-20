@@ -383,7 +383,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         selectDock('review');
         setPhoneTab('review');
     };
-    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange };
+    // The header's own pull request menu merges; a phone and a viewer have none.
+    const mergeMenuId = !isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request';
+    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
     // A request is for the view that is open now; closing the view forgets it so a later opening shows this thread again.
@@ -586,7 +588,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     };
 
     const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} diff={diff} isTabOpen={isDesktop ? activeDock?.id === 'review' : phoneTab === 'review'} onOpenReview={(pullRequest) => openReview(pullRequest)} onOpenRange={openReviewRange} onOpenFile={openFile} canDrive={canDrive} mergeMenuId={!isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request'} />
+        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
     );
     const showConversation = () => {
         selectDock(null);

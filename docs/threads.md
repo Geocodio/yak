@@ -228,16 +228,26 @@ Yak merges a pull request only when a person asks, and always with that person's
 
 Open the pull request button in the thread header. When GitHub lets the pull request merge, the green button says what it does, such as **Squash and merge**. The arrow next to it picks the method; a method the repository turns off is listed as **Off in this repo**. When something blocks the merge, the button reads **Merge…** with the number of blockers, and opens a list with a fix for each one.
 
-### Merge when checks pass
+### Merge when ready
 
-You can arm a merge instead of waiting for CI yourself. Yak then merges the pull request with your account as soon as its checks pass.
+You can arm a merge instead of waiting yourself. Yak then merges the pull request with your account as soon as its checks pass and, when Yak reviews it, the review is done.
 
 There are two ways to arm it:
 
-- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when checks pass** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu.
+- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu.
 - **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes.
 
 An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
+
+#### While Yak works on the review
+
+While Yak reviews the pull request or fixes its findings, the main button reads **Tell me when ready**. That does not merge: Yak tells you when the pull request is ready, and you merge it. **Merge now** below it merges at once and stops a fix that is running.
+
+A merge you armed before Yak started on the review waits until the review is done:
+
+- Yak's own comments, reviews and fix commits do not pause it. A person's still do.
+- When Yak pushed fixes since you armed it, Yak does not merge. It says the pull request is ready, so you can look at the fixes first.
+- An open question, a fix that failed, or a fix somebody stopped keeps it waiting.
 
 #### What Yak merges
 
@@ -245,14 +255,15 @@ The merge is pinned to the commit that was the head of the pull request when you
 
 Yak merges once:
 
-- every required check passed, or every check when the base branch requires none, and
+- every required check passed, or every check when the base branch requires none,
+- Yak's review is done, when Yak worked on it since you armed the merge, and
 - nothing in the lists below happened since you armed the merge.
 
 A pull request with no checks at all waits 3 minutes for CI to report a check, then merges.
 
 #### Paused: something new came in
 
-Yak pauses the merge, does not merge, and tells you what came in when one of these arrives after you armed it:
+Yak pauses the merge, does not merge, and tells you what came in when one of these arrives after you armed it (except Yak's own [while it works on the review](#while-yak-works-on-the-review)):
 
 - a comment on the pull request, from anyone, Yak included,
 - a review or a review comment, also an approval,
@@ -285,14 +296,15 @@ A merge that waits for an approval is held only once the checks are done. The ap
 
 - **Merged**: the card says "Merged #418 as Jane Cooper", with the commit, the method and whether the branch was deleted.
 - **Cancelled**: by a person, because the pull request was closed or merged by someone else, or because a newer merge replaced it.
-- **Expired**: nothing passed within 24 hours, so Yak stopped waiting.
+- **Ready to merge**: you asked to be told, or Yak pushed review fixes after you armed it. Merge it from the menu.
+- **Expired**: it was not ready within 24 hours, so Yak stopped waiting.
 - **Could not merge**: GitHub refused the merge (the card quotes why), or your GitHub token stopped working and you need to connect again.
 
 Nothing starts a paused or held merge again by itself. Only a person's choice does.
 
 #### Notifications
 
-Each pause, hold, failure and expiry goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. A private thread's message names nothing from the thread.
+Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. A private thread's message names nothing from the thread.
 
 #### How Yak notices
 
@@ -362,7 +374,7 @@ When several people work in one thread, Claude works for one person at a time. T
 - **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
 - **The queue above the composer.** The row **Working for** names the person and their request. Each waiting request shows **Next**, the sender's name and a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
 - **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
-- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. A restore that gives up waiting for a sandbox leaves the queue waiting, with **Resume** on the row. A wake from the terminal, the preview or `yak ssh` restarts a queue that is not stopped or paused, as long as the last turn completed: after a stop or a failed turn the waiting request stays waiting. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
+- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. Review fixes are the exception: after a usage limit they wait for **Continue** (see [PR review](pr-review.md)). A restore that gives up waiting for a sandbox leaves the queue waiting, with **Resume** on the row. A wake from the terminal, the preview or `yak ssh` restarts a queue that is not stopped or paused, as long as the last turn completed: after a stop or a failed turn the waiting request stays waiting. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
 - **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. **Add to the current work** on a **Next** row turns it into a steer while a turn runs.
 - **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
 

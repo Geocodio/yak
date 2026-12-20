@@ -666,7 +666,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -697,6 +715,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "not_reviewed",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -711,7 +747,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -742,7 +778,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e8a83dd67dbd"
+                        "showKey": "af70d629280e"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

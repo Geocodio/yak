@@ -10,6 +10,8 @@ final readonly class ReviewFinding
         public string $severity,
         public string $category,
         public string $body,
+        /** The comment id of the earlier finding this one raises again, when the review names one. */
+        public ?int $repeatsCommentId = null,
     ) {}
 
     /**
@@ -29,6 +31,7 @@ final readonly class ReviewFinding
             severity: (string) $raw['severity'],
             category: (string) $raw['category'],
             body: (string) $raw['body'],
+            repeatsCommentId: isset($raw['repeats']) && (int) $raw['repeats'] > 0 ? (int) $raw['repeats'] : null,
         );
     }
 }

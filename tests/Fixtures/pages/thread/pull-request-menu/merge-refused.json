@@ -693,7 +693,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -724,6 +742,24 @@
                         "state": "passed",
                         "passed": 2,
                         "total": 2
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -738,7 +774,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -769,7 +805,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "42fcc967d1ba"
+                        "showKey": "2f02a878371d"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -783,7 +819,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "7be6a68c9a5e"
+                        "showKey": "7a00b2a2a9f2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -797,7 +833,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "5bfbdad8984f"
+                        "showKey": "f407e83d3f79"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -811,7 +847,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "eb85fe766fc1"
+                        "showKey": "c9025c31659e"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -825,7 +861,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "dbeaec1f31a1"
+                        "showKey": "dc8ebe63718d"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1046,6 +1082,24 @@
                     "optionalFailures": [],
                     "yakReview": {
                         "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     },
                     "approval": {
                         "approvedBy": [],

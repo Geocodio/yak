@@ -17,12 +17,12 @@ class PublicRepoToolRouter implements YakToolRouter
 {
     /** @var list<string> */
     public const array ALLOWED_TOOLS = [
-        'finish_run', 'list_threads', 'merge_pull_request', 'offer_choice', 'propose_plan', 'raise_decision', 'record_reading', 'report_joint_test', 'report_note_outcome', 'schedule_follow_up', 'start_thread', 'suggest_change',
-        'request_details', 'request_github_link', 'request_refresh', 'request_walkthrough', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_steps',
+        'ask_review_questions', 'finish_run', 'list_threads', 'mark_review_item', 'merge_pull_request', 'offer_choice', 'propose_plan', 'queue_review_reply', 'raise_decision', 'record_reading', 'report_joint_test', 'report_note_outcome', 'schedule_follow_up', 'start_thread', 'suggest_change',
+        'request_details', 'request_follow_up_review', 'request_github_link', 'request_refresh', 'request_walkthrough', 'review_items', 'send_message', 'set_checklist', 'set_merge_order', 'spawn_thread', 'update_review_questions', 'update_steps',
     ];
 
     /** The tools the runner of a limited thread does not offer, because the router refuses them. */
-    public const array HIDDEN_TOOLS = ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'ask_review_questions', 'automation_inventory', 'automation_runs', 'close_thread', 'find_threads', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'mark_review_item', 'propose_automation', 'queue_review_reply', 'read_thread', 'request_access', 'request_follow_up_review', 'request_preview', 'request_review', 'review_items', 'run_automation', 'send_api_request', 'thread_pull_request', 'thread_status', 'update_review_questions', 'wait_for_thread'];
+    public const array HIDDEN_TOOLS = ['add_repository', 'answer_decision', 'answer_question', 'approve_plan', 'automation_inventory', 'automation_runs', 'close_thread', 'find_threads', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'propose_automation', 'read_thread', 'request_access', 'request_preview', 'request_review', 'run_automation', 'send_api_request', 'thread_pull_request', 'thread_status', 'wait_for_thread'];
 
     public function __construct(
         private readonly YakToolRouter $inner,

@@ -4,8 +4,9 @@ namespace App\Http\Requests\Threads\Reviews;
 
 use App\Http\Requests\Concerns\AuthorizesThreadDriving;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
-class ApplyReviewFixesRequest extends FormRequest
+class ReviewLoopActionRequest extends FormRequest
 {
     use AuthorizesThreadDriving;
 
@@ -13,9 +14,9 @@ class ApplyReviewFixesRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'repo' => ['nullable', 'string', 'max:255'],
-            'findings' => ['required', 'array', 'min:1', 'max:50'],
-            'findings.*' => ['integer'],
+            'repo' => ['required', 'string', 'max:191'],
+            'number' => ['required', 'integer', 'min:1'],
+            'action' => ['required', Rule::in(['fix_all', 'continue', 'review'])],
         ];
     }
 }

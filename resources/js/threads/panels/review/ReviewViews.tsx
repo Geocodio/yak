@@ -1,12 +1,12 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronRight, CircleCheck, Clock, ExternalLink, GitCompareArrows } from 'lucide-react';
+import { ChevronRight, CircleCheck, ExternalLink, GitCompareArrows } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { RichTooltip, TipHint, TipTitle } from '@/components/RichTooltip';
 import { SEVERITY_DOT, clockTime } from '@/components/threads/reviews/reviewWords';
 import type { ReviewFindingDetail, ReviewTabItem, ReviewTabRound } from '@/types/reviews';
 import { ChangeDiff } from './FindingParts';
-import { Sentence, StatusMark } from './ReviewParts';
-import { commitsBetween, readyChecks, roundSentence, statusOf, type ReviewView } from './reviewTab';
+import { Sentence } from './ReviewParts';
+import { commitsBetween, itemView, roundSentence, type ReviewView } from './reviewTab';
 
 function dotOf(item: ReviewTabItem): string {
     return item.source === 'teammate' ? 'bg-info' : item.isQuestion ? 'border-[1.5px] border-info' : item.severity === null ? 'bg-faint' : SEVERITY_DOT[item.severity];
@@ -45,7 +45,7 @@ function roundTitle(round: ReviewTabRound): string {
 }
 
 /** What one round did: when, at which commit, what it found, and its items. */
-export function RoundView({ view, roundKey, back, onSelect }: { view: ReviewView; roundKey: string; back: ReactNode; onSelect: (select: string) => void }) {
+export function RoundView({ view, roundKey, onSelect }: { view: ReviewView; roundKey: string; onSelect: (select: string) => void }) {
     const rounds = view.tab.rounds;
     const index = rounds.findIndex((round) => round.key === roundKey);
     const round = rounds[index];
@@ -59,9 +59,8 @@ export function RoundView({ view, roundKey, back, onSelect }: { view: ReviewView
     const canCompare = before !== undefined && round.kind === 'round' && commitsBetween(view.tab.commits, before, round).length > 0;
 
     return (
-        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-6" data-testid={`review-round-${round.key}`}>
-            {back}
-            <p className="m-0 text-[11.5px] font-semibold tracking-[0.04em] text-muted uppercase">What this round did</p>
+        <div className="px-5 pt-4 pb-6" data-testid={`review-round-${round.key}`}>
+                        <p className="m-0 text-[11.5px] font-semibold tracking-[0.04em] text-muted uppercase">What this round did</p>
             <h3 className="m-0 mt-1 mb-1 text-[15px] leading-[22px] font-semibold text-body">{roundTitle(round)}</h3>
             <p className="m-0 text-[12.5px] text-muted">{[clockTime(round.at), round.sha === null ? null : `at ${round.sha}`, round.verdict].filter(Boolean).join(' · ')}</p>
             <p className="m-0 mt-4 text-[13.5px] leading-5 text-body" data-testid="review-round-sentence">{roundSentence(round)}</p>
@@ -90,7 +89,7 @@ export function RoundView({ view, roundKey, back, onSelect }: { view: ReviewView
 }
 
 /** The pairs of rounds Compare can show: each round with commits pushed since the one before. */
-export function comparePairs(view: ReviewView): { from: ReviewTabRound; to: ReviewTabRound }[] {
+function comparePairs(view: ReviewView): { from: ReviewTabRound; to: ReviewTabRound }[] {
     return view.tab.rounds.flatMap((round, index) => {
         const before = view.tab.rounds[index - 1];
 
@@ -99,7 +98,7 @@ export function comparePairs(view: ReviewView): { from: ReviewTabRound; to: Revi
 }
 
 /** Each commit Yak pushed between two rounds, with the items it settled; then what the later round found new. */
-export function CompareView({ view, from, to, back, findings, onSelect }: { view: ReviewView; from: string; to: string; back: ReactNode; findings: ReviewFindingDetail[] | null; onSelect: (select: string) => void }) {
+export function CompareView({ view, from, to, findings, onSelect }: { view: ReviewView; from: string; to: string; findings: ReviewFindingDetail[] | null; onSelect: (select: string) => void }) {
     const pairs = comparePairs(view);
     const fromRound = view.tab.rounds.find((round) => round.key === from);
     const toRound = view.tab.rounds.find((round) => round.key === to);
@@ -118,9 +117,8 @@ export function CompareView({ view, from, to, back, findings, onSelect }: { view
     const shown = openSha === undefined ? (commits[0]?.sha ?? null) : openSha;
 
     return (
-        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-6" data-testid="review-compare">
-            {back}
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="px-5 pt-4 pb-6" data-testid="review-compare">
+                        <div className="flex flex-wrap items-center gap-2">
                 <h3 className="m-0 text-[15px] leading-[22px] font-semibold text-body">What changed between rounds</h3>
                 <span className="grow" />
                 {pairs.length > 1 && (
@@ -211,52 +209,8 @@ export function CompareView({ view, from, to, back, findings, onSelect }: { view
             </Section>
             {settledWithoutCode.length > 0 && (
                 <Section title="Settled without code" count={settledWithoutCode.length} testId="review-compare-settled">
-                    {settledWithoutCode.map((item) => <ItemRow key={item.key} item={item} onSelect={onSelect} meta={statusOf(item).words} testId={`review-compare-settled-${item.key}`} />)}
+                    {settledWithoutCode.map((item) => <ItemRow key={item.key} item={item} onSelect={onSelect} meta={itemView(item, view.status).word} testId={`review-compare-settled-${item.key}`} />)}
                 </Section>
-            )}
-        </div>
-    );
-}
-
-/** The ready-to-merge list: the LGTM card and four lines, each settled or waiting. */
-export function ReadyView({ view, back, onSelect }: { view: ReviewView; back: ReactNode; onSelect: (select: string) => void }) {
-    const checks = readyChecks(view);
-    const latest = [...view.tab.rounds].reverse().find((round) => round.kind === 'round');
-    const pairs = comparePairs(view);
-    const number = view.review.pullRequest.number;
-
-    return (
-        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-6" data-testid="review-ready">
-            {back}
-            <div className="relative mt-10 flex min-h-14 items-center gap-3 rounded-card border border-hair bg-panel py-3 pr-3 pl-[104px]" data-testid="review-ready-lgtm">
-                <img src="/mascot-lgtm.webp" alt="" width={70} height={91} className="lgtm-mascot pointer-events-none absolute -top-10 left-4 h-[91px] w-auto select-none" draggable={false} />
-                <div className="min-w-0 flex-1">
-                    <p className="m-0 text-[13.5px]">
-                        <strong className="font-semibold text-body">Yak reviewed #{number}</strong>
-                        <span className="font-semibold text-ok"> · {view.review.verdict ?? 'Looks good'}</span>
-                    </p>
-                    {latest !== undefined && <p className="tnum m-0 mt-0.5 text-[12.5px] text-muted">{[`Round ${latest.number}`, latest.sha].filter(Boolean).join(' · ')}</p>}
-                </div>
-                <span aria-hidden className="lgtm-stamp">
-                    <span className="lgtm-stamp-ring">Yak</span>
-                    <span className="lgtm-stamp-word">LGTM</span>
-                    <span className="lgtm-stamp-ring">#{number}</span>
-                </span>
-            </div>
-            <ul className="m-0 mt-6 flex list-none flex-col p-0" data-testid="review-ready-checklist">
-                {checks.map((check) => (
-                    <li key={check.key} className="flex items-center gap-2 border-b border-hair py-2 text-[13px] last:border-b-0" data-testid={`review-ready-check-${check.key}`} data-done={check.isDone}>
-                        {check.isDone ? <StatusMark mark="check" /> : <Clock size={12} aria-hidden className="mx-0.5 text-muted" />}
-                        <span className="text-body">{check.text}</span>
-                        <span className="tnum ml-auto text-[12px] text-muted">{check.aux}</span>
-                    </li>
-                ))}
-            </ul>
-            {pairs.length > 0 && (
-                <button type="button" onClick={() => onSelect(`compare:${pairs[0].from.key}:${pairs[0].to.key}`)} className="mt-4 inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-control border border-hair-strong bg-panel px-3 text-[12.5px] text-body hover:bg-panel-2" data-testid="review-ready-see-changes">
-                    <GitCompareArrows size={12} aria-hidden />
-                    See every fix
-                </button>
             )}
         </div>
     );

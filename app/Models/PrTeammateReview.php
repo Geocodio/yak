@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $pr_url
  * @property int $github_review_id
  * @property string $author_login
+ * @property int|null $author_github_id numeric GitHub id; a row without one starts nothing
+ * @property bool|null $author_permitted the verdict at the last sync, for display only
  * @property string $state approved, changes_requested, commented or dismissed
  * @property string|null $body
  * @property string|null $commit_sha
@@ -33,6 +35,6 @@ class PrTeammateReview extends Model
      */
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime'];
+        return ['submitted_at' => 'datetime', 'author_permitted' => 'boolean'];
     }
 }

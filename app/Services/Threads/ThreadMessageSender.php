@@ -26,6 +26,8 @@ use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PullRequests\OpenPullRequest;
+use App\Services\Threads\Reviews\ReviewFixTurn;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
@@ -285,12 +287,13 @@ class ThreadMessageSender
             $mayRedirect = TurnRequester::mayRedirect($activeTurn, $user);
             $walkthrough = app(WalkthroughTurn::class);
             $isRecording = $walkthrough->isRecording($activeTurn);
+            $isFixTurn = ReviewLoop::isFixTurn($activeTurn);
 
             if ($mayRedirect && $input->intent === null && $input->noteSet === null && $this->answersLiveQuestion($task, $user, $input->text)) {
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
             }
 
-            $waitsForOwnTurn = $isRecording || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text);
+            $waitsForOwnTurn = $isRecording || $isFixTurn || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text);
 
             $message = $this->turns->steer(
                 $thread,
@@ -308,6 +311,11 @@ class ThreadMessageSender
                 // A message sent while the turn is still being prepared is stored with that turn and joins it once it starts.
                 joinsTaskRunId: ! $waitsForOwnTurn && $input->noteSet === null && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true) ? $activeTurn->id : null,
             );
+
+            // A fix turn finishes its item and ends; the message runs next, and the loop goes on after it.
+            if ($isFixTurn) {
+                app(ReviewFixTurn::class)->askToFinish($thread, $activeTurn);
+            }
 
             // The recording gives way to a person: it stops, and the request starts its own turn.
             if ($isRecording) {

@@ -716,6 +716,24 @@
                         "tone": "fail",
                         "mustFix": 2,
                         "activity": "running"
+                    },
+                    "status": {
+                        "key": "reviewing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 5,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 5,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ],
@@ -874,7 +892,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:2",
@@ -906,7 +926,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:3",
@@ -938,7 +960,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:4",
@@ -970,7 +994,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:5",
@@ -1002,7 +1028,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         }
                     ],
                     "rounds": [
@@ -1056,6 +1084,24 @@
                         "state": "passed",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "reviewing",
+                        "tone": "work",
+                        "counts": {
+                            "done": 0,
+                            "total": 5,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 5,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -1070,7 +1116,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1101,7 +1147,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "816f31695c90"
+                        "showKey": "99910ee9f932"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1115,7 +1161,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "830f50e34f7f"
+                        "showKey": "6285f2d54586"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1129,7 +1175,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "befbd0d38636"
+                        "showKey": "64b186a7d83f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

@@ -217,7 +217,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "qui-itaque-voluptatem-quis",
+            "name": "id-iusto-soluta",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -336,7 +336,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
+                "uuid": "2876c69e-e38d-3ec6-bb9c-5085cc92e270",
                 "text": "Rename the filter menu",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -526,10 +526,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 2,
-            "stepCount": 131,
+            "stepCount": 182,
             "attempts": null,
-            "durationSeconds": 1732,
-            "costUsd": 4.5371,
+            "durationSeconds": 1820,
+            "costUsd": 1.5628,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -556,7 +556,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
+            "task0001": "message-2876c69e-e38d-3ec6-bb9c-5085cc92e270"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -565,8 +565,8 @@
             {
                 "runId": "1",
                 "afterSequence": 20,
-                "durationSeconds": 835,
-                "stepCount": 56,
+                "durationSeconds": 872,
+                "stepCount": 66,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -580,8 +580,8 @@
             {
                 "runId": "2",
                 "afterSequence": 25,
-                "durationSeconds": 896,
-                "stepCount": 75,
+                "durationSeconds": 947,
+                "stepCount": 116,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -685,7 +685,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -716,6 +734,24 @@
                         "state": "running",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -730,7 +766,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "c02271f87b7109a6d95b503f20594f38",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
