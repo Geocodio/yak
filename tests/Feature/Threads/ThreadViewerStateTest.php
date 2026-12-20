@@ -15,6 +15,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadRequestStatus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -67,7 +68,7 @@ it('holds the review while Yak still reviews the head commit', function () {
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
 });
 
-it('does not hold the review for a walkthrough that records or renders', function () {
+it('no longer waits for the walkthrough video before it asks for review', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     openPullRequest($thread);
@@ -147,7 +148,7 @@ it('builds the merged list and unthreaded pull requests only for the sidebar', f
         ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
 });
 
-it('shows a recording whose checks still failed as failed, and a finished one as quiet', function () {
+it('shows a recording whose checks still failed as failed, and a recording that hit an error as quiet', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     openPullRequest($thread);
@@ -155,9 +156,27 @@ it('shows a recording whose checks still failed as failed, and a finished one as
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => 'Done']]);
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Record a walkthrough', 'intent' => 'record_walkthrough', 'source' => 'system']);
 
-    expect(rowOf($owner, $thread)['isFailed'])->toBeFalse();
+    $stoppedIds = fn () => ThreadRequestStatus::scope(Thread::query()->withoutGlobalScopes(), ['stopped'])->pluck('id')->all();
+    $run->update(['last_result_event' => ['is_error' => true, 'result' => 'Overloaded']]);
+
+    expect(rowOf($owner, $thread)['isFailed'])->toBeFalse()
+        ->and($stoppedIds())->not->toContain($thread->id)
+        ->and(ThreadRequestStatus::for($thread)['key'])->not->toBe('stopped');
 
     $run->update(['last_result_event' => ['is_error' => true, 'walkthrough_checks_failed' => true, 'result' => 'Visual capture: failed']]);
 
-    expect(rowOf($owner, $thread))->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed']);
+    expect(rowOf($owner, $thread))->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed', 'needsYouDetail' => 'Walkthrough checks still fail'])
+        ->and($stoppedIds())->toContain($thread->id)
+        ->and(ThreadRequestStatus::for($thread)['key'])->toBe('stopped');
+});
+
+it('reads Working with the label Recording walkthrough while a recording turn runs', function () {
+    $owner = User::factory()->create(['github_login' => 'alex']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Record a walkthrough', 'intent' => 'record_walkthrough', 'author_user_id' => $owner->id]);
+
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Recording walkthrough']);
 });

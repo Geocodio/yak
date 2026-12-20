@@ -1,6 +1,9 @@
 import { Button, Menu, cn, toast } from '@geocodio/console-ui';
 import { Check, ChevronDown, Circle, Clock, Link2, Play, Sparkles, TriangleAlert, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useNow } from '@/components/activity/Elapsed';
+import { splitFixedStep } from '@/components/threads/board/boardWords';
+import { STATE_WORD } from '@/components/threads/board/StepList';
 import { openingFragment } from '@/lib/initialFragment';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { retryRender, show } from '@/routes/threads';
@@ -118,24 +121,10 @@ function WalkthroughMedia({ number, video, screenshots, startAt = null, onPause 
     );
 }
 
-const FIXED_SUFFIX = ' (fixed)';
-
-/** Seconds since `startedAt`, ticking once a second. */
-function useElapsedSeconds(startedAt: string | null): number {
-    const [now, setNow] = useState(() => Date.now());
-
-    useEffect(() => {
-        const timer = window.setInterval(() => setNow(Date.now()), 1000);
-
-        return () => window.clearInterval(timer);
-    }, []);
-
-    return startedAt === null ? 0 : Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
-}
-
 /** The row at the end of the thread while Claude checks the feature and records the next version. */
 export function WalkthroughRecordingRow({ number, startedAt, steps }: { number: number; startedAt: string | null; steps: Step[] }) {
-    const elapsed = useElapsedSeconds(startedAt);
+    const now = useNow();
+    const elapsed = startedAt === null ? 0 : Math.max(0, Math.floor((now - Date.parse(startedAt)) / 1000));
 
     return (
         <div className="flex gap-3" data-testid="thread-walkthrough-recording">
@@ -146,14 +135,14 @@ export function WalkthroughRecordingRow({ number, startedAt, steps }: { number: 
                     <div className="flex items-center gap-2">
                         <span className="h-2 w-2 shrink-0 animate-pulse rounded-pill bg-info motion-reduce:animate-none" aria-hidden="true" />
                         <span className="font-medium">Recording walkthrough</span>
-                        <span className="ml-auto text-muted tabular-nums" data-testid="walkthrough-recording-timer">
+                        <span className="ml-auto text-muted tabular-nums" aria-label={`Elapsed ${clock(elapsed)}`} data-testid="walkthrough-recording-timer">
                             {clock(elapsed)}
                         </span>
                     </div>
                     {steps.length > 0 && (
                         <ol className="m-0 mt-2 grid list-none gap-1.5 p-0" data-testid="walkthrough-recording-steps">
                             {steps.map((step, index) => {
-                                const isFixed = step.title.endsWith(FIXED_SUFFIX);
+                                const { title, isFixed } = splitFixedStep(step.title);
 
                                 return (
                                     <li key={`${index}:${step.title}`} className={cn('grid grid-cols-[16px_minmax(0,1fr)] items-start gap-2', step.state === 'pending' ? 'text-muted' : 'text-body')} data-state={step.state} aria-current={step.state === 'active' ? 'step' : undefined}>
@@ -161,8 +150,8 @@ export function WalkthroughRecordingRow({ number, startedAt, steps }: { number: 
                                             {step.state === 'done' ? <Check size={14} className="text-ok" /> : step.state === 'active' ? <span className="h-2 w-2 animate-pulse rounded-pill bg-info motion-reduce:animate-none" /> : <Circle size={12} />}
                                         </span>
                                         <span className="leading-[18px] wrap-break-word">
-                                            <span className="sr-only">{step.state}: </span>
-                                            {isFixed ? step.title.slice(0, -FIXED_SUFFIX.length) : step.title}
+                                            <span className="sr-only">{STATE_WORD[step.state]}: </span>
+                                            {title}
                                             {isFixed && (
                                                 <span className="ml-1.5 inline-flex items-center gap-1 rounded-pill bg-panel px-1.5 text-[11px] text-muted" data-testid="walkthrough-recording-fixed">
                                                     <Wrench size={10} aria-hidden="true" />

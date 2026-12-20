@@ -18,6 +18,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
@@ -34,6 +35,7 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
+use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
@@ -41,6 +43,7 @@ use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -400,6 +403,8 @@ class ThreadList
         // Agents run on after Claude's reply: a thread with one still working shows as running.
         $withAgents = ! ThreadAgent::isEnabled() ? collect() : ThreadAgent::query()->running()->whereIn('thread_id', $threads->pluck('id')->all())->distinct()->pluck('thread_id')->flip();
         $threads->each(fn (Thread $thread) => $thread->setAttribute('has_running_agents', $withAgents->has($thread->id)));
+        $recordingRunIds = ThreadTurnMessage::query()->whereIn('task_run_id', $runs->keys()->all())->where('kind', TurnMessageKind::Prompt)->whereIn('intent', WalkthroughTurn::INTENTS)->pluck('task_run_id')->flip();
+        $threads->each(fn (Thread $thread) => $thread->setAttribute('is_recording_walkthrough', $recordingRunIds->has($thread->getAttribute('latest_run_id'))));
 
         return $runs;
     }
@@ -1081,7 +1086,7 @@ class ThreadList
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
-            'needsYouDetail' => $label === self::FAILED_LABEL ? Str::limit((string) $thread->tasks->last()?->error_log, 200) : null,
+            'needsYouDetail' => $label === self::FAILED_LABEL ? (WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200)) : null,
             'isFailed' => $thread->isOpen() && self::hasFailed($thread, $run),
             'isPausedForUpdate' => $status === ThreadListStatus::Running->value && DeployDrain::holdsEverything(),
             'failureCount' => 1,
@@ -1144,6 +1149,7 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $row['status'] === ThreadListStatus::Running->value,
             'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,

@@ -6,8 +6,8 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Nothing queues this any more: a thread no longer waits for its walkthrough video. The class stays so a job queued by
- * the previous release still loads, and it does nothing.
+ * Queued by the previous release to refresh a thread whose state said it was rendering a walkthrough. The state no
+ * longer depends on the render, so this queues one state pass and the stored state catches up.
  */
 class RecheckWalkthroughRenderJob implements ShouldQueue
 {
@@ -15,5 +15,8 @@ class RecheckWalkthroughRenderJob implements ShouldQueue
 
     public function __construct(public readonly int $threadId) {}
 
-    public function handle(): void {}
+    public function handle(): void
+    {
+        RecordThreadStatesJob::dispatchFor($this->threadId);
+    }
 }

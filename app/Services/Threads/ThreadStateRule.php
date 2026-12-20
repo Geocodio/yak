@@ -28,6 +28,7 @@ use Carbon\CarbonInterface;
  *     needsYouLabel: string|null,
  *     isWorking: bool,
  *     isQueued: bool,
+ *     isRecordingWalkthrough: bool,
  *     isFixingConflicts: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
@@ -118,7 +119,7 @@ class ThreadStateRule
 
         // A run on the thread is about to change the head commit, so reviewing or merging now would be early.
         if ($facts['isWorking'] || $facts['isQueued']) {
-            return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : null];
+            return [ThreadState::Working, $facts['isQueued'] ? 'Queued' : ($facts['isRecordingWalkthrough'] ? 'Recording walkthrough' : null)];
         }
 
         if ($facts['isFixingConflicts']) {
