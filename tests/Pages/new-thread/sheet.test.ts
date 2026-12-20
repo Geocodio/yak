@@ -4,7 +4,7 @@ import { boxOf, phone } from '../phone/helpers.ts';
 /** The saved start screen holds the data that the new-thread dialog asks for. */
 function dialogData(props: Record<string, unknown>): void {
     const { repos, picker, defaultRepo } = savedPage('home/start').props;
-    props.newThread = { repos, picker, defaultRepo };
+    props.newThread = { repos, picker, defaultRepo, lastPicks: null };
 }
 
 test.describe('new thread on a phone', () => {
