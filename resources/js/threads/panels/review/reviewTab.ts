@@ -1,4 +1,4 @@
-import type { ReviewStatus, ReviewStatusKey } from '../../reviewStatus.ts';
+import { isElsewhere, type ReviewStatus, type ReviewStatusKey } from '../../reviewStatus.ts';
 import type { AddressQuestions, AddressStep, PullRequestReview, ReviewTab, ReviewTabCommit, ReviewTabItem, ReviewTabRound, ThreadReviews } from '@/types/reviews';
 
 /**
@@ -28,9 +28,9 @@ export function focusOf(views: ReviewView[]): ReviewView | null {
     return [...views].sort((a, b) => KEY_ORDER.indexOf(a.status.key) - KEY_ORDER.indexOf(b.status.key))[0] ?? null;
 }
 
-/** How many questions, failed fixes and replies wait for the person, over every pull request. */
+/** How many questions, failed fixes and replies wait for the person in this thread, over every pull request. */
 export function needsCount(views: ReviewView[]): number {
-    return views.reduce((sum, { status: { counts, tone } }) => sum + (tone === 'idle' ? 0 : counts.questions + counts.stuck + counts.replies), 0);
+    return views.reduce((sum, { status }) => sum + (status.tone === 'idle' || isElsewhere(status) ? 0 : status.counts.questions + status.counts.stuck + status.counts.replies), 0);
 }
 
 /** The dock tab's badge: how much waits for the person, or a check when every pull request is ready. */
@@ -41,7 +41,7 @@ export function tabBadgeOf(views: ReviewView[]): { kind: 'count'; count: number 
         return { kind: 'count', count };
     }
 
-    if (views.some((view) => view.status.tone === 'you')) {
+    if (views.some((view) => view.status.tone === 'you' && !isElsewhere(view.status))) {
         return { kind: 'alert' };
     }
 
@@ -123,12 +123,15 @@ export type ItemAction = 'fix' | 'dismiss' | 'retry' | 'option' | 'revert' | 'un
 export type LoopAction = 'fix_all' | 'continue' | 'review';
 export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' };
 
-/** The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked. */
+/**
+ * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
+ * The review loop takes presses only from the thread that owns the pull request.
+ */
 export function actionOf({ review, tab, status }: ReviewView, now: number): StatusAction | null {
     const needs = tab.items.filter((item) => itemView(item, status).group === 'needs_you');
     const question = needs.find((item) => item.state === 'decide');
     const select = (label: string, item: ReviewTabItem | undefined): StatusAction | null => (item === undefined ? null : { kind: 'select', label, select: item.key });
-    const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction => ({ kind: 'loop', label, action, isDisabled });
+    const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction | null => (review.isPrimary ? { kind: 'loop', label, action, isDisabled } : null);
 
     switch (status.key) {
         case 'reviewing':

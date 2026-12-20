@@ -180,8 +180,9 @@ class ReviewLoop
             return $rows->first();
         }
 
-        return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null
-            && ($this->reviews->rowFor($row->thread, (int) $row->pull_request_number, $row->repo)['isPrimary'] ?? false)) ?? $rows->first();
+        $ownerId = $this->reviews->ownerRootThreads([$prUrl])[$prUrl] ?? null;
+
+        return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null && ($row->thread->root_thread_id ?? $row->thread->id) === $ownerId) ?? $rows->first();
     }
 
     /**
@@ -317,13 +318,18 @@ class ReviewLoop
 
     /**
      * Whether the loop works on a pull request of the thread, or waits for something that resolves by itself. The
-     * walkthrough recording waits while it does.
+     * walkthrough recording waits while it does. The next step on a pull request another thread owns is not its own.
      */
     public function isActive(Thread $thread): bool
     {
         return ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('pull_request_url')
             ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')->get()
-            ->contains(fn (ThreadRepository $row): bool => in_array($this->nextStep($row)['step'], self::isHeldBacklog($row) ? ['wait'] : ['fix', 'review', 'wait'], true));
+            ->contains(function (ThreadRepository $row) use ($thread): bool {
+                $review = $this->reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
+                $isStartedElsewhere = self::isHeldBacklog($row) || ($review !== null && ! $review['isPrimary']);
+
+                return in_array($this->nextStep($row, $review)['step'], $isStartedElsewhere ? ['wait'] : ['fix', 'review', 'wait'], true);
+            });
     }
 
     /**

@@ -45,13 +45,38 @@ final class ReviewStatusData
         'person' => 'Stopped by a person',
     ];
 
+    /** The reason in a thread that holds the pull request while another one works on it; `reviewStatus.ts` reads it. */
+    private const ELSEWHERE = 'In another thread';
+
     private const SETTLED = ['fixed', 'handled', 'skipped', 'wont_fix', 'held'];
 
     /**
+     * A pull request has one status, also when several threads hold it: that of the thread the review loop works in.
+     *
      * @param  ReviewRow|null  $review  the row of the pull request when the caller has it already
      * @return ReviewStatus
      */
     public static function for(ThreadRepository $row, ?array $review = null): array
+    {
+        $owner = $row->pull_request_state === 'open' ? app(ReviewLoop::class)->rowOf((string) $row->pull_request_url) : null;
+
+        if ($owner !== null && $owner->id !== $row->id) {
+            $status = self::ofRow($owner);
+
+            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread.
+            $roots = Thread::query()->withoutGlobalScopes()->whereIn('id', [$owner->thread_id, $row->thread_id])->get()->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id)->unique();
+
+            return in_array($status['tone'], ['work', 'you'], true) && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
+        }
+
+        return self::ofRow($row, $review);
+    }
+
+    /**
+     * @param  ReviewRow|null  $review
+     * @return ReviewStatus
+     */
+    private static function ofRow(ThreadRepository $row, ?array $review = null): array
     {
         $review ??= app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;
         if ($row->pull_request_state === 'merged' || $row->pull_request_state === 'closed') {

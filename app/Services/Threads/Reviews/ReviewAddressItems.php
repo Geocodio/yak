@@ -67,6 +67,19 @@ class ReviewAddressItems
     }
 
     /**
+     * What teammates left open on the given pull requests, also on one that another thread owns: for a page to show.
+     *
+     * @param  list<ReviewRow>  $rows
+     * @return list<ReviewItem>
+     */
+    public function openTeammateItems(Thread $thread, array $rows): array
+    {
+        $items = array_merge(...array_map(fn (array $row): array => $this->forPullRequest($thread, $row, false), $rows));
+
+        return array_values(array_filter($items, fn (array $item): bool => $item['source'] === 'teammate'));
+    }
+
+    /**
      * How many items an Address button would take on, per pull request URL.
      *
      * @return array<string, int>
