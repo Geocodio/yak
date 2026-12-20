@@ -246,6 +246,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         const observer = new ResizeObserver(() => {
             const hasFooterGrown = (footerElement?.offsetHeight ?? 0) > footerHeight;
             const hasGrown = inner.offsetHeight > height || hasFooterGrown;
+            // Content held back while its history loaded shows all at once: it opens at the bottom, without an ease down through it.
+            const isFirstShown = height === 0 && inner.offsetHeight > 0;
             height = inner.offsetHeight;
             footerHeight = footerElement?.offsetHeight ?? 0;
             pinnedHeight = box.scrollHeight;
@@ -256,6 +258,14 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                     isDetached = false;
                     setHasNew(false);
                 }
+
+                return;
+            }
+
+            if (isFirstShown && isAtBottom.current) {
+                stopFollow();
+                toBottom();
+                lastScrollTop = box.scrollTop;
 
                 return;
             }
