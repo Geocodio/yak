@@ -3,6 +3,7 @@ import { Button, Textarea, cn } from '@geocodio/console-ui';
 import { ExternalLink } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { FindingRating } from '@/components/prReviews/FindingRating';
+import { Prose } from '@/components/Prose';
 import { emptyAnswer } from '@/components/tasks/questions/answers';
 import { QuestionBody } from '@/components/tasks/questions/QuestionBody';
 import { post as postReply, update as updateReply } from '@/routes/threads/review-items/reply';
@@ -140,6 +141,7 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, re
                 <h3 className="m-0 mt-2 mb-0 text-[15px] leading-[22px] font-semibold tracking-[-0.003em] text-body" data-testid="review-detail-sentence">
                     <Sentence text={item.sentence} />
                 </h3>
+                {finding !== null && finding.restHtml !== '' && <div className="mt-2" data-testid="review-detail-body"><Prose html={finding.restHtml} className="text-[13px]" /></div>}
                 {loadError}
                 {item.answer !== null && (
                     <p className="m-0 mt-2 text-[13px] leading-5 text-body" data-testid="review-detail-answer">
