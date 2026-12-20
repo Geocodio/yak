@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionsOffReason;
 use App\Enums\ThreadSource;
 use App\Jobs\Connections\CallConnectionJob;
+use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -12,13 +13,20 @@ use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\AuthProxyPlaceholders;
+use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
+use App\Services\Threads\RunnerDelivery;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -38,7 +46,10 @@ function publicGateGrant(User $user, string $access = 'write'): void
 
 function publicGateThread(array $attributes = []): Thread
 {
-    return Thread::factory()->private(test()->dana)->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Dashboard, ...$attributes]);
+    $thread = Thread::factory()->private(test()->dana)->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Dashboard, ...$attributes]);
+    publicGateTurn($thread, 'thread', test()->dana);
+
+    return $thread;
 }
 
 it('keeps connections on when a person started the thread, every participant can write and the turn is from a person', function (): void {
@@ -96,11 +107,13 @@ it('has no reason for a thread without public-repo limits', function (): void {
     expect(app(PublicRepoConnectionGate::class)->offReason($thread))->toBeNull();
 });
 
-function publicGateTurn(Thread $thread, string $source): void
+/** Adds a message to the thread's current turn, or starts a new turn when `$startsTurn`. */
+function publicGateTurn(Thread $thread, string $source, ?User $author = null, bool $startsTurn = true): void
 {
-    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
-    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'started_at' => now()]);
-    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => $source, 'author_user_id' => null]);
+    $run = $startsTurn || $thread->runs()->doesntExist()
+        ? TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo])->id, 'thread_id' => $thread->id, 'started_at' => now()])
+        : $thread->runs()->latest('id')->first();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => $source, 'author_user_id' => $author?->id]);
 }
 
 it('turns connections off for a turn that an automation started', function (): void {
@@ -144,11 +157,77 @@ it('has the call job refuse only when the gate is closed at call time', function
 
 it('says connections are on in the prompt only while the gate is open', function (): void {
     $thread = publicGateThread();
-    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
-
     expect(YakPromptBuilder::refreshThreadSystemPrompt($thread))->toContain('Connections stay on for this turn');
 
     publicGateTurn($thread, 'automation');
 
     expect(YakPromptBuilder::refreshThreadSystemPrompt($thread->fresh()))->not->toContain('Connections stay on')->toContain('connections, other threads');
 });
+
+it('fails closed for a turn with no message and for a repository that cannot be found', function (): void {
+    $nobody = Thread::factory()->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Dashboard, 'owner_user_id' => null]);
+    $nobody->forceFill(['has_public_repo_limits' => true])->save();
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($nobody)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+
+    $thread = publicGateThread();
+    $this->repository->update(['slug' => 'acme/renamed']);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::PersonWithoutWriteAccess);
+});
+
+it('is not a person turn without a Yak author or with a source outside the list', function (?string $source, bool $hasAuthor): void {
+    $thread = publicGateThread();
+    publicGateTurn($thread, $source ?? 'thread', $hasAuthor ? test()->dana : null, startsTurn: false);
+
+    if ($source === null) {
+        ThreadTurnMessage::query()->latest('id')->first()->update(['source' => null]);
+    }
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+})->with(['no author' => ['thread', false], 'slack' => ['slack', true], 'unknown' => ['whatever', true], 'null source' => [null, true]]);
+
+it('asks for the write access of the person who sent the turn', function (): void {
+    $thread = publicGateThread();
+    publicGateTurn($thread, 'thread', $this->sam, startsTurn: false);
+
+    $off = app(PublicRepoConnectionGate::class)->offReason($thread);
+
+    expect($off['text'])->toBe('Sam joined without write access');
+
+    publicGateGrant($this->sam);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread))->toBeNull();
+});
+
+it('closes the turn when a non-person message is steered into it, and does not open a closed one', function (): void {
+    $thread = publicGateThread();
+    publicGateTurn($thread, 'automation', null, startsTurn: false);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+
+    $closed = publicGateThread();
+    publicGateTurn($closed, 'sentry', null);
+    publicGateTurn($closed, 'thread', test()->dana, startsTurn: false);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($closed)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+});
+
+it('sends the gated connections in the start_runner payload and never an MCP config path', function (bool $isOpen): void {
+    $thread = publicGateThread(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running']);
+
+    if (! $isOpen) {
+        publicGateTurn($thread, 'automation');
+    }
+
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $placeholders = Mockery::mock(AuthProxyPlaceholders::class);
+    $placeholders->shouldReceive('issue')->andReturn('yakph');
+    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, app(ClaudeModelCatalog::class), app(RunnerDelivery::class)))
+        ->startRunner($thread, ClaudeAccount::factory()->create(), null, 'x');
+
+    $start = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start'];
+
+    expect($start['mcpConfigPath'])->toBeNull()
+        ->and(count($start['connections']))->toBe($isOpen ? 1 : 0);
+})->with([true, false]);

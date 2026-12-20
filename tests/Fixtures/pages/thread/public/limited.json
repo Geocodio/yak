@@ -315,7 +315,9 @@
                 "Acme Tracker"
             ],
             "hasHiddenConnections": false,
-            "connectionsOff": null
+            "connectionsOff": {
+                "text": "Turn started by Yak"
+            }
         },
         "isLegacy": false,
         "legacyAnswers": [],

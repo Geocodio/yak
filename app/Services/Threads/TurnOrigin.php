@@ -2,37 +2,45 @@
 
 namespace App\Services\Threads;
 
-use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Models\User;
 use Illuminate\Support\Str;
 
 /**
- * Who started the thread's latest turn: a person typing, or something that started it on nobody's behalf.
+ * Who sent the messages of the thread's current turn. The turn is from a person only when it has messages and every one
+ * has a Yak user as author and a source that means somebody typed or clicked in Yak. Anything else, a missing author or an
+ * unknown source included, is not a person.
  */
 final class TurnOrigin
 {
+    /** The sources of text that a person typed or clicked in Yak. */
+    public const array PERSON_SOURCES = ['thread', 'dashboard', 'cli', 'teleport', 'app'];
+
     private const array REVIEW_SOURCES = ['github', 'github_review', 'repository_research', 'preview_repair'];
 
-    private const array NON_PERSON_SOURCES = ['sentry', 'automation', 'system', 'ci', 'ci-failure', 'flaky-test', 'stack', ...self::REVIEW_SOURCES];
-
-    private function __construct(private readonly string $source, private readonly bool $hasPersonAuthor) {}
+    /** @param list<int> $authorIds the Yak users who wrote the messages of the turn */
+    private function __construct(private readonly bool $isPerson, private readonly string $source, private readonly array $authorIds) {}
 
     public static function for(Thread $thread): self
     {
-        $message = ThreadTurnMessage::query()
-            ->whereIn('task_run_id', $thread->runs()->select('id'))
-            ->latest('id')
-            ->first(['source', 'author_user_id']);
+        $runId = $thread->runs()->latest('id')->value('id');
+        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->get(['source', 'author_user_id']);
+        $existing = User::query()->whereIn('id', $messages->pluck('author_user_id')->filter())->pluck('id')->all();
+        $offender = $messages->first(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
 
-        $source = $message->source ?? $thread->source->value;
-
-        return new self($source, $message?->author_user_id !== null && ! in_array($source, PendingSteeringMessage::INTERNAL_SOURCES, true));
+        return new self($messages->isNotEmpty() && $offender === null, (string) ($offender->source ?? ''), array_values($existing));
     }
 
     public function isPerson(): bool
     {
-        return $this->hasPersonAuthor || ! in_array($this->source, self::NON_PERSON_SOURCES, true);
+        return $this->isPerson;
+    }
+
+    /** @return list<int> */
+    public function authorIds(): array
+    {
+        return $this->authorIds;
     }
 
     public function label(): string

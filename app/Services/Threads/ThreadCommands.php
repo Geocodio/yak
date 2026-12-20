@@ -90,7 +90,8 @@ class ThreadCommands
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
-                'connections' => $thread->hasPublicRepoLimits() ? [] : $connections,
+                // Already gated: a public-repo thread gets connections only while its turn meets the three conditions.
+                'connections' => $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $this->settingSourcesFor($thread),
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),

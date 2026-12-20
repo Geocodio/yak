@@ -42,9 +42,14 @@ class PublicRepoConnectionGate
         }
 
         $repository = Repository::query()->where('slug', $thread->repo)->first();
+        $people = $this->people($thread, $origin->authorIds());
 
-        foreach ($this->people($thread) as $person) {
-            if ($repository === null || ! $this->hasWrite($repository, $person, $mayAskGitHub)) {
+        if ($repository === null || $people === []) {
+            return $this->off(ConnectionsOffReason::PersonWithoutWriteAccess, Str::before($people[0]->name ?? 'Yak', ' '));
+        }
+
+        foreach ($people as $person) {
+            if (! $this->hasWrite($repository, $person, $mayAskGitHub)) {
                 return $this->off(ConnectionsOffReason::PersonWithoutWriteAccess, Str::before($person->name, ' '));
             }
         }
@@ -61,21 +66,28 @@ class PublicRepoConnectionGate
             return;
         }
 
-        foreach ($this->people($thread) as $person) {
+        foreach ($this->people($thread, TurnOrigin::for($thread)->authorIds()) as $person) {
             if (! GitHubWriteAccess::isCachedWrite($repository, $person)) {
                 app(GitHubWriteAccess::class)->forPage($repository, $person, RemoteAudience::forThread($thread));
             }
         }
     }
 
-    /** @return list<User> the owner first, then everybody who acted in the thread */
-    private function people(Thread $thread): array
+    /**
+     * @param  list<int>  $authorIds  who wrote the messages of the turn
+     * @return list<User> the owner first, then everybody who acted in the thread, then the authors of the turn
+     */
+    private function people(Thread $thread, array $authorIds): array
     {
         $owner = $thread->rootThread()->owner;
         $people = $owner === null ? [] : [$owner->id => $owner];
 
         foreach ($thread->participants()->with('user')->get() as $participant) {
             $people[$participant->user_id] ??= $participant->user;
+        }
+
+        foreach (User::query()->whereIn('id', $authorIds)->get() as $author) {
+            $people[$author->id] ??= $author;
         }
 
         return array_values(array_filter($people));

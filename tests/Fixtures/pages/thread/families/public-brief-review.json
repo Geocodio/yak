@@ -387,7 +387,10 @@
         "publicRepoLimits": {
             "repo": "acme/cli",
             "activeConnections": [],
-            "hasHiddenConnections": false
+            "hasHiddenConnections": false,
+            "connectionsOff": {
+                "text": "Turn started by Yak"
+            }
         },
         "isLegacy": false,
         "legacyAnswers": [],

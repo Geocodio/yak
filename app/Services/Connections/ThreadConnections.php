@@ -3,6 +3,7 @@
 namespace App\Services\Connections;
 
 use App\Enums\ConnectionAccess as Access;
+use App\Enums\ConnectionsOffReason;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
@@ -60,10 +61,20 @@ class ThreadConnections
         return hash('sha256', (string) json_encode($tools));
     }
 
-    /** Runs where the runner starts or a turn dispatches, never in a request, so it may ask GitHub for a person's access. */
+    /**
+     * A turn may start in a request, so a person's access is read from the cache alone. An access that is not cached is
+     * asked for in the background and counts as none until it lands; the next turn sees the answer.
+     */
     private function isOff(Thread $thread): bool
     {
-        return app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true) !== null;
+        $gate = app(PublicRepoConnectionGate::class);
+        $off = $gate->offReason($thread);
+
+        if ($off !== null && $off['reason'] === ConnectionsOffReason::PersonWithoutWriteAccess) {
+            $gate->warm($thread);
+        }
+
+        return $off !== null;
     }
 
     /**
