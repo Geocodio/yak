@@ -143,6 +143,19 @@ class WalkthroughTurn
     }
 
     /**
+     * The intent of the recording turn, or null for any other turn. A question that turn asks keeps it, so a late answer
+     * continues the recording.
+     */
+    public function recordingIntent(?TaskRun $run): ?string
+    {
+        return $run === null ? null : ThreadTurnMessage::query()
+            ->where('task_run_id', $run->id)
+            ->where('kind', TurnMessageKind::Prompt)
+            ->whereIn('intent', self::INTENTS)
+            ->value('intent');
+    }
+
+    /**
      * A person's message is waiting while the recording runs: the recording stops, the queue keeps running and the
      * message starts its own turn.
      */

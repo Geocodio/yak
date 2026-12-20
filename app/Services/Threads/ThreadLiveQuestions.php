@@ -22,6 +22,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\ThreadBuilder;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\QuestionAttachments;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -95,6 +96,7 @@ class ThreadLiveQuestions
             'live' => true,
             'runner_question_id' => $runnerId,
             'tool_use_id' => is_string($line['toolUseId'] ?? null) ? $line['toolUseId'] : null,
+            'recording_intent' => app(WalkthroughTurn::class)->recordingIntent($run),
         ]);
         // Claude is blocked on the person, so the task reads as awaiting an answer: needs-you lists, counts and the status line follow.
         if ($task->status === TaskStatus::Running) {
@@ -324,6 +326,8 @@ class ThreadLiveQuestions
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
         $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        // A late answer to a recording's question carries the recording on, so that turn counts as a recording.
+        $row->update(['intent' => $answered['recording_intent'] ?? null]);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
 

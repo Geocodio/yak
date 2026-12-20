@@ -224,6 +224,7 @@ class ThreadTurns
                 $speaker = TurnSpeaker::forRequest($request);
                 $model = $request->model;
                 $effort = $request->effort;
+                $intent ??= $request->intent;
                 $shownText = '';
             }
 
