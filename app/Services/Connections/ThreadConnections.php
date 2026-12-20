@@ -6,12 +6,13 @@ use App\Enums\ConnectionAccess as Access;
 use App\Jobs\Connections\CheckConnectionJob;
 use App\Models\Connection;
 use App\Models\Thread;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none.
+ * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while {@see PublicRepoConnectionGate} says off.
  */
 class ThreadConnections
 {
@@ -24,7 +25,7 @@ class ThreadConnections
      */
     public function startLine(Thread $thread): array
     {
-        if ($thread->hasPublicRepoLimits()) {
+        if ($this->isOff($thread)) {
             return [];
         }
 
@@ -59,12 +60,18 @@ class ThreadConnections
         return hash('sha256', (string) json_encode($tools));
     }
 
+    /** Runs where the runner starts or a turn dispatches, never in a request, so it may ask GitHub for a person's access. */
+    private function isOff(Thread $thread): bool
+    {
+        return app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true) !== null;
+    }
+
     /**
      * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
      */
     private function offered(Thread $thread): array
     {
-        if ($thread->hasPublicRepoLimits()) {
+        if ($this->isOff($thread)) {
             return [];
         }
 

@@ -51,7 +51,7 @@ it('saves a thread in a public repo with a limit card, ready for its pull reques
     $publisher->append($this->thread->id, 'entry', ['role' => 'assistant', 'messageId' => 'm1', 'blocks' => [['type' => 'text', 'text' => 'I found the command. I need the details from the ticket first.']]]);
     app(LimitCardPublisher::class)->publish($this->thread, 'Tracker', 'ENG-123');
 
-    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false]));
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Errors', 'Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => null]));
     SavedPage::thread('thread/public/limited', $this->thread);
 });
 

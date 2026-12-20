@@ -314,7 +314,8 @@
                 "Acme Errors",
                 "Acme Tracker"
             ],
-            "hasHiddenConnections": false
+            "hasHiddenConnections": false,
+            "connectionsOff": null
         },
         "isLegacy": false,
         "legacyAnswers": [],

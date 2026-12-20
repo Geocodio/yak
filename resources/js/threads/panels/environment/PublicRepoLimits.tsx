@@ -2,7 +2,7 @@ import { Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** Mirrors PublicRepoLimitsData. */
-export type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean };
+export type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string } | null };
 
 function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: string; children: ReactNode }) {
     const Icon = isAllowed ? Check : X;

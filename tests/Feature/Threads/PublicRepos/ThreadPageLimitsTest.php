@@ -23,7 +23,7 @@ it('sends the limits of a thread that works in a public repo', function (): void
     $thread = limitedPageThread('acme/cli');
 
     $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Tracker'], 'hasHiddenConnections' => false]));
+        ->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => null]));
 });
 
 it('leaves the key out for a thread on a private repo', function (): void {

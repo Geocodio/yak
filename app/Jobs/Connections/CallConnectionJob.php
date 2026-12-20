@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionCaller;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolAnswers;
@@ -66,7 +67,7 @@ class CallConnectionJob implements ShouldQueue
                 return;
             }
 
-            if ($thread->refresh()->hasPublicRepoLimits()) {
+            if (app(PublicRepoConnectionGate::class)->offReason($thread->refresh(), mayAskGitHub: true) !== null) {
                 $answers->answer($thread, $this->callId, new YakToolResult(true, 'This thread works in a public repo, so connection_call is off. Ask the person for what you need with request_details.'));
 
                 return;

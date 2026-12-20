@@ -77,7 +77,7 @@ it('marks a research sub-thread listed on its own with the flag of its parent', 
 });
 
 it('tells a limited agent that it cannot change workflow files', function (): void {
-    $text = view('prompts.partials.public-repo', ['repo' => 'acme/open'])->render();
+    $text = view('prompts.partials.public-repo', ['repo' => 'acme/open', 'connectionsOn' => false])->render();
 
     expect($text)->toContain('.github/workflows')->toContain('name the change in your answer');
 });

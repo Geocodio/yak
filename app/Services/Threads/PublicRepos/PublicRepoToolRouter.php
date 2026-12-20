@@ -35,7 +35,10 @@ class PublicRepoToolRouter implements YakToolRouter
             return $this->inner->handle($thread, $call);
         }
 
-        if (! in_array($call->tool, self::ALLOWED_TOOLS, true)) {
+        // The call job checks the gate again, so a turn that closes it after this check still gets the refusal.
+        $isOpenConnectionCall = $call->tool === 'connection_call' && app(PublicRepoConnectionGate::class)->offReason($thread) === null;
+
+        if (! $isOpenConnectionCall && ! in_array($call->tool, self::ALLOWED_TOOLS, true)) {
             return new YakToolResult(true, "This thread works in a public repo, so {$call->tool} is off. Ask the person for what you need with request_details.");
         }
 
