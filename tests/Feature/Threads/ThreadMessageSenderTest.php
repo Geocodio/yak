@@ -11,6 +11,7 @@ use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -269,3 +270,18 @@ it('keeps the questions of an answer on its message, on an idle thread and in a 
     expect($result->status)->toBe('sent')
         ->and(ThreadTurnMessage::where('uuid', $result->uuid)->sole()->answered_questions)->toBe($card);
 })->with(['idle' => false, 'running' => true]);
+
+it('closes every open held step as replied when a person types a message, and not for a hold answer intent', function () {
+    [$thread, $user] = runningThreadForSender();
+    $first = StepHold::factory()->create(['thread_id' => $thread->id]);
+    $second = StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    app(ThreadMessageSender::class)->send($thread, $user, senderInput('Skip it', MessageDelivery::AfterTurn, null, 'held_step'));
+    expect($first->refresh()->answer)->toBeNull();
+
+    app(ThreadMessageSender::class)->send($thread, $user, senderInput('Skip it', MessageDelivery::AfterTurn, null));
+
+    expect($first->refresh()->answer?->value)->toBe('replied')
+        ->and($second->refresh()->answer?->value)->toBe('replied')
+        ->and($second->answered_by_user_id)->toBe($user->id);
+});

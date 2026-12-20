@@ -16,6 +16,8 @@ import repositoryAnswer from './repository-answer'
 import continueWork from './continue-work'
 import ci from './ci'
 import clarificationAnswers from './clarification-answers'
+import holds from './holds'
+import allowances from './allowances'
 import coOwner from './co-owner'
 import queuedMessages from './queued-messages'
 import queue from './queue'
@@ -1568,7 +1570,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:803
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1582,7 +1584,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:803
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1608,7 +1610,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:803
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1617,7 +1619,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:799
+* @see routes/web.php:803
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1652,6 +1654,8 @@ const threads = {
     requestReview: Object.assign(requestReview, requestReview),
     retryRender: Object.assign(retryRender, retryRender),
     clarificationAnswers: Object.assign(clarificationAnswers, clarificationAnswers),
+    holds: Object.assign(holds, holds),
+    allowances: Object.assign(allowances, allowances),
     coOwner: Object.assign(coOwner, coOwner),
     queuedMessages: Object.assign(queuedMessages, queuedMessages),
     queue: Object.assign(queue, queue),

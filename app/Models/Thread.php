@@ -654,6 +654,14 @@ class Thread extends Model
     }
 
     /**
+     * @return HasMany<StepHold, $this>
+     */
+    public function holds(): HasMany
+    {
+        return $this->hasMany(StepHold::class);
+    }
+
+    /**
      * @return HasMany<ThreadComment, $this>
      */
     public function comments(): HasMany

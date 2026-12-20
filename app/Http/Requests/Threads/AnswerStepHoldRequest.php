@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Requests\Threads;
+
+use App\Enums\StepHoldAnswer;
+use App\Models\StepHold;
+use App\Models\Thread;
+use App\Services\Threads\Holds\HoldAnswerers;
+use Closure;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
+
+class AnswerStepHoldRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $thread = $this->route('thread');
+        $hold = $this->route('hold');
+
+        abort_unless($thread instanceof Thread && $hold instanceof StepHold && $hold->thread_id === $thread->id && Gate::allows('view', $thread), 404);
+
+        return HoldAnswerers::canAnswer($thread, $this->user() ?? abort(401));
+    }
+
+    /** @return array<string, array<int, mixed>> */
+    public function rules(): array
+    {
+        return [
+            'answer' => ['required', Rule::in([StepHoldAnswer::AllowOnce->value, StepHoldAnswer::AllowSimilar->value, StepHoldAnswer::DontAllow->value])],
+            'scope' => ['required_if:answer,allow_similar', 'nullable', 'string', 'max:200', 'not_regex:/[\r\n]/'],
+        ];
+    }
+
+    /** @return list<Closure(Validator): void> */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            $hold = $this->route('hold');
+            $kind = $hold instanceof StepHold ? $hold->kind : null;
+
+            if ($kind !== null && ! $kind->canBeAnswered()) {
+                $validator->errors()->add('answer', 'This step cannot be answered.');
+            } elseif ($kind !== null && $this->input('answer') === StepHoldAnswer::AllowSimilar->value && ! $kind->allowsSimilar()) {
+                $validator->errors()->add('answer', 'Similar steps cannot be allowed here.');
+            }
+        }];
+    }
+
+    public function answer(): StepHoldAnswer
+    {
+        return StepHoldAnswer::from((string) $this->validated('answer'));
+    }
+
+    public function scope(): ?string
+    {
+        $scope = $this->validated('scope');
+
+        return is_string($scope) ? trim($scope) : null;
+    }
+}

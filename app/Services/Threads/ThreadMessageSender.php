@@ -6,6 +6,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\MessageDelivery;
 use App\Enums\SteeringMode;
+use App\Enums\StepHoldAnswer;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
@@ -24,6 +25,7 @@ use App\Services\FollowUpTaskFactory;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\OpenQuestions\ThreadOpenQuestions;
 use App\Services\Threads\PullRequests\OpenPullRequest;
 use App\Services\Threads\Reviews\ReviewFixTurn;
@@ -41,6 +43,8 @@ use Throwable;
  */
 class ThreadMessageSender
 {
+    private const HOLD_ANSWER_INTENTS = ['held_step', 'allowed_list'];
+
     private const DEVICE_SENTENCE = 'Your computer is working on this thread. Hand it back to Yak before sending a message.';
 
     private const CANNOT_SEND_SENTENCE = 'You cannot send messages to this thread.';
@@ -76,6 +80,11 @@ class ThreadMessageSender
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
         $result = $this->sendOnce($thread, $user, $input);
+
+        // Typing a reply answers every open held step; the answer buttons close them themselves.
+        if (! in_array($input->intent, self::HOLD_ANSWER_INTENTS, true)) {
+            app(StepHolds::class)->closeAll($thread, StepHoldAnswer::Replied, $user, $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'));
+        }
 
         if ($input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
             ThreadDraft::forget($user, $thread);
@@ -236,7 +245,7 @@ class ThreadMessageSender
                 return new ThreadMessageResult('sent', null, ClearCommand::apply($thread, $task)->public_id);
             }
 
-            if ($input->intent !== null && $isRunning) {
+            if ($input->intent !== null && $isRunning && ! in_array($input->intent, self::HOLD_ANSWER_INTENTS, true)) {
                 throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'Yak is already working on this thread.');
             }
 
