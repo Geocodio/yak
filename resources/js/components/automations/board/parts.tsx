@@ -13,7 +13,7 @@ const TONES: Record<Tone, string> = {
     fail: 'bg-fail-soft text-fail',
 };
 
-export const ICONS: Record<IconName, ComponentType<{ size?: number; 'aria-hidden'?: boolean | 'true' }>> = {
+export const ICONS: Record<IconName, ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean | 'true' }>> = {
     clock: Clock,
     branch: GitBranch,
     gauge: Gauge,

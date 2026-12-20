@@ -21,7 +21,11 @@ export function NeedsYouStrip({ automation, needs, runs }: Props) {
     }
 
     return (
-        <section id="needs-you" aria-label="Needs you" className="ab-rise scroll-mt-16 border-b border-hair bg-accent-soft/40 px-4 py-3" data-testid="needs-you">
+        <section id="needs-you" aria-labelledby="needs-you-heading" className="ab-rise scroll-mt-16 border-b border-hair bg-accent-soft/40 px-4 py-3" data-testid="needs-you">
+            <h2 id="needs-you-heading" className="mb-2 flex items-baseline gap-2 text-[13px] font-semibold">
+                Waiting for you
+                <span className="font-normal text-faint" data-testid="needs-you-summary">{needs.summary}</span>
+            </h2>
             <div className="divide-y divide-hair">
                 {needs.questions.map((run) => (
                     <div key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 first:pt-0 last:pb-0" data-testid="need-question">
@@ -52,7 +56,7 @@ function DraftNeed({ automationId, draft, canAct }: { automationId: string; draf
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <GitPullRequest size={15} aria-hidden className="shrink-0 text-accent-text" />
                 <div className="min-w-0 flex-1 basis-64">
-                    <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold"><Chip tone="brand">{draft.kind === 'research' ? 'Research' : 'Fix'}</Chip>{draft.title}</div>
+                    <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold"><Chip tone="brand">{draft.kind === 'research' ? 'Draft research' : 'Draft fix'}</Chip>{draft.title}</div>
                     {draft.why !== null && <div className="mt-0.5 text-[12.5px] text-muted">{draft.why}</div>}
                     <div className="text-[11.5px] text-faint">Waits until {new Date(draft.expiresAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, then it is dropped.</div>
                 </div>
@@ -87,7 +91,7 @@ function SuggestionNeed({ automationId, suggestion, canAct, runs }: { automation
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Lightbulb size={15} aria-hidden className="shrink-0 text-accent-text" />
                 <div className="min-w-0 flex-1 basis-64">
-                    <div className="text-[13px] font-semibold">{suggestionLine(suggestion.setting, suggestion.from, suggestion.to)}</div>
+                    <div className="flex flex-wrap items-center gap-2 text-[13px] font-semibold"><Chip tone="ok">Suggestion</Chip>{suggestionLine(suggestion.setting, suggestion.from, suggestion.to)}</div>
                     <div className="mt-0.5 text-[12.5px] text-muted">{suggestion.why}</div>
                     {suggestion.evidence !== null && <div className="text-[11.5px] text-faint">{suggestion.evidence}</div>}
                     {run !== undefined && <div className="text-[11.5px] text-faint">Suggested by the run of {new Date(run.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Accepting it saves a new version in your name.</div>}

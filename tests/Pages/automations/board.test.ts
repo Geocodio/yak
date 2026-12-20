@@ -5,10 +5,11 @@ test.describe('the board', () => {
         await yak.open('automation-board/fortnight');
 
         await expect(page.getByTestId('automation-board')).toBeVisible();
-        for (const box of ['when', 'where', 'prompt', 'mem', 'threads', 'tell', 'never']) {
+        for (const box of ['when', 'where', 'prompt', 'mem', 'threads', 'tell']) {
             await expect(page.getByTestId(`box-${box}`)).toBeVisible();
         }
         await expect(page.getByTestId('box-gate')).toBeVisible();
+        await expect(page.getByTestId('board-never')).toHaveText('No automation merges, deploys, releases, deletes data or spends money.');
         await expect(page.getByTestId('figures')).toBeVisible();
         await expect(page.getByTestId('chart')).toBeVisible();
         await expect(page.getByTestId('versions-button')).toBeVisible();
@@ -111,7 +112,10 @@ test.describe('what needs a person', () => {
         await yak.open('automation-board/fortnight');
         yak.answer('POST', /^\/automations\/[^/]+\/drafts\/[^/]+\/start$/, () => undefined);
 
+        await expect(page.getByRole('heading', { name: /Waiting for you/ })).toBeVisible();
+        await expect(page.getByTestId('needs-you-summary')).toHaveText('1 draft, 1 suggestion');
         await expect(page.getByTestId('need-draft')).toHaveCount(1);
+        await expect(page.getByTestId('need-draft')).toContainText('Draft fix');
         await page.getByTestId('draft-start').click();
 
         await yak.waitForSent('POST', /\/drafts\/[^/]+\/start$/);
@@ -134,6 +138,7 @@ test.describe('what needs a person', () => {
         yak.answer('POST', /\/suggestions\/[^/]+\/accept$/, () => undefined);
 
         await expect(page.getByTestId('need-suggestion')).toContainText('It stopped three times at the limit this week.');
+        await expect(page.getByTestId('need-suggestion')).toContainText('Suggestion');
         await page.getByTestId('suggestion-accept').click();
 
         await yak.waitForSent('POST', /\/suggestions\/[^/]+\/accept$/);

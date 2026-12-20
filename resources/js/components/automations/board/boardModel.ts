@@ -13,7 +13,7 @@ export type Chip = { label: string; tone: Tone };
 export type BoxSpec = {
     id: BoxId;
     column: 'in' | 'mid' | 'out';
-    kind: 'input' | 'gate' | 'prompt' | 'memory' | 'output' | 'never';
+    kind: 'input' | 'gate' | 'prompt' | 'memory' | 'output';
     icon: IconName;
     title: string;
     body: string;
@@ -142,7 +142,7 @@ export function buildBoxes(card: BoardCard, guardrails: BoardGuardrails, counts:
     }
 
     if (hasGate) {
-        boxes.push({ id: 'gate', column: 'mid', kind: 'gate', icon: 'filter', title: 'Check first, in code', body: 'Only go on when the check finds something to do', sub: counts === undefined ? null : counts.stopped === 0 ? 'Has not stopped a run yet' : `Stopped ${plural(counts.stopped, 'run')} before they cost anything`, inspector: 'gate' });
+        boxes.push({ id: 'gate', column: 'mid', kind: 'gate', icon: 'filter', title: 'Check first, in code', body: 'Only go on when the check finds something to do', sub: counts === undefined ? null : counts.stopped === 0 ? 'Has not stopped a run yet' : `${counts.wentOn} of ${plural(counts.runs, 'run')} went on. Stopped ${counts.stopped} before they cost anything.`, inspector: 'gate' });
     }
 
     boxes.push(
@@ -160,8 +160,6 @@ export function buildBoxes(card: BoardCard, guardrails: BoardGuardrails, counts:
     if (outcomeKinds.length > 0) {
         boxes.push({ id: 'outcomes', column: 'out', kind: 'output', icon: 'list', title: 'Other things it may do', body: plural(outcomeKinds.length, 'thing'), sub: '', chips: levelCounts(card.outcomes), inspector: 'outcomes' });
     }
-
-    boxes.push({ id: 'never', column: 'out', kind: 'never', icon: 'lock', title: 'Never', body: 'Merges, deploys, releases, deletes data or spends money', sub: '', inspector: null });
 
     return boxes;
 }
@@ -199,20 +197,20 @@ export function firstLine(prompt: string): string {
     return sentence.length > 110 ? `${sentence.slice(0, 107).trimEnd()}...` : sentence;
 }
 
-/** The lines between the boxes. A gate sits between the inputs and the prompt when the automation has steps. */
-export function buildEdges(boxes: BoxSpec[], counts: BoardCounts | undefined): EdgeSpec[] {
+/** The lines between the boxes. A gate sits between the inputs and the prompt when the automation has steps. The counts live on the boxes, so the lines carry no numbers. */
+export function buildEdges(boxes: BoxSpec[]): EdgeSpec[] {
     const has = (id: string): boolean => boxes.some((box) => box.id === id);
     const target = has('gate') ? 'gate' : 'prompt';
-    const edges: EdgeSpec[] = boxes.filter((box) => box.column === 'in').map((box): EdgeSpec => ({ from: box.id, to: target, shape: 'flow', style: 'live', label: box.id === 'when' && counts !== undefined ? plural(counts.runs, 'run') : undefined }));
+    const edges: EdgeSpec[] = boxes.filter((box) => box.column === 'in').map((box): EdgeSpec => ({ from: box.id, to: target, shape: 'flow', style: 'live' }));
 
     if (has('gate')) {
-        edges.push({ from: 'gate', to: 'prompt', shape: 'down', style: 'live', label: counts === undefined ? undefined : `${counts.wentOn} went on` });
+        edges.push({ from: 'gate', to: 'prompt', shape: 'down', style: 'live' });
     }
 
     edges.push({ from: 'prompt', to: 'mem', shape: 'pair', style: 'live' });
 
     for (const box of boxes.filter((one) => one.column === 'out')) {
-        edges.push({ from: 'prompt', to: box.id, shape: 'flow', style: box.kind === 'never' ? 'off' : 'live', label: box.id === 'threads' && counts !== undefined && counts.pullRequests > 0 ? plural(counts.pullRequests, 'PR') : undefined });
+        edges.push({ from: 'prompt', to: box.id, shape: 'flow', style: box.isOff === true ? 'off' : 'live' });
     }
 
     return edges;
@@ -236,7 +234,7 @@ export function sentenceParts(card: BoardCard, guardrails: BoardGuardrails, view
     ];
 }
 
-export type NeedsYou = { questions: BoardRun[]; drafts: BoardDraft[]; suggestions: BoardSuggestion[]; total: number; label: string };
+export type NeedsYou = { questions: BoardRun[]; drafts: BoardDraft[]; suggestions: BoardSuggestion[]; total: number; label: string; summary: string };
 
 /** What waits for a person: a question in a run's thread, drafts to start or skip, suggestions to accept or dismiss. */
 export function needsYou(runs: BoardRun[], drafts: BoardDraft[], suggestions: BoardSuggestion[]): NeedsYou {
@@ -248,5 +246,5 @@ export function needsYou(runs: BoardRun[], drafts: BoardDraft[], suggestions: Bo
     ];
     const total = questions.length + drafts.length + suggestions.length;
 
-    return { questions, drafts, suggestions, total, label: total === 0 ? '' : `${parts.join(', ')} for you` };
+    return { questions, drafts, suggestions, total, summary: parts.join(', '), label: total === 0 ? '' : `${parts.join(', ')} for you` };
 }

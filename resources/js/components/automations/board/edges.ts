@@ -74,10 +74,16 @@ function pathOf(curve: Curve, shape: EdgeShape): string {
     }
 
     const [a, b] = curve.points;
-    const line = `M${fixed(a[0])} ${fixed(a[1])} L${fixed(b[0])} ${fixed(b[1])}`;
 
-    // The second line of a pair goes back up, so the arrow heads show that prompt and memory talk both ways.
-    return shape === 'pair' ? `${line} M${fixed(b[0] + PAIR_OFFSET * 2)} ${fixed(b[1])} L${fixed(a[0] + PAIR_OFFSET * 2)} ${fixed(a[1])}` : line;
+    if (shape !== 'pair') {
+        return `M${fixed(a[0])} ${fixed(a[1])} L${fixed(b[0])} ${fixed(b[1])}`;
+    }
+
+    // Both lines of a pair run up, so the start head of the first points down into memory and the end head of the
+    // second points up into the prompt: the prompt writes to memory and reads from it.
+    const right = a[0] + PAIR_OFFSET * 2;
+
+    return `M${fixed(b[0])} ${fixed(b[1])} L${fixed(a[0])} ${fixed(a[1])} M${fixed(right)} ${fixed(b[1])} L${fixed(right)} ${fixed(a[1] + HEAD_GAP)}`;
 }
 
 /** Where the number of an edge sits: on the middle of a flow, beside a vertical line. */

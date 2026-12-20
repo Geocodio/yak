@@ -8,25 +8,23 @@ const counts = { days: 14, runs: 11, wentOn: 7, stopped: 4, started: 6, pullRequ
 
 test('the board has the inputs, the check, the prompt, memory and the outputs, with Never last', () => {
     const boxes = buildBoxes(card, guardrails, counts);
-    assert.deepEqual(boxes.map((box) => box.id), ['when', 'where', 'reads', 'gate', 'prompt', 'mem', 'threads', 'tell', 'ask', 'writes:github', 'outcomes', 'never']);
+    assert.deepEqual(boxes.map((box) => box.id), ['when', 'where', 'reads', 'gate', 'prompt', 'mem', 'threads', 'tell', 'ask', 'writes:github', 'outcomes']);
 });
 
 test('without steps there is no check and no reads box, and a prompt takes the lines of the inputs', () => {
     const boxes = buildBoxes({ ...card, steps: [], allowedWrites: [], outcomes: {} }, guardrails, counts);
-    assert.deepEqual(boxes.map((box) => box.id), ['when', 'where', 'prompt', 'mem', 'threads', 'tell', 'ask', 'never']);
+    assert.deepEqual(boxes.map((box) => box.id), ['when', 'where', 'prompt', 'mem', 'threads', 'tell', 'ask']);
     const edges = buildEdges(boxes, counts);
     assert.deepEqual(edges.filter((edge) => edge.to === 'prompt').map((edge) => edge.from), ['when', 'where']);
 });
 
-test('the counts of the last days sit on the boxes and the edges, and wait while they load', () => {
+test('the counts of the last days sit on the boxes, not the edges, and wait while they load', () => {
     const boxes = buildBoxes(card, guardrails, counts);
     assert.equal(boxes.find((box) => box.id === 'when').sub, '11 runs');
-    assert.equal(boxes.find((box) => box.id === 'gate').sub, 'Stopped 4 runs before they cost anything');
+    assert.equal(boxes.find((box) => box.id === 'gate').sub, '7 of 11 runs went on. Stopped 4 before they cost anything.');
     assert.deepEqual(boxes.find((box) => box.id === 'threads').chips.map((chip) => chip.label), ['4 merged', '1 open', '1 closed']);
     assert.equal(boxes.find((box) => box.id === 'mem').sub, 'Read first, updated after. Changed by 5 runs and Jane Cooper.');
-    const edges = buildEdges(boxes, counts);
-    assert.equal(edges.find((edge) => edge.to === 'prompt' && edge.from === 'gate').label, '7 went on');
-    assert.equal(edges.find((edge) => edge.to === 'threads').label, '6 PRs');
+    assert.ok(buildEdges(boxes).every((edge) => edge.label === undefined));
     const loading = buildBoxes(card, guardrails, undefined);
     assert.equal(loading.find((box) => box.id === 'when').sub, null);
     assert.equal(loading.find((box) => box.id === 'threads').chips, undefined);
@@ -39,9 +37,9 @@ test('the level chip of threads follows the start mode and a mode of never switc
     assert.equal(level('never').isOff, true);
 });
 
-test('never is drawn with a dashed edge, the rest with live ones', () => {
-    const edges = buildEdges(buildBoxes(card, guardrails, counts), counts);
-    assert.equal(edges.find((edge) => edge.to === 'never').style, 'off');
+test('a box that is switched off gets a faint edge, the rest live ones', () => {
+    const edges = buildEdges(buildBoxes({ ...card, startMode: 'never' }, guardrails, counts));
+    assert.equal(edges.find((edge) => edge.to === 'threads').style, 'off');
     assert.equal(edges.find((edge) => edge.to === 'ask').style, 'live');
     assert.equal(edges.find((edge) => edge.to === 'mem').shape, 'pair');
 });
@@ -73,5 +71,6 @@ test('what waits for a person is counted and named', () => {
     const result = needsYou([asking, { id: 2, isAsking: false }], [{ id: 'd1' }, { id: 'd2' }], []);
     assert.equal(result.total, 3);
     assert.equal(result.label, '1 question, 2 drafts for you');
+    assert.equal(result.summary, '1 question, 2 drafts');
     assert.equal(needsYou([], [], []).label, '');
 });

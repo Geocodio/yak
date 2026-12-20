@@ -1,5 +1,5 @@
 import { Button, cn } from '@geocodio/console-ui';
-import { RotateCcw } from 'lucide-react';
+import { Lock, RotateCcw } from 'lucide-react';
 import { useMemo, useRef, type ReactNode } from 'react';
 import type { AutomationBoardProps, BoardRun } from '@/types/automationBoard';
 import { buildBoxes, buildEdges, firstLine, type BoxSpec, type InspectorKey } from './boardModel.ts';
@@ -25,7 +25,7 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
     const grid = useRef<HTMLDivElement>(null);
     const dot = useRef<HTMLSpanElement>(null);
     const boxes = useMemo(() => buildBoxes(automation, guardrails, counts), [automation, guardrails, counts]);
-    const specs = useMemo(() => buildEdges(boxes, counts), [boxes, counts]);
+    const specs = useMemo(() => buildEdges(boxes), [boxes]);
     const { edges, isStacked } = useEdgeLayout(grid, specs);
     const { view, play, stop } = useReplay(edges, dot);
     const columns = (column: BoxSpec['column']) => boxes.filter((box) => box.column === column);
@@ -77,11 +77,6 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
                             ))}
                         </svg>
                     )}
-                    {!isStacked && edges.map((edge) => edge.label !== null && (
-                        <span key={`label-${edge.key}`} className="ab-label rounded-pill border border-hair bg-panel px-1.5 py-px text-[11px] font-medium tabular-nums whitespace-nowrap text-muted shadow-card" style={{ left: edge.label.x, top: edge.label.y }}>
-                            {edge.label.text}
-                        </span>
-                    ))}
 
                     {(['in', 'mid', 'out'] as const).map((column) => (
                         <div key={column} className={cn('relative z-[2] flex flex-col', column === 'mid' ? 'gap-[clamp(20px,4vw,46px)]' : 'gap-3.5')}>
@@ -98,32 +93,38 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
                 </div>
                 {children?.(isStacked)}
             </div>
+            <p className="flex items-center gap-2 border-t border-hair bg-panel px-3.5 py-2.5 text-[12.5px] text-muted" data-testid="board-never">
+                <Lock size={13} aria-hidden className="shrink-0 text-faint" />
+                No automation merges, deploys, releases, deletes data or spends money.
+            </p>
         </div>
     );
 }
 
 function BoxButton({ spec, isPressed, isDim, isFlash, onOpen, children }: { spec: BoxSpec; isPressed: boolean; isDim: boolean; isFlash: boolean; onOpen: () => void; children?: ReactNode }) {
     const Icon = ICONS[spec.icon];
-    const isNever = spec.kind === 'never';
     const isPrompt = spec.kind === 'prompt';
-    const className = cn(
-        'ab-node block w-full min-w-0 rounded-[10px] border bg-panel p-[10px_12px] text-left shadow-card',
-        isPrompt ? 'border-accent-edge p-[14px_16px]' : 'border-hair-strong',
-        spec.kind === 'gate' && 'border-dashed',
-        isNever ? 'ab-never cursor-default text-muted shadow-none' : 'cursor-pointer hover:-translate-y-px hover:border-[color-mix(in_srgb,var(--text)_22%,var(--border-strong))] hover:shadow-overlay',
-        isPressed && 'border-accent shadow-[0_0_0_3px_var(--accent-soft)]',
-        spec.isOff && 'opacity-60',
-    );
-    const body = (
-        <>
-            <div className="mb-0.5 flex items-center gap-[7px] text-[11.5px] font-medium text-faint">
-                <span className={cn('grid size-5 shrink-0 place-items-center rounded-[6px]', ICON_TONE[spec.kind])}>
-                    <Icon size={13} aria-hidden />
-                </span>
-                <span className="min-w-0 truncate">{spec.title}</span>
+    const isGate = spec.kind === 'gate';
+
+    return (
+        <button
+            type="button"
+            data-box={spec.id}
+            data-kind={spec.kind}
+            data-testid={`box-${spec.id}`}
+            data-dim={isDim}
+            data-flash={isFlash}
+            aria-pressed={isPressed}
+            aria-label={`${spec.title}: ${(spec.body || firstLine(spec.title)).replace(/\.$/, '')}. Change it.`}
+            onClick={onOpen}
+            className={cn('ab-node block w-full min-w-0 cursor-pointer text-left', isGate && 'text-center', spec.isOff && 'opacity-60')}
+        >
+            <div className={cn('mb-0.5 flex items-center gap-1.5 text-[11.5px] font-medium', isGate && 'justify-center')}>
+                <Icon size={13} aria-hidden className="ab-mark shrink-0" />
+                <span className="min-w-0 truncate text-faint">{spec.title}</span>
                 {spec.level !== undefined && <Chip tone={spec.level.tone} className="ml-auto">{spec.level.label}</Chip>}
             </div>
-            {spec.body !== '' && <div className={cn('break-words leading-snug', isPrompt ? 'text-[15px] font-semibold tracking-[-0.005em]' : isNever ? 'text-[13.5px]' : 'text-[13.5px] font-semibold')}>{spec.body}</div>}
+            {spec.body !== '' && <div className={cn('break-words leading-snug', isPrompt ? 'text-[15px] font-semibold tracking-[-0.005em]' : 'text-[13.5px] font-semibold')}>{spec.body}</div>}
             {children}
             {spec.chips !== undefined && spec.chips.length > 0 && (
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -133,28 +134,11 @@ function BoxButton({ spec, isPressed, isDim, isFlash, onOpen, children }: { spec
             {spec.sub !== null ? (
                 spec.sub !== '' && <div className="mt-1.5 text-[12px] leading-snug tabular-nums text-muted">{spec.sub}</div>
             ) : (
-                <SkeletonLine className="mt-2 w-2/3" />
+                <SkeletonLine className={cn('mt-2 w-2/3', isGate && 'mx-auto')} />
             )}
-        </>
-    );
-
-    return isNever ? (
-        <div data-box={spec.id} data-testid={`box-${spec.id}`} className={className}>{body}</div>
-    ) : (
-        <button type="button" data-box={spec.id} data-testid={`box-${spec.id}`} data-dim={isDim} data-flash={isFlash} aria-pressed={isPressed} aria-label={`${spec.title}: ${(spec.body || firstLine(spec.title)).replace(/\.$/, '')}. Change it.`} onClick={onOpen} className={className}>
-            {body}
         </button>
     );
 }
-
-const ICON_TONE: Record<BoxSpec['kind'], string> = {
-    input: 'bg-panel-2 text-muted',
-    gate: 'bg-brand-soft text-brand',
-    prompt: 'bg-accent-soft text-accent-text',
-    memory: 'bg-merged-soft text-merged',
-    output: 'bg-panel-2 text-muted',
-    never: 'bg-panel-2 text-muted',
-};
 
 function AgentLine({ model, effort, cost }: { model: string | null; effort: string | null; cost: AutomationBoardProps['cost'] }) {
     return (
