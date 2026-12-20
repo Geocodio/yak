@@ -64,7 +64,7 @@ class SharedFileController extends Controller
         $path = $keptPath ?? (string) $file->disk_path;
 
         if (MarkdownDocument::isMarkdown((string) $file->filename)) {
-            return $this->markdown($request, $file, (string) Storage::disk('artifacts')->get($path));
+            return $this->markdown($request, $file, $path);
         }
 
         if (! ($file->sharedKind() === 'report' && $request->boolean('notes'))) {
@@ -76,15 +76,20 @@ class SharedFileController extends Controller
 
     /**
      * A Markdown file as Yak shows it: rendered into a page with element ids, the notes script when asked, and the
-     * same sandbox an HTML report gets. With `source` it is the Markdown itself as text.
+     * same sandbox an HTML report gets. With `source` it is the Markdown itself as text, sent from disk. A file over
+     * the formatting cap is never read into memory: it gets a short page that points to its source.
      */
-    private function markdown(Request $request, Artifact $file, string $markdown): StreamedResponse
+    private function markdown(Request $request, Artifact $file, string $path): BinaryFileResponse|StreamedResponse
     {
+        $disk = Storage::disk('artifacts');
+
         if ($request->boolean('source')) {
-            return ServedFile::streamed($markdown, (string) $file->filename, true, ['Content-Type' => 'text/plain; charset=utf-8']);
+            return ServedFile::response($disk->path($path), (string) $file->filename, true, ['Content-Type' => 'text/plain; charset=utf-8']);
         }
 
-        $html = MarkdownDocument::render($markdown, (string) $file->filename);
+        $html = $disk->size($path) > MarkdownDocument::MAX_FORMATTED_BYTES
+            ? MarkdownDocument::tooLarge((string) $file->filename)
+            : MarkdownDocument::render((string) $disk->get($path), (string) $file->filename);
 
         return ServedFile::streamed($request->boolean('notes') ? $this->withNotesScript($html) : $html, (string) $file->filename, true, [
             'Content-Type' => 'text/html; charset=utf-8',

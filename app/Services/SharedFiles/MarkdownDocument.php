@@ -30,14 +30,20 @@ final class MarkdownDocument
     public static function render(string $markdown, string $title): string
     {
         if (strlen($markdown) > self::MAX_FORMATTED_BYTES) {
-            return view('shared-files.markdown', [
-                'title' => $title,
-                'body' => '<p>This file is too large to show formatted. Switch to Source, or download it.</p>',
-                'hasDiagrams' => false,
-            ])->render();
+            return self::tooLarge($title);
         }
 
         return Cache::remember('shared-markdown:v1:' . md5($title . "\0" . $markdown), now()->addDay(), fn (): string => self::build($markdown, $title));
+    }
+
+    /** The page for a file over the cap: it says so, and needs none of the file's bytes. */
+    public static function tooLarge(string $title): string
+    {
+        return view('shared-files.markdown', [
+            'title' => $title,
+            'body' => '<p>This file is too large to show formatted. Switch to Source, or download it.</p>',
+            'hasDiagrams' => false,
+        ])->render();
     }
 
     private static function build(string $markdown, string $title): string
