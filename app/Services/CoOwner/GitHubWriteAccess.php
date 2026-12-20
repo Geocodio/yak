@@ -109,6 +109,17 @@ class GitHubWriteAccess
         };
     }
 
+    /**
+     * Whether the person is known to have write access, from the cache alone: never asks GitHub, and an answer that is
+     * not cached yet reads as no.
+     */
+    public static function isCachedWrite(Repository $repository, User $user): bool
+    {
+        $peeked = RemoteRead::peek(self::readKey($repository, $user), self::FRESH_SECONDS);
+
+        return $peeked !== null && $peeked['state'] === 'ready' && $peeked['data'] === 'write';
+    }
+
     public function hasWriteAccess(Repository $repository, User $user): bool
     {
         return $this->check($repository, $user) === 'write';

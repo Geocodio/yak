@@ -2,12 +2,17 @@
 
 namespace App\Services\Threads\Holds;
 
+use App\Enums\NotificationType;
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
+use App\Jobs\SendNotificationJob;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Push\PushEvent;
+use App\Services\Push\PushRecipients;
+use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +60,10 @@ class StepHolds
         if ($hold->wasRecentlyCreated) {
             $this->emit($thread->id, true);
 
+            if (! $this->hasOtherOpenHold($hold)) {
+                $this->notify($thread, $hold);
+            }
+
             return $hold;
         }
 
@@ -86,6 +95,39 @@ class StepHolds
         }
 
         return $closed;
+    }
+
+    /**
+     * A turn notifies once: for the first hold left open in it, or for a hold outside any turn when no other is open.
+     */
+    private function hasOtherOpenHold(StepHold $hold): bool
+    {
+        return StepHold::query()
+            ->where('thread_id', $hold->thread_id)
+            ->where('task_run_id', $hold->task_run_id)
+            ->whereNull('answer')
+            ->whereKeyNot($hold->id)
+            ->exists();
+    }
+
+    private function notify(Thread $thread, StepHold $hold): void
+    {
+        $title = (string) $hold->title;
+
+        // After the surrounding transaction commits, and with the title as it is now: the agent may describe the step later.
+        DB::afterCommit(function () use ($thread, $title): void {
+            try {
+                $task = $thread->headTask();
+
+                if ($task !== null) {
+                    SendNotificationJob::dispatch($task, NotificationType::HeldStep, "Step held: {$title}", personalize: false);
+                }
+
+                app(ThreadPush::class)->send(PushEvent::NeedsYou, $thread, app(PushRecipients::class)->forBlockedThread($thread), "Step held: {$title}", "thread-{$thread->id}-held-step", 'card-hold');
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     private static function kindFor(mixed $reasonType, mixed $approvable): StepHoldKind

@@ -14,6 +14,7 @@ use App\Models\CoOwnerRequest;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StackThreadMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
@@ -22,6 +23,7 @@ use App\Models\ThreadPlan;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\RepoClarificationResolver;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Arr;
@@ -124,6 +126,8 @@ final class ThreadWaits
         $plans = ThreadPlan::query()->whereIn('thread_id', $threads->whereNull('parent_thread_id')->pluck('id'))->whereNull('started_at')->whereHas('parts', fn ($parts) => $parts->whereNull('left_out_at'))->get(['id', 'thread_id', 'requested_by_user_id'])->keyBy('thread_id');
         $publicTexts = PublicTextCheck::query()->whereIn('to_thread_id', $ids)->where('state', PublicTextCheckState::Waiting)->distinct()->pluck('to_thread_id')->flip();
         $leftOpen = self::questionsLeftOpen($threads);
+        $holds = StepHold::query()->whereIn('thread_id', $ids)->whereNull('answer')->orderBy('id')->get(['id', 'thread_id', 'title', 'tool_name'])->groupBy('thread_id');
+        $holdRepositories = $holds->isEmpty() ? collect() : Repository::query()->whereIn('slug', $threads->whereIn('id', $holds->keys()->all())->pluck('repo')->all())->get()->keyBy('slug');
         $activeSlugs = null;
         $found = [];
 
@@ -131,6 +135,7 @@ final class ThreadWaits
             $threadTasks = $tasks->get($thread->id, collect());
             $asker = ActiveRequester::personIdFor($thread, $threadTasks);
             $latestRequest = $requests->get($thread->id, collect())->sortByDesc('id')->first();
+            $latestHold = $holds->get($thread->id)?->last();
             [$choice, $plan, $message] = [$choices->get($thread->id), $plans->get($thread->id), $leftOpen->get($thread->id)];
             $candidates = [
                 $latestRequest?->status === CoOwnerRequestStatus::Pending ? self::candidate(NeedsYouReason::CoOwner, $latestRequest->asked_user_ids, $viewer, isForEveryone: false) : null,
@@ -139,6 +144,7 @@ final class ThreadWaits
                 $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer) : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
+                $latestHold === null ? null : self::heldStep($thread, $latestHold, $holdRepositories->get($thread->repo), $viewer),
                 $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$choice->raised_by_user_id ?? $asker], $viewer),
                 $plan === null ? null : self::candidate(NeedsYouReason::Plan, [$plan->requested_by_user_id ?? $asker], $viewer),
                 $publicTexts->has($thread->id) ? self::candidate(NeedsYouReason::PublicText, [$asker], $viewer) : null,
@@ -152,6 +158,21 @@ final class ThreadWaits
         }
 
         return $found;
+    }
+
+    /**
+     * An open held step waits for everybody who may write to the repository, as far as the cache knows. The cache is
+     * the only source: this runs on page loads, which never wait on GitHub.
+     *
+     * @return Candidate
+     */
+    private static function heldStep(Thread $thread, StepHold $hold, ?Repository $repository, User $viewer): array
+    {
+        $isForViewer = $repository !== null && GitHubWriteAccess::isCachedWrite($repository, $viewer);
+        $subject = (string) ($hold->title ?? $hold->tool_name);
+        $ownerId = $thread->effectiveOwnerUserId();
+
+        return ['reason' => NeedsYouReason::HeldStep, 'userIds' => $ownerId === null ? [] : [$ownerId], 'isForViewer' => $isForViewer, 'subject' => $subject, 'question' => null];
     }
 
     /**
@@ -183,6 +204,7 @@ final class ThreadWaits
             NeedsYouReason::Choice => 'Pick a page',
             NeedsYouReason::Plan => 'Plan waits for Start',
             NeedsYouReason::PublicText => 'Waits for you',
+            NeedsYouReason::HeldStep => 'Step held · ' . $candidate['subject'],
             default => 'Needs you',
         };
     }

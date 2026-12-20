@@ -14,4 +14,5 @@ enum NeedsYouReason: string
     case Choice = 'choice';
     case Plan = 'plan';
     case PublicText = 'public_text';
+    case HeldStep = 'held_step';
 }
