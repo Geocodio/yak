@@ -167,3 +167,13 @@ it('counts turning an automation back on as attending to it', function () {
 
     expect($automation->fresh()->last_attended_at->isToday())->toBeTrue();
 });
+
+it('saves the filters of events and refuses one the server cannot match', function () {
+    $automation = Automation::factory()->event()->create(['created_by_user_id' => $this->jane->id]);
+    $save = fn (array $filters) => $this->actingAs($this->jane)->patch(route('automations.update', $automation), ['event_trigger' => ['kinds' => ['issue.labeled'], 'batch' => 'day', 'filters' => $filters]]);
+
+    $save(['labels' => ['bug', 'security']])->assertSessionHasNoErrors();
+    expect($automation->fresh()->event_trigger['filters'])->toBe(['labels' => ['bug', 'security']]);
+
+    $save(['colour' => ['red']])->assertSessionHasErrors('event_trigger.filters');
+});

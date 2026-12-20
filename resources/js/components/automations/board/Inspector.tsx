@@ -7,8 +7,9 @@ import { index as automationsIndex } from '@/routes/automations';
 import type { AutomationSchedule } from '@/types/automations';
 import type { AutomationBoardProps, GuardrailValue, OutcomeMode, RepositoryMode, StartMode } from '@/types/automationBoard';
 import { SchedulePicker } from '../SchedulePicker';
-import { EVENT_LABELS, STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
+import { STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
 import { GUARDRAIL_ROWS, boxRequest, changesOf, clampLimit, guardrailValue, isRowCustomized, resetRows, withGuardrail, withRepositoryLimit, type CardDraft, type GuardrailRow } from './cardEdit.ts';
+import { EventPicker } from './EventPicker';
 import { Alert, Chip, NumberField } from './parts';
 
 export type SaveState = { status: 'idle' } | { status: 'saving' } | { status: 'failed'; message: string; isNetwork: boolean };
@@ -240,14 +241,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                         <SchedulePicker schedule={schedule} timezone={draft.timezone ?? automation.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} onChange={(next) => change({ schedule: next })} onTimezoneChange={(zone) => change({ timezone: zone })} />
                     ) : (
                         <>
-                            <Field label="When">
-                                <div className="grid gap-1.5" role="group" aria-label="Events">
-                                    {Object.entries(EVENT_LABELS).map(([kind, text]) => (
-                                        <Checkbox key={kind} label={text.charAt(0).toUpperCase() + text.slice(1)} checked={event.kinds.includes(kind)} onCheckedChange={(checked) => change({ eventTrigger: { ...event, kinds: checked ? [...event.kinds, kind] : event.kinds.filter((one) => one !== kind) } })} />
-                                    ))}
-                                </div>
-                                {event.kinds.length === 0 && <p className="mt-1.5 text-[12px] text-warn">Pick at least one.</p>}
-                            </Field>
+                            <EventPicker trigger={event} onChange={(next) => change({ eventTrigger: next })} />
                             <Field label="Runs">
                                 <Segmented label="Runs" value={event.batch as 'each' | 'hour' | 'day'} options={[{ value: 'each', label: 'Each time' }, { value: 'hour', label: 'Hourly' }, { value: 'day', label: 'Daily' }]} onChange={(batch) => change({ eventTrigger: { ...event, batch } })} />
                                 <p className="mt-1.5 text-[12px] text-muted">Events that come close together become one run, with up to 50 of them in its prompt.</p>
