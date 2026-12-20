@@ -39,6 +39,7 @@ class BuiltInAutomationController extends Controller
     public function updateSentryPolicy(UpdateSentryPolicyRequest $request): RedirectResponse
     {
         SentryPolicy::saveGlobal($request->validated());
+        app(BuiltInAutomations::class)->syncSentryDailyLimit(SentryPolicy::global()->values['dailyLimit']);
         SyncSentryAlertsJob::dispatchForAll();
 
         return back();

@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\Sentry\SentryIssueIntake;
+use App\Channels\Sentry\SentryPolicy;
 use App\DataTransferObjects\TaskDescription;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
@@ -15,6 +16,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\Automations\BuiltInRuns;
 use App\Services\PreviewRepair\PreviewFailureReporter;
@@ -140,4 +142,22 @@ it('reads the caps of preview repair from the guardrails of its automation', fun
     expect(YakTask::query()->where('source', 'preview-repair')->count())->toBe(1)
         ->and(AutomationRun::query()->count())->toBe(1)
         ->and(AutomationRun::query()->sole()->automation->built_in)->toBe('preview-repair');
+});
+
+it('holds Sentry issues to the runs per day on the Sentry board, and keeps it and the team Sentry limit as one number', function () {
+    $builtIns = app(BuiltInAutomations::class);
+    $repository = Repository::factory()->create(['slug' => 'acme/sentried']);
+    $row = $builtIns->row(BuiltInAutomation::SentryIssues);
+    $admin = User::factory()->admin()->create();
+
+    app(AutomationVersions::class)->save($row, ['daily_limit' => 2], $admin);
+
+    expect($builtIns->sentryDailyLimit($repository))->toBe(2)
+        ->and(SentryPolicy::global()->values['dailyLimit'])->toBe(2);
+
+    $this->actingAs($admin)->put(route('automations.built-in.sentry-policy.update'), [...SentryPolicy::global()->values, 'dailyLimit' => 7])->assertRedirect();
+
+    expect($builtIns->sentryDailyLimit($repository))->toBe(7)
+        ->and($repository->forceFill(['sentry_policy' => ['dailyLimit' => 3]])->save())->toBeTrue()
+        ->and($builtIns->sentryDailyLimit($repository->fresh()))->toBe(3);
 });

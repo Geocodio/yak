@@ -79,7 +79,8 @@ class BuiltInAutomations
             'trigger' => $automation->trigger(),
             'is_active' => $legacy['isOn'],
             'is_draft' => false,
-            'daily_limit' => $automation->defaultGuardrails()['runs_per_day'] ?? 4,
+            // Sentry intake starts with the daily limit its team policy already had.
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::global()->values['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
             'repository_mode' => RepositoryMode::All,
             'start_mode' => StartMode::ByItself,
             'excluded_repository_ids' => $legacy['excludedRepositoryIds'],
@@ -193,12 +194,23 @@ class BuiltInAutomations
 
     /**
      * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
-     * the repository set it, otherwise the daily limit of the Sentry settings that were saved before.
+     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board.
      */
     public function sentryDailyLimit(Repository $repository): int
     {
-        return app(Guardrails::class)->explicitCap($this->row(BuiltInAutomation::SentryIssues), 'runs_per_day', $repository)
-            ?? SentryPolicy::for($repository)->values['dailyLimit'];
+        $row = $this->row(BuiltInAutomation::SentryIssues);
+
+        return app(Guardrails::class)->explicitCap($row, 'runs_per_day', $repository)
+            ?? SentryPolicy::overridesOf($repository)['dailyLimit']
+            ?? max(1, $row->daily_limit);
+    }
+
+    /**
+     * The team Sentry limit and the runs per day on the job's board are one number, so saving either moves both.
+     */
+    public function syncSentryDailyLimit(int $dailyLimit): void
+    {
+        $this->row(BuiltInAutomation::SentryIssues)->forceFill(['daily_limit' => $dailyLimit])->saveQuietly();
     }
 
     /**

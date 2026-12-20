@@ -2,7 +2,9 @@
 
 namespace App\Services\Automations;
 
+use App\Channels\Sentry\SentryPolicy;
 use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
@@ -93,6 +95,11 @@ class AutomationVersions
                 if ($locked->trigger === AutomationTrigger::Check && $locked->next_run_at === null) {
                     $locked->next_run_at = now();
                 }
+            }
+
+            // The runs per day on the Sentry job's board is the team's Sentry daily limit, which its settings show too.
+            if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('daily_limit')) {
+                SentryPolicy::saveGlobal([...SentryPolicy::global()->values, 'dailyLimit' => $locked->daily_limit]);
             }
 
             $locked->save();
