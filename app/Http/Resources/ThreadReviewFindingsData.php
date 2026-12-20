@@ -72,7 +72,7 @@ final class ThreadReviewFindingsData
         $text = trim((string) preg_replace(self::FENCE, '', $body));
         $text = (string) preg_replace('/^\s*\*\*[^*\n]{1,40}\*\*[\s:.\-—]*/u', '', $text);
 
-        if (preg_match('/^(.+?[.!?])(?:\s+|$)/su', $text, $first) !== 1) {
+        if (preg_match('/^(.+?[.!?](?:\*\*|__)?)(?:\s+|$)/su', $text, $first) !== 1) {
             return mb_strlen($text) > 240 ? $text : '';
         }
 

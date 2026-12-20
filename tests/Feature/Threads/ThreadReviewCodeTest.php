@@ -44,11 +44,12 @@ it('lists the findings that count for a pull request, settled ones too, with the
     codeFinding(['source' => 'deep', 'severity' => 'must_fix', 'proof_status' => 'reproduced', 'pr_review_comment_id' => $comment->id, 'pr_review_candidate_id' => $candidate->id, 'body' => "**Memory.** The export loads every row. It runs out of memory on big teams.\n\n```suggestion\nchunk()\n```", 'start_line' => 9]);
     codeFinding(['severity' => 'consider', 'file_path' => 'routes/web.php', 'line_number' => 5, 'placement' => 'capped', 'body' => 'Name it.']);
     codeFinding(['resolution_status' => 'fixed', 'file_path' => 'settled.php']);
+    codeFinding(['severity' => 'consider', 'file_path' => 'app/Bold.php', 'body' => '**This export loads every single row into memory at once.** It runs out of memory.']);
     PrTeammateReviewThread::factory()->create(['pr_url' => CODE_PR_URL, 'repo' => 'acme/widgets', 'pr_number' => 42, 'author_login' => 'priya', 'file_path' => 'app/Export.php', 'line_number' => 10, 'url' => 'https://github.com/acme/widgets/pull/42#discussion_r9', 'comments' => [['id' => 9, 'author' => 'priya', 'body' => 'Agreed.', 'url' => null, 'createdAt' => '2026-03-02T09:00:00Z']]]);
 
     $body = $this->actingAs($this->user)->getJson(route('threads.reviews.findings', [$this->thread, 42, 'repo' => 'acme/widgets']))->assertOk()->json('findings');
 
-    expect($body)->toHaveCount(3)
+    expect($body)->toHaveCount(4)
         ->and(array_column($body, 'file'))->toContain('settled.php')
         ->and($body[0])->toMatchArray([
             'severity' => 'must_fix', 'source' => 'deep', 'proof' => 'reproduced', 'file' => 'app/Export.php', 'line' => 10, 'startLine' => 9,
@@ -61,6 +62,7 @@ it('lists the findings that count for a pull request, settled ones too, with the
         ->and($body[0]['bodyHtml'])->toContain('The export loads every row.')->not->toContain('chunk()')
         ->and($body[0]['restHtml'])->toBe("<p>It runs out of memory on big teams.</p>\n")
         ->and(collect($body)->firstWhere('file', 'routes/web.php')['restHtml'])->toBe('')
+        ->and(collect($body)->firstWhere('file', 'app/Bold.php')['restHtml'])->toBe("<p>It runs out of memory.</p>\n")
         ->and(collect($body)->firstWhere('file', 'routes/web.php'))->toMatchArray(['placement' => 'capped', 'githubUrl' => null, 'change' => null, 'proofRun' => null]);
 });
 
