@@ -227,8 +227,9 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const address = baseUrl === null ? null : addressFor(baseUrl, path);
     const textLanguage = textPageLanguage(path);
     // The frame is loading from a new address or reload until its load event fires for that same address and reload.
-    const frameKey = `${address}|${reloadKey}`;
-    const isFrameLoading = isReady && address !== null && textLanguage === null && loadedFrame !== frameKey;
+    // A change of the #fragment alone fires no load event, so the key leaves it out.
+    const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
+    const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
