@@ -1,16 +1,17 @@
 import { Link } from '@inertiajs/react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Play } from 'lucide-react';
+import { Button } from '@geocodio/console-ui';
 import { formatUsd, formatWhen } from '@/lib/format';
 import { show as showThread } from '@/routes/threads';
 import type { AutomationBoardProps, BoardRun, RunDraft, StartedThread } from '@/types/automationBoard';
 import { DiffChip, DiffView } from './DiffView';
 import { Chip } from './parts';
-import { RUN_KIND_LABELS, runHeadline, runKind, startedChip } from './runs.ts';
+import { RUN_KIND_LABELS, canReplay, runHeadline, runKind, startedChip } from './runs.ts';
 
 const threadLink = 'inline-flex h-8 items-center rounded-control border border-hair-strong bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2';
 
 /** What one run did: its words, the threads it started and drafted, and what it changed in memory. */
-export function RunDetail({ automation, run, cost }: { automation: AutomationBoardProps['automation']; run: BoardRun; cost: AutomationBoardProps['cost'] }) {
+export function RunDetail({ automation, run, cost, onReplay }: { automation: AutomationBoardProps['automation']; run: BoardRun; cost: AutomationBoardProps['cost']; onReplay: () => void }) {
     const kind = runKind(run);
     const runCost = cost?.byRun[String(run.id)] ?? null;
     const headline = runHeadline(run);
@@ -53,6 +54,7 @@ export function RunDetail({ automation, run, cost }: { automation: AutomationBoa
                     </>
                 )}
                 <div className="mt-3 flex flex-wrap gap-2">
+                    <Button icon={<Play size={13} />} onClick={onReplay} disabled={!canReplay(run)} title={canReplay(run) ? undefined : 'This run has not started yet.'} data-testid="run-replay">Replay on the board</Button>
                     {run.threadId !== null && <Link href={showThread.url(run.threadId)} className={threadLink} data-testid="run-open-thread">Open thread</Link>}
                     {run.isAsking && run.threadId !== null && <Link href={showThread.url(run.threadId)} className="inline-flex h-8 items-center rounded-control bg-accent px-3 text-[13px] font-medium text-accent-ink hover:opacity-90" data-testid="run-answer">Answer</Link>}
                     {run.threadId === null && negative === null && <span className="text-[12.5px] text-faint">{automation.isPrivate ? 'Only its person can open the thread.' : 'You cannot open this thread.'}</span>}

@@ -5,6 +5,7 @@ import { AutomationRows } from '@/components/automations/AutomationRows';
 import { CallAddressCard } from '@/components/automations/CallAddressCard';
 import { DescribeBox } from '@/components/automations/DescribeBox';
 import { DrawingBoard } from '@/components/automations/DrawingBoard';
+import { groupRows } from '@/components/automations/listGroups';
 import { listRows } from '@/components/automations/listRows';
 import { NeedsYou, OUTLINE_BUTTON } from '@/components/automations/NeedsYou';
 import { RunLegend } from '@/components/automations/RunStrip';
@@ -28,6 +29,7 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const isDrawing = settingUp.some((run) => run.state === 'drawing' || run.state === 'waiting');
     const rows = useMemo(() => listRows({ automations, builtInRows, builtIns }, { zone: homeZone() }), [automations, builtInRows, builtIns]);
+    const groups = useMemo(() => groupRows(rows, needsYou.map((item) => item.automationId)), [rows, needsYou]);
     const isEmpty = rows.every((row) => row.isBuiltIn);
 
     // A run that is drawing finishes in a minute or two, so the page looks more often than it does at rest.
@@ -116,7 +118,7 @@ export default function Index({ automations, builtInRows, builtIns, needsYou, se
                                 <h2 id="automations-heading" className="text-[14px] font-semibold text-body">{isEmpty ? 'Yak already does these' : 'Automations'}</h2>
                                 <span className="tnum text-[12.5px] text-faint">{rows.length}</span>
                             </div>
-                            <AutomationRows rows={rows} />
+                            <AutomationRows groups={groups} />
                             <RunLegend />
                         </section>
                     )}

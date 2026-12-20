@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BoxId } from './boardModel.ts';
 import { pointAt, type LaidEdge } from './edges.ts';
-import type { ReplayStep } from './runs.ts';
+import { replayEnd, type ReplayStep } from './runs.ts';
 
 export type ReplayView = { isPlaying: boolean; caption: string | null; reached: Set<BoxId>; flashing: Set<BoxId>; litEdges: Set<string> };
 
@@ -34,6 +34,14 @@ export function useReplay(edges: LaidEdge[], dot: React.RefObject<HTMLElement | 
         const reached = new Set<BoxId>();
         const lit = new Set<string>();
         const show = (caption: string | null, flash: BoxId[]) => setView({ isPlaying: true, caption, reached: new Set(reached), flashing: new Set(flash), litEdges: new Set(lit) });
+
+        if (isReduced) {
+            // The end state stays until the person stops it, so there is nothing to wait for and nothing moves.
+            const end = replayEnd(steps);
+            setView({ isPlaying: true, caption: steps[steps.length - 1]?.caption ?? null, reached: new Set(end.reached), flashing: new Set(), litEdges: new Set(end.edges) });
+
+            return;
+        }
 
         for (const step of steps) {
             if (!alive()) {

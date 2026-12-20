@@ -74,3 +74,9 @@ test('what waits for a person is counted and named', () => {
     assert.equal(result.summary, '1 question, 2 drafts');
     assert.equal(needsYou([], [], []).label, '');
 });
+
+test('the arrow between Claude and its memory points both ways on the stacked board, every other one down', async () => {
+    const { stackArrow } = await import('./boardModel.ts');
+    assert.equal(stackArrow('prompt', 'mem'), 'both');
+    assert.equal(stackArrow('gate', 'prompt'), 'down');
+});

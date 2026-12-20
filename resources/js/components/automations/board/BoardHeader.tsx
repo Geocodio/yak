@@ -1,7 +1,7 @@
 import { Button, Toggle } from '@geocodio/console-ui';
 import { History, Play } from 'lucide-react';
 import type { AutomationBoardProps } from '@/types/automationBoard';
-import { sentenceParts, type NeedsYou } from './boardModel.ts';
+import { sentenceParts, type InspectorKey, type NeedsYou } from './boardModel.ts';
 import { Chip, scrollToId } from './parts';
 
 type Props = Pick<AutomationBoardProps, 'automation' | 'guardrails'> & {
@@ -11,10 +11,14 @@ type Props = Pick<AutomationBoardProps, 'automation' | 'guardrails'> & {
     onTry: () => void;
     isTrying: boolean;
     onVersions: () => void;
+    openBox: InspectorKey | null;
+    onOpen: (key: InspectorKey) => void;
 };
 
+const SENTENCE_BOX: Partial<Record<InspectorKey, string>> = { when: 'when it runs', where: 'where it runs', threads: 'what it may do' };
+
 /** The name, its on/off switch, the card as one sentence, and the three things a person does from here: look at versions, try it, answer. */
-export function BoardHeader({ automation, guardrails, needs, onToggle, isToggling, onTry, isTrying, onVersions }: Props) {
+export function BoardHeader({ automation, guardrails, needs, onToggle, isToggling, onTry, isTrying, onVersions, openBox, onOpen }: Props) {
     const canTry = automation.canEdit && automation.builtIn === null && !automation.isDraft;
     const isPaused = !automation.isActive && !automation.isDraft && automation.pausedReason !== null;
     const state = automation.isActive ? 'On' : isPaused ? 'Paused' : 'Off';
@@ -31,7 +35,30 @@ export function BoardHeader({ automation, guardrails, needs, onToggle, isTogglin
                     {automation.isDraft && <Chip tone="warn">Draft</Chip>}
                 </h1>
                 <p className="mt-1.5 max-w-[640px] text-[14px] leading-relaxed text-muted" data-testid="automation-sentence">
-                    {automation.builtIn !== null ? automation.builtIn.description : sentenceParts(automation, guardrails).map((part, index) => part.strong ? <b key={index} className="font-medium text-body">{part.text}</b> : part.text)}
+                    {automation.builtIn !== null ? automation.builtIn.description : sentenceParts(automation, guardrails).map((part, index) => {
+                        if (!part.strong) {
+                            return part.text;
+                        }
+                        const key = part.inspector;
+                        // Only a person who can edit gets a way into the panel; for everyone else the phrase is plain bold text.
+                        if (key === undefined || !automation.canEdit) {
+                            return <b key={index} className="font-medium text-body">{part.text}</b>;
+                        }
+
+                        return (
+                            <button
+                                key={index}
+                                type="button"
+                                className={`cursor-pointer rounded-sm font-medium text-body underline decoration-dotted decoration-1 underline-offset-[3px] hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-[var(--accent-edge)] ${openBox === key ? 'bg-accent-soft' : ''}`}
+                                aria-label={`${part.text}, edit ${SENTENCE_BOX[key] ?? key}`}
+                                aria-pressed={openBox === key}
+                                onClick={() => onOpen(key)}
+                                data-testid={`sentence-${key}`}
+                            >
+                                {part.text}
+                            </button>
+                        );
+                    })}
                 </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">

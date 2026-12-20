@@ -11,6 +11,7 @@ import { CHART_SIZE, chartLabel, chartModel, deltaText, formatReading, summarize
 type Props = Pick<AutomationBoardProps, 'automation' | 'runs' | 'counts' | 'value' | 'cost'> & {
     selectedRunId: number | null;
     onSelectRun: (id: number | null) => void;
+    onReplay: () => void;
     onTry: () => void;
     isTrying: boolean;
 };
@@ -26,7 +27,7 @@ export const KIND_CELL: Record<RunKind, string> = {
 };
 
 /** What the automation tracks over time with the pull requests pinned where they landed, and every run as one square. */
-export function ValueSection({ automation, runs, counts, value, cost, selectedRunId, onSelectRun, onTry, isTrying }: Props) {
+export function ValueSection({ automation, runs, counts, value, cost, selectedRunId, onSelectRun, onReplay, onTry, isTrying }: Props) {
     const selected = runs.find((run) => run.id === selectedRunId) ?? null;
 
     return (
@@ -40,7 +41,7 @@ export function ValueSection({ automation, runs, counts, value, cost, selectedRu
             </div>
             <Strip runs={runs} selectedRunId={selectedRunId} onSelectRun={onSelectRun} nextRunAt={automation.nextRunAt} isActive={automation.isActive} onTry={onTry} isTrying={isTrying} canTry={automation.canEdit && automation.builtIn === null} />
             <div className="ab-disclosure border-t border-hair" data-open={selected !== null} data-testid="run-detail-wrap">
-                <div>{selected !== null && <RunDetail key={selected.id} automation={automation} run={selected} cost={cost} />}</div>
+                <div>{selected !== null && <RunDetail key={selected.id} automation={automation} run={selected} cost={cost} onReplay={onReplay} />}</div>
             </div>
         </section>
     );

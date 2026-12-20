@@ -117,6 +117,14 @@ export function replayPlan(card: Pick<BoardCard, 'steps' | 'tell'>, run: BoardRu
     return steps;
 }
 
+/** Where a replay ends: every box it reached and every line it took. Under Reduce Motion the board shows this at once. */
+export function replayEnd(steps: ReplayStep[]): { reached: BoxId[]; edges: string[] } {
+    return {
+        reached: [...new Set(steps.flatMap((step) => (step.from === null ? [step.to] : [step.from, step.to])))],
+        edges: steps.filter((step) => step.from !== null && step.from !== step.to).map((step) => `${step.from}>${step.to}`),
+    };
+}
+
 /** The chip of a started thread: its pull request when it has one, else where the thread stands. */
 export function startedChip(thread: { kind: 'fix' | 'research'; isOpen: boolean; pullRequest: { number: number; state: 'open' | 'merged' | 'closed' } | null }): { label: string; tone: 'merged' | 'brand' | 'fail' | 'accent' | 'ok' | 'mute' } {
     if (thread.pullRequest !== null) {

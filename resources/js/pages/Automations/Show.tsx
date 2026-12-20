@@ -34,6 +34,8 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
     const isBusy = runs.some((run) => run.state === 'running' || run.state === 'waiting');
     const [repository, setRepository] = useState(memory.repositories[0] ?? automation.repositories[0] ?? '');
     const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+    // Counts the asks of the run detail to replay its run; the board starts one replay for each.
+    const [replayRequest, setReplayRequest] = useState(0);
     const [openBox, setOpenBox] = useState<InspectorKey | null>(null);
     const [save, setSave] = useState<SaveState>({ status: 'idle' });
     const [isVersionsOpen, setIsVersionsOpen] = useState(false);
@@ -125,17 +127,17 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
             <div className="flex-1 overflow-auto p-4 sm:p-5">
                 <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5" data-testid="automation-page" data-automation={automation.id}>
                     <section aria-label={automation.name} className="overflow-hidden rounded-xl border border-hair-strong bg-panel shadow-card" data-testid="automation-window">
-                        <BoardHeader automation={automation} guardrails={guardrails} needs={needs} onToggle={turn} isToggling={isToggling} onTry={tryNow} isTrying={isTrying} onVersions={() => setIsVersionsOpen(true)} />
+                        <BoardHeader automation={automation} guardrails={guardrails} needs={needs} onToggle={turn} isToggling={isToggling} onTry={tryNow} isTrying={isTrying} onVersions={() => setIsVersionsOpen(true)} openBox={openBox} onOpen={open} />
                         <Banners automation={automation} runs={runs} onTurnOn={() => turn(true)} isToggling={isToggling} onTry={tryNow} isTrying={isTrying} onOpenRun={(run) => showRun(run.id)} onChangeWhere={() => open('where')} />
                         <NeedsYouStrip automation={automation} needs={needs} runs={runs} />
                         <div className={automation.isActive ? undefined : '[&_.ab-node]:opacity-70'} data-testid="board-wrap" data-active={automation.isActive}>
-                        <Board automation={automation} guardrails={guardrails} memory={memory} counts={counts} cost={cost} repository={activeRepository} selectedRun={selectedRun} openBox={openBox} onOpen={open}>
+                        <Board automation={automation} guardrails={guardrails} memory={memory} counts={counts} cost={cost} repository={activeRepository} selectedRun={selectedRun} replayRequest={replayRequest} openBox={openBox} onOpen={open}>
                             {(isStacked) => <Inspector boxKey={openBox} automation={automation} guardrails={guardrails} options={options} isAdmin={auth.user?.isAdmin === true} isStacked={isStacked} save={save} onSave={saveChanges} onClose={() => open(null)} onOpen={open} onEditMemory={editMemory} questionThreadUrl={questionRun === null ? null : showThread.url(questionRun.threadId as string)} />}
                         </Board>
                         </div>
                     </section>
 
-                    <ValueSection automation={automation} runs={runs} counts={counts} value={value} cost={cost} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} onTry={tryNow} isTrying={isTrying} />
+                    <ValueSection automation={automation} runs={runs} counts={counts} value={value} cost={cost} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} onReplay={() => setReplayRequest((count) => count + 1)} onTry={tryNow} isTrying={isTrying} />
                     <MemorySection automation={automation} memory={memory} repository={activeRepository} onRepository={setRepository} />
                     <MemoryLog automation={automation} runs={runs} edits={memoryEdits} repository={activeRepository} />
                     <LedgerSection automationId={automation.id} effects={effects} />

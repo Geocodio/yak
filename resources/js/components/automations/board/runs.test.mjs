@@ -75,3 +75,13 @@ test('the labels under the strip name the month at the first square and where it
     assert.deepEqual(labels.map((label) => label.day), ['Feb 27', '28', 'Mar 2', '2']);
     assert.deepEqual(labels.map((label) => label.time), [null, null, '6 AM', '2 PM']);
 });
+
+test('the end of a replay holds each box it reached and each line it took, and none for a step that stays in a box', async () => {
+    const { replayEnd } = await import('./runs.ts');
+    const end = replayEnd([
+        { from: null, to: 'when', caption: 'a' },
+        { from: 'when', to: 'prompt', caption: 'b' },
+        { from: 'prompt', to: 'prompt', caption: 'c' },
+    ]);
+    assert.deepEqual(end, { reached: ['when', 'prompt'], edges: ['when>prompt'] });
+});

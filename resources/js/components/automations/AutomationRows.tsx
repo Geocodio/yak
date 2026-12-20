@@ -4,6 +4,7 @@ import { ChevronRight, Lock } from 'lucide-react';
 import { formatAgo } from '@/lib/format';
 import { show } from '@/routes/automations';
 import { RunStrip } from './RunStrip';
+import type { RowGroup } from './listGroups';
 import type { ListRow, RowStatus } from './listRows';
 
 const DOT: Record<RowStatus, string> = {
@@ -61,10 +62,9 @@ function lastText(row: ListRow): string | null {
 
 const GRID = 'grid items-center gap-x-4 py-3 pl-3.5 pr-9 @2xl:grid-cols-[minmax(0,1fr)_120px_132px] @4xl:grid-cols-[minmax(0,1fr)_144px_120px_132px]';
 
-/** The list: custom and built-in automations together. A row with a page of its own is one link to it. */
-export function AutomationRows({ rows }: { rows: ListRow[] }) {
+function Rows({ rows }: { rows: ListRow[] }) {
     return (
-        <ul className="@container divide-y divide-hair overflow-hidden rounded-card border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
+        <ul className="divide-y divide-hair" data-testid="automation-group-rows">
             {rows.map((row, index) => (
                 <li key={row.key} className="row-enter" style={{ animationDelay: `${Math.min(index, 8) * 30}ms` }} data-testid="automation-row" data-status={row.status}>
                     {row.id === null
@@ -82,5 +82,24 @@ export function AutomationRows({ rows }: { rows: ListRow[] }) {
                 </li>
             ))}
         </ul>
+    );
+}
+
+/** The list: custom and built-in automations together, in groups. A row with a page of its own is one link to it. A lone group needs no heading. */
+export function AutomationRows({ groups }: { groups: RowGroup[] }) {
+    return (
+        <div className="@container divide-y divide-hair-strong overflow-hidden rounded-card border border-hair-strong bg-panel shadow-card" data-testid="automation-list">
+            {groups.map((group) => (
+                <section key={group.key} aria-labelledby={groups.length > 1 ? `automation-group-${group.key}` : undefined} data-testid="automation-group" data-group={group.key}>
+                    {groups.length > 1 && (
+                        <h3 id={`automation-group-${group.key}`} className="flex items-baseline gap-2 border-b border-hair bg-panel-2/40 px-3.5 py-2 text-[12.5px] font-semibold text-body" data-testid="automation-group-title">
+                            {group.title}
+                            <span className="tnum font-normal text-faint">{group.rows.length}</span>
+                        </h3>
+                    )}
+                    <Rows rows={group.rows} />
+                </section>
+            ))}
+        </div>
     );
 }

@@ -138,8 +138,8 @@ export function buildBoxes(card: BoardCard, guardrails: BoardGuardrails, counts:
     const writeGroupsOf = writeGroups(card.allowedWrites);
     const outcomeKinds = Object.keys(card.outcomes);
     const boxes: BoxSpec[] = [
-        { id: 'when', column: 'in', kind: 'input', icon: 'clock', title: 'When', body: startsText(card, viewer), sub: counts === undefined ? null : counts.runs === 0 ? '' : plural(counts.runs, 'run'), inspector: 'when' },
-        { id: 'where', column: 'in', kind: 'input', icon: 'branch', title: 'Where', body: repositoriesText(card), sub: card.repositoryMode === 'one' ? 'One run, with its own memory' : 'One run per repository', inspector: 'where' },
+        { id: 'when', column: 'in', kind: 'input', icon: 'clock', title: 'When', body: startsText(card, viewer), sub: counts === undefined ? null : counts.runs === 0 ? '' : plural(counts.runs, 'run'), inspector: 'when' as const },
+        { id: 'where', column: 'in', kind: 'input', icon: 'branch', title: 'Where', body: repositoriesText(card), sub: card.repositoryMode === 'one' ? 'One run, with its own memory' : 'One run per repository', inspector: 'where' as const },
     ];
 
     if (hasGate || card.check !== null) {
@@ -221,7 +221,8 @@ export function buildEdges(boxes: BoxSpec[]): EdgeSpec[] {
     return edges;
 }
 
-export type SentencePart = { text: string; strong?: boolean };
+/** `inspector` is the side panel of the box the phrase talks about. */
+export type SentencePart = { text: string; strong?: boolean; inspector?: InspectorKey };
 
 /** The card as one sentence: when, in what, what it does, and what it may start. */
 export function sentenceParts(card: BoardCard, guardrails: BoardGuardrails, viewer?: { zone: string; locale?: string }): SentencePart[] {
@@ -231,11 +232,11 @@ export function sentenceParts(card: BoardCard, guardrails: BoardGuardrails, view
 
     return [
         { text: card.trigger === 'time' ? "When it's " : '' },
-        { text: card.trigger === 'time' ? when.charAt(0).toLowerCase() + when.slice(1) : when, strong: true },
+        { text: card.trigger === 'time' ? when.charAt(0).toLowerCase() + when.slice(1) : when, strong: true, inspector: 'when' as const },
         { text: ' in ' },
-        { text: repositoriesText(card), strong: true },
+        { text: repositoriesText(card), strong: true, inspector: 'where' as const },
         { text: `, ${firstLine(card.prompt).replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase()) || 'it has nothing to do yet'}` },
-        ...(may === null ? [{ text: '.' }] : [{ text: ', and it may ' }, { text: may, strong: true }, { text: '.' }]),
+        ...(may === null ? [{ text: '.' }] : [{ text: ', and it may ' }, { text: may, strong: true, inspector: 'threads' as const }, { text: '.' }]),
     ];
 }
 
@@ -253,3 +254,6 @@ export function needsYou(runs: BoardRun[], drafts: BoardDraft[], suggestions: Bo
 
     return { questions, drafts, suggestions, total, summary: parts.join(', '), label: total === 0 ? '' : `Needs you: ${parts.join(', ')}` };
 }
+
+/** The arrow between two boxes that follow each other on the stacked board: Claude and its memory read both ways, the rest runs down. */
+export const stackArrow = (from: BoxId, to: BoxId): 'down' | 'both' => (from === 'mem' || to === 'mem' ? 'both' : 'down');

@@ -1,8 +1,8 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { Lock, RotateCcw } from 'lucide-react';
-import { useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type { AutomationBoardProps, BoardRun } from '@/types/automationBoard';
-import { buildBoxes, buildEdges, firstLine, type BoxSpec, type InspectorKey } from './boardModel.ts';
+import { buildBoxes, buildEdges, firstLine, stackArrow, type BoxSpec, type InspectorKey } from './boardModel.ts';
 import { canReplay, replayPlan } from './runs.ts';
 import { Chip, ICONS, SkeletonLine } from './parts';
 import { useEdgeLayout } from './useEdgeLayout';
@@ -12,6 +12,8 @@ import { formatUsd } from '@/lib/format';
 type Props = Pick<AutomationBoardProps, 'automation' | 'guardrails' | 'memory' | 'counts' | 'cost'> & {
     repository: string;
     selectedRun: BoardRun | null;
+    /** Goes up by one each time a person asks to replay the selected run, from its detail. */
+    replayRequest?: number;
     openBox: InspectorKey | null;
     onOpen: (key: InspectorKey | null) => void;
     /** The inspector, drawn inside the board so it slides over the boxes. It is told whether the columns are stacked. */
@@ -21,7 +23,8 @@ type Props = Pick<AutomationBoardProps, 'automation' | 'guardrails' | 'memory' |
 const weekdayAndTime = (at: string): string => new Date(at).toLocaleString('en-US', { weekday: 'long', hour: 'numeric', minute: '2-digit' });
 
 /** The picture of an automation: what starts it, what it does with its memory, and what it can produce. */
-export function Board({ automation, guardrails, memory, counts, cost, repository, selectedRun, openBox, onOpen, children }: Props) {
+export function Board({ automation, guardrails, memory, counts, cost, repository, selectedRun, replayRequest = 0, openBox, onOpen, children }: Props) {
+    const root = useRef<HTMLDivElement>(null);
     const grid = useRef<HTMLDivElement>(null);
     const dot = useRef<HTMLSpanElement>(null);
     const boxes = useMemo(() => buildBoxes(automation, guardrails, counts), [automation, guardrails, counts]);
@@ -41,6 +44,20 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
         void play(replayPlan(automation, selectedRun, `${weekdayAndTime(selectedRun.at)}${selectedRun.repository === null ? '' : `, ${selectedRun.repository.split('/').pop()}`}`));
     };
 
+    const handled = useRef(replayRequest);
+
+    useEffect(() => {
+        if (replayRequest === handled.current) {
+            return;
+        }
+
+        handled.current = replayRequest;
+        root.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        startReplay();
+        // startReplay only reads the selected run, which is the one the request came from; the request counter is the sole trigger.
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new run alone must not start a replay
+    }, [replayRequest]);
+
     const box = (spec: BoxSpec) => (
         <BoxButton key={spec.id} spec={spec} isPressed={openBox === spec.inspector && spec.inspector !== null} isDim={view.isPlaying && !view.reached.has(spec.id)} isFlash={view.flashing.has(spec.id)} onOpen={() => onOpen(spec.inspector)}>
             {spec.kind === 'prompt' && <AgentLine model={automation.model} effort={automation.effort} cost={cost} />}
@@ -49,7 +66,7 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
     );
 
     return (
-        <div className="relative overflow-hidden" data-testid="automation-board">
+        <div ref={root} className="relative overflow-hidden" data-testid="automation-board">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-hair bg-panel px-3.5 py-2.5">
                 <span className="text-[12.5px] text-faint" data-testid="board-hint">{counts === undefined ? 'Counting the last runs' : `Numbers on the boxes count the last ${counts.days} days.`}</span>
                 <Button
@@ -64,7 +81,7 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
             </div>
 
             <div className="ab-ground relative">
-                <div ref={grid} className={cn('relative grid items-center gap-y-8 px-[clamp(14px,3vw,26px)] py-8', isStacked ? 'grid-cols-1' : cn(openBox === null ? 'min-h-[480px]' : 'min-h-[680px]', 'grid-cols-[minmax(120px,1fr)_minmax(170px,1.15fr)_minmax(130px,1fr)] gap-x-[clamp(30px,6vw,76px)]'))} data-testid="board-grid" data-stacked={isStacked}>
+                <div ref={grid} className={cn('relative grid items-center gap-y-8 px-[clamp(14px,3vw,26px)] py-8', isStacked ? 'grid-cols-1 justify-items-center gap-y-0' : cn(openBox === null ? 'min-h-[480px]' : 'min-h-[680px]', 'grid-cols-[minmax(120px,1fr)_minmax(170px,1.15fr)_minmax(130px,1fr)] gap-x-[clamp(30px,6vw,76px)]'))} data-testid="board-grid" data-stacked={isStacked}>
                     {!isStacked && (
                         <svg className="ab-edges" aria-hidden="true">
                             <defs>
@@ -78,11 +95,19 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
                         </svg>
                     )}
 
-                    {(['in', 'mid', 'out'] as const).map((column) => (
-                        <div key={column} className={cn('relative z-[2] flex flex-col', column === 'mid' ? 'gap-[clamp(20px,4vw,46px)]' : 'gap-3.5')}>
-                            {column !== 'mid' && <div className="-mt-0.5 mb-0.5 ml-0.5 text-[12px] font-medium text-faint">{column === 'in' ? 'Starts from' : 'Can produce'}</div>}
-                            {columns(column).map(box)}
-                        </div>
+                    {(['in', 'mid', 'out'] as const).map((column, at) => (
+                        <Fragment key={column}>
+                            {isStacked && at > 0 && <StackArrow kind="down" />}
+                            <div className={cn('relative z-[2] flex w-full flex-col', !isStacked && (column === 'mid' ? 'gap-[clamp(20px,4vw,46px)]' : 'gap-3.5'), isStacked && column !== 'mid' && 'gap-2')} data-testid={`board-column-${column}`}>
+                                {column !== 'mid' && <div className="-mt-0.5 mb-0.5 ml-0.5 text-[12px] font-medium text-faint">{column === 'in' ? 'Starts from' : 'Can produce'}</div>}
+                                {columns(column).map((spec, index, all) => (
+                                    <Fragment key={spec.id}>
+                                        {isStacked && column === 'mid' && index > 0 && <StackArrow kind={stackArrow(all[index - 1].id, spec.id)} />}
+                                        {box(spec)}
+                                    </Fragment>
+                                ))}
+                            </div>
+                        </Fragment>
                     ))}
 
                     <span ref={dot} className="ab-pulse-dot left-0 top-0 opacity-0" aria-hidden="true" />
@@ -98,6 +123,15 @@ export function Board({ automation, guardrails, memory, counts, cost, repository
                 No automation merges, deploys, releases, deletes data or spends money.
             </p>
         </div>
+    );
+}
+
+/** The arrow between two boxes on the stacked board, where no line is drawn. */
+function StackArrow({ kind }: { kind: 'down' | 'both' }) {
+    return (
+        <svg className="my-1 h-[26px] w-3.5 shrink-0 self-center text-[color-mix(in_srgb,var(--text-3)_70%,transparent)]" viewBox="0 0 14 26" aria-hidden="true" data-testid="stack-arrow" data-kind={kind}>
+            <path d={kind === 'both' ? 'M7 4 V22 M2 9 L7 3 L12 9 M2 17 L7 23 L12 17' : 'M7 0 V22 M2 17 L7 23 L12 17'} fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
     );
 }
 

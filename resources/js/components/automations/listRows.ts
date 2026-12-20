@@ -13,6 +13,8 @@ export type ListRow = {
     isBuiltIn: boolean;
     isPrivate: boolean;
     isNameOnly: boolean;
+    /** Made by the viewer, as opposed to somebody else on the team or Yak itself. */
+    isMine: boolean;
     status: RowStatus;
     statusLabel: string;
     /** How it starts, in words, and where it works. */
@@ -82,7 +84,7 @@ function startedByText(trigger: AutomationRow['trigger']): string | null {
 
 function fromAutomation(row: AutomationsPageProps['automations'][number], viewer: Viewer, now: number): ListRow {
     if (row.isNameOnly) {
-        return { key: row.id, id: null, name: row.name, isBuiltIn: false, isPrivate: true, isNameOnly: true, status: row.isActive ? 'on' : 'off', statusLabel: row.isActive ? 'On' : 'Off', when: `Private to ${row.createdBy ?? 'somebody else'}`, where: null, last: null, next: null, runs: [] };
+        return { key: row.id, id: null, name: row.name, isBuiltIn: false, isPrivate: true, isNameOnly: true, isMine: false, status: row.isActive ? 'on' : 'off', statusLabel: row.isActive ? 'On' : 'Off', when: `Private to ${row.createdBy ?? 'somebody else'}`, where: null, last: null, next: null, runs: [] };
     }
     const status = rowStatus(row);
 
@@ -93,6 +95,7 @@ function fromAutomation(row: AutomationsPageProps['automations'][number], viewer
         isBuiltIn: row.builtIn !== null,
         isPrivate: row.isPrivate,
         isNameOnly: false,
+        isMine: row.isMine,
         status,
         statusLabel: STATUS_LABELS[status],
         when: whenText(row, viewer, now),
@@ -106,7 +109,7 @@ function fromAutomation(row: AutomationsPageProps['automations'][number], viewer
 function fromLegacy(row: BuiltInAutomationRow): ListRow {
     const status: RowStatus = row.isActive ? (row.runs[0]?.state === 'failed' ? 'failing' : 'on') : 'off';
 
-    return { key: `built-in-${row.id}`, id: null, name: row.name, isBuiltIn: true, isPrivate: false, isNameOnly: false, status, statusLabel: STATUS_LABELS[status], when: row.triggerText, where: null, last: lastOf(row.runs), next: row.isActive ? startedByText(row.trigger) : null, runs: row.runs };
+    return { key: `built-in-${row.id}`, id: null, name: row.name, isBuiltIn: true, isPrivate: false, isNameOnly: false, isMine: false, status, statusLabel: STATUS_LABELS[status], when: row.triggerText, where: null, last: lastOf(row.runs), next: row.isActive ? startedByText(row.trigger) : null, runs: row.runs };
 }
 
 /** Every automation and built-in job as rows, the ones that need a look first and the quiet ones after, each group by name. */
