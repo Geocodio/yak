@@ -49,7 +49,12 @@ export function isElsewhere(status: ReviewStatus): boolean {
 
 function detail(status: ReviewStatus, time: (iso: string) => string): string | null {
     const { key, counts, at, reason, blockers } = status;
-    const question = isElsewhere(status) ? reason : status.hasOpenQuestion && key !== 'needs_you' ? `${plural(counts.questions, 'question')} for you` : null;
+
+    if (isElsewhere(status)) {
+        return reason;
+    }
+
+    const question = status.hasOpenQuestion && key !== 'needs_you' ? `${plural(counts.questions, 'question')} for you` : null;
 
     switch (key) {
         case 'fixing':
@@ -57,10 +62,6 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
         case 'reviewing': return question ?? (counts.round > 0 ? `Round ${counts.round}` : null);
         case 'deep_waiting': return at === null ? question : `Starts at ${time(at)}`;
         case 'paused': {
-            if (reason !== null) {
-                return reason;
-            }
-
             const done = counts.total > 0 ? `${counts.done} of ${counts.total} fixed` : null;
 
             return at === null ? done : done === null ? `Resets at ${time(at)}` : `${done} · resets at ${time(at)}`;
