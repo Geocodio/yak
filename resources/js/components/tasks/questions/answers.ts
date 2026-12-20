@@ -1,5 +1,5 @@
-/** What a person filled in for one question. The text of a closed box stays, but does not count. */
-export type QuestionAnswer = { choices: string[]; other: string | null; otherOpen: boolean; note: string; noteOpen: boolean };
+/** What a person filled in for one question. The text of a closed box stays, but does not count. `noteOn` is the picked option the person opened the note on. */
+export type QuestionAnswer = { choices: string[]; other: string | null; otherOpen: boolean; note: string; noteOpen: boolean; noteOn?: string };
 
 export const emptyAnswer = (): QuestionAnswer => ({ choices: [], other: null, otherOpen: false, note: '', noteOpen: false });
 
@@ -18,8 +18,12 @@ export function toggleOther(answer: QuestionAnswer, multiSelect: boolean): Quest
     return { ...answer, otherOpen, choices: multiSelect || !otherOpen ? answer.choices : [] };
 }
 
-/** The last picked option carries the note box, so the note travels with the selection. */
+/** The option the note sits on: the one the person opened it on while it stays picked, else the last picked option. */
 export function noteAnchor(options: { label: string }[], answer: QuestionAnswer): string | null {
+    if (answer.noteOn !== undefined && answer.choices.includes(answer.noteOn)) {
+        return answer.noteOn;
+    }
+
     return [...options].reverse().find((option) => answer.choices.includes(option.label))?.label ?? null;
 }
 
