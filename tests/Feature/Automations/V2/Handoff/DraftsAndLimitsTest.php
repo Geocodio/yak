@@ -224,14 +224,15 @@ it('lets an admin adopt an automation whose person left, in one click, in their 
         ->and($automation->paused_reason)->toBeNull();
 });
 
-it('keeps the call address of a Call automation when an admin adopts it', function () {
+it('gives a Call automation a new address when an admin adopts it, and shows it to the admin once', function () {
     $admin = User::factory()->admin()->create();
     $this->automation->forceFill(['trigger' => 'call', 'schedule' => null, 'is_active' => false, 'is_draft' => false, 'created_by_user_id' => null, 'paused_reason' => 'left', 'call_token_hash' => hash('sha256', 'the-caller-token')])->save();
 
-    $this->actingAs($admin)->post(route('automations.adopt', $this->automation))->assertRedirect();
+    $response = $this->actingAs($admin)->post(route('automations.adopt', $this->automation))->assertRedirect()->assertSessionHas('callUrl');
+    $token = basename((string) $response->getSession()->get('callUrl'));
 
     expect($this->automation->fresh()->is_active)->toBeTrue()
-        ->and($this->automation->fresh()->call_token_hash)->toBe(hash('sha256', 'the-caller-token'));
+        ->and($this->automation->fresh()->call_token_hash)->not->toBe(hash('sha256', 'the-caller-token'))->toBe(hash('sha256', $token));
 });
 
 it('does not adopt an automation that still has its person', function () {

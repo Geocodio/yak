@@ -2,7 +2,6 @@
 
 namespace App\Services\Automations;
 
-use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
@@ -42,26 +41,23 @@ class AutomationOwnership
     /**
      * An admin takes the automation over: it is turned on in their name, as a new consented version.
      *
+     * @return string|null the new call address token of a Call automation, for the admin to pass on to the caller
+     *
      * @throws ValidationException when it still has its person, or is not ready to run
      */
-    public function adopt(Automation $automation, User $admin): void
+    public function adopt(Automation $automation, User $admin, bool $mayIssueCallAddress = true): ?string
     {
         if ($automation->is_active || User::query()->whereKey($automation->created_by_user_id)->exists()) {
             throw ValidationException::withMessages(['automation' => 'This automation still has the person it acts for.']);
         }
 
-        $callTokenHash = $automation->call_token_hash;
-
-        $this->switch->turnOn($automation, $admin, $automation->revision(), $automation->allowed_writes);
+        // A Call automation gets a new address: the person who left knew the old one, and it would now act for the admin.
+        $token = $this->switch->turnOn($automation, $admin, $automation->revision(), $automation->allowed_writes, $mayIssueCallAddress);
         $automation->refresh();
-
-        // Turning on made a new address for a Call automation and handed it back; the adopter never sees it, so the caller outside keeps the one it has.
-        if ($callTokenHash !== null && $automation->trigger === AutomationTrigger::Call) {
-            $automation->forceFill(['call_token_hash' => $callTokenHash])->save();
-        }
-
         $this->versions->snapshot($automation, $admin, "Adopted by {$admin->name}");
         $automation->refresh();
         $automation->forceFill(['consented_version_id' => $automation->current_version_id, 'last_attended_at' => now()])->save();
+
+        return $token;
     }
 }
