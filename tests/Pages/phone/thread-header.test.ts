@@ -4,19 +4,17 @@ import { boxOf, phone, shortPhone } from './helpers.ts';
 test.describe('the header of a thread on a phone', () => {
     test.use(shortPhone);
 
-    test('names the pull request, and keeps the pill whole while the source line truncates', async ({ yak, page }) => {
+    test('names the pull request in one line, keeps the pill whole, and leaves out the source and repository', async ({ yak, page }) => {
         await yak.open('thread/phone/finished');
         const pill = page.getByTestId('thread-phone-pill');
         await expect(pill).toHaveText('#42 Open');
-
-        const meta = await boxOf(page.getByTestId('thread-header-phone-meta'));
-        const pillBox = await boxOf(pill);
-        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(meta.x + meta.width + 0.5);
         await expect.poll(() => pill.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-        const source = page.getByTestId('thread-phone-source');
-        await expect(source).toContainText('a-deliberately-long-channel-name');
-        await expect.poll(() => source.evaluate((element) => element.scrollWidth > element.clientWidth || getComputedStyle(element).textOverflow === 'ellipsis')).toBe(true);
+        const pillBox = await boxOf(pill);
+        expect(pillBox.x + pillBox.width).toBeLessThanOrEqual(375 + 0.5);
+        await expect(page.getByTestId('thread-phone-source')).toHaveCount(0);
+        await expect(page.getByTestId('thread-header-phone-meta')).toHaveCount(0);
         await expect(page.getByTestId('thread-phone-branch')).toHaveCount(0);
     });
 
@@ -51,14 +49,14 @@ test.describe('the header of a thread on a phone', () => {
         await expect(pill).toHaveText('Merged');
     });
 
-    test('never prints "unknown" for a thread without a repository', async ({ yak, page }) => {
+    test('never prints "unknown" in the one-line header of a thread without a repository', async ({ yak, page }) => {
         await yak.open('thread/phone/finished', (props) => {
             props.thread.repo = 'unknown';
             props.thread.hasRepository = false;
         });
-        const meta = page.getByTestId('thread-header-phone-meta');
-        await expect(meta).toContainText('Slack');
-        await expect(meta).not.toContainText('unknown');
+        await expect(page.getByTestId('thread-phone-pill')).toBeVisible();
+        await expect(page.locator('header, [data-testid="thread-header"]').first()).not.toContainText('unknown');
+        await expect(page.getByTestId('thread-header-phone-meta')).toHaveCount(0);
     });
 
     test('shows the steps near the current one while work stopped or runs, and no row when finished or waiting for a person', async ({ yak, page }) => {

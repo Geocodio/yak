@@ -3,7 +3,7 @@ import { expect, savedPage, test } from '../support/yak.ts';
 /** The server answers a request for the new-thread dialog's data with what the start screen holds. */
 function dialogData(props: Record<string, unknown>): void {
     const { repos, picker, defaultRepo } = savedPage('home/start').props;
-    props.newThread = { repos, picker, defaultRepo };
+    props.newThread = { repos, picker, defaultRepo, lastPicks: null };
 }
 
 const version = { commit: '1a2b3c4d', url: 'https://github.com/Geocodio/yak/commit/1a2b3c4d5e6f', deployedAt: '2026-03-02T07:30:00Z' };

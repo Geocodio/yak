@@ -3,6 +3,7 @@
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
@@ -470,6 +471,30 @@ it('treats the owner as primary on both the main thread and a sub-thread that ho
 
 it('is primary when nothing records an owner', function () {
     expect(threadReviewRow()['isPrimary'])->toBeTrue();
+});
+
+it('has one owner when several threads hold the pull request and nothing records one', function () {
+    $other = Thread::factory()->create();
+    ThreadRepository::factory()->create(['thread_id' => $other->id, 'repo' => 'acme/widgets', 'pull_request_number' => 42, 'pull_request_url' => THREAD_REVIEWS_PR_URL, 'pull_request_state' => 'open']);
+    $this->holder->update(['pull_request_state' => 'open']);
+
+    expect(threadReviewRow()['isPrimary'])->toBeTrue()
+        ->and(threadReviewRow($other)['isPrimary'])->toBeFalse();
+
+    $this->thread->update(['status' => ThreadStatus::Closed]);
+
+    expect(threadReviewRow($this->thread->fresh())['isPrimary'])->toBeFalse()
+        ->and(threadReviewRow($other)['isPrimary'])->toBeTrue();
+});
+
+it('never gives a shared pull request to a guest thread', function () {
+    $other = Thread::factory()->create();
+    ThreadRepository::factory()->create(['thread_id' => $other->id, 'repo' => 'acme/widgets', 'pull_request_number' => 42, 'pull_request_url' => THREAD_REVIEWS_PR_URL, 'pull_request_state' => 'open']);
+    $this->holder->update(['pull_request_state' => 'open']);
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => THREAD_REVIEWS_PR_URL, 'mode' => TaskMode::Fix, 'repo' => 'acme/widgets', 'targets_external_pr' => true]);
+
+    expect(threadReviewRow()['isPrimary'])->toBeFalse()
+        ->and(threadReviewRow($other)['isPrimary'])->toBeTrue();
 });
 
 it('builds the rows from the database alone, in a fixed number of queries', function () {

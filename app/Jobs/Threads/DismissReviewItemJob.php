@@ -47,6 +47,8 @@ class DismissReviewItemJob implements ShouldQueue
         $content === null ? $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]) : $finding->markWontFix($content);
 
         $comment = $finding->comment;
+        // An open comment holds Yak's approval, also when the file could not be read.
+        $comment?->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
 
         if ($comment === null || $item->reply_status === 'posted') {
             return;

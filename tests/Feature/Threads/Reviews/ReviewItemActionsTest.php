@@ -245,3 +245,19 @@ it('keeps a stop when a person dismisses one of several stuck items, and lifts i
     pressItem($this, 'dismiss', ['key' => "finding:{$other->id}"])->assertRedirect();
     expect(($this->row)())->review_stopped_for->toBeNull()->review_rounds->toBe(3);
 });
+
+it('marks the comment of a dismissed finding too when the file cannot be read, so it no longer holds the approval', function (): void {
+    $finding = addressFinding($this->review, 'should_fix', [], 9001);
+    useGitHubAppKey();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/contents/*' => Http::response([], 500),
+        'api.github.com/repos/acme/app/pulls/214/comments/9001/replies' => Http::response(['id' => 9100]),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => [], 'pageInfo' => ['hasNextPage' => false, 'endCursor' => null]]]]]]),
+    ]);
+    pressItem($this, 'dismiss', ['key' => "finding:{$finding->id}"])->assertRedirect();
+
+    app()->call([new DismissReviewItemJob(ReviewAddressItem::query()->sole()->id), 'handle']);
+
+    expect($finding->refresh()->resolution_status)->toBe('wont_fix')->and($finding->comment->resolution_status)->toBe('wont_fix');
+});

@@ -12,7 +12,7 @@ Yak reviews a pull request, fixes what the review finds and checks the fixes, un
 |---|---|---|
 | The pull request is opened, reopened or marked ready for review | Everything | No |
 | Yak pushed its review fixes | The new commits | Yes |
-| Other new commits, once the thread has been quiet for 10 minutes | The new commits | Yes |
+| Other new commits, once the thread has been quiet for 10 minutes. Not while Yak has stopped and waits for you | The new commits | Yes |
 | **Review now** or **Review again** in the thread, `/yak review`, or **Re-request review** on GitHub | The commits since the last review | Only for the buttons in the thread |
 
 You can ask for a review at any time, unless one is queued or running or Yak is fixing. Yak does not review pull requests from forks, repositories with reviews off, or authors who may not start Yak (see [Limitations](#limitations)). A draft is reviewed only when you ask. It never retries a review that stopped until a person asks.
@@ -50,7 +50,7 @@ After that:
 - Opening a new PR triggers a full review.
 - Marking a draft PR ready-for-review triggers a full review.
 - Reopening a closed PR triggers a full review.
-- Pushing new commits triggers a review of those commits only when a thread holds the PR, and only once the thread has been quiet for 10 minutes.
+- Pushing new commits triggers a review of those commits only when a thread holds the PR, and only once the thread has been quiet for 10 minutes. While Yak has stopped and waits for you, press **Try again** or **Review now**.
 
 Draft PRs are skipped.
 
@@ -212,6 +212,7 @@ The header, the bar above the message box and the **Review** tab show the same s
 - **Questions.** A question shows what Yak found, the options, the one it recommends, and the screenshots, diagrams or sample output that help to answer. Send each answer on its own. The others stay open, and the other fixes go on. An answer in your own words is sent as your message.
 - **Teammates.** Yak replies with the commit that fixed their comment and asks for another look. A reply that says no waits for a person to post it.
 - **Who may press.** Anyone who can drive the thread. A guest thread shows the reviews read-only. A main thread covers the pull requests of its sub-threads too.
+- **Several threads.** When more than one thread holds the pull request, Yak fixes it in one of them. The others show the same status, read-only.
 - **Public repositories.** Yak's own replies have a fixed text, such as "Fixed in 1a2b3c4.", so nothing from a private place can reach them.
 - **Merge conflicts.** Yak resolves a conflict first, then goes on with the review.
 

@@ -98,7 +98,7 @@ final class ThreadReviewTabData
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
         $plan = ReviewAddressItem::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
-        $openTeammateItems = collect(app(ReviewAddressItems::class)->openItems($thread))->where('source', 'teammate')->groupBy(fn (array $item): string => $item['pr']['url']);
+        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
         return array_map(fn (array $row): array => self::tab(

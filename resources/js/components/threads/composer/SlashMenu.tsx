@@ -44,7 +44,7 @@ export function SlashMenu({ sections, query, activeName, onPick }: { sections: S
                                 // The textarea must keep focus, so the press is not allowed to move it.
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => onPick(command)}
-                                className={cn('flex cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-[7px] px-2.5 py-2 max-sm:min-h-11', isActive && 'bg-panel-2')}
+                                className={cn('flex cursor-pointer flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-[7px] px-2.5 py-2 max-lg:min-h-11', isActive && 'bg-panel-2')}
                                 data-testid="thread-slash-option"
                                 data-name={command.name}
                             >

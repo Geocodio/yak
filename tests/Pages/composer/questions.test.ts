@@ -36,10 +36,12 @@ test.describe("Yak's questions", () => {
     test.describe('on a small phone', () => {
         test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
 
-        test('keeps the composer and its Send button on screen with the form open', async ({ yak, page }) => {
+        test('keeps the composer on screen with the form open, and its Send button once the field is tapped', async ({ yak, page }) => {
             await yak.open('thread/questions/clarification');
             await expect(form(page)).toBeVisible();
 
+            await page.getByTestId('thread-composer-input').click();
+            await expect(page.getByTestId('thread-send')).toBeVisible();
             for (const testId of ['thread-composer', 'thread-composer-input', 'thread-send']) {
                 await expect(page.getByTestId(testId)).toBeInViewport({ ratio: 1 });
             }

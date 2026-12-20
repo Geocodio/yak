@@ -8,6 +8,7 @@ import { LiveHub } from './live.ts';
 const root = join(import.meta.dirname, '../../..');
 const types: Record<string, string> = {
     '.css': 'text/css', '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml',
+    '.mp4': 'video/mp4', '.webm': 'video/webm',
     '.webmanifest': 'application/json', '.webp': 'image/webp', '.woff': 'font/woff', '.woff2': 'font/woff2',
 };
 const origin = 'http://yak.test';
@@ -66,6 +67,8 @@ export const priya = { id: 2, name: 'Priya Shah', initials: 'PS' };
  */
 export class Yak {
     readonly sent: SentRequest[] = [];
+    /** The videos that the page loaded. */
+    readonly clips: string[] = [];
     private readonly pages = new Map<string, SavedPage>();
     private readonly customAnswers: Array<{ method: string; path: RegExp; answer: Answering }> = [];
     private current: SavedPage | null = null;
@@ -142,6 +145,15 @@ export class Yak {
         const url = new URL(request.url());
         const address = url.origin === origin ? url.pathname : url.origin + url.pathname;
         const file = url.origin === origin ? publicFile(url.pathname) : null;
+
+        if (/\.(webm|mp4)$/.test(url.pathname)) {
+            this.clips.push(url.pathname);
+            const refused = this.customAnswers.find((candidate) => candidate.path.test(address))?.answer;
+
+            if (typeof refused === 'object') {
+                return route.fulfill({ status: refused.status, body: refused.body });
+            }
+        }
 
         if (file !== null) {
             return route.fulfill({ body: file, contentType: types[extname(url.pathname)] ?? 'application/octet-stream' });

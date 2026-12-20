@@ -24,6 +24,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -35,7 +36,13 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
 
-    public int $tries = 3;
+    /** Waiting for GitHub to show a push takes tries too; errors end the job after three. */
+    public int $tries = 20;
+
+    public int $maxExceptions = 3;
+
+    /** GitHub can show the old head of a pull request for most of a minute after a push. */
+    private const PUSH_SHOWS_MINUTES = 2;
 
     /** A lock whose job was lost must not keep the sweep from sending it again. */
     public int $uniqueFor = 900;
@@ -60,7 +67,12 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         foreach (ThreadRepository::query()->where('thread_id', $thread->id)->where('review_fix_run_id', $run->id)->get() as $row) {
-            $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row);
+            if (! $this->finish($github, $rounds, $reviews, $facts, $thread, $run, $row)) {
+                $this->release(10);
+
+                continue;
+            }
+
             // Last and together: who asked for the fixes is read from the items of the run, also when the job is tried again.
             DB::transaction(function () use ($run, $row): void {
                 $this->releasePresses($run, $row);
@@ -71,31 +83,39 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * A turn that ended before it got to what a person pressed gives it back, so the next fix turn takes it up.
+     * A turn that did not get to what a person pressed gives it back, so the next fix turn takes it up. A turn that ran
+     * to its end and left it does so once: after that a fix is held with the reason, and a revert or a switch goes away,
+     * so the item shows its last result and can be pressed again.
      */
     private function releasePresses(TaskRun $run, ThreadRepository $row): void
     {
-        if ($run->turn_state === TurnState::Completed && ! $run->endedInError() && ! ReviewFixTurn::wasAskedToFinish($run)) {
-            return;
-        }
+        $endedEarly = $run->turn_state !== TurnState::Completed || $run->endedInError() || ReviewFixTurn::wasAskedToFinish($run);
+        $left = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
+            ->whereIn('status', ['queued', 'fixing'])->get();
 
-        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->whereNotNull('request')
-            ->whereIn('status', ['queued', 'fixing'])->update(['task_run_id' => null, 'status' => 'queued']);
+        foreach ($left as $item) {
+            match (true) {
+                $endedEarly || Cache::add("review-press-again:{$item->id}", true, now()->addDay()) => $item->update(['task_run_id' => null, 'status' => 'queued']),
+                $item->request === 'fix' => $item->update(['status' => 'held', 'why' => 'Yak did not finish this in two tries.']),
+                default => $item->delete(),
+            };
+        }
     }
 
-    private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): void
+    /** @return bool false when GitHub does not show the push of the turn yet, so the job must look again */
+    private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): bool
     {
         if ($run->turn_state === TurnState::Interrupted) {
             $row->forceFill(['review_stopped_for' => $run->stopped_by_user_id !== null ? 'person' : 'failed'])->save();
 
-            return;
+            return true;
         }
 
         if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
             // A usage limit waits for Continue, also when a person writes to the thread before that.
             $row->forceFill(['review_stopped_for' => $thread->blocked_reason === ThreadBlockReason::UsageLimit ? 'usage_limit' : 'failed'])->save();
 
-            return;
+            return true;
         }
 
         $installationId = (int) config('yak.channels.github.installation_id');
@@ -103,7 +123,11 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
         // Merged or closed while the turn ran: no reply, no review.
         if ($pullRequest === null || ($pullRequest['state'] ?? null) !== 'open' || ! isset($pullRequest['head']['sha'])) {
-            return;
+            return true;
+        }
+
+        if ($this->isPushStillHidden($run, $row, (string) $pullRequest['head']['sha'])) {
+            return false;
         }
 
         $facts->recordPullRequest($pullRequest, Repository::githubNameFor($row->repo));
@@ -117,26 +141,48 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
 
         if (! $hasPushed && $hasOpenItems && ReviewFixTurn::wasAskedToFinish($run)) {
             // The loop takes the items up again after the person's message.
-            return;
+            return true;
         }
 
         if (! $hasPushed && $hasOpenItems) {
             $row->forceFill(['review_stopped_for' => 'no_push'])->save();
 
-            return;
+            return true;
         }
 
         if ($round === null) {
             $reviewRow = $reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
 
             if ($reviewRow === null) {
-                return;
+                return true;
             }
 
             $round = $rounds->finish($thread, $run, null, $reviewRow, $hasPushed ? $head : null, null, startsReview: $hasPushed);
         }
 
         $round->update(['pushed_shas' => $this->pushedShas($github, $installationId, $row, $run, $base, $head, $hasPushed)]);
+
+        return true;
+    }
+
+    /**
+     * Whether the turn says it pushed a commit that is not the head GitHub shows. After the wait GitHub is right: the
+     * push did not happen, or somebody pushed on top of it.
+     */
+    private function isPushStillHidden(TaskRun $run, ThreadRepository $row, string $head): bool
+    {
+        if ($run->finished_at === null || $run->finished_at->lessThan(now()->subMinutes(self::PUSH_SHOWS_MINUTES))) {
+            return false;
+        }
+
+        $pushed = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->value('sha');
+
+        if (filled($pushed)) {
+            return ! str_starts_with($head, (string) $pushed);
+        }
+
+        return $head === $row->review_fix_base_sha
+            && ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('status', 'fixed')->exists();
     }
 
     /**

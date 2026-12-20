@@ -36,6 +36,8 @@ import { ConflictBar } from './ConflictBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
+import { Elapsed } from '@/components/activity/Elapsed';
+import { TerrainMark } from '@/components/terrain/TerrainWait';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
 import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand, type SlashCommand, type SlashCommandsData } from './slashCommands';
 
@@ -51,7 +53,7 @@ const COMMENT_PLACEHOLDER = 'Comment for the team. Yak reads it but does not act
 const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Yak.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isWaitingForReview = false }: { isWaitingForReview?: boolean; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isWaitingForReview = false, onFocusChange }: { onFocusChange?: (isFocused: boolean) => void; isWaitingForReview?: boolean; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -64,10 +66,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const [mode, setMode] = useState<ComposerMode>('ask');
     const [steeringMode, setSteeringMode] = useState<SteeringMode>('steer');
-    const isPhone = useMediaQuery('(max-width: 639px)');
-    // The phone composer is one line with Send; the attach button, model picker and hint appear once the field has
-    // been focused, and stay so, so a picker's popup taking focus does not fold the row away.
-    const [hasToolsOpened, setHasToolsOpened] = useState(false);
+    const isPhone = useMediaQuery('(max-width: 1023px)');
+    // Below desktop width the composer rests as one slim bar. Focusing the field opens it with Send, the attach button,
+    // the model picker and the hint. It stays open while a picker's popup takes the focus, and folds again after a send
+    // or a tap outside it with nothing typed.
+    const [isOpen, setIsOpen] = useState(false);
+    const rootRef = useRef<HTMLDivElement>(null);
     const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const [highlightedCommand, setHighlightedCommand] = useState<string | null>(null);
     const [isMenuDismissed, setIsMenuDismissed] = useState(false);
@@ -200,7 +204,28 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     };
     const canManageQueued = composer.state !== 'readonly' && composer.state !== 'disabled_closed' && composer.state !== 'legacy';
 
-    const showTools = hasToolsOpened || disabled || !empty || draft.files.length > 0 || queued.length > 0;
+    const isCollapsed = isPhone && !isOpen && !disabled && empty && draft.files.length === 0;
+    const showTools = !isCollapsed;
+
+    useEffect(() => {
+        if (!isPhone || !isOpen || !empty || draft.files.length > 0) {
+            return;
+        }
+
+        const foldOnOutsideTap = (event: PointerEvent) => {
+            const target = event.target;
+            // Popups such as the model picker render outside the app root; a tap in them keeps the composer open.
+            if (!(target instanceof Node) || rootRef.current?.contains(target) || document.getElementById('app')?.contains(target) !== true) {
+                return;
+            }
+
+            setIsOpen(false);
+            inputRef.current?.blur();
+        };
+        document.addEventListener('pointerdown', foldOnOutsideTap);
+
+        return () => document.removeEventListener('pointerdown', foldOnOutsideTap);
+    }, [isPhone, isOpen, empty, draft.files.length]);
 
     const submit = () => {
         if (disabled || form.processing || empty) {
@@ -232,6 +257,11 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         form.clearErrors();
         form.setData('message', '');
         draft.clear();
+
+        if (isPhone) {
+            setIsOpen(false);
+            inputRef.current?.blur();
+        }
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -316,20 +346,20 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     };
 
     const sendControls = (
-            <div className="flex shrink-0 gap-2 max-sm:p-1">
+            <div className="flex shrink-0 gap-2 max-lg:p-1">
                 {working && (() => {
                     const stopButton = (
-                        <Button variant="secondary" className="h-7 max-sm:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
+                        <Button variant="secondary" className="h-7 max-lg:h-11" onClick={() => router.post(stop.url(thread.id), {}, { preserveScroll: true })} data-testid="thread-stop">
                             Stop
                         </Button>
                     );
 
                     return stopLines === null ? stopButton : <Tooltip label={stopLines.join('\n')} className="whitespace-pre-line" data-testid="thread-stop-hint">{stopButton}</Tooltip>;
                 })()}
-                <div className="flex shrink-0">
+                <div className={cn('flex shrink-0', isCollapsed && 'hidden')}>
                     <Button
                         variant="primary"
-                        className={cn('h-7 max-sm:h-11', canPickDelivery && 'rounded-r-none')}
+                        className={cn('h-7 max-lg:h-11', canPickDelivery && 'rounded-r-none')}
                         onClick={submit}
                         pending={form.processing}
                         disabled={disabled || empty}
@@ -341,7 +371,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         <Menu
                             trigger={<ChevronUp size={13} aria-hidden />}
                             aria-label="When Yak reads it"
-                            className="h-7 justify-center rounded-r-control border-l border-accent-ink/20 bg-accent px-1.5 text-accent-ink shadow-card hover:opacity-90 max-sm:h-11"
+                            className="h-7 justify-center rounded-r-control border-l border-accent-ink/20 bg-accent px-1.5 text-accent-ink shadow-card hover:opacity-90 max-lg:h-11"
                             // Menu rows are a fixed single line; let these grow to fit the hint under each label.
                             popupClassName="[&_[role^=menuitem]]:h-auto [&_[role^=menuitem]]:py-1.5"
                             align="end"
@@ -371,9 +401,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const chipRoom = joinChip === null ? '' : isTypingShown ? 'mt-[84px]' : 'mt-12';
 
     return (
-        <div className={`shrink-0 bg-app px-4 pt-1 pb-4 max-sm:border-t max-sm:border-hair max-sm:px-3.5 max-sm:pt-2.5 max-sm:pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 ${chipRoom}`} data-testid="thread-composer">
+        <div ref={rootRef} data-collapsed={isCollapsed ? 'true' : 'false'} className={`shrink-0 bg-app px-4 pt-1 pb-4 max-lg:border-t max-lg:border-hair max-lg:px-3.5 max-lg:pt-2.5 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 ${chipRoom}`} data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
-                <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-sm:flex max-sm:flex-wrap max-sm:items-center" {...draft.dropzoneProps}>
+                <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-lg:flex max-lg:flex-wrap max-lg:items-center" {...draft.dropzoneProps}>
                     {joinChip !== null && (
                         <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
                     )}
@@ -381,7 +411,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
-                    {bar?.kind === 'working' && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
+                    {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
                     {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     <AgentsBar />
                     <QueuedMessages
@@ -400,14 +430,21 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         inlineEditingId={editingQueuedId}
                         onInlineEditEnd={() => setEditingQueuedId(null)}
                         testId="thread-queued-messages"
-                        className="max-h-40 overflow-y-auto max-sm:basis-full"
+                        className="max-h-40 overflow-y-auto max-lg:basis-full"
                     />
+                    {bar?.kind === 'working' && isCollapsed && (
+                        <span className="flex shrink-0 items-center gap-1.5 pl-3 text-[13px] text-muted" data-testid="thread-composer-working">
+                            <TerrainMark size={14} />
+                            <span className="sr-only">{bar.label}</span>
+                            {bar.since !== null && <Elapsed since={bar.since} className="tnum" />}
+                        </span>
+                    )}
                     <AttachmentTextarea
                         ref={editorRef}
                         inputRef={inputRef}
                         draft={draft}
                         rows={isPhone ? 1 : 2}
-                        wrapperClassName="max-sm:min-w-32 max-sm:flex-1 max-sm:self-center"
+                        wrapperClassName="max-lg:min-w-32 max-lg:flex-1 max-lg:self-center"
                         placeholder={isOffline && !disabled ? 'Add a message. It is sent when the connection is back.' : placeholder}
                         value={form.data.message}
                         onValueChange={(value) => {
@@ -420,7 +457,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         onClick={() => isComment && setCaret(inputRef.current?.selectionStart ?? 0)}
                         onPaste={draft.onPaste}
                         // Only the field opens the row: a button that takes the focus must not move under the finger that presses it.
-                        onFocus={() => setHasToolsOpened(true)}
+                        onFocus={() => { setIsOpen(true); onFocusChange?.(true); }}
+                        onBlur={() => onFocusChange?.(false)}
                         disabled={disabled}
                         aria-label={waitsForRepository ? waitingPlaceholder : undefined}
                         aria-invalid={errors.message ? true : undefined}
@@ -430,21 +468,21 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         aria-expanded={(isMenuOpen && slashOrder.length > 0) || (isMentionMenuOpen && mentionMatches.length > 0)}
                         aria-controls={isMentionMenuOpen && mentionMatches.length > 0 ? MENTION_MENU_ID : isMenuOpen && slashOrder.length > 0 ? SLASH_MENU_ID : undefined}
                         aria-activedescendant={activePerson !== null ? mentionOptionId(activePerson) : activeCommand === null ? undefined : slashOptionId(activeCommand)}
-                        className="w-full resize-none border-0 shadow-none focus:ring-0 max-sm:min-h-11"
+                        className="w-full resize-none border-0 shadow-none focus:ring-0 max-lg:min-h-11"
                         data-testid="thread-composer-input"
                     />
                     {isPhone && sendControls}
-                    <div className="max-sm:basis-full">
+                    <div className="max-lg:basis-full">
                         <DraftAttachments draft={draft} errors={errors} progress={null} />
                     </div>
                     {(errors.message || errors.model) && (
-                        <p role="alert" data-testid="thread-composer-error" className="px-3 pb-2 text-[12px] max-sm:basis-full text-fail">
+                        <p role="alert" data-testid="thread-composer-error" className="px-3 pb-2 text-[12px] max-lg:basis-full text-fail">
                             {errors.message ?? errors.model}
                         </p>
                     )}
-                    <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-sm:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
+                    <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-lg:basis-full', isPhone && !showTools && 'hidden')} data-testid="thread-composer-tools-row">
                         {/* A tool without room wraps out of sight: first the hint, then the ring. */}
-                        <div className={cn('flex min-w-0 items-center gap-3 @max-md:gap-x-2 max-sm:flex-1 max-sm:flex-wrap max-sm:gap-x-1 max-sm:[&_button]:min-h-11 max-sm:[&_button]:min-w-11', hasModeSwitch ? 'flex-wrap gap-y-1' : draftStatus === 'idle' && 'sm:h-7 sm:flex-wrap sm:content-start sm:gap-y-2 sm:overflow-clip sm:[overflow-clip-margin:4px]')} data-testid="thread-composer-tools">
+                        <div className={cn('flex min-w-0 items-center gap-3 @max-md:gap-x-2 max-lg:flex-1 max-lg:flex-wrap max-lg:gap-x-1 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11', hasModeSwitch ? 'flex-wrap gap-y-1' : draftStatus === 'idle' && 'lg:h-7 lg:flex-wrap lg:content-start lg:gap-y-2 lg:overflow-clip lg:[overflow-clip-margin:4px]')} data-testid="thread-composer-tools">
                             {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
                             {!disabled && onAddSubThread !== undefined && (
                                 <Menu
@@ -459,7 +497,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                             {!isComment && <ModelPicker variant="inline" models={composer.models} value={form.data.model} onChange={(model) => form.setData('model', model)} effort={form.data.effort} onEffortChange={(effort) => form.setData('effort', effort)} disabled={disabled} testId="composer-model" />}
                             {!isComment && <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />}
                             {draftStatus === 'idle' ? (
-                                <span className={cn('text-[11px] text-faint sm:truncate max-sm:basis-full', hint.startsWith('Enter to send') && 'max-sm:hidden @max-md:hidden')} data-testid="thread-composer-hint">
+                                <span className={cn('text-[11px] text-faint lg:truncate max-lg:basis-full', hint.startsWith('Enter to send') && 'max-lg:hidden @max-md:hidden')} data-testid="thread-composer-hint">
                                     {isQueuedCommand ? 'Sent as the next turn while Yak is working' : hint}
                                 </span>
                             ) : (
@@ -483,7 +521,7 @@ const DRAFT_STATUS_COPY: Record<Exclude<DraftSaveStatus, 'idle'>, string> = {
 /** Replaces the hint while saving the draft is in trouble, and for a moment once it recovers. */
 function DraftStatusLine({ status }: { status: Exclude<DraftSaveStatus, 'idle'> }) {
     return (
-        <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-muted max-sm:basis-full" data-testid="thread-composer-draft-status" data-status={status}>
+        <span role="status" className="inline-flex items-center gap-1.5 text-[11px] text-muted max-lg:basis-full" data-testid="thread-composer-draft-status" data-status={status}>
             <span aria-hidden className={cn('size-[7px] shrink-0 rounded-pill', status === 'saved' ? 'bg-ok' : 'bg-warn motion-safe:animate-pulse')} />
             {DRAFT_STATUS_COPY[status]}
         </span>

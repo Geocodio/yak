@@ -41,7 +41,9 @@ test.describe('one status in three places', () => {
 
             await expect(page.getByTestId('thread-header-pr-review')).toHaveText(title);
             await expect(bar.getByTestId('review-bar-title')).toHaveText(title);
-            await expect(bar.getByRole('button')).toHaveCount(action === null ? 0 : 1);
+            // Merge of a clean review is on its card.
+            const isOnBar = action !== null && action !== 'Merge';
+            await expect(bar.getByRole('button')).toHaveCount(isOnBar ? 1 : 0);
             await expect(bar.locator('input, textarea, [role="radio"]')).toHaveCount(0);
             await openTab(page);
             await expect(page.getByTestId('review-status-title')).toHaveText(title);
@@ -49,7 +51,10 @@ test.describe('one status in three places', () => {
             if (action === null) {
                 await expect(page.getByTestId('review-status-action')).toHaveCount(0);
             } else {
-                await expect(bar.getByTestId('review-bar-action')).toHaveText(action);
+                if (isOnBar) {
+                    await expect(bar.getByTestId('review-bar-action')).toHaveText(action);
+                }
+
                 await expect(page.getByTestId('review-status-action')).toHaveText(action);
             }
         });
@@ -57,6 +62,20 @@ test.describe('one status in three places', () => {
 });
 
 test.describe('the items', () => {
+    test('a thread that does not own the pull request shows them without buttons', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
+            reviews.pullRequests[0].isPrimary = false;
+            reviews.pullRequests[0].status.reason = 'In another thread';
+            (reviews.tabs ?? [])[0].status.reason = 'In another thread';
+        });
+        await openTab(page);
+
+        await expect(page.getByTestId('review-status-detail')).toHaveText('In another thread');
+        await expect(page.getByTestId('review-detail-finding:1')).toBeVisible();
+        await expect(page.getByTestId('review-detail-footer').getByRole('button')).toHaveCount(0);
+        await expect(page.getByTestId('review-status-action')).toHaveCount(0);
+    });
+
     test('Fix it shows Queued with Undo before the server answers, and the undo goes out after it', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-blocked');
         await openTab(page);
@@ -172,7 +191,8 @@ test.describe('the whole review', () => {
 
     test('Merge opens the merge menu of the pull request', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready');
-        await page.getByTestId('review-bar-action').click();
+        await openTab(page);
+        await page.getByTestId('review-status-action').click();
         await expect(page.getByTestId('pull-request-popup')).toBeVisible();
     });
 
