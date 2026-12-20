@@ -19,6 +19,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadSteps;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
 use Throwable;
@@ -39,6 +40,9 @@ class WalkthroughTurn
     public const INTENTS = ['record_walkthrough', 'record_walkthrough_and_open_pr'];
 
     public const MAX_INTERRUPTIONS = 2;
+
+    /** The status line a recording ends on when its checks still fail after the fix rounds; nothing was filmed. */
+    private const CHECKS_FAILED_LINE = '/^[\s>*_#-]*Visual capture:\s*failed\b/im';
 
     /**
      * The agent asked for a recording, which starts with all its tries; asking again while one is open changes nothing.
@@ -163,6 +167,13 @@ class WalkthroughTurn
     public function afterTurn(Thread $thread, TaskRun $run): void
     {
         if ($this->isRecording($run)) {
+            // The list of checks belongs to this recording; the next request starts its own.
+            app(ThreadSteps::class)->replace($thread, []);
+
+            if ($run->turn_state === TurnState::Completed) {
+                $this->markChecksFailed($run);
+            }
+
             // A recording that gave way (interrupted) tries again later; one that failed or hit a guard does not loop.
             if ($run->turn_state === TurnState::Completed) {
                 $this->finish($thread);
@@ -174,6 +185,29 @@ class WalkthroughTurn
         }
 
         $this->startAfterPullRequest($thread);
+    }
+
+    /**
+     * Whether the recording stopped because its checks still failed after the fix rounds. Such a turn counts as a
+     * failed request, so the thread reads as needing attention.
+     */
+    public static function hasFailedChecks(?TaskRun $run): bool
+    {
+        return $run !== null && is_array($run->last_result_event) && ($run->last_result_event['walkthrough_checks_failed'] ?? false) === true;
+    }
+
+    /**
+     * The turn's closing line says `Visual capture: failed`: the result is stored as an error so the thread shows it.
+     */
+    private function markChecksFailed(TaskRun $run): void
+    {
+        $event = $run->last_result_event;
+
+        if (! is_array($event) || preg_match(self::CHECKS_FAILED_LINE, (string) ($event['result'] ?? '')) !== 1) {
+            return;
+        }
+
+        $run->forceFill(['last_result_event' => [...$event, 'is_error' => true, 'walkthrough_checks_failed' => true]])->save();
     }
 
     private function finish(Thread $thread): void

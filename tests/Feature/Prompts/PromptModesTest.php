@@ -127,15 +127,27 @@ it('a coding turn may look at its change and records nothing', function () {
         ->not->toContain('PHASE B');
 });
 
-it('the recording turn says that it records and changes no code', function () {
+it('the recording turn checks and fixes before it films, keeps a steps list and ends on a failed line when it cannot pass', function () {
     expect(YakPromptBuilder::recordWalkthroughPrompt())
         ->toContain('This is the recording turn')
-        ->toContain('Do not change code in this turn')
+        ->toContain('never film a feature that is broken')
+        ->toContain('KEEP A STEPS LIST')
+        ->toContain('The last step is "Film the walkthrough".')
+        ->toContain('gets " (fixed)" at the end of its title')
+        ->toContain('At most 3 fix rounds in this turn.')
+        ->toContain('`AskUserQuestion`')
+        ->toContain('Film nothing until every check passes.')
+        ->toContain('Visual capture: failed')
         ->toContain('Visual capture: skipped')
+        ->not->toContain('Do not change code in this turn')
         ->not->toContain('same rules')
         ->not->toContain('write nothing')
-        ->not->toContain('Implement and verify')
-        ->not->toContain('git commit');
+        ->not->toContain('Implement and verify');
+});
+
+it('the joint test still changes no code and has no failed capture rounds', function () {
+    expect(file_get_contents(resource_path('views/prompts/tasks/joint-test.blade.php')))
+        ->toContain('Do not change code, commit or push in this turn');
 });
 
 it('a sub-thread of a plan hears where its work goes and nothing about plans', function () {

@@ -40,6 +40,7 @@ use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -276,10 +277,11 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
-            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // The steps belong to one request. A retry, the checks, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
             $isConnectionReady = $request !== null && (ConnectionReadyTurn::isFor($request) || RepositoryConnection::isFor($request));
 
-            if ($thread->steps !== null && ! $isConnectionReady && ($answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+            // A recording keeps its own list of checks, so it starts from an empty list.
+            if ($thread->steps !== null && ! $isConnectionReady && (in_array($intent, WalkthroughTurn::INTENTS, true) || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
                 $thread->steps = null;
                 $thread->page_revision++;
                 ThreadShowChanged::publish($thread->id);

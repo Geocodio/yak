@@ -124,7 +124,7 @@ final class ThreadRequestStatus
      */
     public static function hasLaterRequestFailed(?TaskStatus $headStatus, ?TaskRun $latestRun): bool
     {
-        return $headStatus === TaskStatus::Success && $latestRun?->endedInError() === true && ! app(WalkthroughTurn::class)->isRecording($latestRun) && ! ReviewLoop::isFixTurn($latestRun);
+        return $headStatus === TaskStatus::Success && $latestRun?->endedInError() === true && (! app(WalkthroughTurn::class)->isRecording($latestRun) || WalkthroughTurn::hasFailedChecks($latestRun)) && ! ReviewLoop::isFixTurn($latestRun);
     }
 
     private static function keyForOpenThread(Thread $thread): string
@@ -194,6 +194,7 @@ final class ThreadRequestStatus
             ->where('message.kind', TurnMessageKind::Prompt->value)
             ->where('message.source', WalkthroughTurn::SOURCE)
             ->whereIn('message.intent', [WalkthroughTurn::INTENT, ReviewAddressFlow::INTENT_ADDRESS])
+            ->whereNull('run.last_result_event->walkthrough_checks_failed')
             ->whereNotExists(fn ($later) => $later->from('task_runs as later')->selectRaw('1')->whereColumn('later.thread_id', 'run.thread_id')->whereColumn('later.id', '>', 'run.id')));
 
         return [
