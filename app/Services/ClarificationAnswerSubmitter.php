@@ -45,7 +45,7 @@ class ClarificationAnswerSubmitter
             ]);
 
             return true;
-        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->answer($locked, $answers, $note, $answeredBy, $user));
+        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->answer($locked, $answers, $note, $answeredBy, $user, $via));
 
         if ($claimed === null) {
             return false;
@@ -106,7 +106,7 @@ class ClarificationAnswerSubmitter
             ]);
 
             return true;
-        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->cancel($locked, $cancelledBy, $user));
+        }, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->cancel($locked, $cancelledBy, $user, $via));
 
         if ($claimed === null) {
             return false;
@@ -129,7 +129,7 @@ class ClarificationAnswerSubmitter
      */
     public function decide(YakTask $task, string $answeredBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->decide($locked, $answeredBy, $user), requiresLive: true);
+        $claimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->decide($locked, $answeredBy, $user, $via), requiresLive: true);
 
         if ($claimed === null) {
             return false;
@@ -208,7 +208,7 @@ class ClarificationAnswerSubmitter
     public function submitReply(YakTask $task, string $replyText, string $answeredBy, string $via, ?User $user = null): bool
     {
         if (ThreadLiveQuestions::isOpen($task)) {
-            $isClaimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->reply($locked, $replyText, $answeredBy, $user), requiresLive: true) !== null;
+            $isClaimed = $this->claim($task, fn (): bool => false, fn (YakTask $locked): bool => app(ThreadLiveQuestions::class)->reply($locked, $replyText, $answeredBy, $user, $via), requiresLive: true) !== null;
 
             if ($isClaimed) {
                 $this->recordParticipant($task, $user);

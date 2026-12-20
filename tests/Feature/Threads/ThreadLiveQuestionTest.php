@@ -26,6 +26,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\NeedsYouCount;
@@ -898,3 +899,18 @@ it('records a live answer from a Yak user as a message typed in Yak', function (
     expect($message->source)->toBe('thread')
         ->and(TurnOrigin::for($thread)->isPerson())->toBeTrue();
 });
+
+it('keeps the channel a live answer came from, so only a web or app answer is a person turn', function (string $via, string $source, bool $isPerson) {
+    [$thread, , $task, $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    expect(app(ClarificationAnswerSubmitter::class)->submit($task, ['q1' => ['choices' => [], 'other' => 'Wide']], null, $user->name, $via, $user))->toBeTrue();
+
+    expect(ThreadTurnMessage::query()->where('author_user_id', $user->id)->latest('id')->value('source'))->toBe($source)
+        ->and(TurnOrigin::for($thread)->isPerson())->toBe($isPerson);
+})->with([
+    'dashboard' => ['dashboard', 'thread', true],
+    'app' => ['app', 'thread', true],
+    'slack' => ['slack', 'slack', false],
+    'mcp' => ['mcp', 'mcp', false],
+]);
