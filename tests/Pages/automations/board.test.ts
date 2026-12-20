@@ -10,6 +10,7 @@ test.describe('the board', () => {
         }
         await expect(page.getByTestId('box-gate')).toBeVisible();
         await expect(page.getByTestId('board-never')).toHaveText('No automation merges, deploys, releases, deletes data or spends money.');
+        await expect(page.getByTestId('crumb-automations')).toHaveAttribute('href', '/automations');
         await expect(page.getByTestId('figures')).toBeVisible();
         await expect(page.getByTestId('chart')).toBeVisible();
         await expect(page.getByTestId('versions-button')).toBeVisible();

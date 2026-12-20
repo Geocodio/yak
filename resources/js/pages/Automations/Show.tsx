@@ -1,4 +1,4 @@
-import { Head, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { ConfirmDialog, PageHeader } from '@geocodio/console-ui';
 import { Copy, RotateCcw } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
@@ -18,7 +18,7 @@ import { needsYou, type InspectorKey } from '@/components/automations/board/boar
 import { payloadOf, type CardDraft } from '@/components/automations/board/cardEdit';
 import { canReplay } from '@/components/automations/board/runs';
 import { AppLayout } from '@/layouts/AppLayout';
-import { duplicate, reset, runNow, toggle, update } from '@/routes/automations';
+import { duplicate, index, reset, runNow, toggle, update } from '@/routes/automations';
 import { update as updateBuiltIn } from '@/routes/automations/built-in';
 import { show as showThread } from '@/routes/threads';
 import type { AutomationBoardProps } from '@/types/automationBoard';
@@ -115,7 +115,7 @@ export default function Show(props: PageProps<AutomationBoardProps>) {
         <AppLayout>
             <Head title={automation.name} />
             <PageHeader
-                crumbs={['Automations', automation.name]}
+                crumbs={[<Link key="index" href={index.url()} className="hover:text-body hover:underline" data-testid="crumb-automations">Automations</Link>, automation.name]}
                 overflow={automation.builtIn !== null && automation.canEdit ? [
                     { key: 'reset', label: "Reset to Yak's version", icon: <RotateCcw size={13} />, onSelect: () => setIsResetAsked(true), testId: 'builtin-reset' },
                     { key: 'duplicate', label: 'Duplicate as a custom automation', icon: <Copy size={13} />, onSelect: () => router.post(duplicate.url(automation.id), {}), testId: 'builtin-duplicate' },
