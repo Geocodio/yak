@@ -41,6 +41,27 @@ test.describe('a team that has made no automation', () => {
         expect(yak.sentTo('POST', '/automations/setup')).toHaveLength(0);
     });
 
+    test('opens the library of ideas, finds one by a word and a group, and writes its sentence into the box', async ({ yak, page }) => {
+        await yak.open('automations/empty');
+
+        await page.getByTestId('automation-library-toggle').click();
+        await expect(page.getByTestId('automation-library')).toBeVisible();
+        await expect(page.getByTestId('automation-idea')).toHaveCount(33);
+
+        await page.getByRole('button', { name: /^Act like a user/ }).click();
+        await expect(page.getByTestId('automation-idea')).toHaveCount(6);
+
+        await page.getByTestId('automation-library-search').fill('readme');
+        await expect(page.getByTestId('automation-idea')).toHaveText([/README setup/]);
+        await page.getByTestId('automation-idea').click();
+
+        await expect(page.getByTestId('automation-text')).toHaveValue(/^Once a month, set the project up from scratch using only the README/);
+        expect(yak.sentTo('POST', '/automations/setup')).toHaveLength(0);
+
+        await page.getByTestId('automation-library-search').fill('nothing like this');
+        await expect(page.getByTestId('automation-library-empty')).toBeVisible();
+    });
+
     test('draws the board while the request waits, and sends the sentence with the time zone', async ({ yak, page }) => {
         await yak.open('automations/empty');
         const server = gate();
