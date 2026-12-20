@@ -29,7 +29,6 @@ use Carbon\CarbonInterface;
  *     isWorking: bool,
  *     isQueued: bool,
  *     isFixingConflicts: bool,
- *     isWalkthroughRendering: bool,
  *     isOwner: bool,
  *     ownerName: string|null,
  *     waitForOthersText: string|null,
@@ -129,11 +128,9 @@ class ThreadStateRule
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
         $isCiPending = array_filter($live, fn (array $pr): bool => $pr['ciStatus'] === 'pending' && $pr['mergeableState'] !== 'dirty') !== [];
         $isYakReviewing = array_filter($live, fn (array $pr): bool => $pr['isYakReviewRunning']) !== [];
-        // The walkthrough is part of what the reviewer looks at, so a pull request is not ready for review while it renders.
-        $isRendering = $live !== [] && $facts['isWalkthroughRendering'];
 
-        if ($isCiPending || $isYakReviewing || $isRendering) {
-            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing, 'rendering walkthrough' => $isRendering]));
+        if ($isCiPending || $isYakReviewing) {
+            $parts = array_keys(array_filter(['Checks running' => $isCiPending, 'Yak reviewing' => $isYakReviewing]));
 
             return [ThreadState::ChecksRunning, ucfirst(implode(' · ', $parts))];
         }

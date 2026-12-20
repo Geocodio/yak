@@ -4,19 +4,19 @@ use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
-use App\Jobs\RecheckWalkthroughRenderJob;
-use App\Jobs\RecordThreadStatesJob;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
+use App\Enums\TurnState;
 use App\Models\Artifact;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
-use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
-use Illuminate\Bus\UniqueLock;
-use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 function openPullRequest(Thread $thread, array $overrides = []): ThreadRepository
 {
@@ -67,38 +67,14 @@ it('holds the review while Yak still reviews the head commit', function () {
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
 });
 
-it('holds the review until the walkthrough video has rendered', function () {
+it('does not hold the review for a walkthrough that records or renders', function () {
     $owner = User::factory()->create(['github_login' => 'alex']);
     $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     openPullRequest($thread);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/walkthrough']);
     Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subMinutes(5)]);
 
-    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Rendering walkthrough']);
-
-    Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'cut', 'type' => 'video_cut']);
-
     expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'Checks passed · your review']);
-});
-
-it('sends the pull request to review once the walkthrough render failed every try or never finished', function () {
-    $owner = User::factory()->create(['github_login' => 'alex']);
-    $failed = Thread::factory()->create(['created_by_user_id' => $owner->id]);
-    $stale = Thread::factory()->create(['created_by_user_id' => $owner->id]);
-    openPullRequest($failed);
-    openPullRequest($stale, ['pull_request_number' => 418, 'pull_request_url' => 'https://github.com/acme/widgets/pull/418']);
-    $failedTask = YakTask::factory()->create(['thread_id' => $failed->id, 'branch_name' => 'yak/failed']);
-    $staleTask = YakTask::factory()->create(['thread_id' => $stale->id, 'branch_name' => 'yak/stale']);
-    Artifact::factory()->create(['yak_task_id' => $failedTask->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subMinutes(5)]);
-    VideoMetric::factory()->create(['yak_task_id' => $failedTask->id, 'status' => VideoMetric::STATUS_FAILED, 'created_at' => now()->subMinutes(2)]);
-
-    expect(rowOf($owner, $failed))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Rendering walkthrough']);
-
-    VideoMetric::factory()->create(['yak_task_id' => $failedTask->id, 'status' => VideoMetric::STATUS_FAILED, 'created_at' => now()]);
-    Artifact::factory()->create(['yak_task_id' => $staleTask->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subHours(2)]);
-
-    expect(rowOf($owner, $failed)['viewerState'])->toBe('review_for_you')
-        ->and(rowOf($owner, $stale)['viewerState'])->toBe('review_for_you');
 });
 
 it('lists a teammate\'s thread that requests the viewer\'s review on Mine', function () {
@@ -171,41 +147,17 @@ it('builds the merged list and unthreaded pull requests only for the sidebar', f
         ->and(ThreadList::for($owner, withSidebarExtras: true))->toHaveKeys(['merged', 'unthreadedPullRequests']);
 });
 
-it('records the thread states again when a walkthrough is recorded, rendered or fails', function () {
-    $thread = Thread::factory()->create();
-    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
-    // Each pass holds a short unique lock per thread, so every step starts from a released lock and a fresh fake.
-    $fresh = function () use ($thread): void {
-        Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($thread->id)))->forceRelease();
-        Bus::fake([RecordThreadStatesJob::class]);
-    };
+it('shows a recording whose checks still failed as failed, and a finished one as quiet', function () {
+    $owner = User::factory()->create(['github_login' => 'alex']);
+    $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
+    openPullRequest($thread);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => 'Done']]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Record a walkthrough', 'intent' => 'record_walkthrough', 'source' => 'system']);
 
-    $fresh();
-    Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'screenshot']);
-    VideoMetric::factory()->create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_RENDERED]);
-    Bus::assertNotDispatched(RecordThreadStatesJob::class);
+    expect(rowOf($owner, $thread)['isFailed'])->toBeFalse();
 
-    $fresh();
-    Bus::fake([RecordThreadStatesJob::class, RecheckWalkthroughRenderJob::class]);
-    Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'script', 'type' => 'file']);
-    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
-    // A render that dies silently saves nothing, so the thread is checked again once the wait for its video ran out.
-    Bus::assertDispatched(RecheckWalkthroughRenderJob::class, fn (RecheckWalkthroughRenderJob $job): bool => $job->threadId === $thread->id && $job->delay !== null);
+    $run->update(['last_result_event' => ['is_error' => true, 'walkthrough_checks_failed' => true, 'result' => 'Visual capture: failed']]);
 
-    $fresh();
-    Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'cut', 'type' => 'video_cut']);
-    Bus::assertDispatched(RecordThreadStatesJob::class);
-
-    $fresh();
-    VideoMetric::factory()->create(['yak_task_id' => $task->id, 'status' => VideoMetric::STATUS_FAILED]);
-    Bus::assertDispatched(RecordThreadStatesJob::class);
-});
-
-it('queues a state pass when the wait for a walkthrough video has run out', function () {
-    $thread = Thread::factory()->create();
-    Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($thread->id)))->forceRelease();
-
-    (new RecheckWalkthroughRenderJob($thread->id))->handle();
-
-    Bus::assertDispatched(RecordThreadStatesJob::class, fn (RecordThreadStatesJob $job): bool => $job->rootThreadId === $thread->id);
+    expect(rowOf($owner, $thread))->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed']);
 });
