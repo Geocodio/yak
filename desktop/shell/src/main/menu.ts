@@ -85,6 +85,12 @@ export function installMenu(shell: Shell, updates: AutoUpdates | null): void {
                     click: () => shell.reloadActiveTab(),
                 },
                 { type: 'separator' },
+                { type: 'separator' },
+                {
+                    label: 'Developer Tools',
+                    accelerator: 'Alt+Cmd+I',
+                    click: () => shell.toggleDevTools(),
+                },
                 { role: 'togglefullscreen' },
             ],
         },
