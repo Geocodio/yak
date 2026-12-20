@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { initialFeed, reduceFeed } from './feedReducer.ts';
+import { initialFeed, reduceFeed, reduceHeldFeed } from './feedReducer.ts';
+import { rememberFeed, startingFeed } from './feedCache.ts';
 
 const at = '2026-11-11T00:00:00Z';
 const user = (sequence) => ({ sequence, type: 'entry', createdAt: at, data: { role: 'user', kind: 'prompt', text: 'hi' } });
@@ -41,4 +42,33 @@ test('stream.reset keeps entries and sequences; reset clears both', () => {
 
     assert.deepEqual(cleared.entrySequences, []);
     aligned(cleared);
+});
+
+test('a held feed ignores actions for another thread and starts over when told', () => {
+    const held = { threadId: 'a', feed: initialFeed() };
+    const other = reduceHeldFeed(held, { threadId: 'b', action: { kind: 'events', events: [user(1)] } });
+
+    assert.equal(other, held);
+
+    const own = reduceHeldFeed(held, { threadId: 'a', action: { kind: 'events', events: [user(1)] } });
+    assert.deepEqual(own.feed.entrySequences, [1]);
+
+    const moved = reduceHeldFeed(own, { threadId: 'b', start: initialFeed() });
+    assert.equal(moved.threadId, 'b');
+    assert.deepEqual(moved.feed.entrySequences, []);
+});
+
+test('a thread opened again starts from the feed this tab last kept, and only the latest few are kept', () => {
+    const seen = apply(initialFeed(), user(1), user(2));
+
+    rememberFeed('kept', seen);
+    assert.equal(startingFeed('kept'), seen);
+    assert.deepEqual(startingFeed('never-opened').entrySequences, []);
+
+    for (let index = 0; index < 8; index++) {
+        rememberFeed(`later-${index}`, seen);
+    }
+
+    assert.deepEqual(startingFeed('kept').entrySequences, []);
+    assert.equal(startingFeed('later-0'), seen);
 });

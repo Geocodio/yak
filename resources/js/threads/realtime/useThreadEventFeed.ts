@@ -1,27 +1,35 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import type { ThreadEventEnvelope, ThreadEventPointer } from '../../types/thread-events';
 import { fetchEvent, fetchEventsAfter } from './catchUp';
-import { type ThreadEventFeed } from './feedReducer.ts';
+import { reduceHeldFeed, type ThreadEventFeed } from './feedReducer.ts';
 import { createCatchUpRunner, linkKind, needsHttpCatchUp, type LinkState } from './catchUpRunner';
 import { isBrowserOnline } from '@/embed/connectivity';
 import { getEcho } from './echo';
 import { pollWhileVisible } from './pollWhileVisible';
-import { initialFeed, reduceFeed } from './feedReducer.ts';
-import { findGap, initialEventState } from './reducer';
+import { rememberFeed, startingFeed } from './feedCache.ts';
+import { findGap, initialEventState, type EventAction } from './reducer';
 
 export { initialFeed, reduceFeed, type ThreadEventFeed } from './feedReducer.ts';
 
 /** Live thread state plus the sequence of each transcript entry. */
 export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: LinkState } {
-    const [feed, dispatchFeed] = useReducer(reduceFeed, undefined, initialFeed);
+    const [held, dispatchHeld] = useReducer(reduceHeldFeed, threadId, (id) => ({ threadId: id, feed: startingFeed(id) }));
+    // Right after a move to another thread the reducer still holds the old thread's feed; that render shows the new one's.
+    const feed = held.threadId === threadId ? held.feed : startingFeed(threadId);
     const [link, setLink] = useState<LinkState>({ kind: 'ok', since: null });
     const state = feed.state;
-    const dispatch = dispatchFeed;
     const lastSequence = useRef(0);
     lastSequence.current = state.lastSequence;
 
     useEffect(() => {
+        if (held.threadId === threadId && held.feed.state.connection === 'live') {
+            rememberFeed(threadId, held.feed);
+        }
+    }, [held, threadId]);
+
+    useEffect(() => {
         let isActive = true;
+        const dispatch = (action: EventAction): void => dispatchHeld({ threadId, action });
         let hasCaughtUp = false;
         let lastCatchUpFailed = false;
         let hasSocket = false;
@@ -49,8 +57,10 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
         window.addEventListener('online', refreshLink);
         window.addEventListener('offline', refreshLink);
         document.addEventListener('visibilitychange', catchUpWhenVisible);
-        dispatch({ kind: 'reset' });
-        lastSequence.current = 0;
+        // A thread seen earlier in this tab opens with what was seen and catches up from there.
+        const start = startingFeed(threadId);
+        dispatchHeld({ threadId, start });
+        lastSequence.current = start.state.lastSequence;
 
         const runner = createCatchUpRunner({
             fetchAfter: (after) => fetchEventsAfter(threadId, after),
@@ -160,7 +170,7 @@ export function useThreadEventFeed(threadId: string): ThreadEventFeed & { link: 
             connection.unbind('state_change', onStateChange);
             echo.leave(`thread.${threadId}`);
         };
-    }, [threadId, dispatch]);
+    }, [threadId]);
 
     return { ...feed, link };
 }

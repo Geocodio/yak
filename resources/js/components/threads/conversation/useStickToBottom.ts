@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { followStep } from './followStep';
 import { NEAR_BOTTOM_PIXELS, readerLeftBottom } from './readerLeftBottom';
 
@@ -35,7 +35,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
     const reattach = useRef<() => void>(() => {});
     const detach = useRef<() => void>(() => {});
 
-    useEffect(() => {
+    // Before the first paint, so a thread never shows at the top for a frame before it moves to the newest message.
+    useLayoutEffect(() => {
         const box = scroller.current;
         const inner = content.current;
 

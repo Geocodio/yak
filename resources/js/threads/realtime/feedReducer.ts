@@ -41,3 +41,21 @@ export function reduceFeed(feed: ThreadEventFeed, action: EventAction): ThreadEv
     // A poll that brought nothing new keeps the same feed, so the conversation does not re-render.
     return state === feed.state ? feed : { state, entrySequences, entryTimes };
 }
+
+export type HeldFeed = { threadId: string; feed: ThreadEventFeed };
+export type HeldAction = { threadId: string; action: EventAction } | { threadId: string; start: ThreadEventFeed };
+
+/** A feed belongs to one thread: an action for another thread (a late answer after a move) changes nothing. */
+export function reduceHeldFeed(held: HeldFeed, action: HeldAction): HeldFeed {
+    if ('start' in action) {
+        return { threadId: action.threadId, feed: action.start };
+    }
+
+    if (action.threadId !== held.threadId) {
+        return held;
+    }
+
+    const feed = reduceFeed(held.feed, action.action);
+
+    return feed === held.feed ? held : { threadId: held.threadId, feed };
+}
