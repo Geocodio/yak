@@ -4,9 +4,11 @@ namespace App\Services\Automations;
 
 use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Services\Automations\Events\EventOrigin;
@@ -102,7 +104,7 @@ class AutomationEventDrain
             }
 
             $batch = $this->fit($group);
-            $this->runner->startFor(
+            $runs = $this->runner->startFor(
                 $automation,
                 AutomationRunReason::Event,
                 UntrustedFence::wrap($this->json($batch), 'json'),
@@ -116,6 +118,11 @@ class AutomationEventDrain
             // Limits and a working run were asked about above, and the run now holds the batch in its payload (its steps run
             // in the background on it), so keeping the events would start the same run again every minute.
             AutomationEvent::query()->whereKey($batch->pluck('id')->all())->delete();
+
+            // A run that could not start, or was skipped at the last moment, did nothing with these events.
+            if (! collect($runs)->contains(fn (AutomationRun $run): bool => $run->state !== AutomationRunState::Skipped)) {
+                AutomationEvents::countDropped($automation->id, $batch->count());
+            }
         }
     }
 

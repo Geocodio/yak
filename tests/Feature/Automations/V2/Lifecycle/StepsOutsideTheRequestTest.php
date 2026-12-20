@@ -110,3 +110,12 @@ it('never runs a built-in by hand, which would pause it for having nobody behind
     expect($builtIn->runs()->count())->toBe(0)->and($builtIn->fresh()->is_active)->toBeTrue()
         ->and(app(AutomationRunner::class)->skipReason($builtIn, AutomationRunReason::Time))->toBe('A built-in runs on its own triggers.');
 });
+
+it('tries a list of repositories in its first one, not in the workspace', function (): void {
+    Repository::factory()->create(['slug' => 'acme/web']);
+    $this->automation->update(['repository_mode' => 'list', 'repository' => null, 'repositories' => ['acme/web', 'acme/app']]);
+
+    $this->actingAs($this->person)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->fresh()->revision()])->assertSessionHas('success');
+
+    expect(AutomationRun::query()->sole()->repository)->toBe('acme/web');
+});

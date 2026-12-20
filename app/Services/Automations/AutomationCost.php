@@ -33,15 +33,17 @@ class AutomationCost
     public function forRuns(array $runIds): array
     {
         $costs = [];
-        $turns = TaskRun::query()
-            ->selectRaw('coalesce(task_runs.automation_run_id, started.automation_run_id) as cost_run_id, sum(coalesce(task_runs.cost_usd, 0) + coalesce(task_runs.recorded_cost_usd, 0)) as total')
-            ->leftJoin('threads as started', fn ($join) => $join->on('started.id', '=', 'task_runs.thread_id')->whereNull('task_runs.automation_run_id'))
-            ->where(fn (Builder $query) => $query->whereIn('task_runs.automation_run_id', $runIds)->orWhereIn('started.automation_run_id', $runIds))
-            ->groupBy('cost_run_id')
-            ->pluck('total', 'cost_run_id');
+        $total = 'sum(coalesce(task_runs.cost_usd, 0) + coalesce(task_runs.recorded_cost_usd, 0))';
+        // Two queries, so each finds its turns by its own index: the turns marked with the run, and the unmarked turns of the threads the run started.
+        $marked = TaskRun::query()->selectRaw("automation_run_id as cost_run_id, {$total} as total")
+            ->whereIn('automation_run_id', $runIds)->groupBy('automation_run_id')->pluck('total', 'cost_run_id');
+        $unmarked = TaskRun::query()->selectRaw("started.automation_run_id as cost_run_id, {$total} as total")
+            ->join('threads as started', 'started.id', '=', 'task_runs.thread_id')
+            ->whereIn('started.automation_run_id', $runIds)->whereNull('task_runs.automation_run_id')
+            ->groupBy('started.automation_run_id')->pluck('total', 'cost_run_id');
 
         foreach ($runIds as $runId) {
-            $costs[$runId] = $turns->has($runId) ? round((float) $turns[$runId], 4) : null;
+            $costs[$runId] = $marked->has($runId) || $unmarked->has($runId) ? round((float) ($marked[$runId] ?? 0) + (float) ($unmarked[$runId] ?? 0), 4) : null;
         }
 
         return $costs;

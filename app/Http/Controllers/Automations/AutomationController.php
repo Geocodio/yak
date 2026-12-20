@@ -116,7 +116,8 @@ class AutomationController extends Controller
     {
         $validated = $request->validate(['revision' => ['nullable', 'string', 'max:40']]);
         $user = $this->user($request);
-        $run = $runner->start($switch->readyForTry($automation, $user, $validated['revision'] ?? null), AutomationRunReason::Manual, pressedBy: $user, stepsInBackground: true);
+        $ready = $switch->readyForTry($automation, $user, $validated['revision'] ?? null);
+        $run = $runner->start($ready, AutomationRunReason::Manual, pressedBy: $user, repository: $runner->tryRepository($ready), stepsInBackground: true);
 
         if ($run->state === AutomationRunState::Running && $run->thread !== null) {
             $started = back()->with('success', 'It started a run.');

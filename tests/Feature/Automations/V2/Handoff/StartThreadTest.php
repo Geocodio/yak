@@ -220,3 +220,9 @@ it('prints the rules with live limits and the threads earlier runs started', fun
     $this->automation->update(['start_mode' => StartMode::Never]);
     expect(app(HandOffSection::class)->render($run->fresh()))->toContain('may not start threads');
 });
+
+it('refuses when the outcome level for threads is never, even if the start mode allows it', function () {
+    $this->automation->update(['start_mode' => StartMode::ByItself, 'outcomes' => ['threads' => 'never']]);
+
+    expect(($this->startThread)(($this->run)())->content)->toContain('may not start threads');
+});

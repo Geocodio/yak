@@ -61,7 +61,7 @@ class AutomationHandOff
             return $this->refuse('start_thread needs a title, what the thread should do, a kind of fix or research, and a key.');
         }
 
-        if ($automation->start_mode === StartMode::Never) {
+        if ($automation->threadStartMode() === StartMode::Never) {
             return $this->refuse('This automation may not start threads. Put what you found in your result, and you may suggest the change with suggest_change.');
         }
 
@@ -74,7 +74,7 @@ class AutomationHandOff
             return $this->refuse($refusal);
         }
 
-        if ($automation->start_mode === StartMode::Draft) {
+        if ($automation->threadStartMode() === StartMode::Draft) {
             $draft = $automation->drafts()->create([
                 'automation_run_id' => $run->id,
                 'kind' => $kind,
@@ -301,7 +301,7 @@ class AutomationHandOff
      */
     private function refuseDraftStart(Automation $automation, string $kind, string $repository): ?string
     {
-        if ($automation->start_mode === StartMode::Never) {
+        if ($automation->threadStartMode() === StartMode::Never) {
             return 'This automation may not start threads any more.';
         }
 

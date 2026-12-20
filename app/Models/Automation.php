@@ -107,6 +107,17 @@ class Automation extends Model
     }
 
     /**
+     * How it starts threads: the stricter of its start mode and the level it keeps for threads among the other outcomes.
+     */
+    public function threadStartMode(): StartMode
+    {
+        $level = StartMode::tryFrom((string) ($this->outcomes['threads'] ?? '')) ?? $this->start_mode;
+        $order = [StartMode::ByItself, StartMode::Draft, StartMode::Never];
+
+        return array_search($level, $order, true) > array_search($this->start_mode, $order, true) ? $level : $this->start_mode;
+    }
+
+    /**
      * What a card shows of the automation, as one short key: the card hash of its current version. A person agrees to
      * exactly what they saw, so a click that sends an older key is refused.
      */

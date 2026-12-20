@@ -218,6 +218,15 @@ class AutomationRunner
     }
 
     /**
+     * Where a run that a person starts to try it works: the first repository the automation runs in. One run is a try;
+     * the schedule and its events start one in each repository.
+     */
+    public function tryRepository(Automation $automation): ?string
+    {
+        return $this->repositoriesOf($automation, null)[0] ?? null;
+    }
+
+    /**
      * @return list<string|null> a single null for an automation that works in the workspace
      */
     private function repositoriesOf(Automation $automation, ?string $only): array

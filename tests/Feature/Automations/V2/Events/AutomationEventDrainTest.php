@@ -225,3 +225,16 @@ it('gives an event automation that is turned on no time to run, as only its even
 
     expect($automation->refresh())->is_active->toBeTrue()->next_run_at->toBeNull();
 });
+
+it('counts the events as dropped when their run could not start', function () {
+    $automation = eventAutomation();
+    waiting($automation, 1);
+    waiting($automation, 2);
+    runnerThatStarts()->shouldReceive('startFor')->once()->andReturn([]);
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect($automation->events()->count())->toBe(0)
+        ->and($automation->fresh()->events_dropped)->toBe(2)
+        ->and(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(2);
+});
