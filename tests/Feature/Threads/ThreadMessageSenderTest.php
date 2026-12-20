@@ -324,3 +324,14 @@ it('steers the running turn with the answer of a person who did not start it, an
     $message = PendingSteeringMessage::query()->where('text', 'Go on')->firstOrFail();
     expect($message->mode->value)->toBe('steer')->and($message->intent)->toBe('held_step');
 });
+
+it('delivers a writer\'s typed reply to the running turn and closes the held steps with it', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+
+    $result = app(ThreadMessageSender::class)->send($thread, $requester, senderInput('Yes, go ahead', MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent')
+        ->and(StepHold::query()->first()->answer?->value)->toBe('replied')
+        ->and(ThreadTurnMessage::query()->where('uuid', $result->uuid)->exists())->toBeTrue()
+        ->and(StepHold::query()->first()->reply_sent_at)->not->toBeNull();
+});

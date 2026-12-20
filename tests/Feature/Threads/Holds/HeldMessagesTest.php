@@ -4,14 +4,17 @@ use App\Enums\SteeringMode;
 use App\Enums\StepHoldAnswer;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
+use App\Models\TaskRun;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\SteeringDelivery;
+use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 function heldRunningThread(): array
 {
@@ -56,4 +59,14 @@ it('does not drain a Yak note into a new prompt while a step is held', function 
     app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null);
 
     expect(PendingSteeringMessage::yakNotesFor($task->refresh())->pluck('id')->all())->toBe([$note->id]);
+});
+
+it('does not start a turn for an email note on an idle thread while a step is held', function () {
+    fakeTurnCollaborators();
+    [$thread, $task] = threadWithTask();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    expect(fn () => app(ThreadTurns::class)->start($task, 'Forwarded note', null, null))->toThrow(ThreadBusy::class);
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->exists())->toBeFalse();
 });

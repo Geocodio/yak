@@ -19,6 +19,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -224,6 +225,14 @@ class ThreadTurns
                 $model = $request->model;
                 $effort = $request->effort;
                 $shownText = '';
+            }
+
+            // While a step is held, only its answer starts a turn; any other start waits like a queued message. A writer's
+            // typed reply has closed the holds before it gets here.
+            $isHoldAnswer = $request !== null ? $request->isHoldAnswer() : in_array($intent, ['held_step', 'allowed_list'], true);
+
+            if (! $isHoldAnswer && StepHold::isOpenIn($thread->id)) {
+                throw new ThreadBusy("Thread {$thread->id} waits for a held step to be answered.");
             }
 
             if ($thread->claude_account_id !== null) {

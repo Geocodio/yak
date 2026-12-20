@@ -98,6 +98,38 @@ class StepHolds
     }
 
     /**
+     * Closes the thread's open holds under a row lock and returns the ids it closed.
+     *
+     * @return list<int>
+     */
+    public function closeOpen(Thread $thread, StepHoldAnswer $answer, ?User $by): array
+    {
+        return DB::transaction(function () use ($thread, $answer, $by): array {
+            $ids = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->lockForUpdate()->pluck('id')->all();
+
+            if ($ids !== []) {
+                StepHold::query()->whereIn('id', $ids)->update(['answer' => $answer->value, 'answered_by_user_id' => $by?->id, 'answered_at' => now()]);
+                $this->emit($thread->id, false);
+            }
+
+            return array_values($ids);
+        });
+    }
+
+    /**
+     * Opens holds again that {@see closeOpen()} closed, when the reply that answered them was never sent.
+     *
+     * @param  list<int>  $ids
+     */
+    public function reopen(Thread $thread, array $ids): void
+    {
+        if ($ids !== []) {
+            StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null]);
+            $this->emit($thread->id, true);
+        }
+    }
+
+    /**
      * A turn notifies once: for the first hold left open in it, or for a hold outside any turn when no other is open.
      */
     private function hasOtherOpenHold(StepHold $hold): bool

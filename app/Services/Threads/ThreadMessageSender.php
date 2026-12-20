@@ -14,6 +14,7 @@ use App\Enums\ThreadOwnerSide;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDraft;
@@ -79,11 +80,27 @@ class ThreadMessageSender
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
-        $result = $this->sendOnce($thread, $user, $input);
+        // A writer's typed reply answers every open held step. The holds close first, so the reply reaches the running turn
+        // as the answer; the answer buttons close them themselves.
+        $repliedIds = [];
 
-        // Typing a reply answers every open held step; the answer buttons close them themselves.
-        if ($input->intent === null && ! $input->isHoldAnswer) {
-            app(StepHolds::class)->closeAll($thread, StepHoldAnswer::Replied, $user, $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'));
+        if ($input->intent === null && ! $input->isHoldAnswer && HoldAnswerers::canAnswer($thread, $user)) {
+            $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user);
+        }
+
+        try {
+            $result = $this->sendOnce($thread, $user, $input);
+        } catch (Throwable $failure) {
+            app(StepHolds::class)->reopen($thread, $repliedIds);
+
+            throw $failure;
+        }
+
+        if ($repliedIds !== []) {
+            StepHold::query()->whereIn('id', $repliedIds)->update([
+                'reply_sent_at' => now(),
+                'reply_message_id' => $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'),
+            ]);
         }
 
         if ($input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
