@@ -7,7 +7,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadPageData;
-use App\Http\Resources\ThreadQuestionData;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -77,10 +77,6 @@ class WalkthroughTurn
         if ($thread->walkthrough_interruptions >= self::MAX_INTERRUPTIONS) {
             $this->giveUp($thread);
 
-            return;
-        }
-
-        if ($this->hasOpenQuestion($thread)) {
             return;
         }
 
@@ -184,11 +180,6 @@ class WalkthroughTurn
         }
 
         if ($this->isRecording($run)) {
-            // A question nobody answered ends the turn without a capture: the request stays, and the turn the answer starts ends it.
-            if ($run->turn_state === TurnState::Completed && $this->hasOpenQuestion($thread) && ! $this->hasCapture($thread)) {
-                return;
-            }
-
             // A recording that gave way (interrupted) tries again later; one that failed or hit a guard does not loop.
             if ($run->turn_state === TurnState::Completed) {
                 $this->finish($thread);
@@ -222,8 +213,8 @@ class WalkthroughTurn
     }
 
     /**
-     * When the turn's closing line says `Visual capture: failed`, the result is stored as an error so the thread
-     * shows it. True when the checks failed.
+     * When the turn's closing line says `Visual capture: failed`, the result carries a marker, which the thread
+     * state reads as a failed request. The marker is no error line, so the task ends as it does for any recording. True when the checks failed.
      */
     public function markChecksFailed(TaskRun $run): bool
     {
@@ -241,24 +232,13 @@ class WalkthroughTurn
             return false;
         }
 
-        $run->forceFill(['last_result_event' => [...$event, 'is_error' => true, 'walkthrough_checks_failed' => true]])->save();
+        $run->forceFill(['last_result_event' => [...$event, 'walkthrough_checks_failed' => true]])->save();
+
+        if ($run->thread_id !== null) {
+            RecordThreadStatesJob::dispatchFor($run->thread_id);
+        }
 
         return true;
-    }
-
-    /**
-     * Whether a question waits for a person. A recording does not start or end while one does.
-     */
-    private function hasOpenQuestion(Thread $thread): bool
-    {
-        return filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null;
-    }
-
-    private function hasCapture(Thread $thread): bool
-    {
-        $task = $thread->pullRequestTask();
-
-        return $task !== null && app(PullRequestBodyBuilder::class)->hasRenderableCapture($task);
     }
 
     private function finish(Thread $thread): void

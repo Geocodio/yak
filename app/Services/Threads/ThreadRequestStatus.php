@@ -124,7 +124,12 @@ final class ThreadRequestStatus
      */
     public static function hasLaterRequestFailed(?TaskStatus $headStatus, ?TaskRun $latestRun): bool
     {
-        return $headStatus === TaskStatus::Success && $latestRun?->endedInError() === true && (! app(WalkthroughTurn::class)->isRecording($latestRun) || WalkthroughTurn::hasFailedChecks($latestRun)) && ! ReviewLoop::isFixTurn($latestRun);
+        if ($headStatus !== TaskStatus::Success || $latestRun === null) {
+            return false;
+        }
+
+        return WalkthroughTurn::hasFailedChecks($latestRun)
+            || ($latestRun->endedInError() && ! app(WalkthroughTurn::class)->isRecording($latestRun) && ! ReviewLoop::isFixTurn($latestRun));
     }
 
     private static function keyForOpenThread(Thread $thread): string
@@ -176,7 +181,8 @@ final class ThreadRequestStatus
         $hasEndedInError = fn (Builder $threads) => $threads->whereExists(fn ($run) => $run->from('task_runs as run')->selectRaw('1')
             ->whereColumn('run.thread_id', 'threads.id')
             ->where(fn ($ended) => $ended->where('run.turn_state', TurnState::Failed->value)
-                ->orWhere(fn ($completed) => $completed->where('run.turn_state', TurnState::Completed->value)->where('run.last_result_event->is_error', true)))
+                ->orWhere(fn ($completed) => $completed->where('run.turn_state', TurnState::Completed->value)->where('run.last_result_event->is_error', true))
+                ->orWhere('run.last_result_event->walkthrough_checks_failed', true))
             ->whereNotExists(fn ($later) => $later->from('task_runs as later')->selectRaw('1')->whereColumn('later.thread_id', 'run.thread_id')->whereColumn('later.id', '>', 'run.id')));
 
         // The SQL of what isFailedTask() leaves out.

@@ -9,6 +9,7 @@ use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\CreatePullRequestJob;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -23,11 +24,15 @@ use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\TurnFinisher;
+use App\Services\Threads\TurnResult;
 use App\Services\Threads\YakToolRouter;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
@@ -248,7 +253,6 @@ it('a recording whose checks still fail ends as a failed request and the pull re
 
     $run->refresh();
     expect(WalkthroughTurn::hasFailedChecks($run))->toBeTrue()
-        ->and($run->endedInError())->toBeTrue()
         ->and(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $run))->toBeTrue()
         ->and($this->thread->refresh()->walkthrough_requested_at)->toBeNull();
 });
@@ -301,26 +305,47 @@ it('does not open the pull request of "Record walkthrough & open PR" when the ch
     Queue::assertPushed(CreatePullRequestJob::class);
 });
 
-it('a recording ended by an unanswered question keeps the request and starts again once the question is gone', function () {
+it('a recording that ends with an open question and no capture gives up like any capture-less recording', function () {
     requestWalkthrough($this->thread);
     app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
     $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
     $run->update(['turn_state' => TurnState::Completed]);
     $this->thread->update(['open_questions' => ['Should archived options show the note?']]);
+    $updater = Mockery::mock(PullRequestBodyUpdater::class);
+    $updater->shouldReceive('setWalkthroughUnavailable')->once();
+    app()->instance(PullRequestBodyUpdater::class, $updater);
 
     app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
-
-    expect($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
-
-    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread);
-
-    expect(recordingRuns($this->thread))->toHaveCount(1);
-
-    $this->thread->update(['open_questions' => null]);
     Thread::query()->whereKey($this->thread->id)->update(['lock_holder' => ThreadLockHolder::None->value]);
     app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
 
-    expect(recordingRuns($this->thread))->toHaveCount(2);
+    expect($this->thread->refresh()->walkthrough_requested_at)->toBeNull()
+        ->and(recordingRuns($this->thread))->toHaveCount(1);
+});
+
+it('marking the checks failed queues one thread state pass and writes no error line', function () {
+    Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($this->thread->id)))->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+    $run = personRecording($this->thread);
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
+
+    app(WalkthroughTurn::class)->markChecksFailed($run->refresh());
+    app(WalkthroughTurn::class)->markChecksFailed($run->refresh());
+
+    Bus::assertDispatchedTimes(RecordThreadStatesJob::class, 1);
+    expect($run->refresh()->last_result_event['is_error'])->toBeFalse()
+        ->and($run->endedInError())->toBeFalse()
+        ->and(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $run))->toBeTrue();
+});
+
+it('the pull request gate leaves the run readable as a success for the finisher', function () {
+    $this->task->update(['pr_url' => null, 'branch_name' => 'yak/work']);
+    $run = personRecording($this->thread, 'record_walkthrough_and_open_pr');
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
+
+    app(ThreadArtifacts::class)->openPullRequestIfRequested($this->thread->refresh(), $run->refresh());
+
+    expect(TurnResult::toAgentRunResult($run->refresh())->isError)->toBeFalse();
 });
 
 it('leaves the checks of a turn that already started alone', function () {

@@ -10,7 +10,7 @@ KEEP A STEPS LIST. Call `update_steps` as soon as you know what to check, and ke
 CHECK AND FIX. Phase A below is a check, not a formality.
 - When a check finds a bug, fix the code, run the tests that cover it, commit, and check again. In this turn the tests that cover the fix replace TEST LOCALLY's whole suite. Yak pushes your commits when the turn ends and updates the pull request like any coding turn. At most 3 fix rounds in this turn.
 - Stage only the files of the fix, by path. While Phase A scaffolding is in place (stubs, seeded records, a dev-only login shortcut), never `git add -A`: this turn replaces COMMIT BEFORE EXIT's `git add -A`. Revert all scaffolding before the turn ends, so the tree is clean.
-- When a check cannot pass because the answer is a product choice, not a bug (for example whether archived options also show the note), ask the person with the `AskUserQuestion` tool and wait for the answer before you go on. Never guess a product choice.
+- When a check cannot pass because the answer is a product choice, not a bug (for example whether archived options also show the note), ask the person with the `AskUserQuestion` tool and wait for the answer in this turn before you go on. Never guess a product choice.
 - Film nothing until every check passes. Phase B starts only after the last check is done.
 - When a check still fails after 3 fix rounds, film nothing. Say plainly what still fails, in the sentences before the status line, and end with the `failed` status line.
 

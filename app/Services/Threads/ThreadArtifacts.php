@@ -130,7 +130,7 @@ class ThreadArtifacts
             return;
         }
 
-        // A recording whose checks still fail has no code worth a pull request yet.
+        // A recording whose checks still fail leaves the pull request closed; it marks the run and writes nothing the finisher reads.
         if (app(WalkthroughTurn::class)->markChecksFailed($run)) {
             return;
         }
