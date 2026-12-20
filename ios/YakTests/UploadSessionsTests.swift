@@ -31,6 +31,14 @@ struct UploadSessionsTests {
         #expect(configuration.urlCache == nil)
     }
 
+    @Test func aNormalSessionHasNoBackgroundIdentifier() {
+        let configuration = BackgroundUploadSession.configuration(
+            identifier: "com.example.yak.upload.x", appGroup: nil, isBackground: false)
+        #expect(configuration.identifier == nil)
+        #expect(configuration.httpCookieStorage == nil)
+        #expect(configuration.timeoutIntervalForResource == 86_400)
+    }
+
     @Test func eventsReachTheRouteInOrderAndGarbageReachesNothing() async throws {
         let routed = Routed()
         let session = BackgroundUploadSession(

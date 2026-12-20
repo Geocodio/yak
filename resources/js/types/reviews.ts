@@ -287,6 +287,8 @@ export type ReviewFindingDetail = {
     line: number;
     startLine: number | null;
     bodyHtml: string;
+    /** The finding after its first sentence, which the detail already shows as its heading. Empty when there is no more. */
+    restHtml: string;
     /** `capped` findings were cut by the review's limit and never posted. */
     placement: 'inline' | 'body' | 'nitpick' | 'capped';
     evidence: string | null;

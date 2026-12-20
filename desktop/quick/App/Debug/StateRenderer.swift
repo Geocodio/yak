@@ -64,13 +64,14 @@
 
         private static func message(
             _ id: String, _ kind: TaskMessage.Kind, _ title: String, _ detail: String,
-            action: (TaskMessageAction.Kind, String)? = nil
+            action: (TaskMessageAction.Kind, String)? = nil, secondary: (TaskMessageAction.Kind, String)? = nil
         ) -> TaskMessage {
-            TaskMessage(
-                id: id, kind: kind, title: title, detail: detail,
-                action: action.map {
-                    TaskMessageAction(kind: $0.0, title: $0.1, installation: installation, item: UUID())
-                })
+            func make(_ action: (TaskMessageAction.Kind, String)) -> TaskMessageAction {
+                TaskMessageAction(kind: action.0, title: action.1, installation: installation, item: UUID())
+            }
+            return TaskMessage(
+                id: id, kind: kind, title: title, detail: detail, action: action.map(make),
+                secondaryAction: secondary.map(make))
         }
 
         static var all: [DebugScene] {
@@ -97,6 +98,12 @@
             let refused = message(
                 "refused", .refused, "Could not start the task", "The Work account has reached its limit",
                 action: (.fixAndRetry, "Fix and retry"))
+            let uploadFailed = message(
+                "upload-failed", .uploadFailed(count: 1), "Could not send 1 file",
+                "Yak did not answer. The task is saved.", action: (.tryAgain, "Try again"), secondary: (.edit, "Edit"))
+            let noAnswer = message(
+                "no-answer", .uploadFailed(count: 1), "No answer from Yak", "This task may have started already",
+                action: (.tryAgain, "Try again"))
             let signedOut = message(
                 "signed-out", .savedSignedOut, "Saved, not started yet", "Sign in to Example to start it",
                 action: (.signIn, "Sign in"))
@@ -112,7 +119,8 @@
                 ("started", [started]), ("starting", [starting]), ("sending-files", [sending]),
                 ("sending-files-sent", [sent]),
                 ("waiting-for-setup", [setup]), ("saved-offline", [offline]), ("back-online", [back]),
-                ("refused", [refused]), ("signed-out", [signedOut]), ("needs-update", [needsUpdate]),
+                ("refused", [refused]), ("upload-failed", [uploadFailed]), ("no-answer", [noAnswer]),
+                ("signed-out", [signedOut]), ("needs-update", [needsUpdate]),
                 ("longest", [longest]),
                 ("three", [refused, started, offline]),
             ]

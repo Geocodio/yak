@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildOptions } from '../lib/options.mjs';
+import { buildOptions, withoutStdin } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
@@ -105,4 +105,18 @@ test('it selects the thread writing style through options.settings only when the
   assert.equal(buildOptions(start({ outputStyle: { name: 'Concise', file: null } }), {}).settings.outputStyle, 'Concise');
   assert.equal('outputStyle' in buildOptions(start({ outputStyle: null }), {}).settings, false);
   assert.equal('outputStyle' in buildOptions(start(), {}).settings, false);
+});
+
+test('it gives every Bash command /dev/null as stdin and keeps the other inputs', async () => {
+  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
+  assert.equal(entry.matcher, 'Bash');
+  const toolInput = { command: 'php artisan tinker seed.php', description: 'Seed', timeout: 60000, run_in_background: false };
+  const output = await entry.hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: toolInput });
+  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: 'exec < /dev/null\nphp artisan tinker seed.php' } } });
+});
+
+test('it leaves an empty command as it is', async () => {
+  assert.equal(withoutStdin('   '), '   ');
+  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
+  assert.deepEqual(await entry.hooks[0]({ tool_input: { command: '' } }), {});
 });

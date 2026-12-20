@@ -317,6 +317,8 @@ class VisibilityRoutes
             'home',
             // Public install script for the CLI; holds no thread data and no secrets.
             'install',
+            // Mermaid's public browser build for shared Markdown pages; no thread data.
+            'shared-files.mermaid',
             // Admin-only people list and role change; user records only, no thread data.
             'settings.people', 'settings.people.update',
             // Creates a task; reads nothing of another person's thread.

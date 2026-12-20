@@ -406,7 +406,10 @@ public struct ActiveTasks: Equatable, Sendable {
                 } else {
                     rows.append(
                         make(
-                            item.id.uuidString, title, String(localized: "Starts when you are back online"),
+                            item.id.uuidString, title,
+                            isDown
+                                ? String(localized: "Starts when you are back online")
+                                : String(localized: "Not sent yet"),
                             .waitingOffline, .edit(item: item.id), String(localized: "Edit")))
                 }
             case .sending, .slow: continue
