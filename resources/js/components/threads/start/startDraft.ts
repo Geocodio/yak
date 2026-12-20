@@ -17,9 +17,11 @@ export type StartDraft = {
     claudeAccountId: string | null;
     model: string | null;
     effort: string | null;
+    /** The last picks the form started from, so newer ones (a thread started on another device) replace these picks. */
+    basedOn: string | null;
 };
 
-export const EMPTY_DRAFT: StartDraft = { description: '', repo: null, mode: null, repositories: [], claudeAccountId: null, model: null, effort: null };
+export const EMPTY_DRAFT: StartDraft = { description: '', repo: null, mode: null, repositories: [], claudeAccountId: null, model: null, effort: null, basedOn: null };
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
 const isRole = (value: unknown): value is StartRepositoryRole => value === 'changes' || value === 'context';
@@ -50,11 +52,25 @@ export function parseStartDraft(raw: string | null, legacyPrompt: string | null 
         claudeAccountId: text(stored.claudeAccountId),
         model: text(stored.model),
         effort: text(stored.effort),
+        basedOn: text(stored.basedOn),
     };
 }
 
 export function isEmptyDraft(draft: StartDraft): boolean {
     return draft.description.trim() === '' && draft.repo === null && draft.mode === null && draft.repositories.length === 0 && draft.claudeAccountId === null && draft.model === null && draft.effort === null;
+}
+
+/**
+ * The form starts from what the person picked when they last started a thread, so several threads in a row need no
+ * setting up again. A draft already started from these same picks keeps its own, including a field put back on the
+ * default; newer picks replace the repositories and account but keep the description.
+ */
+export function withLastPicks(draft: StartDraft, lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null): StartDraft {
+    const basedOn = lastPicks === null ? null : JSON.stringify(lastPicks);
+
+    return lastPicks === null || draft.basedOn === basedOn
+        ? draft
+        : { ...draft, repo: lastPicks.repo, repositories: lastPicks.repositories, claudeAccountId: lastPicks.claudeAccountId, model: null, effort: null, basedOn };
 }
 
 /**
@@ -102,6 +118,7 @@ export function draftOfForm(
         claudeAccountId: form.claude_account_id === '' ? null : form.claude_account_id,
         model: form.model,
         effort: form.effort,
+        basedOn: saved.basedOn,
     };
 }
 

@@ -20,6 +20,7 @@ final class NewThreadData
      *     picker: array<string, mixed>,
      *     defaultRepo: ?string,
      *     defaultVisibility: 'team'|'private',
+     *     lastPicks: array{repo: string, repositories: list<array{repo: string, role: string}>, claudeAccountId: ?string}|null,
      * }
      */
     public static function for(?User $user): array
@@ -40,6 +41,7 @@ final class NewThreadData
             'picker' => AccountPickerData::forUser($user),
             'defaultRepo' => $defaultRepo?->slug,
             'defaultVisibility' => ($user->default_thread_visibility ?? ThreadVisibility::Team)->value,
+            'lastPicks' => $user?->last_thread_picks,
         ];
     }
 }

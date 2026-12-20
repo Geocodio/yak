@@ -59,6 +59,8 @@ class StoreThreadController extends Controller
                 : $exception;
         }
 
+        $this->rememberPicks($starter, $validated, $follows);
+
         if ($continues !== null) {
             ResolveExistingWork::start($thread, $continues, $request->user());
         }
@@ -82,6 +84,26 @@ class StoreThreadController extends Controller
         }
 
         return ThreadVisibility::tryFrom((string) $picked) ?? $starter->default_thread_visibility;
+    }
+
+    /**
+     * The next new-thread form starts where this one ended: the same repositories, account and visibility. A follow-up of
+     * a private thread had no visibility choice, so it leaves the visibility alone.
+     *
+     * @param  array<string, mixed>  $validated
+     */
+    private function rememberPicks(User $starter, array $validated, ?Thread $follows): void
+    {
+        $visibility = $follows?->isPrivate() === true ? null : ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? ''));
+
+        $starter->forceFill([
+            'last_thread_picks' => [
+                'repo' => $validated['repo'],
+                'repositories' => array_values(array_map(fn (array $extra): array => ['repo' => $extra['repo'], 'role' => $extra['role']], $validated['repositories'] ?? [])),
+                'claudeAccountId' => isset($validated['claude_account_id']) ? (string) $validated['claude_account_id'] : null,
+            ],
+            'default_thread_visibility' => $visibility ?? $starter->default_thread_visibility,
+        ])->save();
     }
 
     /**

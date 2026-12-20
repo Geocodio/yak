@@ -5,7 +5,7 @@ import { openPalette, recordWindowOpenCalls } from './helpers.ts';
 /** The saved start screen holds the data that the new-thread dialog asks for. */
 function dialogData(props: Record<string, unknown>): void {
     const { repos, picker, defaultRepo } = savedPage('home/start').props;
-    props.newThread = { repos, picker, defaultRepo };
+    props.newThread = { repos, picker, defaultRepo, lastPicks: null };
 }
 
 const keyAtBody = (key: string, repeat: boolean) => `document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, shiftKey: ${key === '?'}, repeat: ${repeat}, bubbles: true }))`;

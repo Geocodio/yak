@@ -352,6 +352,7 @@
         "defaultRepo": "acme/api",
 
         "defaultVisibility": "team",
+        "lastPicks": null,
         "myPullRequests": {
             "state": "loading",
             "data": null,
