@@ -229,6 +229,14 @@ class PendingSteeringMessage extends Model
     }
 
     /**
+     * Whether the message answers a held step. Only the hold answer routes can set these intents.
+     */
+    public function isHoldAnswer(): bool
+    {
+        return in_array($this->intent, ['held_step', 'allowed_list'], true);
+    }
+
+    /**
      * Whether the message can be handed to the running agent. A GitHub
      * review has to wait for the follow-up, which re-requests the review.
      */
@@ -376,6 +384,11 @@ class PendingSteeringMessage extends Model
             return new Collection;
         }
 
+        // While a step is held only a hold answer reaches the agent; Yak's notes wait for the answer.
+        if (StepHold::isOpenIn($task->thread_id)) {
+            return new Collection;
+        }
+
         return self::where('root_task_id', $task->rootTask()->id)
             ->whereIn('source', self::YAK_SOURCES)
             ->unread()
@@ -426,7 +439,7 @@ class PendingSteeringMessage extends Model
     {
         $messages = self::yakNotesFor($task);
 
-        if ($withNote !== null && ! $task->answer_only) {
+        if ($withNote !== null && ! $task->answer_only && ($withNote->isHoldAnswer() || ! StepHold::isOpenIn($task->thread_id))) {
             $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
 
             if ($note !== null) {

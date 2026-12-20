@@ -7,6 +7,7 @@ use App\Enums\SteeringMode;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -36,6 +37,11 @@ class SteeringDelivery
 
             // A thread that lost its private access reads nothing more; the message stays queued.
             if ($locked->lostPrivateAccess()) {
+                return false;
+            }
+
+            // While a step is held, only its answer reaches the agent; every other message stays queued until it is answered.
+            if (! $message->isHoldAnswer() && StepHold::isOpenIn($locked->id)) {
                 return false;
             }
 
@@ -78,6 +84,7 @@ class SteeringDelivery
                 'text' => $message->text,
                 'pending_steering_message_id' => $message->id,
                 'send_key' => $message->send_key,
+                'intent' => $message->intent,
                 'answered_questions' => $message->answered_questions,
                 ...$message->conversationAuthor(),
             ]);

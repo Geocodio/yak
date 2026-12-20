@@ -66,6 +66,14 @@ class StepHold extends Model
     }
 
     /**
+     * Whether the thread has a held step nobody has answered yet.
+     */
+    public static function isOpenIn(?int $threadId): bool
+    {
+        return $threadId !== null && self::query()->where('thread_id', $threadId)->whereNull('answer')->exists();
+    }
+
+    /**
      * @return BelongsTo<Thread, $this>
      */
     public function thread(): BelongsTo

@@ -10,6 +10,7 @@ use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\RetryQueuedMessageStartJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -179,6 +180,11 @@ class QueuedMessageRunner
         };
 
         if ($request === null || ($requestId !== null && ! $ignoresPause && PublicTextChecks::holdsRequest($thread, $request))) {
+            return null;
+        }
+
+        // No queued request starts a turn while a step is held; the queue goes on once it is answered.
+        if (! $request->isHoldAnswer() && StepHold::isOpenIn($thread->id)) {
             return null;
         }
 
