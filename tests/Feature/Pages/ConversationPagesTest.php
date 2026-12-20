@@ -424,7 +424,12 @@ it('saves a long thread with two walkthrough versions', function (): void {
 it('saves a thread whose walkthrough is being recorded', function (): void {
     $this->thread->update(['branch' => 'yak/census']);
     $this->task->update(['branch_name' => 'yak/census']);
-    $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    $this->thread->update(['steps' => [
+        ['title' => 'The note shows when you hover an earlier option (fixed)', 'state' => 'done'],
+        ['title' => 'Archived options show the note too', 'state' => 'active'],
+        ['title' => 'Film the walkthrough', 'state' => 'pending'],
+    ]]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subSeconds(90)]);
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'started', 'text' => 'Record', 'intent' => 'record_walkthrough']);
 
     SavedPage::thread('thread/conversation/walkthrough-recording', $this->thread);

@@ -65,7 +65,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:28
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:29
 * @route '/api/app/v1/threads/new'
 */
 export const newMethod = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -80,7 +80,7 @@ newMethod.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:28
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:29
 * @route '/api/app/v1/threads/new'
 */
 newMethod.url = (options?: RouteQueryOptions) => {
@@ -89,7 +89,7 @@ newMethod.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:28
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:29
 * @route '/api/app/v1/threads/new'
 */
 newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -99,7 +99,7 @@ newMethod.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::newMethod
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:28
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:29
 * @route '/api/app/v1/threads/new'
 */
 newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -197,7 +197,7 @@ existingWork.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:36
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:37
 * @route '/api/app/v1/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -212,7 +212,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:36
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:37
 * @route '/api/app/v1/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -221,7 +221,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Api\App\Threads\NewThreadController::store
-* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:36
+* @see app/Http/Controllers/Api/App/Threads/NewThreadController.php:37
 * @route '/api/app/v1/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({

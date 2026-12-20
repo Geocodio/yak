@@ -169,19 +169,20 @@ Adding a new prompt or a new variable needs code. See [Development](development.
 
 ## Visual Capture
 
-A coding turn records nothing. When the change can be seen in a browser, Claude calls `request_walkthrough` after it commits. Yak opens the PR and then starts a separate turn that records the video and the screenshots and changes no code. The joint test of a plan records in its own turn. Research, setup and review turns capture nothing.
+A coding turn records nothing. When the change can be seen in a browser, Claude calls `request_walkthrough` after it commits. Yak opens the PR and then starts a separate turn that checks the feature, fixes what is broken and then records the video and the screenshots. The joint test of a plan records in its own turn. Research, setup and review turns capture nothing.
 
 Claude uses `yak-browser`, never `agent-browser` directly. `yak-browser` is installed in the sandbox image and accepts every `agent-browser` command, plus the walkthrough commands. The capture has two phases:
 
-1. **Check the feature.** Nothing is recorded. Claude starts the dev server (from `CLAUDE.md` or the README), logs in, and confirms the feature works on the real page. Temporary scaffolding (stubbed external calls, seeded data, a dev-only auth bypass) is allowed here.
+1. **Check and fix the feature.** Nothing is recorded. Claude keeps a steps list (`update_steps`), one plain sentence for each behaviour it checks, ending on "Film the walkthrough"; a check that needed a fix ends in "(fixed)". A bug is fixed and committed (the covering tests run, only the fix's files are staged), then checked again, at most 3 rounds. A product choice is asked with a question, and filming waits for the answer. Filming starts only when every check passes. Claude starts the dev server (from `CLAUDE.md` or the README), logs in, and confirms the feature works on the real page. Temporary scaffolding (stubbed external calls, seeded data, a dev-only auth bypass) is allowed here.
 2. **Script and shoot.** Claude writes `.yak-artifacts/script.json` (shots, narration, screenshots), runs `yak-browser script ... --review` to lint it, then `yak-browser shoot` to record one clip per shot. Yak edits the clips into one video. See [Video walkthroughs](video-walkthroughs.md).
 
-Claude must leave a clean tree and must end its summary with one status line:
+Claude must leave a clean tree (its fix commits are pushed when the turn ends, like any coding turn) and must end its summary with one status line:
 
 - `Visual capture: done (real flow)`
 - `Visual capture: done (isolated harness) -- <why the real surface was not capturable>`
 - `Visual capture: partial -- <what was and was not captured>`
 - `Visual capture: skipped -- <specific reason>`
+- `Visual capture: failed -- <what still fails>` (a check still fails after 3 fix rounds; nothing is filmed and the thread reads as failed)
 
 `.yak-artifacts/` is ignored by git inside every sandbox, so capture files never land in a commit. Yak collects them and attaches them to the PR.
 

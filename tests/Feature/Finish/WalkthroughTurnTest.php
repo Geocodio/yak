@@ -4,8 +4,12 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadWalkthroughData;
+use App\Jobs\CreatePullRequestJob;
+use App\Jobs\RecordThreadStatesJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -16,12 +20,21 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\PullRequestBodyUpdater;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadRequestStatus;
+use App\Services\Threads\TurnFinisher;
+use App\Services\Threads\TurnResult;
 use App\Services\Threads\YakToolRouter;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
+use Carbon\CarbonImmutable;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -191,4 +204,169 @@ it('a recording that failed is not started again after the next turn', function 
     app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
 
     expect($this->thread->refresh()->walkthrough_requested_at)->toBeNull()->and(recordingRuns($this->thread))->toHaveCount(1);
+});
+
+it('a recording starts with an empty list of checks and shows only its own to the page', function () {
+    $this->thread->update(['steps' => [['title' => 'Edit the form', 'state' => 'done']]]);
+    requestWalkthrough($this->thread);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => TurnState::Running, 'started_at' => now()->subSeconds(90)]);
+
+    expect($this->thread->refresh()->steps)->toBeNull()
+        ->and(ThreadWalkthroughData::for($this->thread)['recordingSteps'])->toBe([]);
+
+    app(YakToolRouter::class)->handle($this->thread, new YakToolCall('call-2', 'update_steps', ['steps' => [
+        ['title' => 'The note shows on hover (fixed)', 'state' => 'done'],
+        ['title' => 'Film the walkthrough', 'state' => 'active'],
+    ]]));
+
+    $data = ThreadWalkthroughData::for($this->thread->refresh());
+
+    expect($data['isRecording'])->toBeTrue()
+        ->and($data['recordingSteps'])->toBe([['title' => 'The note shows on hover (fixed)', 'state' => 'done'], ['title' => 'Film the walkthrough', 'state' => 'active']])
+        ->and(CarbonImmutable::parse($data['recordingStartedAt'])->diffInSeconds(now(), true))->toBeGreaterThan(80)->toBeLessThan(100);
+});
+
+it('a finished recording clears its checks', function () {
+    requestWalkthrough($this->thread);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => TurnState::Completed]);
+    $this->thread->update(['steps' => [['title' => 'Film the walkthrough', 'state' => 'done']]]);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+
+    expect($this->thread->refresh()->steps)->toBeNull();
+});
+
+it('a recording whose checks still fail ends as a failed request and the pull request says no video comes', function () {
+    requestWalkthrough($this->thread);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => "The note still hides for archived options.\n\nVisual capture: failed — archived options show no note"]]);
+    $updater = Mockery::mock(PullRequestBodyUpdater::class);
+    $updater->shouldReceive('setWalkthroughUnavailable')->once();
+    app()->instance(PullRequestBodyUpdater::class, $updater);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+
+    $run->refresh();
+    expect(WalkthroughTurn::hasFailedChecks($run))->toBeTrue()
+        ->and(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $run))->toBeTrue()
+        ->and($this->thread->refresh()->walkthrough_requested_at)->toBeNull();
+});
+
+it('a recording that ends on done or skipped is not a failed request', function () {
+    requestWalkthrough($this->thread);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => "Nothing to film.\n\nVisual capture: skipped — docs only"]]);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+
+    expect(WalkthroughTurn::hasFailedChecks($run->refresh()))->toBeFalse()
+        ->and(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $run))->toBeFalse();
+});
+
+/** A recording turn a person started, as the buttons and the request tool send it. */
+function personRecording(Thread $thread, string $intent = 'record_walkthrough'): TaskRun
+{
+    $run = TaskRun::factory()->create(['yak_task_id' => $thread->headTask()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed]);
+    ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'completed', 'text' => 'Record a walkthrough', 'intent' => $intent, 'author_user_id' => User::factory()->create()->id]);
+
+    return $run;
+}
+
+it('a recording a person started clears its checks and can end on the failed line', function () {
+    $run = personRecording($this->thread);
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => "Still broken.\n\n**Visual capture: failed — the note is missing**"]]);
+    $this->thread->update(['steps' => [['title' => 'Check', 'state' => 'active']]]);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+
+    expect(WalkthroughTurn::hasFailedChecks($run->refresh()))->toBeTrue()
+        ->and($this->thread->refresh()->steps)->toBeNull();
+});
+
+it('does not open the pull request of "Record walkthrough & open PR" when the checks failed', function () {
+    $this->task->update(['pr_url' => null, 'branch_name' => 'yak/work']);
+    $run = personRecording($this->thread, 'record_walkthrough_and_open_pr');
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
+
+    app(ThreadArtifacts::class)->openPullRequestIfRequested($this->thread->refresh(), $run->refresh());
+
+    Queue::assertNotPushed(CreatePullRequestJob::class);
+
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: done (real flow)']]);
+
+    app(ThreadArtifacts::class)->openPullRequestIfRequested($this->thread->refresh(), $run->refresh());
+
+    Queue::assertPushed(CreatePullRequestJob::class);
+});
+
+it('a recording that ends with an open question and no capture gives up like any capture-less recording', function () {
+    requestWalkthrough($this->thread);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+    $run = TaskRun::query()->where('thread_id', $this->thread->id)->sole();
+    $run->update(['turn_state' => TurnState::Completed]);
+    $this->thread->update(['open_questions' => ['Should archived options show the note?']]);
+    $updater = Mockery::mock(PullRequestBodyUpdater::class);
+    $updater->shouldReceive('setWalkthroughUnavailable')->once();
+    app()->instance(PullRequestBodyUpdater::class, $updater);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+    Thread::query()->whereKey($this->thread->id)->update(['lock_holder' => ThreadLockHolder::None->value]);
+    app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
+
+    expect($this->thread->refresh()->walkthrough_requested_at)->toBeNull()
+        ->and(recordingRuns($this->thread))->toHaveCount(1);
+});
+
+it('marking the checks failed queues one thread state pass and writes no error line', function () {
+    Cache::lock(UniqueLock::getKey(new RecordThreadStatesJob($this->thread->id)))->forceRelease();
+    Bus::fake([RecordThreadStatesJob::class]);
+    $run = personRecording($this->thread);
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
+
+    app(WalkthroughTurn::class)->markChecksFailed($run->refresh());
+    app(WalkthroughTurn::class)->markChecksFailed($run->refresh());
+
+    Bus::assertDispatchedTimes(RecordThreadStatesJob::class, 1);
+    expect($run->refresh()->last_result_event['is_error'])->toBeFalse()
+        ->and($run->endedInError())->toBeFalse()
+        ->and(ThreadRequestStatus::hasLaterRequestFailed(TaskStatus::Success, $run))->toBeTrue();
+});
+
+it('the pull request gate leaves the run readable as a success for the finisher', function () {
+    $this->task->update(['pr_url' => null, 'branch_name' => 'yak/work']);
+    $run = personRecording($this->thread, 'record_walkthrough_and_open_pr');
+    $run->update(['last_result_event' => ['is_error' => false, 'result' => 'Visual capture: failed — broken']]);
+
+    app(ThreadArtifacts::class)->openPullRequestIfRequested($this->thread->refresh(), $run->refresh());
+
+    expect(TurnResult::toAgentRunResult($run->refresh())->isError)->toBeFalse();
+});
+
+it('leaves the checks of a turn that already started alone', function () {
+    $run = personRecording($this->thread);
+    $next = TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    $this->thread->update(['steps' => [['title' => 'Its own check', 'state' => 'active']]]);
+
+    app(WalkthroughTurn::class)->afterTurn($this->thread->refresh(), $run->refresh());
+
+    expect($next->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($this->thread->refresh()->steps)->not->toBeNull();
+});
+
+it('clears the checks of a recording that was interrupted', function () {
+    $run = personRecording($this->thread);
+    $run->update(['turn_state' => TurnState::Running]);
+    $this->thread->update(['steps' => [['title' => 'A check', 'state' => 'active']]]);
+    $events = [];
+
+    app(TurnFinisher::class)->finish($this->thread->refresh(), $run, TurnState::Interrupted, $events);
+    app(TurnFinisher::class)->dispatch($events);
+
+    expect($this->thread->refresh()->steps)->toBeNull();
 });
