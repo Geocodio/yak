@@ -6,6 +6,21 @@ export const DEFAULT_DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDe
 
 export const ENVIRONMENT_NOTE_HOOK_COMMAND = 'node /opt/yak-runner/hooks/environment-note.mjs';
 
+// The CLI hands each Bash command a stdin that never sends anything and never closes, so a program that waits for
+// input (an interactive shell, a prompt) hangs until its time limit. With /dev/null it reads end of input and goes on.
+// Redirections inside the command still win, so heredocs, pipes and `< file` read what they name.
+export function withoutStdin(command) {
+  if (typeof command !== 'string' || command.trim() === '' || /\\\s*$/.test(command)) return command;
+  return `{ ${command}\n} < /dev/null`;
+}
+
+const stdinHook = async (input) => {
+  const command = input?.tool_input?.command;
+  const wrapped = withoutStdin(command);
+  if (wrapped === command) return {};
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...input.tool_input, command: wrapped } } };
+};
+
 // canUseTool is what makes the SDK offer AskUserQuestion; without it the tool does not exist for the agent.
 export function buildOptions(start, environment, extraMcpServers = {}, canUseTool = undefined) {
   const options = {
@@ -17,6 +32,7 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
     settingSources: start.settingSources || ['user', 'project', 'local'],
     disallowedTools: [...new Set([...DEFAULT_DISALLOWED_TOOLS, ...(start.disallowedTools ?? [])])],
     settings: buildSettings(start),
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [stdinHook] }] },
   };
   if (start.effort) options.effort = start.effort;
   if (canUseTool) options.canUseTool = canUseTool;
