@@ -104,7 +104,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "1290wf8d",
+                            "id": "w3wst15j",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "step": null,
@@ -163,7 +163,7 @@
                             "stateLine": "Checks passed · your review"
                         },
                         {
-                            "id": "z7n5wnjd",
+                            "id": "xhvjz9bx",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "step": null,
@@ -752,7 +752,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "1290wf8d",
+                    "id": "w3wst15j",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -762,7 +762,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "z7n5wnjd",
+                    "id": "xhvjz9bx",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -796,7 +796,7 @@
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "1290wf8d",
+                    "threadId": "w3wst15j",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -850,7 +850,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "z7n5wnjd",
+                    "threadId": "xhvjz9bx",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -998,6 +998,8 @@
                         ]
                     },
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -1027,6 +1029,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -1065,6 +1076,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 2,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/mobile/41",
@@ -1090,6 +1103,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -1128,6 +1150,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 3,
+                    "canAskToFix": false,
                     "startedAt": "2026-03-02T09:27:00+00:00",
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/website/77",
@@ -1157,6 +1181,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -1265,6 +1298,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -1296,6 +1338,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -1327,6 +1378,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -1342,7 +1402,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1511,7 +1571,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "1290wf8d",
+                    "id": "w3wst15j",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1531,7 +1591,7 @@
                     "canOverride": false
                 },
                 {
-                    "id": "z7n5wnjd",
+                    "id": "xhvjz9bx",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",

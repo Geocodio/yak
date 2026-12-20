@@ -30,16 +30,18 @@ test.describe('one status in three places', () => {
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
         ['new-commits', 'New commits not reviewed', 'Review now'],
-        ['reviewed', 'Reviewed', null],
+        ['reviewed', 'Waiting for Priya to review', 'Change', 'Waiting for Priya'],
+        ['approval', 'Assign a reviewer', 'Assign'],
+        ['reply', "Check Yak's reply to Priya", 'Read reply', 'Check a reply to Priya'],
         ['ready', 'Ready to merge', 'Merge'],
     ] as const;
 
-    for (const [state, title, action] of states) {
+    for (const [state, title, action, chip = title] of states) {
         test(`the header, the bar and the tab say "${title}"`, async ({ yak, page }) => {
             await yak.open(`thread/reviews/state-${state}`);
             const bar = page.getByTestId('review-bar');
 
-            await expect(page.getByTestId('thread-header-pr-review')).toHaveText(title);
+            await expect(page.getByTestId('thread-header-pr-review')).toHaveText(chip);
             await expect(bar.getByTestId('review-bar-title')).toHaveText(title);
             // Merge of a clean review is on its card.
             const isOnBar = action !== null && action !== 'Merge';
@@ -296,6 +298,18 @@ test('a fix turn of Yak reads as a Yak review with its round', async ({ yak, pag
 
     await expect(turn).toContainText('Yak review');
     await expect(turn.getByTestId('review-turn-round')).toHaveText('Round 1');
-    await expect(turn).toContainText('6 items, 1 from priya-shah');
+    await expect(turn).toContainText('6 items, 1 from Priya');
+    await expect(turn).toContainText('Fixing 3 of 6');
     await expect(page.getByText('Fix the review feedback on #214')).toHaveCount(0);
+});
+
+test("a reply to a teammate shows the request and one highlighted button", async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-reply');
+    await page.getByTestId('review-bar-action').click();
+    const reply = page.locator('[data-testid^="review-reply-"][data-status="ready"]');
+
+    await expect(page.getByTestId('review-detail-meta')).toContainText('Priya asked for this');
+    await expect(reply.getByLabel("Yak's reply to Priya, not posted")).toHaveValue(/keeps its own header/);
+    await reply.getByRole('button', { name: 'Make the change instead' }).click();
+    expect((await yak.waitForSent('POST', ITEMS)).body).toMatchObject({ action: 'fix' });
 });

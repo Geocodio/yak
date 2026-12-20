@@ -479,7 +479,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
 
     const threadReviews = useThreadReviews();
     const reviewCards = useReviewCards(threadReviews);
-    const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status }))), [messages, reviewEvents, reviewAddress, threadReviews]);
+    const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status, teammates: review.teammates }))), [messages, reviewEvents, reviewAddress, threadReviews]);
     const toldByTurns = new Set([...reviewTurns.values()].flatMap((turn) => turn.claims));
 
     // Each review event stands where its time puts it: after the last entry at or before it. The plan and the rounds of

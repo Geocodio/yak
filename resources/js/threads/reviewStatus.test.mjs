@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reviewStatusText } from './reviewStatus.ts';
+import { chipText, reviewStatusText } from './reviewStatus.ts';
 
 const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 };
-const words = (status) => Object.values(reviewStatusText({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, ...status, counts: { ...counts, ...status.counts } }, () => '14:00'));
+const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
+const full = (status) => ({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, ...status, counts: { ...counts, ...status.counts }, people: { ...people, ...status.people } });
+const words = (status) => Object.values(reviewStatusText(full(status), () => '14:00'));
 
 test('names the item Yak is on, never one past the last', () => {
     assert.deepEqual(words({ key: 'fixing', counts: { done: 2, total: 5, round: 1 } }), ['Fixing 3 of 5', 'Round 1']);
@@ -37,10 +39,42 @@ test('times come in the words of the reader', () => {
     assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits not reviewed', 'Next review at 14:00']);
 });
 
-test('reviewed names the first thing that is missing', () => {
-    assert.deepEqual(words({ key: 'reviewed', blockers: [{ kind: 'teammate', name: 'Priya Shah' }, { kind: 'approval', name: null }] }), ['Reviewed', 'Waiting for Priya Shah']);
-    assert.deepEqual(words({ key: 'reviewed', blockers: [{ kind: 'checks_running', name: null }] }), ['Reviewed', 'Waiting for CI']);
-    assert.deepEqual(words({ key: 'reviewed' }), ['Reviewed', null]);
+test('a finished review names what stands before the merge', () => {
+    const blocked = (kinds, extra = {}) => words({ key: 'reviewed', blockers: kinds.map((kind) => (typeof kind === 'string' ? { kind, name: null } : kind)), people: extra });
+
+    assert.deepEqual(blocked(['approval'], { canAssign: true, approvalsNeeded: 1 }), ['Assign a reviewer', 'GitHub needs 1 approval']);
+    assert.deepEqual(blocked(['approval'], { canAssign: true, approvalsNeeded: 2 }), ['Assign a reviewer', 'GitHub needs 2 approvals']);
+    assert.deepEqual(blocked(['approval']), ['Approval needed', 'GitHub needs an approval']);
+    assert.deepEqual(blocked(['checks', 'approval']), ['Checks failed', null]);
+    assert.deepEqual(blocked(['conflict']), ['Merge conflict', null]);
+    assert.deepEqual(blocked(['github']), ['GitHub blocks the merge', null]);
+    assert.deepEqual(blocked(['checks_running']), ['Waiting for checks', null]);
+    assert.deepEqual(blocked(['findings']), ['Reviewed', 'Findings are still open']);
+});
+
+test('waiting for people names them, and says since when', () => {
+    const asked = (askedAt, ...names) => full({ key: 'reviewed', blockers: names.map((name) => ({ kind: 'teammate', name })), people: { isAsked: true, askedAt } });
+    const text = (status) => Object.values(reviewStatusText(status, () => '14:00'));
+    const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+    assert.deepEqual(text(asked(ago(0), 'Priya')), ['Waiting for Priya to review', 'Assigned just now']);
+    assert.deepEqual(text(asked(ago(30), 'Priya', 'Sam')), ['Waiting for Priya and Sam to review', 'Assigned 14:00']);
+    assert.match(text(asked(ago(3 * 1440), 'Priya'))[1], /^Assigned (?!14:00)\S+/);
+    assert.deepEqual(text(asked(null, 'Priya', 'Sam', 'Ana')), ['Waiting for Priya, Sam and Ana to review', null]);
+    assert.equal(chipText(asked(null, 'Priya')), 'Waiting for Priya');
+});
+
+test('ready says who approved, or that nobody was asked', () => {
+    assert.deepEqual(words({ key: 'ready', people: { approvedBy: ['Priya'] }, counts: { total: 5, round: 1 } }), ['Ready to merge', 'Approved by Priya']);
+    assert.deepEqual(words({ key: 'ready', people: { canAssign: true } }), ['Ready to merge', 'No reviewer assigned']);
+});
+
+test('a reply that waits says whose comment it answers', () => {
+    const one = { key: 'reply', counts: { replies: 1 }, people: { replyTo: ['Priya'], isDecline: true } };
+
+    assert.deepEqual(words(one), ["Check Yak's reply to Priya", 'Yak does not want to make a change Priya asked for']);
+    assert.equal(chipText(full(one)), 'Check a reply to Priya');
+    assert.deepEqual(words({ key: 'reply', counts: { replies: 2 }, people: { replyTo: ['Priya', 'Sam'], isDecline: true } }), ['Check 2 replies', null]);
 });
 
 test('a merge conflict that Yak resolves has a title and no detail', () => {

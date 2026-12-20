@@ -230,6 +230,19 @@ GRAPHQL;
     }
 
     /**
+     * Takes back the review request of these people.
+     *
+     * @param  list<string>  $logins
+     * @return Outcome
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function removeRequestedReviewers(User $user, string $repoFullName, int $number, array $logins): array
+    {
+        return $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->delete("https://api.github.com/repos/{$repoFullName}/pulls/{$number}/requested_reviewers", ['reviewers' => $logins])));
+    }
+
+    /**
      * Reacts to a pull request review comment as this person. GitHub answers 201 for a new reaction and 200 with the
      * existing one when the person already reacted the same way, so asking twice is safe.
      *

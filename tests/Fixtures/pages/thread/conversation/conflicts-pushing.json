@@ -217,7 +217,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "id-iusto-soluta",
+            "name": "qui-itaque-voluptatem-quis",
             "title": "Fix the login redirect",
             "repo": "acme/app",
             "kind": "general",
@@ -336,7 +336,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "2876c69e-e38d-3ec6-bb9c-5085cc92e270",
+                "uuid": "ff8b3bc8-a74e-364e-b4bb-1a718b848132",
                 "text": "Rename the filter menu",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -526,10 +526,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 2,
-            "stepCount": 182,
+            "stepCount": 131,
             "attempts": null,
-            "durationSeconds": 1820,
-            "costUsd": 1.5628,
+            "durationSeconds": 1732,
+            "costUsd": 4.5371,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -556,7 +556,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "task0001": "message-2876c69e-e38d-3ec6-bb9c-5085cc92e270"
+            "task0001": "message-ff8b3bc8-a74e-364e-b4bb-1a718b848132"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -565,8 +565,8 @@
             {
                 "runId": "1",
                 "afterSequence": 20,
-                "durationSeconds": 872,
-                "stepCount": 66,
+                "durationSeconds": 835,
+                "stepCount": 56,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -580,8 +580,8 @@
             {
                 "runId": "2",
                 "afterSequence": 25,
-                "durationSeconds": 947,
-                "stepCount": 116,
+                "durationSeconds": 896,
+                "stepCount": 75,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -677,6 +677,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": true,
                     "startedAt": null,
                     "settingsUrl": "/repos/acme/app/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -702,6 +704,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -751,6 +762,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -766,7 +786,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",

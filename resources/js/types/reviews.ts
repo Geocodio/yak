@@ -18,7 +18,7 @@ export type ReviewFailureKind = 'usage_limit' | 'timeout' | 'sandbox' | 'output'
 
 export type ReviewFailure = { kind: ReviewFailureKind; resetsAt: string | null; message: string | null };
 
-export type ReviewTeammate = { login: string; state: 'approved' | 'changes_requested' | 'commented' | 'requested'; openThreads: number };
+export type ReviewTeammate = { login: string; /** The first name of a person who uses Yak, else the login. */ name: string; state: 'approved' | 'changes_requested' | 'commented' | 'requested'; openThreads: number };
 
 export type PullRequestReview = {
     pullRequest: { number: number; repo: string; url: string; headSha: string | null; title: string | null; state: 'open' | 'merged' | 'closed'; isDraft: boolean; closedAt: string | null };
@@ -42,6 +42,10 @@ export type PullRequestReview = {
     settingsUrl: string | null;
     /** The page of this pull request's review runs and their logs. */
     runLogUrl: string;
+    /** The thread's row of this pull request, for the actions that change it on GitHub. */
+    rowId: number | null;
+    /** Whether Yak can be asked to fix the failing checks or the conflict now. */
+    canAskToFix: boolean;
     /** Whether the thread's own review request can run for this pull request. */
     canRequestReview: boolean;
     /** Whether the viewer, with write access to the repository, may review this skipped pull request once. */
@@ -107,7 +111,7 @@ export type ThreadReviews = {
 };
 
 /** The one state a person reads of a review item. Mirrors `ThreadReviewTabData`. */
-export type ReviewItemState = 'decide' | 'open' | 'queued' | 'fixing' | 'fixed' | 'confirmed' | 'decided' | 'left' | 'wont_fix' | 'held' | 'withdrawn';
+export type ReviewItemState = 'decide' | 'open' | 'queued' | 'fixing' | 'fixed' | 'confirmed' | 'decided' | 'left' | 'already_fine' | 'wont_fix' | 'held' | 'withdrawn';
 
 /** One review item of the Review tab: a finding of Yak's or a teammate's request. Mirrors `ReviewTabItem`. */
 export type ReviewTabItem = {
@@ -132,7 +136,7 @@ export type ReviewTabItem = {
     commitUrl: string | null;
     confirmedInRound: number | null;
     answer: { choices: string[]; note: string | null; byName: string } | null;
-    reply: { body: string; status: string } | null;
+    reply: { id: number; body: string; status: string; error: string | null } | null;
     proof: 'reproduced' | 'traced' | null;
     rating: FindingRating | null;
     /** What a person pressed and no turn has finished yet; `option` names the other option they want. */

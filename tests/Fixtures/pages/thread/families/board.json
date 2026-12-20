@@ -1089,6 +1089,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 2,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": "/repos/acme/app/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/app/12",
@@ -1114,6 +1116,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -1163,6 +1174,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -1178,7 +1198,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1217,7 +1237,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "7qeqvbsk",
+                        "childThreadId": "w2xphf36",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1240,7 +1260,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "tt2sbfpa",
+                        "childThreadId": "7ygr071c",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1263,7 +1283,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "xetrptt7",
+                        "childThreadId": "4dp38q45",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",

@@ -63,7 +63,8 @@ it('skips rows without a number and closed rows', function () {
 
     $this->artisan('yak:refresh-pull-request-facts')->assertSuccessful();
 
-    Http::assertSentCount(3);
+    // A token, the pull request, its reviews and whether it still needs one.
+    Http::assertSentCount(4);
 });
 
 it('keeps going when one pull request fails', function () {
