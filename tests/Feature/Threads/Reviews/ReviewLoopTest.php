@@ -465,3 +465,12 @@ it('does not hold the walkthrough for an older pull request that only a person s
 
     expect(($this->loop)()->isActive($this->thread))->toBeFalse();
 });
+
+it('tells about a new stop after the loop went on from the last one', function (): void {
+    ($this->row)()->update(['review_notified_for' => 'question,stuck']);
+    $this->finding->update(['resolution_status' => 'fixed']);
+
+    ($this->loop)()->advance($this->url);
+
+    expect(explode(',', (string) ($this->row)()->review_notified_for))->toContain('question')->not->toContain('stuck');
+});

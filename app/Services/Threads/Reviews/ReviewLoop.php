@@ -394,6 +394,13 @@ class ReviewLoop
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
+        // Past a stop, a later one is news again.
+        $told = explode(',', (string) $row->review_notified_for);
+
+        if (in_array($next['step'], ['fix', 'review', 'none'], true) && in_array('stuck', $told, true)) {
+            $row->forceFill(['review_notified_for' => implode(',', array_diff($told, ['stuck'])) ?: null])->save();
+        }
+
         // The thread itself goes on after the reset; the loop waits for a person, so its stop is stored.
         if ($next['step'] === 'stop' && (in_array($next['reason'], ['rounds', 'returned'], true) || ($thread !== null && $this->isStoppedByUsageLimit($thread, $next)))) {
             $row->forceFill(['review_stopped_for' => $next['reason']])->save();
