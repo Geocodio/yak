@@ -212,6 +212,7 @@ The header, the bar above the message box and the **Review** tab show the same s
 - **Questions.** A question shows what Yak found, the options, the one it recommends, and the screenshots, diagrams or sample output that help to answer. Send each answer on its own. The others stay open, and the other fixes go on. An answer in your own words is sent as your message.
 - **Teammates.** Yak replies with the commit that fixed their comment and asks for another look. A reply that says no waits for a person to post it.
 - **Who may press.** Anyone who can drive the thread. A guest thread shows the reviews read-only. A main thread covers the pull requests of its sub-threads too.
+- **Several threads.** When more than one thread holds the pull request, Yak fixes it in one of them. The others show the same status, read-only.
 - **Public repositories.** Yak's own replies have a fixed text, such as "Fixed in 1a2b3c4.", so nothing from a private place can reach them.
 - **Merge conflicts.** Yak resolves a conflict first, then goes on with the review.
 

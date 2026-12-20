@@ -434,12 +434,13 @@ class ThreadReviews
     /**
      * The root thread that owns each pull request that has an owner, read the way a follow-up finds the owner of a
      * pull request: a thread a person started from the pull request first, then the first conversation that worked on
-     * it. A pull request opened for a guest thread, one a summon opened on someone else's pull request, has no owner.
+     * it. Where no task says so, the first open thread that holds it owns it, so two threads never both do. A guest
+     * thread, one a summon opened on someone else's pull request, never owns it.
      *
      * @param  list<string>  $urls
      * @return array<string, int> pull request URL => id of the owning root thread
      */
-    private function ownerRootThreads(array $urls): array
+    public function ownerRootThreads(array $urls): array
     {
         $tasks = YakTask::query()->withoutGlobalScopes()
             ->whereIn('pr_url', $urls)
@@ -473,6 +474,46 @@ class ThreadReviews
             }
         }
 
-        return $owners;
+        return $owners + $this->firstHolders(array_values(array_diff($urls, array_keys($owners))));
+    }
+
+    /**
+     * The root of the first open thread that holds each open pull request, for the ones that several threads hold.
+     *
+     * @param  list<string>  $urls
+     * @return array<string, int> pull request URL => id of the root thread
+     */
+    private function firstHolders(array $urls): array
+    {
+        if ($urls === []) {
+            return [];
+        }
+
+        $shared = ThreadRepository::query()->whereIn('pull_request_url', $urls)
+            ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
+            ->orderBy('id')->get(['id', 'thread_id', 'pull_request_url'])
+            ->groupBy('pull_request_url')->filter(fn (Collection $rows): bool => $rows->count() > 1);
+
+        if ($shared->isEmpty()) {
+            return [];
+        }
+
+        $threads = Thread::query()->withoutGlobalScopes()->whereIn('id', $shared->flatten()->pluck('thread_id')->unique()->all())->get()->keyBy('id');
+        $rootOf = fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id;
+        $guests = YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $threads->map($rootOf)->unique()->values()->all())
+            ->whereNull('parent_task_id')->where('targets_external_pr', true)->pluck('thread_id')->all();
+        $holders = [];
+
+        foreach ($shared as $url => $rows) {
+            $first = $rows->map(fn (ThreadRepository $row): ?Thread => $threads->get($row->thread_id))->filter()
+                ->reject(fn (Thread $thread): bool => in_array($rootOf($thread), $guests, true))
+                ->sortBy(fn (Thread $thread): int => $thread->isOpen() ? 0 : 1)->first();
+
+            if ($first !== null) {
+                $holders[(string) $url] = $rootOf($first);
+            }
+        }
+
+        return $holders;
     }
 }

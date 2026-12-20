@@ -65,6 +65,23 @@ test('each status has at most one action', () => {
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
 });
 
+test('a thread that does not own the pull request can merge it, but not steer its review', () => {
+    const action = (shown) => actionOf(view(shown, [], { isPrimary: false }), NOW);
+
+    for (const key of ['blocked', 'paused', 'failed', 'unreviewed_commits', 'not_reviewed']) {
+        assert.equal(action(status(key, 'you')), null);
+    }
+
+    assert.equal(action(status('ready', 'good')).kind, 'merge');
+});
+
+test('what waits in another thread gives this one no badge', () => {
+    const asking = (reason) => view(status('needs_you', 'you', { reason, counts: { questions: 1 } }));
+
+    assert.deepEqual(tabBadgeOf([asking(null)]), { kind: 'count', count: 1 });
+    assert.equal(tabBadgeOf([asking('In another thread')]), null);
+});
+
 test('Continue waits for the usage limit to reset', () => {
     assert.equal(actionOf(view(status('paused', 'you', { at: '2026-03-02T10:00:00Z' })), NOW).isDisabled, true);
     assert.equal(actionOf(view(status('paused', 'you', { at: '2026-03-02T09:00:00Z' })), NOW).isDisabled, false);

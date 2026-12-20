@@ -12,6 +12,7 @@ use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrReviewSkip;
+use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
@@ -74,6 +75,47 @@ it('says fixing while a fix turn is about to start, and keeps an open question b
     expect($status)->toMatchArray(['key' => 'fixing', 'tone' => 'work', 'hasOpenQuestion' => true])
         ->and($status['counts'])->toMatchArray(['questions' => 1, 'toFix' => 1, 'total' => 0]);
 });
+
+it('shows one status in every thread that holds the pull request, that of the thread that fixes it', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    addressFinding($this->review, 'must_fix');
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+
+    expect(($this->status)()['key'])->toBe('fixing')
+        ->and(ReviewStatusData::for($other))->toMatchArray(['key' => 'fixing', 'reason' => 'In another thread']);
+
+    $this->thread->update(['open_questions' => ['Which format?']]);
+
+    expect(($this->status)())->toMatchArray(['key' => 'blocked', 'reason' => 'The thread waits for an answer'])
+        ->and(ReviewStatusData::for($other))->toMatchArray(['key' => 'blocked', 'reason' => 'In another thread'])
+        ->and(ReviewStatusData::for($other)['counts']['toFix'])->toBe(1)
+        ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
+});
+
+it('lists a teammate comment in every thread, and lets only the owner wait for the next review', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    PrTeammateReviewThread::factory()->create(['pr_url' => $this->url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_github_id' => 7001, 'author_permitted' => true]);
+    $listed = fn (Thread $thread): array => array_column(ThreadReviewsData::for($thread, $this->jane)['tabs'][0]['items'], 'source');
+
+    expect($listed($this->thread))->toBe(['teammate'])->and($listed($other->thread))->toBe(['teammate']);
+
+    PrTeammateReviewThread::query()->delete();
+    ThreadRepository::query()->update(['pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()]);
+
+    expect(app(ReviewLoop::class)->isActive($this->thread))->toBeTrue()
+        ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
+});
+
+it('says in another thread when a stopped review waits in the thread that owns the pull request', function (ReviewFailureKind $kind, string $key): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    $child = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app', 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]), 214);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $this->url, 'status' => TaskStatus::Failed, 'failure_kind' => $kind, 'resets_at' => now()->addHour()]);
+
+    expect(ReviewStatusData::for($other))->toMatchArray(['key' => $key, 'reason' => 'In another thread'])
+        ->and(ReviewStatusData::for($child))->toMatchArray(['key' => $key, 'reason' => null]);
+})->with([[ReviewFailureKind::UsageLimit, 'paused'], [ReviewFailureKind::Timeout, 'failed']]);
 
 it('says resolving while Yak fixes a merge conflict', function (): void {
     ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
