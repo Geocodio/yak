@@ -35,6 +35,7 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Support\SecretRedactor;
@@ -392,6 +393,8 @@ class ThreadDriver
             app(ThreadLiveQuestions::class)->open($thread, $run, $line);
         } elseif ($event === 'question_closed' && $run?->task !== null) {
             app(ThreadLiveQuestions::class)->runnerClosed($run->task, $line);
+        } elseif ($event === 'held') {
+            app(StepHolds::class)->open($thread, $run, $line);
         }
     }
 

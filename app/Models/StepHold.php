@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\StepHoldAnswer;
+use App\Enums\StepHoldKind;
+use Carbon\CarbonImmutable;
+use Database\Factories\StepHoldFactory;
+use Illuminate\Database\Eloquent\Concerns\HasUlids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * A step Claude was stopped from taking in auto mode, waiting for a person's answer in its thread.
+ *
+ * @property int $id
+ * @property string $public_id
+ * @property int $thread_id
+ * @property int|null $task_run_id
+ * @property int $runner_generation
+ * @property string $tool_use_id
+ * @property string $tool_name
+ * @property array<string, mixed> $tool_input
+ * @property StepHoldKind $kind
+ * @property string|null $reason
+ * @property string|null $title
+ * @property string|null $result_said
+ * @property string|null $source
+ * @property string|null $similar_scope
+ * @property StepHoldAnswer|null $answer
+ * @property int|null $answered_by_user_id
+ * @property CarbonImmutable|null $answered_at
+ * @property int|null $reply_message_id
+ * @property CarbonImmutable|null $created_at
+ * @property CarbonImmutable|null $updated_at
+ */
+class StepHold extends Model
+{
+    /** @use HasFactory<StepHoldFactory> */
+    use HasFactory;
+
+    use HasUlids;
+
+    protected $guarded = [];
+
+    /**
+     * @return list<string>
+     */
+    public function uniqueIds(): array
+    {
+        return ['public_id'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'tool_input' => 'array',
+            'kind' => StepHoldKind::class,
+            'answer' => StepHoldAnswer::class,
+            'answered_at' => 'datetime',
+        ];
+    }
+
+    /**
+     * @return BelongsTo<Thread, $this>
+     */
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(Thread::class);
+    }
+}

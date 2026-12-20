@@ -1,0 +1,4 @@
+{"fixture": "held-step", "source": "hand-written from runner/lib/holds.mjs", "scrubbed": true}
+{"_ms":200,"type":"runner","event":"started","pid":2532,"claudeBinary":"bundled"}
+{"_ms":1500,"type":"runner","event":"held","toolUseId":"toolu_held_1","toolName":"Bash","input":{"command":"npm publish","description":"Publish the package"},"reasonType":"classifier","reason":"Publishes to a registry","approvable":null,"agentId":null}
+{"_ms":1600,"type":"runner","event":"held","toolUseId":"toolu_held_2","toolName":"Bash","input":{"command":"rm -rf build"},"reasonType":"safetyCheck","reason":"Removes files outside the workspace","approvable":true,"agentId":null}

@@ -86,7 +86,7 @@ class ThreadCommands
                 'model' => $thread->model === null ? null : $this->models->resolve($thread->model),
                 'effort' => $this->supportedEffort($thread->model, $thread->effort),
                 'appendSystemPrompt' => $appendSystemPrompt,
-                'permissionMode' => 'bypassPermissions',
+                'permissionMode' => 'auto',
                 'cwd' => $workingDirectory,
                 'additionalDirectories' => ThreadRepositoryPrompt::extraDirectories($thread),
                 'mcpServers' => (object) [],
