@@ -1,5 +1,5 @@
 import { as, expect, jane, test } from '../support/yak.ts';
-import { answerNoteStore, boardCard, frameOf, openSharedFile, pickCard, previewTab, serveFrames } from './helpers.ts';
+import { answerNoteStore, boardCard, boardHtml, frameOf, openSharedFile, pickCard, previewTab, serveFrames } from './helpers.ts';
 
 test.beforeEach(({ yak }) => {
     serveFrames(yak);
@@ -245,4 +245,32 @@ test('marks a done note with a check, a brief tint and a quiet dot that says fro
     await expect(pin).toHaveAttribute('data-note-state', 'done');
     await expect(page.getByTestId('note-mark').first()).toHaveAttribute('title', 'from note 1');
     expect(await page.evaluate(() => (window as unknown as { tints: number }).tints)).toBeGreaterThan(0);
+});
+
+test('shows a Markdown file formatted, switches to its source, and turns note mode off there', async ({ yak, page }) => {
+    yak.answer('GET', '/files/*/raw', ({ query }) => (query.source === '1' ? { body: '# Rollout plan\n\n- Ship the gateway', contentType: 'text/plain' } : { body: boardHtml(), contentType: 'text/html' }));
+    await yak.open('thread/files/shared-files', (props) => void (props.sharedFiles[0].name = 'plan.md'), previewTab);
+    await openSharedFile(page, 'plan.md');
+    const toggle = page.getByTestId('note-mode-toggle');
+
+    await expect(page.getByTestId('shared-file-formatted')).toHaveAttribute('aria-pressed', 'true');
+    await expect(frameOf(page).locator(boardCard)).toBeVisible();
+    await toggle.click();
+    await page.getByTestId('shared-file-source').click();
+
+    await expect(page.getByTestId('shared-file-source-view')).toContainText('# Rollout plan');
+    await expect(page.getByTestId('output-frame')).toHaveCount(0);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toBeDisabled();
+
+    await page.getByTestId('shared-file-formatted').click();
+    await expect(frameOf(page).locator(boardCard)).toBeVisible();
+    await expect(toggle).toBeEnabled();
+});
+
+test('shows no Formatted and Source switch for an HTML file', async ({ yak, page }) => {
+    await yak.open('thread/files/shared-files', undefined, previewTab);
+    await openSharedFile(page);
+
+    await expect(page.getByTestId('shared-file-formatted')).toHaveCount(0);
 });

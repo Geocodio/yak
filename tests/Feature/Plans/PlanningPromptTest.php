@@ -15,6 +15,7 @@ $rules = [
     'steps cost no extra turn' => 'Send each update in the same message as your other tool calls',
     'one sentence of text before groups of steps' => 'write one sentence of text that says what the group is for',
     'the question tool for every question' => 'Use the question tool (AskUserQuestion) for every question to a person',
+    'findings come before the question about them' => 'list every one of them first, numbered, one line each',
     'a checklist only when there is something to check' => 'call set_checklist only if there is more than one pull request',
     'offer_choice for two designs' => 'call offer_choice',
     'find_threads for earlier work' => 'use find_threads and read_thread',

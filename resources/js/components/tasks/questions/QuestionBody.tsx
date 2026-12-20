@@ -49,14 +49,14 @@ export function QuestionBody({ question, answer, who, error, onChange, recommend
                             {isCard && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
                             {isCard && option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
                             {anchor === option.label && isLocked && answer.note !== '' && <p className={cn('text-[12.5px] whitespace-pre-line text-body', isCard ? 'pr-1.5 pb-1 pl-[34px]' : 'pr-3 pb-2.5 pl-10')}>{answer.note}</p>}
-                            {anchor === option.label && !isLocked && (
+                            {canWrite && !isLocked && (answer.noteOpen ? anchor === option.label : selected) && (
                                 <AnswerNote
                                     questionId={question.id}
                                     who={who}
                                     isOpen={answer.noteOpen}
                                     value={answer.note}
                                     className={isCard ? 'pl-[34px] pr-1.5 pb-1' : 'pl-10 pr-3 pb-2.5'}
-                                    onOpen={() => onChange({ ...answer, noteOpen: true })}
+                                    onOpen={() => onChange({ ...answer, noteOpen: true, noteOn: option.label })}
                                     onChange={(note) => onChange({ ...answer, note })}
                                     onRemove={() => onChange({ ...answer, note: '', noteOpen: false })}
                                 />

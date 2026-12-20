@@ -368,16 +368,10 @@ class ThreadDriver
             app(RunnerFailures::class)->record($run, $runnerError);
         }
 
-        if ($run !== null && ($sharedName = SharedFileWrites::nameFrom($line)) !== null) {
-            $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $sharedName)->delay(now()->addSeconds(2));
-        }
-
-        if ($run !== null && SharedFileWrites::isShellResult($line)) {
-            $events[] = function () use ($thread, $run): void {
-                foreach (SharedFileWrites::htmlNamesFor($thread) as $name) {
-                    CollectSharedFileJob::dispatch($thread->id, $run->id, $name, onlyIfChanged: true)->delay(now()->addSeconds(2));
-                }
-            };
+        if ($run !== null && ($line['type'] ?? null) === 'runner' && ($line['event'] ?? null) === 'shared_files_changed' && ! $thread->sharesParentSandbox()) {
+            foreach (array_filter((array) ($line['names'] ?? []), is_string(...)) as $name) {
+                $events[] = fn () => CollectSharedFileJob::dispatch($thread->id, $run->id, $name);
+            }
         }
 
         if ($run !== null) {
