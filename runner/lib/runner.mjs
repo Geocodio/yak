@@ -97,10 +97,11 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (sharedFilesTimer === null) sharedFilesTimer = setPoller(checkSharedFiles, SHARED_FILES_POLL_MS);
   };
   // A result can come mid-reply, so only idle ends the pressure episode; otherwise a restarted watch warns again.
+  const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; };
+  // Only idle ends the shared files watch: a background command can still write a file after the reply's result.
   const stopWatches = () => {
-    if (memoryTimer !== null) clearPoller(memoryTimer);
+    stopMemoryWatch();
     if (sharedFilesTimer !== null) clearPoller(sharedFilesTimer);
-    memoryTimer = null;
     sharedFilesTimer = null;
   };
 
@@ -141,7 +142,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
     if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopWatches(); memoryWarned = false; return; }
-    if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopWatches(); return; }
+    if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
     // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.

@@ -65,7 +65,7 @@ test('it names at most 20 files per look and the rest on the next', () => {
   assert.equal(look().length, 0);
 });
 
-test('the runner writes one line for a changed file and none when nothing changed, and stops with the turn', async () => {
+test('the runner writes one line for a changed file and none when nothing changed, and stops at idle, not at the result', async () => {
   const { root, shared } = workspace();
   const polls = [];
   const cleared = [];
@@ -83,6 +83,9 @@ test('the runner writes one line for a changed file and none when nothing change
   const events = run.lines().filter((line) => line.event === 'shared_files_changed');
   assert.deepEqual(events, [{ type: 'runner', event: 'shared_files_changed', names: ['board.html'] }]);
   run.push({ type: 'result', subtype: 'success' });
+  await run.tick();
+  assert.equal(cleared.includes(2_000), false);
+  run.push({ type: 'system', subtype: 'session_state_changed', state: 'idle' });
   await run.tick();
   assert.equal(cleared.includes(2_000), true);
   run.release(); run.send({ type: 'end' }); await run.exited;
