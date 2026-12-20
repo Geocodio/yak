@@ -4,6 +4,7 @@ use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\CiFailureQualification;
 use App\DataTransferObjects\ConnectionAnswer;
 use App\Enums\DeploymentStatus;
+use App\Models\Automation;
 use App\Models\BranchDeployment;
 use App\Models\CiJobFailure;
 use App\Models\Connection;
@@ -11,7 +12,9 @@ use App\Models\PreviewRepair;
 use App\Models\PrReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\Steps\AutomationSteps;
 use App\Services\Automations\Steps\CiFailuresStep;
 use App\Services\Automations\Steps\CiTimingStep;
@@ -167,16 +170,44 @@ it('finds the previews that failed lately and were not investigated at their com
 
 it('reads the number of a connection and has an item when it is over the limit', function () {
     $repository = Repository::factory()->create();
-    $connection = Connection::factory()->create(['name' => 'Analytics']);
+    $connection = Connection::factory()->create(['name' => 'Analytics', 'tools' => [['name' => 'report', 'annotations' => ['readOnlyHint' => true]]]]);
+    $person = User::factory()->create();
     $caller = Mockery::mock(ConnectionCaller::class);
-    $caller->shouldReceive('call')->andReturn(new ConnectionAnswer('{"total": 120}', false));
+    $caller->shouldReceive('call')->withArgs(fn (Connection $called, ?User $as) => $as?->is($person) === true)->andReturn(new ConnectionAnswer('{"total": 120}', false));
     $this->app->instance(ConnectionCaller::class, $caller);
-    $settings = ['connection_id' => $connection->id, 'tool' => 'report', 'path' => 'total'];
+    $settings = ['connection_id' => $connection->id, 'tool' => 'report', 'path' => 'total', 'as_user_id' => $person->id];
 
     $over = app(ConnectionCheckStep::class)->items($repository, [...$settings, 'above' => 100], false, fn () => null);
     $under = app(ConnectionCheckStep::class)->items($repository, [...$settings, 'above' => 200], false, fn () => null);
 
     expect($over)->toHaveCount(1)->and($over[0]->facts['reading'])->toBe(120.0)->and($under)->toBe([]);
+});
+
+it('never calls a tool that can change something, nor a connection the person may not use', function (array $tools, string $access, string $sentence) {
+    $connection = Connection::factory()->create(['name' => 'Analytics', 'access' => $access, 'tools' => $tools]);
+    $caller = Mockery::mock(ConnectionCaller::class);
+    $caller->shouldNotReceive('call');
+    $this->app->instance(ConnectionCaller::class, $caller);
+    $said = [];
+
+    $items = app(ConnectionCheckStep::class)->items(Repository::factory()->create(), ['connection_id' => $connection->id, 'tool' => 'report', 'path' => 'total', 'as_user_id' => User::factory()->create()->id], false, sayInto($said));
+
+    expect($items)->toBe([])->and($said[0])->toContain($sentence);
+})->with([
+    'a write tool' => [[['name' => 'report']], 'everyone', 'may only read'],
+    'a connection for others' => [[['name' => 'report', 'annotations' => ['readOnlyHint' => true]]], 'chosen', 'not available'],
+]);
+
+it('runs a check step as the person the automation acts for, whatever the card says', function () {
+    $owner = User::factory()->create();
+    $connection = Connection::factory()->create(['tools' => [['name' => 'report', 'annotations' => ['readOnlyHint' => true]]]]);
+    $repository = Repository::factory()->create(['slug' => 'acme/checked']);
+    $automation = Automation::factory()->create(['created_by_user_id' => $owner->id, 'steps' => [['step' => 'connection_check', 'settings' => ['connection_id' => $connection->id, 'tool' => 'report', 'path' => 'total', 'as_user_id' => User::factory()->create()->id]]]]);
+    $caller = Mockery::mock(ConnectionCaller::class);
+    $caller->shouldReceive('call')->once()->withArgs(fn (Connection $called, ?User $as) => $as?->is($owner) === true)->andReturn(new ConnectionAnswer('{"total": 5}', false));
+    $this->app->instance(ConnectionCaller::class, $caller);
+
+    app(AutomationStepGate::class)->run($automation, $repository->slug, false);
 });
 
 it('says when the check has nothing to read', function () {

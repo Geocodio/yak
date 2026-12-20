@@ -49,7 +49,8 @@ class AutomationAttention
     {
         $paused = 0;
 
-        foreach (Automation::query()->where('is_active', true)->get() as $automation) {
+        // A built-in works for the team from Yak's own triggers; its threads never count as a look, so it never pauses for this.
+        foreach (Automation::query()->where('is_active', true)->whereNull('built_in')->get() as $automation) {
             if ($automation->last_attended_at === null) {
                 $this->attended($automation);
 

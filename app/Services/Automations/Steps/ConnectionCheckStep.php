@@ -4,6 +4,9 @@ namespace App\Services\Automations\Steps;
 
 use App\Models\Connection;
 use App\Models\Repository;
+use App\Models\User;
+use App\Services\Automations\ConnectionToolKind;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ConnectionCaller;
 use App\Services\Connections\ConnectionCheckReader;
 use Closure;
@@ -14,7 +17,12 @@ use Closure;
  */
 class ConnectionCheckStep implements CodeStep
 {
-    public function __construct(private readonly ConnectionCaller $caller, private readonly ConnectionCheckReader $reader) {}
+    public function __construct(
+        private readonly ConnectionCaller $caller,
+        private readonly ConnectionCheckReader $reader,
+        private readonly ConnectionAccess $access,
+        private readonly ConnectionToolKind $toolKind,
+    ) {}
 
     public function name(): string
     {
@@ -42,7 +50,22 @@ class ConnectionCheckStep implements CodeStep
             return [];
         }
 
-        $answer = $this->caller->call($connection, null, $settings['tool'], (array) $settings['arguments']);
+        $person = is_numeric($settings['as_user_id'] ?? null) ? User::query()->find((int) $settings['as_user_id']) : null;
+
+        if ($person === null || ! $this->access->mayUse($person, $connection)) {
+            $say("{$connection->name} is not available to the person this automation acts for.");
+
+            return [];
+        }
+
+        // A check only reads a number; a tool that changes something never runs from here.
+        if (! $this->toolKind->isRead($connection, $settings['tool'])) {
+            $say("The check may only read, and {$settings['tool']} can change something.");
+
+            return [];
+        }
+
+        $answer = $this->caller->call($connection, $person, $settings['tool'], (array) $settings['arguments']);
 
         if ($answer->isError) {
             $say("{$connection->name} did not answer.");

@@ -79,3 +79,13 @@ it('starts the attention clock in a migration and never pauses on the night it s
 
     expect($never->fresh()->is_active)->toBeTrue()->and($never->fresh()->last_attended_at)->not->toBeNull();
 });
+
+it('never pauses a built-in for nobody looking, as its threads do not count as a look', function () {
+    $builtIn = Automation::factory()->active()->time()->create(['built_in' => 'flaky-test', 'created_by_user_id' => null, 'last_attended_at' => now()->subDays(60)]);
+    $mine = Automation::factory()->active()->time()->create(['last_attended_at' => now()->subDays(60)]);
+    $this->mock(AutomationNotice::class)->shouldIgnoreMissing();
+
+    $paused = app(AutomationAttention::class)->pauseUnattended();
+
+    expect($paused)->toBe(1)->and($builtIn->fresh()->is_active)->toBeTrue()->and($mine->fresh()->is_active)->toBeFalse();
+});

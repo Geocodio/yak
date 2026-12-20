@@ -6,6 +6,7 @@ use App\DataTransferObjects\StepGateResult;
 use App\Models\Automation;
 use App\Models\Repository;
 use App\Services\Automations\Steps\AutomationSteps;
+use App\Services\Automations\Steps\ConnectionCheckStep;
 use App\Services\Automations\Steps\StepPayload;
 use App\Services\Automations\Steps\WorkItem;
 use Throwable;
@@ -46,7 +47,14 @@ class AutomationStepGate
 
             try {
                 $step = AutomationSteps::make($name);
-                $found = $step->items($repositoryRow, AutomationSteps::settingsFor($name, (array) ($entry['settings'] ?? [])), $isDryRun, function (string $line) use (&$said): void {
+                $settings = AutomationSteps::settingsFor($name, (array) ($entry['settings'] ?? []));
+
+                // A step that calls a connection does so as the person the automation acts for, never as whoever the card names.
+                if ($step instanceof ConnectionCheckStep) {
+                    $settings['as_user_id'] = $automation->created_by_user_id;
+                }
+
+                $found = $step->items($repositoryRow, $settings, $isDryRun, function (string $line) use (&$said): void {
                     $said[] = $line;
                 });
             } catch (Throwable $exception) {
