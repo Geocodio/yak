@@ -1097,6 +1097,7 @@
                             "answer": null,
                             "reply": {
                                 "id": 5,
+                                "threadId": "thread01",
                                 "body": "The shared list has no usage columns, so this file keeps its own header.",
                                 "status": "ready",
                                 "error": null
@@ -1213,7 +1214,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",

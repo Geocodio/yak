@@ -80,10 +80,11 @@ final class ReviewStatusData
         if ($owner !== null && $owner->id !== $row->id) {
             $status = self::ofRow($owner);
 
-            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread.
+            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread. What
+            // blocks a reviewed pull request sits on GitHub, so every thread names it.
             $roots = Thread::query()->withoutGlobalScopes()->whereIn('id', [$owner->thread_id, $row->thread_id])->get()->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id)->unique();
 
-            return in_array($status['tone'], ['work', 'you'], true) && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
+            return in_array($status['tone'], ['work', 'you'], true) && $status['key'] !== 'reviewed' && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
         }
 
         return self::ofRow($row, $review);

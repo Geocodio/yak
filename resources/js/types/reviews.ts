@@ -136,7 +136,7 @@ export type ReviewTabItem = {
     commitUrl: string | null;
     confirmedInRound: number | null;
     answer: { choices: string[]; note: string | null; byName: string } | null;
-    reply: { id: number; body: string; status: string; error: string | null } | null;
+    reply: { id: number; /** The thread that holds the reply, a sub-thread's when it is that thread's pull request. */ threadId: string; body: string; status: string; error: string | null } | null;
     proof: 'reproduced' | 'traced' | null;
     rating: FindingRating | null;
     /** What a person pressed and no turn has finished yet; `option` names the other option they want. */

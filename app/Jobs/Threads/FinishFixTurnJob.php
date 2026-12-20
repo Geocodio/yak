@@ -106,14 +106,20 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): bool
     {
         if ($run->turn_state === TurnState::Interrupted) {
-            $this->reopenFixes($run, $row);
+            if (! $this->reopenUnpushedFixes($github, $run, $row)) {
+                return false;
+            }
+
             $row->forceFill(['review_stopped_for' => $run->stopped_by_user_id !== null ? 'person' : 'failed'])->save();
 
             return true;
         }
 
         if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
-            $this->reopenFixes($run, $row);
+            if (! $this->reopenUnpushedFixes($github, $run, $row)) {
+                return false;
+            }
+
             // A usage limit waits for Continue, also when a person writes to the thread before that.
             $row->forceFill(['review_stopped_for' => $thread->blocked_reason === ThreadBlockReason::UsageLimit ? 'usage_limit' : 'failed'])->save();
 
@@ -174,6 +180,28 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
      * Yak marks an item fixed when its commit exists, before the push at the end of the turn. A turn that did not get
      * there leaves those items open, so the next one takes them up again.
      */
+    /**
+     * A turn that stopped early reopens its fixes only when GitHub's head is still the base of the turn: fixes it
+     * pushed before it stopped stay fixed.
+     *
+     * @return bool false when GitHub does not show the push of the turn yet, so the job must look again
+     */
+    private function reopenUnpushedFixes(AppService $github, TaskRun $run, ThreadRepository $row): bool
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $head = $github->getPullRequestOrFail($installationId, Repository::githubNameFor($row->repo), (int) $row->pull_request_number)['head']['sha'] ?? null;
+
+        if ($head !== null && $this->isPushStillHidden($run, $row, (string) $head)) {
+            return false;
+        }
+
+        if ($head === null || $row->review_fix_base_sha === null || $head === $row->review_fix_base_sha) {
+            $this->reopenFixes($run, $row);
+        }
+
+        return true;
+    }
+
     private function reopenFixes(TaskRun $run, ThreadRepository $row): void
     {
         ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('status', 'fixed')->update(['status' => 'fixing']);

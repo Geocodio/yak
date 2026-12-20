@@ -50,7 +50,7 @@ use Illuminate\Support\Str;
  *     commitUrl: ?string,
  *     confirmedInRound: ?int,
  *     answer: ?array{choices: list<string>, note: ?string, byName: string},
- *     reply: ?array{body: string, status: string},
+ *     reply: ?array{id: int, threadId: string, body: string, status: string, error: ?string},
  *     proof: ?string,
  *     rating: ?FindingRating,
  *     request: ?array{kind: 'fix'|'revert'|'option', option: ?string, byName: string, canUndo: bool},
@@ -96,7 +96,7 @@ final class ThreadReviewTabData
         $findings = $allFindings->groupBy('pr_url');
         $comments = PrReviewComment::query()->whereIn('id', $allFindings->pluck('pr_review_comment_id')->filter()->all())->get(['id', 'resolved_in_review_id'])->keyBy('id');
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
-        $plan = ReviewAddressItem::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
+        $plan = ReviewAddressItem::query()->with('thread:id,public_id')->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
@@ -224,7 +224,7 @@ final class ThreadReviewTabData
             'commitUrl' => $sha === null ? null : "{$url}/commits/{$sha}",
             'confirmedInRound' => $state === 'confirmed' ? $facts['confirmedInRound'] : null,
             'answer' => $answer === null ? null : ['choices' => array_values($answer['choices'] ?? []), 'note' => $answer['other'] ?? null, 'byName' => (string) ($answer['byName'] ?? '')],
-            'reply' => $planned?->reply_body === null ? null : ['id' => $planned->id, 'body' => (string) $planned->reply_body, 'status' => (string) $planned->reply_status, 'error' => $planned->reply_error],
+            'reply' => $planned?->reply_body === null ? null : ['id' => $planned->id, 'threadId' => (string) $planned->thread?->public_id, 'body' => (string) $planned->reply_body, 'status' => (string) $planned->reply_status, 'error' => $planned->reply_error],
             'proof' => $facts['proof'],
             'rating' => $facts['rating'],
             'request' => self::request($planned),

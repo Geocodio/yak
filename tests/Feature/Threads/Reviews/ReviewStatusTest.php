@@ -119,6 +119,14 @@ it('says in another thread when a stopped review waits in the thread that owns t
         ->and(ReviewStatusData::for($child))->toMatchArray(['key' => $key, 'reason' => null]);
 })->with([[ReviewFailureKind::UsageLimit, 'paused'], [ReviewFailureKind::Timeout, 'failed']]);
 
+it('names what blocks a reviewed pull request in every thread that holds it', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    ($this->row)()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required', 'pull_request_required_approvals' => 1]);
+
+    expect(ReviewStatusData::for($other->fresh()))->toMatchArray(['key' => 'reviewed', 'tone' => 'you', 'reason' => null, 'blockers' => [['kind' => 'approval', 'name' => null]]]);
+});
+
 it('says resolving while Yak fixes a merge conflict', function (): void {
     ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
 

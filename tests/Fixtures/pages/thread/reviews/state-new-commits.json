@@ -1116,6 +1116,7 @@
                             "answer": null,
                             "reply": {
                                 "id": 5,
+                                "threadId": "thread01",
                                 "body": "Fixed in b72d4f1: it uses the shared header list.",
                                 "status": "posted",
                                 "error": null
@@ -1231,7 +1232,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",

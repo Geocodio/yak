@@ -193,6 +193,16 @@ it('opens a fix again when its turn ended before the push', function (TurnState 
     expect($item->fresh()->status)->toBe('fixing');
 })->with([TurnState::Completed, TurnState::Failed, TurnState::Interrupted]);
 
+it('keeps the fixes that a stopped turn pushed', function (TurnState $state): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_AFTER]]);
+    $item = ReviewAddressItem::query()->where('task_run_id', $this->run->id)->firstOrFail();
+    $item->update(['status' => 'fixed', 'sha' => str_repeat('f', 40)]);
+
+    endFixTurn($this, $state, ['finished_at' => now()->subMinutes(5)]);
+
+    expect($item->fresh()->status)->toBe('fixed');
+})->with([TurnState::Failed, TurnState::Interrupted]);
+
 it('gives a merged pull request no reply and no review', function (): void {
     fakeGitHubAfterFixTurn(['state' => 'closed', 'merged' => true]);
     $this->item->update(['status' => 'fixed']);

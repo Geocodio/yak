@@ -14,18 +14,18 @@ import { STATUS_SURFACE, STATUS_TEXT } from './ReviewStatusParts';
 import { isReplyWaiting, itemView, nameOf, type ItemAction, type Mark, type ReviewView } from './reviewTab';
 
 /** A teammate's reply that waits for a person: editable, posted as the Yak app on one click. */
-function ReplyReady({ threadId, reply, name, canPost, isDecline, onChangeInstead }: { threadId: string; reply: NonNullable<ReviewTabItem['reply']>; name: string; canPost: boolean; /** Yak said no to the change, so it can still be asked for. */ isDecline: boolean; onChangeInstead: () => void }) {
+function ReplyReady({ reply, name, canPost, isDecline, onChangeInstead }: { reply: NonNullable<ReviewTabItem['reply']>; name: string; canPost: boolean; /** Yak said no to the change, so it can still be asked for. */ isDecline: boolean; onChangeInstead: () => void }) {
     const [text, setText] = useState(reply.body);
     const [isCopied, setIsCopied] = useState(false);
 
-    const post = (asComment: boolean) => router.post(postReply.url([threadId, reply.id]), asComment ? { as_comment: true } : {}, { preserveScroll: true });
+    const post = (asComment: boolean) => router.post(postReply.url([reply.threadId, reply.id]), asComment ? { as_comment: true } : {}, { preserveScroll: true });
 
     return (
         <div className="mt-4 rounded-card border border-hair-strong p-3" data-testid={`review-reply-${reply.id}`} data-status={reply.status}>
             <label htmlFor={`review-reply-text-${reply.id}`} className="mb-2 block text-[13px] font-semibold text-body">
                 Yak's reply to {name}, not posted
             </label>
-            <Textarea id={`review-reply-text-${reply.id}`} rows={3} maxLength={4000} className="w-full" value={text} disabled={!canPost || reply.status === 'posting'} onChange={(event) => setText(event.target.value)} onBlur={() => text.trim() !== '' && text !== reply.body && router.put(updateReply.url([threadId, reply.id]), { body: text }, { preserveScroll: true })} data-testid={`review-reply-text-${reply.id}`} />
+            <Textarea id={`review-reply-text-${reply.id}`} rows={3} maxLength={4000} className="w-full" value={text} disabled={!canPost || reply.status === 'posting'} onChange={(event) => setText(event.target.value)} onBlur={() => text.trim() !== '' && text !== reply.body && router.put(updateReply.url([reply.threadId, reply.id]), { body: text }, { preserveScroll: true })} data-testid={`review-reply-text-${reply.id}`} />
             {reply.status === 'failed' && (
                 <ErrorLine tip={reply.error === null ? null : { title: "GitHub didn't take it", text: reply.error }} testId={`review-reply-failed-${reply.id}`}>
                     The reply didn't post on GitHub.
@@ -145,7 +145,7 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, vi
                 )}
                 {item.reason !== null && item.reason !== '' && !hasReplyWaiting && <p className="m-0 mt-2 text-[13px] leading-5 text-body" data-testid="review-detail-reason">{item.reason}</p>}
                 {item.reply !== null && item.reply.status === 'posted' && <blockquote className="m-0 mt-3 rounded-control bg-panel-2 px-3 py-2 text-[13px] leading-5 text-body" data-testid="review-detail-reply">{item.reply.body}</blockquote>}
-                {hasReplyWaiting && item.reply !== null && <ReplyReady key={item.reply.id} threadId={thread.id} reply={item.reply} name={teammate} canPost={canDrive} isDecline={item.state === 'wont_fix'} onChangeInstead={() => onPress('fix')} />}
+                {hasReplyWaiting && item.reply !== null && <ReplyReady key={item.reply.id} reply={item.reply} name={teammate} canPost={canDrive} isDecline={item.state === 'wont_fix'} onChangeInstead={() => onPress('fix')} />}
                 {choice !== null && (
                     <div role="radiogroup" aria-label="Options" className="mt-3.5" data-testid="review-choice">
                         <QuestionBody

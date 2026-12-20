@@ -1361,6 +1361,7 @@
                             "answer": null,
                             "reply": {
                                 "id": 6,
+                                "threadId": "thread01",
                                 "body": "Added `can:view,team` to the route in c81d2e4.",
                                 "status": "ready",
                                 "error": null
@@ -1394,6 +1395,7 @@
                             "answer": null,
                             "reply": {
                                 "id": 7,
+                                "threadId": "thread01",
                                 "body": "The old columns went away in #201, so there is nothing left to keep.",
                                 "status": "failed",
                                 "error": "The review thread is resolved."
@@ -1484,7 +1486,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",
