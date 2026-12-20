@@ -583,6 +583,14 @@ test('logs the commands the runner swept after the final answer', function () {
         ->and($log->message)->toBe('Stopped leftover processes after the final answer: node playwright run-server, tail -8');
 });
 
+test('logs the shell commands the runner stopped after the final answer', function () {
+    $this->handler->handle(['type' => 'runner', 'event' => 'shells_stopped', 'tasks' => [['taskId' => 'b1', 'description' => 'Seed the demo thread']]]);
+
+    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
+    expect($log->level)->toBe('info')
+        ->and($log->message)->toBe('Stopped commands left running after the final answer: Seed the demo thread');
+});
+
 test('ignores runner events that are not errors', function () {
     $this->handler->handle(['type' => 'runner', 'event' => 'started', 'pid' => 12]);
 

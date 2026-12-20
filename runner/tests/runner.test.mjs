@@ -416,6 +416,34 @@ test('it reports a stop that never answers as failed after the timeout', async (
   await finish(run);
 });
 
+test('it stops a shell the main agent left running after its final answer, and spares agents and their shells', async () => {
+  const sweeping = sweepOptions();
+  const tasks = { type: 'system', subtype: 'background_tasks_changed', tasks: [
+    { task_id: 'shell1', task_type: 'local_bash', description: 'php artisan tinker' },
+    { task_id: 'agent1', task_type: 'local_agent', description: 'Research' },
+    { task_id: 'shell2', task_type: 'local_bash', parent_task_id: 'agent1', description: 'npm test' },
+  ] };
+  const run = createHarness({ messages: [toolUse, tasks, endTurn], runnerOptions: sweeping.options });
+  run.send(start());
+  await run.tick();
+  sweeping.timers[0].callback();
+  await run.tick();
+  assert.deepEqual(run.calls.stopTask, ['shell1']);
+  assert.deepEqual(run.lines().find((line) => line.event === 'shells_stopped').tasks, [{ taskId: 'shell1', description: 'php artisan tinker' }]);
+  assert.deepEqual(sweeping.kills, []);
+  await finish(run);
+});
+
+test('it stops no shell before the final answer has waited its minute', async () => {
+  const sweeping = sweepOptions();
+  const tasks = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'shell1', task_type: 'local_bash', description: 'seed' }] };
+  const run = createHarness({ messages: [toolUse, tasks, endTurn], runnerOptions: sweeping.options });
+  run.send(start());
+  await run.tick();
+  assert.deepEqual(run.calls.stopTask ?? [], []);
+  await finish(run);
+});
+
 test('it arms the sweep again when the last background task ends after the final answer', async () => {
   const sweeping = sweepOptions();
   const run = createHarness({ messages: [toolUse, backgroundTasks(1), endTurn], runnerOptions: sweeping.options });
