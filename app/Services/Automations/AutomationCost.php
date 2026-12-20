@@ -21,7 +21,30 @@ class AutomationCost
      */
     public function forRun(AutomationRun $run): ?float
     {
-        return $this->sum([$run->id], null);
+        return $this->forRuns([$run->id])[$run->id];
+    }
+
+    /**
+     * One grouped query for all the runs; a run with no turns is null.
+     *
+     * @param  list<int>  $runIds
+     * @return array<int, float|null>
+     */
+    public function forRuns(array $runIds): array
+    {
+        $costs = [];
+        $turns = TaskRun::query()
+            ->selectRaw('coalesce(task_runs.automation_run_id, started.automation_run_id) as cost_run_id, sum(coalesce(task_runs.cost_usd, 0) + coalesce(task_runs.recorded_cost_usd, 0)) as total')
+            ->leftJoin('threads as started', fn ($join) => $join->on('started.id', '=', 'task_runs.thread_id')->whereNull('task_runs.automation_run_id'))
+            ->where(fn (Builder $query) => $query->whereIn('task_runs.automation_run_id', $runIds)->orWhereIn('started.automation_run_id', $runIds))
+            ->groupBy('cost_run_id')
+            ->pluck('total', 'cost_run_id');
+
+        foreach ($runIds as $runId) {
+            $costs[$runId] = $turns->has($runId) ? round((float) $turns[$runId], 4) : null;
+        }
+
+        return $costs;
     }
 
     /**
@@ -30,7 +53,7 @@ class AutomationCost
      */
     public function forMonth(Automation $automation, CarbonImmutable $month): ?float
     {
-        return $this->sum($automation->runs()->pluck('id')->map(fn ($id): int => (int) $id)->all(), $month);
+        return $this->sum($automation->runs()->select('id')->getQuery(), $month);
     }
 
     /**
@@ -45,9 +68,9 @@ class AutomationCost
      * The cost of the turns that belong to the runs: the ones marked with the run, and the turns of threads that the
      * run started or runs in (sub-threads and threads it started) that no other run claimed.
      *
-     * @param  array<int, int>  $runIds
+     * @param  Builder<AutomationRun>|list<int>  $runIds
      */
-    private function sum(array $runIds, ?CarbonImmutable $month): ?float
+    private function sum(Builder|array $runIds, ?CarbonImmutable $month): ?float
     {
         $turns = TaskRun::query()
             ->where(fn (Builder $query) => $query

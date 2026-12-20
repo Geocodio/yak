@@ -11,7 +11,6 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Automations\AutomationCost;
-use App\Services\Threads\ThreadAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
@@ -30,6 +29,8 @@ final class BoardValueData
     public const DAYS = 14;
 
     private const POINTS_SHOWN = 120;
+
+    private const MARKERS_SHOWN = 60;
 
     /**
      * @return CountsShape
@@ -71,13 +72,13 @@ final class BoardValueData
 
         return [
             'series' => array_values($series),
-            'markers' => array_values(self::pullRequests($automation, null, $viewer)->map(fn (ThreadRepository $row): array => [
+            'markers' => array_values(self::pullRequests($automation, null, $viewer, self::MARKERS_SHOWN)->map(fn (ThreadRepository $row): array => [
                 'number' => (int) $row->pull_request_number,
                 'title' => $row->pull_request_title,
                 'url' => $row->pull_request_url,
                 'state' => $row->pull_request_state === 'merged' || $row->pull_request_state === 'closed' ? $row->pull_request_state : 'open',
                 'at' => ($row->pull_request_closed_at ?? $row->created_at)?->toIso8601String() ?? '',
-            ])->sortBy('at')->take(60)->all()),
+            ])->sortBy('at')->all()),
         ];
     }
 
@@ -96,25 +97,28 @@ final class BoardValueData
 
         return [
             'month' => $cost->forMonth($automation, CarbonImmutable::now()),
-            'byRun' => $automation->runs()->latest('id')->limit(BoardRunsData::RUNS_SHOWN)->get()->mapWithKeys(fn (AutomationRun $run): array => [$run->id => $cost->forRun($run)])->all(),
+            'byRun' => $cost->forRuns(array_values($automation->runs()->latest('id')->limit(BoardRunsData::RUNS_SHOWN)->pluck('id')->map(fn ($id): int => (int) $id)->all())),
         ];
     }
 
     /**
-     * The pull requests of the threads that its runs started.
+     * The pull requests of the threads that its runs started. With a limit, the newest ones by the moment drawn.
      *
      * @return Collection<int, ThreadRepository>
      */
-    private static function pullRequests(Automation $automation, ?CarbonImmutable $since, ?User $viewer = null): Collection
+    private static function pullRequests(Automation $automation, ?CarbonImmutable $since, ?User $viewer = null, ?int $limit = null): Collection
     {
         $started = Thread::query()->withoutGlobalScopes()->whereIn('started_by_run_id', $automation->runs()->select('id'));
-        // A title or link of a pull request only goes to a person who may open its thread; a count needs no viewer.
-        $threads = $viewer === null
-            ? $started->pluck('id')
-            : $started->get()->filter(fn (Thread $thread): bool => app(ThreadAccess::class)->canSee($viewer, $thread))->pluck('id');
 
-        return ThreadRepository::query()->whereIn('thread_id', $threads)->whereNotNull('pull_request_number')
+        // A title or link of a pull request only goes to a person who may open its thread; a count needs no viewer.
+        // The visibility check is a subquery so a private thread costs no query of its own.
+        if ($viewer !== null) {
+            $started->visibleTo($viewer);
+        }
+
+        return ThreadRepository::query()->whereIn('thread_id', $started->select('id'))->whereNotNull('pull_request_number')
             ->when($since !== null, fn ($query) => $query->where('created_at', '>=', $since))
+            ->when($limit !== null, fn ($query) => $query->orderByRaw('coalesce(pull_request_closed_at, created_at) desc')->orderByDesc('id')->limit($limit))
             ->get();
     }
 }
