@@ -6,6 +6,7 @@ use App\Jobs\StartChildThreadJob;
 use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Models\Thread;
 use App\Models\ThreadPlan;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Plans\ThreadPlans;
 use App\Services\Remote\RemoteAudience;
@@ -47,6 +48,20 @@ it('wait_for_approval starts nothing until Start', function () {
 
     expect($plan->refresh()->started_by_user_id)->toBe($starter->id)
         ->and(Thread::query()->where('parent_thread_id', $parent->id)->count())->toBe(2);
+});
+
+it('a plan for side work leaves the name of the thread alone', function () {
+    $withPullRequest = planParent();
+    ThreadRepository::factory()->create(['thread_id' => $withPullRequest->id, 'repo' => 'side-work', 'pull_request_number' => 7]);
+    proposePlan($withPullRequest, [planPart('api')]);
+
+    Queue::assertNotPushed(GenerateThreadTitleJob::class);
+
+    $planned = planParent();
+    proposePlan($planned, [planPart('api')]);
+    proposePlan($planned, [planPart('api'), planPart('site')]);
+
+    Queue::assertPushed(GenerateThreadTitleJob::class, 1);
 });
 
 it('an unknown repository, a double key, a circle or more than 12 parts is refused with one sentence and starts nothing', function (array $parts, string $sentence) {
