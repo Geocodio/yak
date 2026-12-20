@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationEventDrain;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\AutomationSwitch;
 use Illuminate\Support\Facades\Queue;
 use Mockery\MockInterface;
 
@@ -187,4 +188,14 @@ it('drops thread events the listener caused itself, which were marked as its wor
     app(AutomationEventDrain::class)->drain();
 
     expect($automation->events()->count())->toBe(0);
+});
+
+it('gives an event automation that is turned on no time to run, as only its events start it', function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $owner = User::factory()->create();
+    $automation = Automation::factory()->event()->create(['created_by_user_id' => $owner->id, 'is_active' => false, 'is_draft' => true, 'next_run_at' => null]);
+
+    app(AutomationSwitch::class)->turnOn($automation, $owner, $automation->revision());
+
+    expect($automation->refresh())->is_active->toBeTrue()->next_run_at->toBeNull();
 });

@@ -76,7 +76,8 @@ class AutomationSwitch
         if ($automation->trigger === AutomationTrigger::Call) {
             $token = Str::random(40);
             $attributes['call_token_hash'] = hash('sha256', $token);
-        } else {
+        } elseif ($automation->trigger !== AutomationTrigger::Event) {
+            // An event automation runs when its events arrive, never on a clock.
             $attributes['next_run_at'] = $automation->trigger === AutomationTrigger::Check ? now() : $this->schedule->next($automation, CarbonImmutable::now());
         }
 
