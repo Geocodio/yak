@@ -6,7 +6,8 @@ import YakKit
 #endif
 
 /// A background `URLSession` and its delegate. Forwards every event to the ledger that owns the task's description,
-/// in the order the session reported them. Compiled into the app and the share extension.
+/// in the order the session reported them. Compiled into the app, the share extension and Yak Quick, which runs it as a
+/// normal session.
 final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDelegate, @unchecked Sendable {
     /// What the session reports, read by one consumer so a completion never overtakes the data before it.
     enum Event: Sendable {
@@ -18,6 +19,7 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
     }
 
     let identifier: String
+    let reportsEveryByte: Bool
     private let files: DiskFileStore
     private let route: @Sendable (UploadTaskDescription) async -> UploadLedger?
     private nonisolated(unsafe) var session: URLSession!
@@ -42,12 +44,13 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
     }
 
     init(
-        identifier: String, appGroup: String?, files: DiskFileStore,
+        identifier: String, appGroup: String?, files: DiskFileStore, isBackground: Bool = true,
         finishedEvents: (@Sendable () -> Void)? = nil,
         route: @escaping @Sendable (UploadTaskDescription) async -> UploadLedger?
     ) {
         self.finished = OSAllocatedUnfairLock(initialState: finishedEvents)
         self.identifier = identifier
+        self.reportsEveryByte = !isBackground
         self.files = files
         self.route = route
         let (stream, continuation) = AsyncStream.makeStream(of: Event.self, bufferingPolicy: .unbounded)
@@ -68,13 +71,15 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
         }
         super.init()
         session = URLSession(
-            configuration: Self.configuration(identifier: identifier, appGroup: appGroup), delegate: self,
-            delegateQueue: nil)
+            configuration: Self.configuration(identifier: identifier, appGroup: appGroup, isBackground: isBackground),
+            delegate: self, delegateQueue: nil)
     }
 
     /// Uploads outlive the app: no total limit below a day, a 60 second idle limit, no cookies and no cache.
-    static func configuration(identifier: String, appGroup: String?) -> URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.background(withIdentifier: identifier)
+    static func configuration(identifier: String, appGroup: String?, isBackground: Bool = true)
+        -> URLSessionConfiguration
+    {
+        let configuration = isBackground ? URLSessionConfiguration.background(withIdentifier: identifier) : .ephemeral
         if let appGroup { configuration.sharedContainerIdentifier = appGroup }
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false

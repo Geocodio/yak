@@ -53,6 +53,8 @@ public actor Outbox {
     private var waitingOnUpload: Set<UUID> = []
     /// Items whose failed upload may start at the next attempt: set at launch and by an explicit retry.
     private var startFailedUploads: Set<UUID> = []
+    /// Items that an attempt before the running upload may have brought to the server.
+    private var mayHaveArrivedEarlier: Set<UUID> = []
     /// Items whose answer is being applied right now.
     private var handlingOutcomes: Set<UUID> = []
     private var updateReceivers: [Int: AsyncStream<OutboxUpdate>.Continuation] = [:]
@@ -789,6 +791,11 @@ public actor Outbox {
     private func startUpload(_ item: OutboxItem, attempt: Int, link: UploadLink, existing: UploadRecord?) async {
         let id = item.id
         if let index = stored.firstIndex(where: { $0.id == id }) {
+            if stored[index].mayHaveReachedServer {
+                mayHaveArrivedEarlier.insert(id)
+            } else {
+                mayHaveArrivedEarlier.remove(id)
+            }
             stored[index].mayHaveReachedServer = true
             do { try persist() } catch { logFailure("outbox list not saved: \(type(of: error))") }
         }
@@ -832,8 +839,13 @@ public actor Outbox {
     private func applyUploadState(_ id: UUID) async {
         guard let ledger = uploads?.ledger, let record = await ledger.record(for: id) else { return }
         switch record.phase {
-        case .failed:
+        case .failed(let failure):
             guard let index = stored.firstIndex(where: { $0.id == id }), !isShutDown else { return }
+            if failure != .lost, record.bodySent != true, uploads?.session.reportsEveryByte == true,
+                !mayHaveArrivedEarlier.contains(id)
+            {
+                stored[index].mayHaveReachedServer = false
+            }
             slowTimers.removeValue(forKey: id)?.cancel()
             retryTimers.removeValue(forKey: id)?.cancel()
             sendTasks[id] = nil

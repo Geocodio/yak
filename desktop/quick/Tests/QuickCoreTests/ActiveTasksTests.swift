@@ -204,7 +204,10 @@ struct ActiveTasksTests {
         #expect(tasks.waiting.count == 2)
         let wait = tasks.waiting.rows.first { $0.title == "Remove the banner" }
         let fail = tasks.waiting.rows.first { $0.title == "Add an FAQ" }
-        #expect(wait?.subtitle == "Starts when you are back online")
+        #expect(wait?.subtitle == "Not sent yet")
+        let offline = ActiveTasks.make(
+            sources: [Self.installation("Example", health: .offline, outbox: [waiting])], now: Self.now)
+        #expect(offline.waiting.rows.first?.subtitle == "Starts when you are back online")
         #expect(wait?.actionTitle == "Edit")
         #expect(wait?.opening == .edit(item: waiting.id))
         #expect(fail?.subtitle == "The Work account has reached its limit")
