@@ -132,6 +132,15 @@ test.describe('the items', () => {
         expect((await yak.waitForSent('POST', ITEMS, 2)).body).toMatchObject({ key: 'finding:1', action: 'revert' });
     });
 
+    test("an item shows the reviewer's whole comment under its sentence", async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-reviewed');
+        yak.answers['/threads/thread01/reviews/214/findings'].findings[0].restHtml = '<p>A 50 MB file goes through CommonMark on every view.</p>';
+        await openTab(page);
+        await page.getByTestId('review-item-finding:1').click();
+
+        await expect(page.getByTestId('review-detail-body')).toHaveText('A 50 MB file goes through CommonMark on every view.');
+    });
+
     test("an item Yak won't fix can still be fixed on request", async ({ yak, page }) => {
         await yak.open('thread/reviews/state-reviewed', (props) => {
             Object.assign(itemOf(props, 'finding:1'), { state: 'wont_fix', sha: null });

@@ -606,7 +606,7 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
     }
 
     /// A task with a file whose upload failed and waits for a trigger.
-    private func failedUpload() async throws -> (World, UploadRig) {
+    private func failedUpload(sentBytes: Int64 = 40) async throws -> (World, UploadRig) {
         let world = try await world(uploads: true)
         let rig = try #require(world.harness.uploads)
         _ = await world.model.attach(
@@ -614,9 +614,54 @@ private func draftText(_ files: HeldFiles, _ path: String) -> String? {
             stored: { _ in })
         let key = try #require(await started(world, "Fix"))
         await waitUntil("the upload runs") { await rig.isUploading(key, on: world.instance.id) }
+        await rig.progress(key, on: world.instance.id, bytes: sentBytes, of: 100)
         await rig.fail(key, on: world.instance.id)
         await waitUntil("held") { await world.harness.outboxItems(world.instance).first?.state == .waiting }
         return (world, rig)
+    }
+
+    @Test func aFailedUploadSaysSoAndOffersEditAndTryAgain() async throws {
+        let (world, rig) = try await failedUpload()
+        defer { world.messages.stop() }
+        await waitUntil("the card") { world.kinds == [.uploadFailed(count: 1)] }
+        await waitUntil("Edit") { world.messages.messages.first?.secondaryAction?.kind == .edit }
+        let card = try #require(world.messages.messages.first)
+        #expect(card.title == "Could not send 1 file")
+        #expect(card.detail == "Yak did not answer. The task is saved.")
+        #expect(card.action?.title == "Try again")
+        await world.messages.tryAgain(try #require(card.action))
+        await waitUntil("attempt two") { rig.session.started.count == 2 }
+        // The card says so at once, without the second that a first attempt waits.
+        await waitUntil("sending") { world.kinds == [.sendingFiles(count: 1, progress: 0)] }
+        let key = try #require(rig.session.started.last?.item)
+        await waitUntil("recorded") { await rig.isUploading(key, on: world.instance.id) }
+        await rig.fail(key, on: world.instance.id, attempt: 2)
+        await waitUntil("failed again") { world.kinds == [.uploadFailed(count: 1)] }
+    }
+
+    @Test func editPutsATaskWhoseFilesWereNotSentBackIntoTheWindow() async throws {
+        let (world, _) = try await failedUpload()
+        defer { world.messages.stop() }
+        await waitUntil("Edit") { world.messages.messages.first?.secondaryAction?.kind == .edit }
+        let edit = try #require(world.messages.messages.first?.secondaryAction)
+        #expect(await world.messages.bringBack(edit) == .restored)
+        #expect(world.model.text == "Fix" && world.model.attachments.map(\.fileName) == ["a.txt"])
+    }
+
+    @Test func aFailedUploadThatWasAllSentOffersOnlyTryAgain() async throws {
+        let (world, _) = try await failedUpload(sentBytes: 100)
+        defer { world.messages.stop() }
+        await waitUntil("the card") { world.kinds == [.uploadFailed(count: 1)] }
+        let card = try #require(world.messages.messages.first)
+        #expect(card.title == "No answer from Yak" && card.detail == "This task may have started already")
+        #expect(card.action?.title == "Try again" && card.secondaryAction == nil)
+    }
+
+    @Test func aFailedUploadWhileOfflineWaitsForTheNetwork() async throws {
+        let (world, _) = try await failedUpload()
+        defer { world.messages.stop() }
+        await world.harness.sessions.networkChanged(isOnline: false)
+        await waitUntil("saved") { world.kinds == [.savedOffline] }
     }
 
     @Test func aFailedUploadStartsAgainWhenTheMacWakes() async throws {

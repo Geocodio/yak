@@ -31,6 +31,7 @@ use Illuminate\Support\Str;
  *     line: int,
  *     startLine: ?int,
  *     bodyHtml: string,
+ *     restHtml: string,
  *     placement: string,
  *     evidence: ?string,
  *     proofRun: ?array{command: ?string, output: ?string, scriptPath: ?string},
@@ -63,6 +64,26 @@ final class ThreadReviewFindingsData
     }
 
     /**
+     * The finding after its first sentence, which the Review tab already shows as the heading
+     * (`ThreadReviewsData::sentence`). A first sentence the heading cuts short keeps the whole text.
+     */
+    private static function rest(string $body): string
+    {
+        $text = trim((string) preg_replace(self::FENCE, '', $body));
+        $text = (string) preg_replace('/^\s*\*\*[^*\n]{1,40}\*\*[\s:.\-—]*/u', '', $text);
+
+        if (preg_match('/^(.+?[.!?](?:\*\*|__)?)(?:\s+|$)/su', $text, $first) !== 1) {
+            return mb_strlen($text) > 240 ? $text : '';
+        }
+
+        if (mb_strlen($first[1]) > 240) {
+            return $text;
+        }
+
+        return trim(mb_substr($text, mb_strlen($first[0])));
+    }
+
+    /**
      * @param  Collection<int, PrTeammateReviewThread>  $threads  the teammates' threads on the finding's line
      * @return ReviewFindingDetail
      */
@@ -82,6 +103,7 @@ final class ThreadReviewFindingsData
             'line' => $finding->line_number,
             'startLine' => $finding->start_line,
             'bodyHtml' => Markdown::toHtml(trim((string) preg_replace(self::FENCE, '', $finding->body))),
+            'restHtml' => Markdown::toHtml(self::rest($finding->body)),
             'placement' => $finding->placement,
             'evidence' => $candidate?->evidence,
             'proofRun' => $hasProof ? [

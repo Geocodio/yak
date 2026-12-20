@@ -8,6 +8,7 @@ use App\Enums\NoteSurface;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\ThreadNote;
+use App\Services\SharedFiles\MarkdownDocument;
 use App\Services\SharedFiles\ParsedSharedFile;
 use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Files\SandboxFiles;
@@ -150,7 +151,8 @@ class NoteAnchors
      * Moves the ready notes on shared files to the newest version of their file, or outdates the ones whose element is
      * gone. A sent or done note keeps the version Claude read. A thread that never had a note costs no query. A kept
      * copy that is the file's own bytes is one the bounded id pass of `SharedFileIds::addToFile` refused or skipped, so it
-     * is never parsed in this process, and its file's ready notes stay on the version they were pinned on.
+     * is never parsed in this process, and its file's ready notes stay on the version they were pinned on. The kept copy
+     * of a Markdown file is its Markdown, which is rendered into the page the notes were pinned on before it is parsed.
      */
     public function refreshSharedFiles(Thread $thread): void
     {
@@ -187,12 +189,15 @@ class NoteAnchors
             $disk = Storage::disk('artifacts');
             $keptPath = $file->versionPath($current);
 
-            if (! $disk->exists($keptPath) || ! $disk->exists((string) $file->disk_path) || $disk->size((string) $file->disk_path) > SharedFileIds::MAX_BYTES || md5_file($disk->path($keptPath)) === $file->content_hash) {
+            $isMarkdown = MarkdownDocument::isMarkdown((string) $file->filename);
+
+            if (! $disk->exists($keptPath) || ! $disk->exists((string) $file->disk_path) || $disk->size((string) $file->disk_path) > SharedFileIds::MAX_BYTES || (! $isMarkdown && md5_file($disk->path($keptPath)) === $file->content_hash)) {
                 continue;
             }
 
-            SharedFileIds::withParseMemory(function () use ($keptPath, $disk, $file, $notesOfFile, $current, &$hasChanged): void {
+            SharedFileIds::withParseMemory(function () use ($keptPath, $disk, $file, $notesOfFile, $current, $isMarkdown, &$hasChanged): void {
                 $html = $disk->get($keptPath);
+                $html = $isMarkdown && is_string($html) ? MarkdownDocument::render($html, (string) $file->filename) : $html;
                 $parsed = is_string($html) ? SharedFileIds::parse($html) : null;
                 unset($html);
 

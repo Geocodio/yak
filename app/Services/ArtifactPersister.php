@@ -7,6 +7,7 @@ use App\Jobs\RenderWalkthroughJob;
 use App\Models\Artifact;
 use App\Models\TaskRun;
 use App\Models\YakTask;
+use App\Services\SharedFiles\MarkdownDocument;
 use App\Services\SharedFiles\SharedFileIds;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\File;
@@ -388,7 +389,7 @@ class ArtifactPersister
 
     /**
      * Keeps Yak's own copy of a version of a shared file: an HTML report within the id pass's byte cap gets element
-     * ids added, any other file is copied as it is without being read into memory. The file at `disk_path` is not
+     * ids added, any other file (Markdown too, which gets its ids each time it is rendered) is copied as it is without being read into memory. The file at `disk_path` is not
      * touched. The first kept version is remembered.
      */
     private static function keepVersion(Artifact $file, int $version): void
@@ -396,7 +397,7 @@ class ArtifactPersister
         $disk = Storage::disk('artifacts');
         $target = $file->versionPath($version);
 
-        if ($file->sharedKind() === 'report' && $disk->size((string) $file->disk_path) <= SharedFileIds::MAX_BYTES) {
+        if ($file->sharedKind() === 'report' && ! MarkdownDocument::isMarkdown((string) $file->filename) && $disk->size((string) $file->disk_path) <= SharedFileIds::MAX_BYTES) {
             $disk->makeDirectory(dirname($target));
             SharedFileIds::addToFile($disk->path((string) $file->disk_path), $disk->path($target));
         } else {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerNote, emptyAnswer, isAnswered, toggleOption, toggleOther } from './answers.ts';
+import { answerNote, emptyAnswer, isAnswered, noteAnchor, toggleOption, toggleOther } from './answers.ts';
 
 const options = [{ label: 'Include them' }, { label: 'Leave them out' }];
 
@@ -26,4 +26,12 @@ test('an empty Other is no answer, and a note counts only on a picked option', (
     assert.equal(isAnswered({ ...other, other: 'Ask me first' }), true);
     assert.equal(answerNote(options, { ...emptyAnswer(), noteOpen: true, note: 'Only paid ones' }), null);
     assert.equal(answerNote(options, { ...emptyAnswer(), choices: ['Include them'], noteOpen: true, note: 'Only paid ones' }), 'Only paid ones');
+});
+
+test('the note sits on the option it was opened on while that option stays picked', () => {
+    const answer = { ...emptyAnswer(), choices: ['Include them', 'Leave them out'], noteOpen: true, noteOn: 'Include them' };
+
+    assert.equal(noteAnchor(options, answer), 'Include them');
+    assert.equal(noteAnchor(options, { ...answer, choices: ['Leave them out'] }), 'Leave them out');
+    assert.equal(noteAnchor(options, { ...answer, noteOn: undefined }), 'Leave them out');
 });

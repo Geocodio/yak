@@ -188,6 +188,9 @@ Route::get('/', HomeController::class)->name('home');
 
 Route::get('install', InstallScriptController::class)->name('install');
 
+// Loaded by shared Markdown files, whose frame runs in an opaque origin that sends no session.
+Route::get('files/assets/mermaid.js', [SharedFileController::class, 'mermaid'])->name('shared-files.mermaid');
+
 Route::get('letmein', function () {
     abort_unless(app()->environment('local') || E2eMode::isActive(), 404);
 

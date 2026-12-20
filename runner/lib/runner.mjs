@@ -1,6 +1,7 @@
 // Yak SDK runner: JSON lines on stdin, one JSON line per SDK message on stdout.
 // stdin:  {type:'start',...} first, then user | interrupt | stop_agent | set_model | set_effort | end | tool_result | answer_question | decline_question.
 // stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines (and context_usage after each turn and compaction).
+import path from 'node:path';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
@@ -11,6 +12,7 @@ import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
+import { createSharedFilesWatch, SHARED_FILES_POLL_MS } from './shared-files-watch.mjs';
 
 const SWEEP_DELAY_MS = 60_000;
 const KILL_GRACE_MS = 5_000;
@@ -34,6 +36,11 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   let killTimer = null;
   // Tasks (agents, workflows, background commands) the CLI reports as running; their processes belong to the session.
   let backgroundTaskCount = 0;
+  let backgroundTasks = [];
+  // Bash calls of the main agent, and the shells they started in the foreground: only such a shell can be one the CLI
+  // moved to the background at its timeout. A shell started with run_in_background, or by a subagent or a workflow, is not.
+  const mainShellCalls = new Set();
+  const foregroundShells = new Set();
   // The reply's final text came and no result has followed: the sweep is owed once nothing runs in the background.
   let sweepOwed = false;
 
@@ -79,9 +86,29 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('memory_pressure', { uuid, usedBytes, limitBytes, top: top.map(({ command, count, rssBytes }) => ({ command, count, rssBytes })) });
     } catch { /* the watchdog must never disturb the message loop */ }
   }
-  const startMemoryWatch = () => { if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS); };
+
+  // Names the files Claude saved for the person, however it wrote them, so Yak collects only real changes.
+  let sharedFilesTimer = null;
+  let changedSharedFiles = () => [];
+
+  function checkSharedFiles() {
+    try {
+      const names = changedSharedFiles();
+      if (names.length > 0) runnerLine('shared_files_changed', { names });
+    } catch { /* the watch must never disturb the message loop */ }
+  }
+  const startWatches = () => {
+    if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS);
+    if (sharedFilesTimer === null) sharedFilesTimer = setPoller(checkSharedFiles, SHARED_FILES_POLL_MS);
+  };
   // A result can come mid-reply, so only idle ends the pressure episode; otherwise a restarted watch warns again.
   const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; };
+  // Only idle ends the shared files watch: a background command can still write a file after the reply's result.
+  const stopWatches = () => {
+    stopMemoryWatch();
+    if (sharedFilesTimer !== null) clearPoller(sharedFilesTimer);
+    sharedFilesTimer = null;
+  };
 
   const cancelSweep = () => { if (sweepTimer) clearTimer(sweepTimer); sweepTimer = null; };
 
@@ -89,6 +116,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   // (for example a test server holding a pipe open) can keep the turn alive, so stop it.
   function sweep() {
     sweepTimer = null;
+    stopLeftShells();
     try {
       if (turnStartedAtMs === null || agentUid === undefined || backgroundTaskCount > 0) return;
       const processes = listProcesses();
@@ -111,21 +139,37 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     } catch { /* the sweep must never disturb the message loop */ }
   }
 
+  // A shell command the main agent left running after its final answer (one the CLI moved to the background
+  // when it ran past its timeout) holds the turn open until the command's time limit, so stop it. Shells started
+  // in the background on purpose, agents, workflows, monitors and the shells they started keep running.
+  function stopLeftShells() {
+    const shells = backgroundTasks.filter((task) => task?.task_type === 'local_bash' && foregroundShells.has(task.task_id));
+    if (shells.length === 0 || !activeQuery) return;
+    shells.forEach((task) => Promise.resolve().then(() => activeQuery.stopTask(task.task_id)).catch(() => { /* already over */ }));
+    runnerLine('shells_stopped', { tasks: shells.map((task) => ({ taskId: task.task_id, description: task.description ?? '' })) });
+  }
+
   function trackTurn(message) {
     if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
-      backgroundTaskCount = Array.isArray(message.tasks) ? message.tasks.length : 0;
+      backgroundTasks = Array.isArray(message.tasks) ? message.tasks : [];
+      backgroundTaskCount = backgroundTasks.length;
       // The sweep that was skipped for running tasks is armed again when the last one is over.
       if (backgroundTaskCount === 0 && sweepOwed && sweepTimer === null) sweepTimer = setTimer(sweep, SWEEP_DELAY_MS);
       return;
     }
+    if (message.type === 'system' && message.subtype === 'task_started') {
+      if (message.task_type === 'local_bash' && message.is_backgrounded === false && mainShellCalls.has(message.tool_use_id)) foregroundShells.add(message.task_id);
+      return;
+    }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
-    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); memoryWarned = false; return; }
+    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopWatches(); memoryWarned = false; return; }
     if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
     // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.
-    startMemoryWatch();
+    startWatches();
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
+    blocks.forEach((block) => { if (block?.type === 'tool_use' && block.name === 'Bash' && typeof block.id === 'string') mainShellCalls.add(block.id); });
     if (turnStartedAtMs === null && blocks.some((block) => block?.type === 'tool_use')) turnStartedAtMs = now();
     cancelSweep();
     sweepOwed = false;
@@ -149,6 +193,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
+    if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
@@ -165,7 +210,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       if (!sawResult) throw error;
       runnerLine('exit_after_result', { error: describe(error) });
     }
-    stopMemoryWatch();
+    stopWatches();
     runnerLine('done');
   }
 
@@ -216,7 +261,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       turnStartedAtMs = null;
       cancelSweep();
       sweepOwed = false;
-      startMemoryWatch();
+      startWatches();
       queue.push({
         type: 'user',
         message: { role: 'user', content: command.text },
@@ -269,7 +314,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   return {
     shutdown() {
       cancelSweep();
-      stopMemoryWatch();
+      stopWatches();
       if (killTimer) clearTimer(killTimer);
       ended = true;
       yak.rejectAll('The runner shut down before Yak answered');

@@ -29,9 +29,12 @@ public struct UploadTaskDescription: Equatable, Hashable, Sendable {
     }
 }
 
-/// A background session. The app's and the extension's are `BackgroundUploadSession`; tests use a fake.
+/// A session that sends body files. The apps' and the extension's are `BackgroundUploadSession`; tests use a fake.
 public protocol UploadSession: Sendable {
     var identifier: String { get }
+    /// True when every byte that goes out is reported to this process, so a failure without the last byte proves that
+    /// the server does not hold the item. A background session keeps sending while the app is suspended and cannot say.
+    var reportsEveryByte: Bool { get }
     /// Starts an upload task whose `taskDescription` is `description.text`; returns the task identifier.
     func start(_ request: URLRequest, bodyPath: String, description: UploadTaskDescription)
         async throws(UploadStartProblem) -> Int
@@ -39,6 +42,10 @@ public protocol UploadSession: Sendable {
     func liveTasks() async -> Set<UploadTaskDescription>
     /// Cancels every task the session still has for this item. A task that already finished is left alone.
     func cancel(item: UUID) async
+}
+
+extension UploadSession {
+    public var reportsEveryByte: Bool { false }
 }
 
 public enum UploadSessionID: Equatable, Hashable, Sendable {
