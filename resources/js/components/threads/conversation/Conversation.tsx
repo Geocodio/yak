@@ -680,7 +680,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                 {trailingBoard.length > 0 && board?.card}
                 {trailingReport.filter(({ report }) => report === researchReport).map(({ report }) => renderReport(report))}
                 {trailingWalkthroughs.map(renderWalkthrough)}
-                {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} />}
+                {walkthrough?.isRecording === true && <WalkthroughRecordingRow number={walkthrough.nextNumber} startedAt={walkthrough.recordingStartedAt} steps={walkthrough.recordingSteps} />}
                 {trailingFiles.length > 0 && <SharedFilesCard files={trailingFiles} threadId={threadId} canShare={canShareFiles} isTeamThread={isTeamThread} onOpenSharedFile={onOpenSharedFile} />}
                 {trailingUpdates.map(renderUpdate)}
                 {work}

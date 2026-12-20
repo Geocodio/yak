@@ -358,6 +358,21 @@
             "recordedAt": null,
             "isOutdated": false,
             "isRecording": true,
+            "recordingStartedAt": "2026-03-02T09:11:00+00:00",
+            "recordingSteps": [
+                {
+                    "title": "The note shows when you hover an earlier option (fixed)",
+                    "state": "done"
+                },
+                {
+                    "title": "Archived options show the note too",
+                    "state": "active"
+                },
+                {
+                    "title": "Film the walkthrough",
+                    "state": "pending"
+                }
+            ],
             "isRendering": false,
             "video": null,
             "screenshots": [],
@@ -608,7 +623,20 @@
         "board": null,
         "isPausedForUpdate": false,
         "hasFailed": false,
-        "steps": [],
+        "steps": [
+            {
+                "title": "The note shows when you hover an earlier option (fixed)",
+                "state": "done"
+            },
+            {
+                "title": "Archived options show the note too",
+                "state": "active"
+            },
+            {
+                "title": "Film the walkthrough",
+                "state": "pending"
+            }
+        ],
         "checklist": [],
         "openQuestions": [],
         "waitingForPlace": null,
