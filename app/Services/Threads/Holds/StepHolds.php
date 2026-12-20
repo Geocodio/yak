@@ -124,7 +124,7 @@ class StepHolds
     public function reopen(Thread $thread, array $ids): void
     {
         if ($ids !== []) {
-            StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null]);
+            StepHold::query()->whereIn('id', $ids)->where('answer', StepHoldAnswer::Replied->value)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null]);
             $this->emit($thread->id, true);
         }
     }

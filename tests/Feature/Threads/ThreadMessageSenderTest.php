@@ -5,9 +5,11 @@ use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\MessageDelivery;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -334,4 +336,33 @@ it('delivers a writer\'s typed reply to the running turn and closes the held ste
         ->and(StepHold::query()->first()->answer?->value)->toBe('replied')
         ->and(ThreadTurnMessage::query()->where('uuid', $result->uuid)->exists())->toBeTrue()
         ->and(StepHold::query()->first()->reply_sent_at)->not->toBeNull();
+});
+
+it('steers a typed reply of a writer who did not start the turn into it, even when sent for after the turn', function () {
+    [$thread, , $other] = holdThreadWithTwoWriters();
+
+    $result = app(ThreadMessageSender::class)->send($thread, $other, senderInput('Yes, go ahead', MessageDelivery::AfterTurn, null));
+
+    expect($result->status)->toBe('sent')
+        ->and(PendingSteeringMessage::query()->where('uuid', $result->uuid)->sole()->mode->value)->toBe('steer')
+        ->and(StepHold::query()->sole()->answer?->value)->toBe('replied');
+});
+
+it('refuses a reader while a writer\'s reply to a held step is still being sent', function () {
+    [$thread] = holdThreadWithTwoWriters();
+    StepHold::query()->update(['answer' => 'replied', 'answered_at' => now()]);
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $reader), 'read');
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $reader, senderInput('go on', MessageDelivery::Steer, null)))
+        ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
+});
+
+it('refuses a button on an idle thread while a step is held and names who can answer', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread->refresh(), $requester, senderInput('Fix the preview', MessageDelivery::Steer, null, 'fix_preview')))
+        ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
 });

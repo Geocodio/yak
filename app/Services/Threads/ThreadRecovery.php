@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 
 /**
@@ -63,6 +64,8 @@ class ThreadRecovery
             $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
 
             return $this->turns->start($head, 'Continue.', $user, null, shownText: 'Continue.', speaker: TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null));
+        } catch (HeldStepWaits) {
+            throw HoldAnswerers::refusal($thread);
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already working. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

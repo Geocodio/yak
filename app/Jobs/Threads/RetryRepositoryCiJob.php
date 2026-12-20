@@ -7,6 +7,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadSandbox;
@@ -82,6 +83,8 @@ class RetryRepositoryCiJob implements ShouldBeUnique, ShouldQueue
 
         try {
             $turns->start($headTask, RepositoryTurnPrompts::ciFailure($row, $this->output, $this->conflictingDefaultBranch), null, null, TaskRunKind::RepositoryEvent);
+        } catch (HeldStepWaits) {
+            $turns->queueHeldStart($thread, $this, 'CI failed on ' . RepositoryTurnPrompts::pullRequestReference($row));
         } catch (ThreadBusy) {
             $this->release(30);
         }

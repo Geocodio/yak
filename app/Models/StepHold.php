@@ -74,6 +74,21 @@ class StepHold extends Model
     }
 
     /**
+     * Open, or closed by a writer's typed reply that is still being sent. A reply that never finished stops counting
+     * after a few minutes, so a crashed send cannot hold the thread for good.
+     */
+    public static function isOpenOrBeingRepliedIn(int $threadId): bool
+    {
+        return self::query()
+            ->where('thread_id', $threadId)
+            ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($replying) => $replying
+                ->where('answer', StepHoldAnswer::Replied->value)
+                ->whereNull('reply_sent_at')
+                ->where('answered_at', '>', now()->subMinutes(5))))
+            ->exists();
+    }
+
+    /**
      * @return BelongsTo<Thread, $this>
      */
     public function thread(): BelongsTo

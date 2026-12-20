@@ -166,6 +166,10 @@ class QueuedMessageRunner
         $thread = Thread::query()->find($threadId);
         $head = $thread?->headTask();
 
+        if ($thread !== null) {
+            $this->dispatchHeldStarts($thread);
+        }
+
         if ($thread === null
             || $head === null
             || ! $this->isFree($thread)
@@ -184,7 +188,7 @@ class QueuedMessageRunner
         }
 
         // No queued request starts a turn while a step is held; the queue goes on once it is answered.
-        if (! $request->isHoldAnswer() && StepHold::isOpenIn($thread->id)) {
+        if ($request->held_job !== null || (! $request->isHoldAnswer() && StepHold::isOpenIn($thread->id))) {
             return null;
         }
 
@@ -211,6 +215,32 @@ class QueuedMessageRunner
         $this->handOver($thread, $request, $resumedBecause);
 
         return $run;
+    }
+
+    /**
+     * Dispatches again every job whose start a held step blocked, once no step is held and no turn runs. Each job
+     * checks the thread itself, as on its first try; its follow-up task need not have a turn yet, so this comes
+     * before {@see isFree()}. A row stays when its dispatch fails.
+     */
+    private function dispatchHeldStarts(Thread $thread): void
+    {
+        if (StepHold::isOpenIn($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
+            return;
+        }
+
+        DB::transaction(function () use ($thread): void {
+            $parked = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->lockForUpdate()->get();
+
+            foreach ($parked as $row) {
+                $job = unserialize((string) $row->held_job);
+
+                if (is_object($job)) {
+                    dispatch($job);
+                }
+
+                $row->delete();
+            }
+        });
     }
 
     /**

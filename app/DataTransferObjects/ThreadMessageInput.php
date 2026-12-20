@@ -30,4 +30,12 @@ final readonly class ThreadMessageInput
         public ?array $answeredQuestions = null,
         public bool $isHoldAnswer = false,
     ) {}
+
+    /**
+     * The same message as the answer of a held step: a writer's typed reply that closed the open holds.
+     */
+    public function asHoldAnswer(): self
+    {
+        return clone($this, ['isHoldAnswer' => true]);
+    }
 }

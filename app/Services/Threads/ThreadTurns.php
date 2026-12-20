@@ -44,6 +44,7 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
@@ -232,7 +233,7 @@ class ThreadTurns
             $isHoldAnswer = $request !== null ? $request->isHoldAnswer() : in_array($intent, ['held_step', 'allowed_list'], true);
 
             if (! $isHoldAnswer && StepHold::isOpenIn($thread->id)) {
-                throw new ThreadBusy("Thread {$thread->id} waits for a held step to be answered.");
+                throw new HeldStepWaits("Thread {$thread->id} waits for a held step to be answered.");
             }
 
             if ($thread->claude_account_id !== null) {
@@ -671,6 +672,33 @@ class ThreadTurns
             ->where('task_run_id', $run->id)
             ->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])
             ->update(['state' => TurnMessageState::Cancelled]);
+    }
+
+    /**
+     * Keeps a job's start that a held step blocked as a waiting request of the thread. Once the step is answered and
+     * the thread is idle, {@see QueuedMessageRunner} dispatches the job again, so it never runs out of tries.
+     */
+    public function queueHeldStart(Thread $thread, ShouldQueue $job, string $text, ?TurnSpeaker $author = null): PendingSteeringMessage
+    {
+        $copy = clone $job;
+
+        // The worker's handle on the running job cannot be stored; the dispatched copy gets its own.
+        if (property_exists($copy, 'job')) {
+            $copy->job = null;
+        }
+
+        $root = $thread->tasks()->oldest()->firstOrFail();
+
+        return PendingSteeringMessage::query()->forceCreate([
+            'root_task_id' => $root->rootTask()->id,
+            'text' => $text,
+            'source' => PendingSteeringMessage::HELD_START_SOURCE,
+            'mode' => SteeringMode::Queue,
+            'author_name' => $author?->name,
+            'author_user_id' => $author?->user?->id,
+            'uuid' => (string) Str::uuid(),
+            'held_job' => serialize($copy),
+        ]);
     }
 
     /**

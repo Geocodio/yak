@@ -2,11 +2,13 @@
 
 namespace App\Services\Threads\Holds;
 
+use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Support\Arr;
 
 /**
  * Who may answer a held step: people who can see the thread and, as far as the cache knows, write to its repository.
@@ -48,6 +50,16 @@ class HoldAnswerers
             ->values()->all();
 
         return $names;
+    }
+
+    /**
+     * The refusal of a message or button that must wait for a held step's answer.
+     */
+    public static function refusal(Thread $thread): ThreadActionRefused
+    {
+        $names = self::names($thread);
+
+        return ThreadActionRefused::because(ThreadActionRefused::HOLD_OPEN, 'Waits for ' . ($names === [] ? 'someone with write access' : Arr::join($names, ', ', ' and ')));
     }
 
     private static function repository(Thread $thread): ?Repository

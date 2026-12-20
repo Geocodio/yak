@@ -1,0 +1,103 @@
+<?php
+
+use App\Enums\StepHoldAnswer;
+use App\Enums\ThreadLockHolder;
+use App\Enums\TurnState;
+use App\Jobs\RunFollowUpJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
+use App\Models\GitHubInstallationToken;
+use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\StepHold;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Models\User;
+use App\Services\FollowUpTaskFactory;
+use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
+
+beforeEach(function () {
+    Queue::fake();
+});
+
+it('keeps a pull request comment waiting in the queue while a step is held and starts it after the answer', function () {
+    Repository::factory()->create(['slug' => 'acme-web', 'github_full_name' => 'acme/web']);
+    $context = pendingRunYak(['source' => 'dashboard']);
+    $thread = $context['thread'];
+    $row = ThreadRepository::factory()->for($thread)->changes()->withPullRequest(12)->create(['repo' => 'acme-web', 'branch' => 'yak/x']);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    $job = new StartRepositoryTurnJob($row->id, 'Repository: acme/web. Rename the field.', 5, 'outside-dev');
+    $job->withFakeQueueInteractions();
+    $job->handle(app(ThreadTurns::class), app(HeldEvents::class));
+
+    $job->assertNotReleased();
+    expect(TaskRun::query()->where('thread_id', $thread->id)->exists())->toBeFalse()
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->count())->toBe(1);
+
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+    Queue::assertNothingPushed();
+
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null);
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+    $pushed = null;
+    Queue::assertPushed(StartRepositoryTurnJob::class, function (StartRepositoryTurnJob $again) use (&$pushed): bool {
+        $pushed = $again;
+
+        return true;
+    });
+    expect(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse();
+
+    $pushed->handle(app(ThreadTurns::class), app(HeldEvents::class));
+
+    $turns = array_values(array_filter($context['sent'], fn (array $sent): bool => $sent['command'] === 'turn'));
+    expect(end($turns)['text'])->toContain('Rename the field');
+});
+
+it('queues a follow-up job that a held step blocks instead of letting it run out of tries, and runs it after the answer', function () {
+    useGitHubAppKey();
+    config()->set('yak.channels.github.installation_id', 4242);
+    GitHubInstallationToken::create(['installation_id' => 4242, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
+    $installation = installationFakes(['contents' => 'write', 'metadata' => 'read', 'issues' => 'write'], ['acme/widgets'], 4242, withTokens: true);
+    Http::fake(function (Request $request) use ($installation) {
+        foreach ($installation as $pattern => $respond) {
+            if (Str::is("*{$pattern}", $request->url())) {
+                return $respond instanceof Closure ? $respond($request) : $respond;
+            }
+        }
+
+        return Http::response([]);
+    });
+    Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'path' => '/home/yak/repos/widgets', 'default_branch' => 'main']);
+    $dana = User::factory()->create(['name' => 'Dana Scully']);
+    $context = pendingRunYak(['repo' => 'acme/widgets', 'source' => 'dashboard', 'started_by_user_id' => $dana->id, 'branch_name' => 'yak/widgets-1', 'pr_url' => 'https://github.com/acme/widgets/pull/9', 'pr_number' => 9]);
+    $run = app(ThreadTurns::class)->start($context['task'], 'Add the export', $dana, null);
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    Thread::query()->whereKey($context['thread']->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    StepHold::factory()->create(['thread_id' => $context['thread']->id, 'task_run_id' => $run->id]);
+
+    $child = app(FollowUpTaskFactory::class)->create($context['task'], 'Also drop the column', 'slack', authorName: 'Sam Example');
+    $job = new RunFollowUpJob($child);
+    $job->withFakeQueueInteractions();
+    $job->handle();
+
+    $job->assertNotReleased();
+    expect(TaskRun::query()->where('yak_task_id', $child->id)->exists())->toBeFalse()
+        ->and(PendingSteeringMessage::queuedRequestsFor($context['thread'])->whereNotNull('held_job')->count())->toBe(1);
+
+    app(StepHolds::class)->closeAll($context['thread'], StepHoldAnswer::AllowOnce, null, null);
+    app(QueuedMessageRunner::class)->startNext($context['thread']->refresh());
+
+    Queue::assertPushed(RunFollowUpJob::class, fn (RunFollowUpJob $again): bool => $again->task->is($child));
+});

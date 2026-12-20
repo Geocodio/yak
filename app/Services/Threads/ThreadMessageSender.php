@@ -35,7 +35,6 @@ use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Walkthroughs\WalkthroughExport;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
-use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Throwable;
@@ -80,16 +79,17 @@ class ThreadMessageSender
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
-        // A writer's typed reply answers every open held step. The holds close first, so the reply reaches the running turn
-        // as the answer; the answer buttons close them themselves.
+        // A writer's typed reply answers every open held step. The holds close first, and the reply then goes out as the
+        // answer: into the running turn whoever started it, or as the next turn. A command is no reply and waits. The
+        // answer buttons close the holds themselves.
         $repliedIds = [];
 
-        if ($input->intent === null && ! $input->isHoldAnswer && HoldAnswerers::canAnswer($thread, $user)) {
+        if ($input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
             $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user);
         }
 
         try {
-            $result = $this->sendOnce($thread, $user, $input);
+            $result = $this->sendOnce($thread, $user, $repliedIds === [] ? $input : $input->asHoldAnswer());
         } catch (Throwable $failure) {
             app(StepHolds::class)->reopen($thread, $repliedIds);
 
@@ -117,11 +117,10 @@ class ThreadMessageSender
             throw ThreadActionRefused::because(ThreadActionRefused::THREAD_CLOSED, self::CANNOT_SEND_SENTENCE);
         }
 
-        // A turn that reaches Claude counts as consent to a held step, so only people who may answer it send while one is open.
-        if (! $input->isHoldAnswer && $thread->holds()->whereNull('answer')->exists() && ! HoldAnswerers::canAnswer($thread, $user)) {
-            $names = HoldAnswerers::names($thread);
-
-            throw ThreadActionRefused::because(ThreadActionRefused::HOLD_OPEN, 'Waits for ' . ($names === [] ? 'someone with write access' : Arr::join($names, ', ', ' and ')));
+        // A turn that reaches Claude counts as consent to a held step, so only people who may answer it send while one is
+        // open, or while a writer's reply that answered it is still on its way.
+        if (! $input->isHoldAnswer && StepHold::isOpenOrBeingRepliedIn($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
+            throw HoldAnswerers::refusal($thread);
         }
 
         if ($thread->owner_side === ThreadOwnerSide::Device) {
@@ -288,7 +287,8 @@ class ThreadMessageSender
 
                 try {
                     $run = $this->turns->start(
-                        $task,
+                        // An answer continues the work of the turn that held the step, never a task whose own job has yet to start it.
+                        $input->isHoldAnswer ? (TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->task ?? $task) : $task,
                         $prompt,
                         $user,
                         $input->model,
@@ -303,7 +303,7 @@ class ThreadMessageSender
                         queuesAdvance: true,
                     );
                 } catch (ThreadBusy $busy) {
-                    // Another message won the start a moment ago: this one waits as its own request. A button's message cannot wait.
+                    // Another message won the start a moment ago, or a held step waits: this one waits as its own request. A button's message cannot wait.
                     if ($input->intent !== null) {
                         throw $busy;
                     }
@@ -322,11 +322,12 @@ class ThreadMessageSender
             $isRecording = $walkthrough->isRecording($activeTurn);
             $isFixTurn = ReviewLoop::isFixTurn($activeTurn);
 
-            if ($mayRedirect && $input->intent === null && $input->noteSet === null && $this->answersLiveQuestion($task, $user, $input->text)) {
+            if ($mayRedirect && ! $input->isHoldAnswer && $input->intent === null && $input->noteSet === null && $this->answersLiveQuestion($task, $user, $input->text)) {
                 return $this->sendAttachmentsAfterAnswer($thread, $user, $input);
             }
 
-            $waitsForOwnTurn = $isRecording || $isFixTurn || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text);
+            // A held step's answer always reaches the turn that waits on it.
+            $waitsForOwnTurn = ! $input->isHoldAnswer && ($isRecording || $isFixTurn || ! $mayRedirect || $input->delivery === MessageDelivery::AfterTurn || app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text));
 
             $message = $this->turns->steer(
                 $thread,
@@ -347,16 +348,18 @@ class ThreadMessageSender
             );
 
             // A fix turn finishes its item and ends; the message runs next, and the loop goes on after it.
-            if ($isFixTurn) {
+            if ($isFixTurn && ! $input->isHoldAnswer) {
                 app(ReviewFixTurn::class)->askToFinish($thread, $activeTurn);
             }
 
             // The recording gives way to a person: it stops, and the request starts its own turn.
-            if ($isRecording) {
+            if ($isRecording && ! $input->isHoldAnswer) {
                 $walkthrough->giveWay($thread);
             }
 
             return new ThreadMessageResult($message->mode === SteeringMode::Steer ? 'sent' : 'queued', $message->uuid, null);
+        } catch (HeldStepWaits) {
+            throw HoldAnswerers::refusal($thread);
         } catch (ThreadBusy) {
             throw ThreadActionRefused::because(ThreadActionRefused::TURN_RUNNING, 'This thread is already starting a turn. Give it a moment.');
         } catch (ThreadNotOwnedByYak) {

@@ -25,6 +25,7 @@ use Illuminate\Support\Str;
 /**
  * @property SteeringMode $mode
  * @property string|null $send_key
+ * @property string|null $held_job
  * @property string|null $effort
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
@@ -57,6 +58,9 @@ class PendingSteeringMessage extends Model
 
     /** Queued on a task chain from a channel: runs as its own follow-up task. */
     public const string STARTS_AS_FOLLOW_UP_TASK = 'follow_up_task';
+
+    /** A start a held step blocked: its job runs again once the queue reaches it, after the answer. */
+    public const string HELD_START_SOURCE = 'held_start';
 
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
