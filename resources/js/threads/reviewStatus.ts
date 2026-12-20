@@ -42,9 +42,14 @@ function title({ key, counts }: ReviewStatus): string {
 
 const BLOCKERS = { checks: 'Checks failed', conflict: 'Merge conflict', approval: 'Approval missing', checks_running: 'Waiting for CI' };
 
+/** Whether another thread works on the pull request, so nothing about it can be answered here. `ReviewStatusData` gives this reason. */
+export function isElsewhere(status: ReviewStatus): boolean {
+    return status.reason === 'In another thread';
+}
+
 function detail(status: ReviewStatus, time: (iso: string) => string): string | null {
     const { key, counts, at, reason, blockers } = status;
-    const question = status.hasOpenQuestion && key !== 'needs_you' ? `${plural(counts.questions, 'question')} for you` : null;
+    const question = isElsewhere(status) ? reason : status.hasOpenQuestion && key !== 'needs_you' ? `${plural(counts.questions, 'question')} for you` : null;
 
     switch (key) {
         case 'fixing':

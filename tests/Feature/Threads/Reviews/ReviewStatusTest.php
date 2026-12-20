@@ -12,6 +12,7 @@ use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
 use App\Models\PrReviewSkip;
+use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
@@ -81,13 +82,28 @@ it('shows one status in every thread that holds the pull request, that of the th
     $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
 
     expect(($this->status)()['key'])->toBe('fixing')
-        ->and(ReviewStatusData::for($other)['key'])->toBe('fixing');
+        ->and(ReviewStatusData::for($other))->toMatchArray(['key' => 'fixing', 'reason' => 'In another thread']);
 
     $this->thread->update(['open_questions' => ['Which format?']]);
 
     expect(($this->status)())->toMatchArray(['key' => 'blocked', 'reason' => 'The thread waits for an answer'])
         ->and(ReviewStatusData::for($other))->toMatchArray(['key' => 'blocked', 'reason' => 'In another thread'])
         ->and(ReviewStatusData::for($other)['counts']['toFix'])->toBe(1)
+        ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
+});
+
+it('lists a teammate comment in every thread, and lets only the owner wait for the next review', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    PrTeammateReviewThread::factory()->create(['pr_url' => $this->url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_github_id' => 7001, 'author_permitted' => true]);
+    $listed = fn (Thread $thread): array => array_column(ThreadReviewsData::for($thread, $this->jane)['tabs'][0]['items'], 'source');
+
+    expect($listed($this->thread))->toBe(['teammate'])->and($listed($other->thread))->toBe(['teammate']);
+
+    PrTeammateReviewThread::query()->delete();
+    ThreadRepository::query()->update(['pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()]);
+
+    expect(app(ReviewLoop::class)->isActive($this->thread))->toBeTrue()
         ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
 });
 

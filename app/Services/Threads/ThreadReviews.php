@@ -440,7 +440,7 @@ class ThreadReviews
      * @param  list<string>  $urls
      * @return array<string, int> pull request URL => id of the owning root thread
      */
-    private function ownerRootThreads(array $urls): array
+    public function ownerRootThreads(array $urls): array
     {
         $tasks = YakTask::query()->withoutGlobalScopes()
             ->whereIn('pr_url', $urls)

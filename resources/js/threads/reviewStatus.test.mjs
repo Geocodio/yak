@@ -31,6 +31,7 @@ test('says what is behind a question, a stuck fix, a pause and a clean review', 
 test('times come in the words of the reader', () => {
     assert.deepEqual(words({ key: 'paused', at: '2026-12-19T14:00:00Z' }), ['Paused at the usage limit', 'Resets at 14:00']);
     assert.deepEqual(words({ key: 'paused', at: '2026-12-19T14:00:00Z', reason: 'In another thread' }), ['Paused at the usage limit', 'In another thread']);
+    assert.equal(words({ key: 'fixing', hasOpenQuestion: true, reason: 'In another thread', counts: { total: 2, questions: 1 } })[1], 'In another thread');
     assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits not reviewed', 'Next review at 14:00']);
 });
 
