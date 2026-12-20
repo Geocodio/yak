@@ -21,6 +21,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\RunnerDelivery;
+use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
@@ -231,3 +232,25 @@ it('sends the gated connections in the start_runner payload and never an MCP con
     expect($start['mcpConfigPath'])->toBeNull()
         ->and(count($start['connections']))->toBe($isOpen ? 1 : 0);
 })->with([true, false]);
+
+it('keeps the origin of a turn through a recovery message, and a turn of recovery messages only is not a person', function (): void {
+    $thread = publicGateThread();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $thread->runs()->latest('id')->value('id'), 'source' => null, 'author_user_id' => null, 'intent' => RunnerRecovery::INTENT]);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread))->toBeNull();
+
+    $onlyRecovery = publicGateThread();
+    ThreadTurnMessage::query()->where('task_run_id', $onlyRecovery->runs()->value('id'))->delete();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $onlyRecovery->runs()->value('id'), 'source' => null, 'author_user_id' => null, 'intent' => RunnerRecovery::INTENT]);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($onlyRecovery)['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+});
+
+it('has no person to check when the turn has authors nobody can load', function (): void {
+    $thread = publicGateThread();
+    $gate = new ReflectionMethod(PublicRepoConnectionGate::class, 'people');
+    $thread->forceFill(['owner_user_id' => null])->save();
+    ThreadParticipant::query()->where('thread_id', $thread->id)->delete();
+
+    expect($gate->invoke(app(PublicRepoConnectionGate::class), $thread->fresh(), []))->toBe([]);
+});

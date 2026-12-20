@@ -42,6 +42,7 @@ use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\UploadedFile;
@@ -884,4 +885,16 @@ it('starts the queued answer of a detached question, not an older request, while
         ->and($started->prompt)->toContain('Laptop')->not->toContain('Rename the helper')
         ->and($started->driver_user_id)->toBe($user->id)
         ->and(PendingSteeringMessage::query()->whereKey($older->id)->exists())->toBeTrue();
+});
+
+it('records a live answer from a Yak user as a message typed in Yak', function () {
+    [$thread, , , $user] = threadWithRunningTurn();
+    questionLineFor($thread, [widthQuestion()]);
+
+    $this->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => [], 'other' => 'Wide']]])->assertRedirect();
+
+    $message = ThreadTurnMessage::query()->where('author_user_id', $user->id)->latest('id')->first();
+
+    expect($message->source)->toBe('thread')
+        ->and(TurnOrigin::for($thread)->isPerson())->toBeTrue();
 });

@@ -478,6 +478,7 @@ class ThreadLiveQuestions
             'text' => $text,
             'author_name' => $answeredBy,
             'author_user_id' => $answeredByUser?->id,
+            'source' => $answeredByUser === null ? null : 'thread',
             'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;

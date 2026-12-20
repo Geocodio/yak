@@ -10,7 +10,7 @@ use Illuminate\Support\Str;
 /**
  * Who sent the messages of the thread's current turn. The turn is from a person only when it has messages and every one
  * has a Yak user as author and a source that means somebody typed or clicked in Yak. Anything else, a missing author or an
- * unknown source included, is not a person.
+ * unknown source included, is not a person. A recovery message carries no new content, so it is left out.
  */
 final class TurnOrigin
 {
@@ -25,7 +25,7 @@ final class TurnOrigin
     public static function for(Thread $thread): self
     {
         $runId = $thread->runs()->latest('id')->value('id');
-        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->get(['source', 'author_user_id']);
+        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'author_user_id']);
         $existing = User::query()->whereIn('id', $messages->pluck('author_user_id')->filter())->pluck('id')->all();
         $offender = $messages->first(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
 
