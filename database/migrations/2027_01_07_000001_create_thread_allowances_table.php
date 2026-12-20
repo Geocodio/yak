@@ -17,6 +17,8 @@ return new class extends Migration
             $table->unsignedBigInteger('step_hold_id')->nullable();
             $table->timestamp('removed_at')->nullable();
             $table->unsignedBigInteger('removed_by_user_id')->nullable();
+            $table->timestamp('ended_at')->nullable();
+            $table->unsignedBigInteger('thread_session_id')->nullable();
             $table->timestamps();
         });
 

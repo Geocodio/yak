@@ -25,7 +25,7 @@ class ThreadAllowanceController extends Controller
         abort_unless($allowance->thread_id === $thread->id && Gate::allows('view', $thread), 404);
         abort_unless(HoldAnswerers::canAnswer($thread, $user), 403);
 
-        $removed = ThreadAllowance::query()->whereKey($allowance->id)->whereNull('removed_at')->update(['removed_at' => now(), 'removed_by_user_id' => $user->id]);
+        $removed = ThreadAllowance::query()->whereKey($allowance->id)->active()->update(['removed_at' => now(), 'removed_by_user_id' => $user->id]);
 
         if ($removed === 1) {
             try {

@@ -45,7 +45,7 @@ class StepHoldAnswerController extends Controller
             $openIds = $locked->whereNull('answer')->pluck('id')->all();
 
             if ($answer === StepHoldAnswer::AllowSimilar) {
-                ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => $scope, 'user_id' => $user->id, 'step_hold_id' => $target->id]);
+                ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => $scope, 'user_id' => $user->id, 'step_hold_id' => $target->id, 'thread_session_id' => $thread->activeSession()?->id]);
             }
 
             $holds->closeAll($thread, $answer, $user, null);

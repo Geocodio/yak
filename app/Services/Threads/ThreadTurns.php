@@ -37,6 +37,7 @@ use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
@@ -468,10 +469,16 @@ class ThreadTurns
             // Agents of the runner that is gone never report back; the new runner starts without them.
             app(ThreadAgents::class)->failAll($thread);
             $account = ClaudeAccount::query()->findOrFail($run->claude_account_id);
+            $resumeSessionId = $thread->fresh_session_pending ? null : $thread->activeSession()?->session_id;
+
+            if ($resumeSessionId === null) {
+                app(EndedAllowances::class)->endFor($thread);
+            }
+
             $this->commands->startRunner(
                 $thread,
                 $account,
-                $thread->fresh_session_pending ? null : $thread->activeSession()?->session_id,
+                $resumeSessionId,
                 $systemPrompt ?? YakPromptBuilder::refreshThreadSystemPrompt($thread, $thread->isChild() ? $run->task : null),
                 $thread->sharesParentSandbox() ? ResearchChildRunner::worktreePath($thread) : null,
             );

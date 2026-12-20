@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadAllowanceFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $step_hold_id
  * @property CarbonImmutable|null $removed_at
  * @property int|null $removed_by_user_id
+ * @property CarbonImmutable|null $ended_at
+ * @property int|null $thread_session_id
  */
 class ThreadAllowance extends Model
 {
@@ -47,7 +50,17 @@ class ThreadAllowance extends Model
      */
     protected function casts(): array
     {
-        return ['removed_at' => 'datetime'];
+        return ['removed_at' => 'datetime', 'ended_at' => 'datetime'];
+    }
+
+    /**
+     * An allowance counts until someone removes it or its Claude session ends.
+     *
+     * @param  Builder<ThreadAllowance>  $query
+     */
+    public function scopeActive(Builder $query): void
+    {
+        $query->whereNull('removed_at')->whereNull('ended_at');
     }
 
     /**

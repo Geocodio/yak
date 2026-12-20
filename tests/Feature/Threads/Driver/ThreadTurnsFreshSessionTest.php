@@ -2,6 +2,8 @@
 
 use App\Enums\RunnerState;
 use App\Models\TaskRun;
+use App\Models\ThreadAllowance;
+use App\Models\ThreadEvent;
 use App\Models\ThreadSession;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
@@ -51,4 +53,35 @@ it('does not restart a live runner on the flag alone', function () {
     $fakes['commands']->shouldReceive('turn')->once();
 
     app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));
+});
+
+it('ends the active allowances when a runner starts without a resume id and appends the event', function () {
+    [$thread, $task] = threadWithTask();
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'old-session']);
+    $thread->forceFill(['fresh_session_pending' => true])->save();
+    ThreadAllowance::factory()->count(2)->create(['thread_id' => $thread->id]);
+    ThreadAllowance::factory()->create(['thread_id' => $thread->id, 'removed_at' => now()]);
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->once();
+    $fakes['commands']->shouldReceive('turn')->once();
+
+    app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));
+
+    expect(ThreadAllowance::query()->where('thread_id', $thread->id)->active()->count())->toBe(0)
+        ->and(ThreadAllowance::query()->where('thread_id', $thread->id)->whereNotNull('ended_at')->count())->toBe(2)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'allowances.ended')->get()->map->payload->all())->toBe([['count' => 2]]);
+});
+
+it('keeps the allowances when the session resumes', function () {
+    [$thread, $task] = threadWithTask();
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'old-session']);
+    ThreadAllowance::factory()->create(['thread_id' => $thread->id]);
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner')->once();
+    $fakes['commands']->shouldReceive('turn')->once();
+
+    app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));
+
+    expect(ThreadAllowance::query()->active()->count())->toBe(1)
+        ->and(ThreadEvent::query()->where('type', 'allowances.ended')->exists())->toBeFalse();
 });
