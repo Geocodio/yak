@@ -125,6 +125,7 @@ class QueuedMessages
 
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->shownText()];
             $pending->withdraw();
+            $pending->releaseHeldTask();
             $run = AutomationRun::ofSendKey($pending->send_key);
 
             if ($run !== null) {

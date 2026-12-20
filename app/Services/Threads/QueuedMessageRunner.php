@@ -56,8 +56,25 @@ class QueuedMessageRunner
     {
         $threadId = $run->thread_id;
 
-        if ((! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) || $threadId === null || ! $this->isLatestRun($run)) {
+        if ($threadId === null || ! $this->isLatestRun($run)) {
             return null;
+        }
+
+        // After a failed or stopped turn the requests stay queued, but a parked job goes again: it checks the thread itself.
+        if (! $startAfterAnyTurn && $run->turn_state !== TurnState::Completed) {
+            return $this->underLock(
+                $threadId,
+                function () use ($run, $threadId): null {
+                    $thread = Thread::query()->find($threadId);
+
+                    if ($thread !== null && $this->isLatestRun($run)) {
+                        $this->dispatchHeldStarts($thread);
+                    }
+
+                    return null;
+                },
+                fn () => null,
+            );
         }
 
         return $this->underLock(
@@ -228,19 +245,33 @@ class QueuedMessageRunner
             return;
         }
 
-        DB::transaction(function () use ($thread): void {
-            $parked = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->lockForUpdate()->get();
+        $ids = PendingSteeringMessage::queuedRequestsFor($thread)->whereNotNull('held_job')->pluck('id');
 
-            foreach ($parked as $row) {
-                $job = unserialize((string) $row->held_job);
+        foreach ($ids as $id) {
+            // One row at a time: a job that cannot be restored (its class changed in a deploy) is reported and dropped,
+            // and never keeps the others or the queue waiting.
+            DB::transaction(function () use ($id): void {
+                $row = PendingSteeringMessage::query()->whereKey($id)->whereNotNull('held_job')->lockForUpdate()->first();
 
-                if (is_object($job)) {
+                if ($row === null) {
+                    return;
+                }
+
+                try {
+                    $job = unserialize((string) $row->held_job);
+
+                    if (! is_object($job) || $job instanceof \__PHP_Incomplete_Class) {
+                        throw new \RuntimeException("Held start {$row->id} cannot be restored.");
+                    }
+
                     dispatch($job);
+                } catch (Throwable $exception) {
+                    report($exception);
                 }
 
                 $row->delete();
-            }
-        });
+            });
+        }
     }
 
     /**

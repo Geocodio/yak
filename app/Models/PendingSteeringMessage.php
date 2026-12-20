@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use App\Enums\SteeringMode;
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Facades\Telemetry;
+use App\Jobs\Concerns\StartsThreadTurns;
 use App\Services\Stacks\StackText;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
@@ -244,9 +246,31 @@ class PendingSteeringMessage extends Model
      * Whether the message can be handed to the running agent. A GitHub
      * review has to wait for the follow-up, which re-requests the review.
      */
+    /**
+     * A job's start that a held step parked, given up: its task stops waiting. A retry goes back to failed, so it can
+     * be retried again; any other task is cancelled.
+     */
+    public function releaseHeldTask(): void
+    {
+        $job = $this->held_job === null ? null : rescue(fn (): mixed => unserialize($this->held_job), null, false);
+        $task = is_object($job) && in_array(StartsThreadTurns::class, class_uses_recursive($job), true) && property_exists($job, 'task') ? $job->task : null;
+
+        if (! $task instanceof YakTask) {
+            return;
+        }
+
+        $task->refresh();
+
+        if ($task->status === TaskStatus::Retrying) {
+            $task->update(['status' => TaskStatus::Failed]);
+        } elseif ($task->status === TaskStatus::Pending) {
+            $task->update(['status' => TaskStatus::Cancelled, 'completed_at' => now()]);
+        }
+    }
+
     public function canSteer(): bool
     {
-        return $this->reviewer_login === null && $this->note_set === null && ! $this->isWrittenInAPersonsName();
+        return $this->reviewer_login === null && $this->note_set === null && $this->held_job === null && ! $this->isWrittenInAPersonsName();
     }
 
     /**
@@ -270,7 +294,7 @@ class PendingSteeringMessage extends Model
      */
     public function canBeHeld(): bool
     {
-        return $this->note_set === null && $this->starts_as === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
+        return $this->note_set === null && $this->starts_as === null && $this->held_job === null && ! in_array($this->source, self::INTERNAL_SOURCES, true);
     }
 
     /**
@@ -288,7 +312,7 @@ class PendingSteeringMessage extends Model
      */
     public function canEditTextBy(?User $user): bool
     {
-        return $user !== null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
+        return $user !== null && $this->held_job === null && ! $this->isWrittenInAPersonsName() && $this->decision === null && ! in_array($this->source, self::CHANNEL_SOURCES, true) && $this->author_user_id !== null && $this->reviewer_login === null && $this->note_set === null && $this->answered_questions === null && $this->author_user_id === $user->id;
     }
 
     /**

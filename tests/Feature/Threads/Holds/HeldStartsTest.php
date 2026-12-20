@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\StepHoldAnswer;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
+use App\Http\Resources\ThreadQueuedMessagesData;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Models\GitHubInstallationToken;
@@ -13,12 +15,15 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -100,4 +105,59 @@ it('queues a follow-up job that a held step blocks instead of letting it run out
     app(QueuedMessageRunner::class)->startNext($context['thread']->refresh());
 
     Queue::assertPushed(RunFollowUpJob::class, fn (RunFollowUpJob $again): bool => $again->task->is($child));
+});
+
+/** A parked start whose job class no longer exists, as after a deploy that renamed it. */
+function unrestorableHeldStart(Thread $thread): PendingSteeringMessage
+{
+    return PendingSteeringMessage::query()->forceCreate([
+        'root_task_id' => $thread->headTask()->rootTask()->id, 'text' => 'Retry', 'source' => PendingSteeringMessage::HELD_START_SOURCE,
+        'mode' => 'queue', 'uuid' => (string) Str::uuid(), 'held_job' => 'O:16:"App\\Jobs\\GoneJob":0:{}',
+    ]);
+}
+
+it('drops a parked start that cannot be restored, runs the others and goes on with the queue', function () {
+    Exceptions::fake();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel')->byDefault();
+    [$thread] = threadWithTask();
+    $broken = unrestorableHeldStart($thread);
+    $parked = app(ThreadTurns::class)->queueHeldStart($thread, new StartRepositoryTurnJob(1, 'Rename the field.'), 'Comment on acme/web#12');
+    $request = app(ThreadTurns::class)->steer($thread, 'Rename the helper', User::factory()->create(), null, null, 'thread', null, true);
+
+    $run = app(QueuedMessageRunner::class)->startNext($thread->refresh());
+
+    Queue::assertPushed(StartRepositoryTurnJob::class, 1);
+    Exceptions::assertReported(RuntimeException::class);
+    expect(PendingSteeringMessage::query()->whereKey([$broken->id, $parked->id])->exists())->toBeFalse()
+        ->and($run)->not->toBeNull()
+        ->and(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeFalse();
+});
+
+it('runs a parked start again after a failed turn and leaves the other requests waiting', function () {
+    [$thread, $task] = threadWithTask();
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Failed]);
+    $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+    app(ThreadTurns::class)->queueHeldStart($thread, new StartRepositoryTurnJob(1, 'Rename the field.'), 'Comment on acme/web#12');
+    $request = app(ThreadTurns::class)->steer($thread, 'Rename the helper', User::factory()->create(), null, null, 'thread', null, true);
+
+    app(QueuedMessageRunner::class)->afterTurn($run);
+
+    Queue::assertPushed(StartRepositoryTurnJob::class, 1);
+    expect(PendingSteeringMessage::query()->whereKey($request->id)->exists())->toBeTrue();
+});
+
+it('lists a parked start by its label, lets a person only remove it, and cancels its waiting task then', function () {
+    [$thread] = threadWithTask();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Pending]);
+    $viewer = User::factory()->create();
+    $thread->forceFill(['owner_user_id' => $viewer->id])->save();
+    $parked = app(ThreadTurns::class)->queueHeldStart($thread, new RunFollowUpJob($task), 'Follow Up');
+
+    $row = collect(ThreadQueuedMessagesData::for($thread->refresh(), $viewer))->firstWhere('id', $parked->id);
+    expect($row)->text->toBe('Follow Up')->canSwitch->toBeFalse()->canEditText->toBeFalse()->canRaise->toBeFalse()->canSteer->toBeFalse();
+
+    app(QueuedMessages::class)->withdraw($thread->messagesRootTask(), $parked->id, $viewer);
+
+    expect($task->refresh()->status)->toBe(TaskStatus::Cancelled);
 });

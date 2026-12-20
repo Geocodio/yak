@@ -75,7 +75,7 @@ final class ThreadQueuedMessagesData
     {
         // Yak's own text shows as one line and cannot be changed. A run of an automation can be dropped, a report from sub-threads not.
         $canRemove = $canChange && ! $message->isStackReport();
-        $canChange = $canChange && ! $message->isWrittenInAPersonsName();
+        $canChange = $canChange && ! $message->isWrittenInAPersonsName() && $message->held_job === null;
 
         return [
             'id' => $message->id,

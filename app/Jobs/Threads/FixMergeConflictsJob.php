@@ -7,6 +7,7 @@ use App\Enums\TaskRunKind;
 use App\Enums\ThreadOwnerSide;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -35,6 +36,8 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
     public int $tries = 0;
 
     public int $maxExceptions = 3;
+
+    private const int HELD_STEP_RECHECK_SECONDS = 300;
 
     public function __construct(public readonly int $threadRepositoryId)
     {
@@ -76,6 +79,13 @@ class FixMergeConflictsJob implements ShouldBeUnique, ShouldQueue
         // The sandbox is held while the turn before this one is still being pushed.
         if (ThreadTurns::activeTurn($thread) !== null || $sandbox->isHeld($thread)) {
             $this->release(10);
+
+            return;
+        }
+
+        // A held step waits for a person, which can take hours: the sandbox is not kept awake for it.
+        if (StepHold::isOpenIn($thread->id)) {
+            $this->release(self::HELD_STEP_RECHECK_SECONDS);
 
             return;
         }

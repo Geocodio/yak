@@ -12,6 +12,7 @@ use App\Http\Resources\ThreadMilestonesData;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\FixMergeConflictsJob;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -212,4 +213,15 @@ it('ends the turn of a conflict fix soon after its reply', function () {
     $graceOf = fn (string $prompt): int => ThreadTurns::trackerFor(TaskRun::factory()->make(['prompt' => $prompt]))->state()['grace_seconds'];
 
     expect($graceOf(RepositoryTurnPrompts::mergeConflicts($this->row, 'main')))->toBe(2)->and($graceOf('Rename the menu'))->toBe(30);
+});
+
+it('waits five minutes while a step is held, without waking the sandbox', function () {
+    $this->row->forceFill(['conflict_fix_state' => ConflictFixState::Asked])->save();
+    StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $sandbox = $this->mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('isHeld')->andReturn(false);
+    $sandbox->shouldNotReceive('ensureAwake');
+    gitHubSaysMergeable(false, 'dirty');
+
+    runConflictJob($this->row)->assertReleased(300);
 });
