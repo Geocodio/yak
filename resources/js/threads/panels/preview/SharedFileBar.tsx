@@ -16,6 +16,9 @@ type Props = {
     onNoteModeChange: (on: boolean) => void;
     isBefore: boolean;
     onBeforeChange: (before: boolean) => void;
+    /** Whether a Markdown file shows its source; null for a file that has no source view. */
+    isSource?: boolean | null;
+    onSourceChange?: (source: boolean) => void;
     picker: ReactNode;
     /** The pointer switch; null while nobody else is on the file. */
     pointerToggle?: ReactNode;
@@ -25,8 +28,8 @@ type Props = {
 
 const SEGMENT = 'h-6 max-sm:h-8 cursor-pointer rounded-control px-2 text-[12px] disabled:cursor-default disabled:opacity-50';
 
-/** The bar over a shared file in Preview: the target picker, the version, who asked, Before and After, Add note, link and new tab. */
-export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, picker, pointerToggle = null, following = null }: Props) {
+/** The bar over a shared file in Preview: the target picker, the version, who asked, Formatted and Source for Markdown, Before and After, Add note, link and new tab. */
+export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, isBefore, onBeforeChange, isSource = null, onSourceChange, picker, pointerToggle = null, following = null }: Props) {
     const version = currentVersion(file);
     const isCompareAvailable = version >= 2;
 
@@ -42,6 +45,20 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
             <span className="ml-auto" />
 
             {pointerToggle}
+
+            {isSource !== null && (
+                <div className="inline-flex items-center gap-0.5 rounded-control border border-hair bg-panel-2 p-0.5" role="group" aria-label="How the file is shown">
+                    {(['Formatted', 'Source'] as const).map((label) => {
+                        const isOn = (label === 'Source') === isSource;
+
+                        return (
+                            <button key={label} type="button" aria-pressed={isOn} onClick={() => onSourceChange?.(label === 'Source')} className={cn(SEGMENT, isOn ? 'bg-panel text-body shadow-sm' : 'text-muted')} data-testid={`shared-file-${label.toLowerCase()}`}>
+                                {label}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
 
             {isCompareAvailable && (
                 <div className="inline-flex items-center gap-0.5 rounded-control border border-hair bg-panel-2 p-0.5" role="group" aria-label="Version shown">
@@ -65,7 +82,7 @@ export function SharedFileBar({ file, isLayerOn, isNoteMode, onNoteModeChange, i
                 </div>
             )}
 
-            <NoteModeToggle isNoteMode={isNoteMode} onChange={onNoteModeChange} isDisabled={isBefore} />
+            <NoteModeToggle isNoteMode={isNoteMode} onChange={onNoteModeChange} isDisabled={isBefore || isSource === true} />
 
             <span className="inline-flex items-center sm:gap-1">
                 <button type="button" onClick={() => copyFileLink(file)} aria-label="Copy link" title="Copy link" className="inline-flex size-7 cursor-pointer items-center max-sm:size-9 justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body" data-testid="shared-file-bar-copy-link">

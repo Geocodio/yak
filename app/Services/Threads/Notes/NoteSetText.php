@@ -5,6 +5,7 @@ namespace App\Services\Threads\Notes;
 use App\Enums\NoteSurface;
 use App\Models\ThreadApiResponse;
 use App\Models\ThreadNote;
+use App\Services\SharedFiles\MarkdownDocument;
 use App\Services\Threads\SpeakerLine;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -161,7 +162,7 @@ final class NoteSetText
             $quote = self::clean($note['quote']);
             $place = match ($note['surface']) {
                 'code' => 'on ' . self::clean($note['path']) . ' ' . self::lines($note),
-                'shared_file' => 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at the " . self::clean($note['tag']) . ' element ' . self::clean(self::placeInClaudesFile($note)),
+                'shared_file' => 'on shared file ' . self::clean($note['fileName']) . " (version {$note['version']}) at the " . self::clean($note['tag']) . ' element' . (MarkdownDocument::isMarkdown($note['fileName']) ? '' : ' ' . self::clean(self::placeInClaudesFile($note))),
                 'app' => 'on the running ' . (isset($note['app']) ? self::clean($note['app']) . ' ' : '') . 'app at page ' . self::clean($note['path']) . ', at the ' . self::clean($note['tag']) . ' element ' . self::clean($note['elementPath'] ?? $note['selector']),
             };
             $lines[] = "{$note['number']}. " . self::cleanName($note['authorName']) . ", {$place}" . ($quote === '' ? '' : " \"{$quote}\"") . ': ' . self::clean($note['body']) . self::files($note);
@@ -172,7 +173,8 @@ final class NoteSetText
 
     /**
      * Where Claude finds the element in its own file: the `data-yak-id` its file carries, else the element's path. Yak's
-     * own ids exist only in Yak's copy, so they are never named. A card without a path falls back to the selector.
+     * own ids exist only in Yak's copy, so they are never named. A card without a path falls back to the selector. A
+     * Markdown file has no elements of its own, so a note on one names the element's tag and its quoted text only.
      *
      * @param  NoteSetSharedFileNote  $note
      */
