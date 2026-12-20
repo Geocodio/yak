@@ -1,6 +1,7 @@
 import Automations from './Automations'
 import Home from './Home'
 import InstallScriptController from './InstallScriptController'
+import SharedFileController from './SharedFileController'
 import AppEmbed from './AppEmbed'
 import Desktop from './Desktop'
 import Threads from './Threads'
@@ -28,7 +29,6 @@ import PromptController from './PromptController'
 import PromptPreviewController from './PromptPreviewController'
 import PromptVersionController from './PromptVersionController'
 import PaletteSearchController from './PaletteSearchController'
-import SharedFileController from './SharedFileController'
 import Devices from './Devices'
 import Cli from './Cli'
 import Api from './Api'
@@ -41,6 +41,7 @@ const Controllers = {
     Automations: Object.assign(Automations, Automations),
     Home: Object.assign(Home, Home),
     InstallScriptController: Object.assign(InstallScriptController, InstallScriptController),
+    SharedFileController: Object.assign(SharedFileController, SharedFileController),
     AppEmbed: Object.assign(AppEmbed, AppEmbed),
     Desktop: Object.assign(Desktop, Desktop),
     Threads: Object.assign(Threads, Threads),
@@ -68,7 +69,6 @@ const Controllers = {
     PromptPreviewController: Object.assign(PromptPreviewController, PromptPreviewController),
     PromptVersionController: Object.assign(PromptVersionController, PromptVersionController),
     PaletteSearchController: Object.assign(PaletteSearchController, PaletteSearchController),
-    SharedFileController: Object.assign(SharedFileController, SharedFileController),
     Devices: Object.assign(Devices, Devices),
     Cli: Object.assign(Cli, Cli),
     Api: Object.assign(Api, Api),

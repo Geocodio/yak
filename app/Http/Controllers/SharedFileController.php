@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\SharedFiles\MarkdownDocument;
 use App\Support\ServedFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -62,11 +63,46 @@ class SharedFileController extends Controller
 
         $path = $keptPath ?? (string) $file->disk_path;
 
+        if (MarkdownDocument::isMarkdown((string) $file->filename)) {
+            return $this->markdown($request, $file, (string) Storage::disk('artifacts')->get($path));
+        }
+
         if (! ($file->sharedKind() === 'report' && $request->boolean('notes'))) {
             return ServedFile::response(Storage::disk('artifacts')->path($path), $file->filename, $inline);
         }
 
         return ServedFile::streamed($this->withNotesScript((string) Storage::disk('artifacts')->get($path)), $file->filename, $inline);
+    }
+
+    /**
+     * A Markdown file as Yak shows it: rendered into a page with element ids, the notes script when asked, and the
+     * same sandbox an HTML report gets. With `source` it is the Markdown itself as text.
+     */
+    private function markdown(Request $request, Artifact $file, string $markdown): StreamedResponse
+    {
+        if ($request->boolean('source')) {
+            return ServedFile::streamed($markdown, (string) $file->filename, true, ['Content-Type' => 'text/plain; charset=utf-8']);
+        }
+
+        $html = MarkdownDocument::render($markdown, (string) $file->filename);
+
+        return ServedFile::streamed($request->boolean('notes') ? $this->withNotesScript($html) : $html, (string) $file->filename, true, [
+            'Content-Type' => 'text/html; charset=utf-8',
+            'Content-Security-Policy' => 'sandbox allow-scripts',
+        ]);
+    }
+
+    /**
+     * Mermaid's browser build, which shared Markdown files load to draw their diagrams. It is a public library, so it
+     * is served without a session.
+     */
+    public function mermaid(): BinaryFileResponse
+    {
+        return response()->file(base_path('node_modules/mermaid/dist/mermaid.min.js'), [
+            'Content-Type' => 'text/javascript; charset=utf-8',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
     }
 
     /**
