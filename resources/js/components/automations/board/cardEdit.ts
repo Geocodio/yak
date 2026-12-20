@@ -95,12 +95,12 @@ export type GuardrailRow = {
 };
 
 export const GUARDRAIL_ROWS: Record<string, GuardrailRow> = {
-    open_at_once: { keys: ['open_at_once'], label: 'Open at once', help: 'Counts its open threads.', kind: 'number' },
-    same_work_days: { keys: ['same_work_days'], label: 'Same work again after', unit: 'days', help: 'Unless the earlier fix was merged.', kind: 'number' },
-    merge_rate: { keys: ['merge_rate_closed', 'merge_rate_window'], label: 'Pause when unmerged', help: 'Pauses when this many of its last pull requests were closed unmerged.', kind: 'pair' },
-    failure_pause: { keys: ['failure_pause'], label: 'Pause after failures', unit: 'in a row', help: 'Failed runs one after the other.', kind: 'number' },
-    attention_days: { keys: ['attention_days'], label: 'Pause when unseen', unit: 'days', help: 'Pauses when nobody looked at its work for this long.', kind: 'number' },
-    event_batch: { keys: ['event_batch'], label: 'Event runs', help: 'How often events become a run.', kind: 'batch' },
+    open_at_once: { keys: ['open_at_once'], label: 'Open at once', help: 'Threads it may have open at the same time. It starts no more until one closes.', kind: 'number' },
+    same_work_days: { keys: ['same_work_days'], label: 'Same work again after', unit: 'days', help: 'Days before it may try the same fix again. A merged fix frees it at once.', kind: 'number' },
+    merge_rate: { keys: ['merge_rate_closed', 'merge_rate_window'], label: 'Pause when unmerged', help: 'Pauses when this many of its last pull requests were closed without merging, so it stops making work nobody wants.', kind: 'pair' },
+    failure_pause: { keys: ['failure_pause'], label: 'Pause after failures', unit: 'in a row', help: 'Pauses after this many failed runs in a row. Turning it back on starts the count again.', kind: 'number' },
+    attention_days: { keys: ['attention_days'], label: 'Pause when unseen', unit: 'days', help: 'Pauses when nobody opened its threads or pull requests for this many days.', kind: 'number' },
+    event_batch: { keys: ['event_batch'], label: 'Event runs', help: 'One run per event, or collect the events into one run an hour or a day.', kind: 'batch' },
 };
 
 /** The value a row has: the draft's override, else what the automation has now. */

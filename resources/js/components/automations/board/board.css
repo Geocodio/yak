@@ -93,12 +93,19 @@
     padding: 10px 18px;
 }
 
+/* The prompt is the heart of an automation, so it is the one box with colour of its own. */
 .ab-node[data-kind='prompt'] {
-    --ab-edge: color-mix(in srgb, var(--text) 82%, var(--panel));
+    --ab-edge: var(--accent-edge);
     --ab-mark: var(--accent-text);
     padding: 14px 16px;
     border-width: 1.5px;
     border-radius: 8px;
+    background: var(--accent-tint);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 6%, transparent), var(--shadow-card);
+}
+
+.ab-node[data-kind='prompt']:hover {
+    --ab-edge: var(--accent);
 }
 
 .ab-node[data-kind='memory'] {

@@ -31,7 +31,7 @@ const TITLES: Record<string, [string, string]> = {
     where: ['Where', 'One run per repository, each with its own memory.'],
     reads: ['Reads', 'What the check and the run may look at.'],
     gate: ['Check first, in code', 'Runs before Claude and costs nothing.'],
-    prompt: ['Does', 'In your words. The board stays the same when you edit.'],
+    prompt: ['Does', 'What Claude does on each run, in plain words.'],
     mem: ['Memory', 'Read at the start of every run, updated at the end. Kept in Yak, never in the repository.'],
     threads: ['Fix threads', 'What it may start when it finds work.'],
     tell: ['Who is told', 'Who hears what, and when.'],
@@ -113,7 +113,7 @@ function InspectorBody({ boxKey, title, subtitle, automation, guardrails, option
             {hasSave && (
                 <div className="flex items-center gap-2 border-t border-hair bg-panel-2/50 px-4 py-3">
                     <span className="min-w-0 flex-1 text-[12px] text-muted" data-testid="inspector-note">
-                        {loosens ? `Saves as v${nextVersion}. A change that gives it more room switches it off until ${automation.createdBy ?? 'the person who turned it on'} agrees.` : `Saves as v${nextVersion}. Your own changes keep it on.`}
+                        {loosens ? `Saving makes version ${nextVersion}. A change that gives it more room switches it off until ${automation.createdBy ?? 'the person who turned it on'} agrees.` : `Saving makes version ${nextVersion}. This change keeps it on.`}
                     </span>
                     <Button variant="tertiary" onClick={onClose}>Cancel</Button>
                     <Button variant="primary" disabled={Object.keys(changes).length === 0} pending={isSaving} onClick={() => onSave(changes)} data-testid="inspector-save">Save</Button>
@@ -253,29 +253,19 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
             return (
                 <>
                     <Field label="Prompt" htmlFor="board-prompt">
-                        <Textarea id="board-prompt" rows={6} maxLength={20000} value={draft.prompt ?? automation.prompt} onChange={(event) => change({ prompt: event.target.value })} />
+                        <Textarea id="board-prompt" rows={10} maxLength={20000} value={draft.prompt ?? automation.prompt} onChange={(event) => change({ prompt: event.target.value })} className="min-h-56 text-[13.5px] leading-[1.55] [field-sizing:content]" />
+                        <p className="mt-1 text-[12px] text-muted">Its memory and what the check found are added for it on each run.</p>
                     </Field>
-                    {automation.repositories.length > 0 && (
-                        <Field label="Notes per repository">
-                            <div className="grid gap-2">
-                                {automation.repositories.slice(0, 8).map((slug) => (
-                                    <label key={slug} className="grid gap-1 text-[12px] text-muted">
-                                        {slug}
-                                        <TextInput placeholder="Anything it should know here" value={notes[slug] ?? ''} maxLength={500} onChange={(event) => change({ repositoryNotes: { ...notes, [slug]: event.target.value } })} />
-                                    </label>
-                                ))}
-                            </div>
-                        </Field>
-                    )}
+                    <RepositoryInstructions repositories={automation.repositories} notes={notes} onChange={(next) => change({ repositoryNotes: next })} />
                     {advanced(ROWS_OF.prompt, {
                         customized: (draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day,
                         node: (
-                            <Row label="Runs per day" isCustomized={(draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day} help={`Default ${guardrails.defaults.runs_per_day}, team max ${guardrails.ceilings.runs_per_day ?? 48}.`}>
+                            <Row label="Runs per day" isCustomized={(draft.dailyLimit ?? automation.dailyLimit) !== guardrails.defaults.runs_per_day} help={`Most runs it starts in a day. Default ${guardrails.defaults.runs_per_day}, team max ${guardrails.ceilings.runs_per_day ?? 48}.`}>
                                 <NumberField label="Runs per day" value={draft.dailyLimit ?? automation.dailyLimit} max={guardrails.ceilings.runs_per_day ?? 48} onChange={(next) => change({ dailyLimit: next })} />
                             </Row>
                         ),
                     })}
-                    <p className="text-[12px] text-muted">{automation.model === null ? 'Runs on the default model.' : `Runs on ${automation.model}${automation.effort === null ? '' : `, ${automation.effort} effort`}.`} A team automation runs on a shared account.</p>
+                    <p className="border-t border-hair pt-3 text-[12px] text-muted">{automation.model === null ? 'Runs on the default model' : `Runs on ${automation.model}${automation.effort === null ? '' : `, ${automation.effort} effort`}`}{automation.isPrivate ? '.' : ", on the team's shared Claude account."}</p>
                 </>
             );
         }
@@ -307,7 +297,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                     {advanced(ROWS_OF.threads, {
                         customized: false,
                         node: (
-                            <Row label="PR budget" help="Set per repository by its admins, shared by all automations.">
+                            <Row label="PR budget" help="Pull requests all automations together may have open in a repository. Its admins set it.">
                                 <span className="text-right text-[12.5px] tabular-nums text-muted">{Object.keys(guardrails.prBudgets).length === 0 ? 'Not set' : Object.entries(guardrails.prBudgets).map(([slug, budget]) => `${slug.split('/').pop()} ${budget}`).join(', ')}</span>
                             </Row>
                         ),
@@ -388,6 +378,36 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor?: string; 
     );
 }
 
+/** Extra words for the prompt that apply in one repository only. Hidden for an automation that runs in one place. */
+function RepositoryInstructions({ repositories, notes, onChange }: { repositories: string[]; notes: Record<string, string>; onChange: (notes: Record<string, string>) => void }) {
+    const slugs = repositories.filter((slug) => slug !== 'workspace').slice(0, 8);
+    const [isOpen, setIsOpen] = useState(() => slugs.some((slug) => (notes[slug] ?? '') !== ''));
+
+    if (slugs.length < 2) {
+        return null;
+    }
+
+    return (
+        <Field label="Instructions for one repository">
+            <p className="-mt-1 mb-2 text-[12px] text-muted">Added to the prompt only when it runs there, for example "Tests here run with make test".</p>
+            {isOpen ? (
+                <div className="grid gap-2" data-testid="repository-instructions">
+                    {slugs.map((slug) => (
+                        <label key={slug} className="grid gap-1 text-[12px] text-muted">
+                            {slug}
+                            <TextInput placeholder={`Only for runs in ${slug.split('/').pop()}`} value={notes[slug] ?? ''} maxLength={500} onChange={(event) => onChange({ ...notes, [slug]: event.target.value })} />
+                        </label>
+                    ))}
+                </div>
+            ) : (
+                <button type="button" onClick={() => setIsOpen(true)} className="text-left text-[12.5px] font-medium text-accent-text hover:underline" data-testid="repository-instructions-add">
+                    + Add instructions for one repository
+                </button>
+            )}
+        </Field>
+    );
+}
+
 function Row({ label, isCustomized = false, help, children }: { label: string; isCustomized?: boolean; help?: string; children: ReactNode }) {
     return (
         <div className="grid grid-cols-[1fr_auto] items-center gap-x-2.5 gap-y-1 border-t border-hair px-3 py-2.5 text-[13px]">
@@ -431,7 +451,7 @@ function GuardrailInput({ row, guardrails, overrides, onChange }: { row: Guardra
     const isCustomized = isRowCustomized(guardrails, overrides, row);
     const first = row.keys[0];
     const defaults = row.keys.map((key) => guardrails.defaults[key]);
-    const help = row.kind === 'pair' ? `Default ${defaults[0]} of ${defaults[1]}.` : row.kind === 'batch' ? undefined : `Default ${defaults[0]}${guardrails.ceilings[first] === undefined ? '' : `, team max ${guardrails.ceilings[first]}`}. ${row.help}`;
+    const help = row.kind === 'pair' ? `Default ${defaults[0]} of ${defaults[1]}.` : row.kind === 'batch' ? row.help : `Default ${defaults[0]}${guardrails.ceilings[first] === undefined ? '' : `, team max ${guardrails.ceilings[first]}`}. ${row.help}`;
 
     return (
         <Row label={row.label} isCustomized={isCustomized} help={help}>
@@ -476,7 +496,7 @@ function RepositoryLimitRows({ repositories, limits, dailyLimit, openAtOnce, cei
                     </Fragment>
                 ))}
             </div>
-            <small className="mt-2 block text-[11.5px] text-faint">Empty uses the automation's value{ceilings.runs_per_day === undefined ? '' : `, team max ${ceilings.runs_per_day} runs a day`}.</small>
+            <small className="mt-2 block text-[11.5px] text-faint">A repository may get fewer runs or open threads than the rest. Empty follows the automation{ceilings.runs_per_day === undefined ? '' : `, team max ${ceilings.runs_per_day} runs a day`}.</small>
         </div>
     );
 }

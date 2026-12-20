@@ -142,7 +142,7 @@ function BoxButton({ spec, isPressed, isDim, isFlash, onOpen, children }: { spec
 
 function AgentLine({ model, effort, cost }: { model: string | null; effort: string | null; cost: AutomationBoardProps['cost'] }) {
     return (
-        <div className="mt-2.5 flex flex-wrap items-center gap-x-1.5 border-t border-dashed border-hair-strong pt-2.5 text-[12px] text-muted">
+        <div className="mt-2.5 flex flex-wrap items-center gap-x-1.5 border-t border-dashed border-[var(--accent-edge)] pt-2.5 text-[12px] text-muted">
             <span aria-hidden="true" className="size-[7px] rounded-full bg-ok" />
             <span>Claude{model === null ? '' : `, ${model}`}{effort === null ? '' : `, ${effort} effort`}</span>
             {cost === undefined ? <SkeletonLine className="ml-auto w-14" /> : cost?.month != null && <span className="ml-auto text-faint tabular-nums">{formatUsd(cost.month, 0)} this month</span>}

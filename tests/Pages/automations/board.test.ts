@@ -97,6 +97,19 @@ test.describe('the inspector', () => {
         await expect(page.getByTestId('save-error').getByRole('button', { name: 'Try again' })).toBeVisible();
     });
 
+    test('explains the prompt, and folds the instructions for one repository until asked', async ({ yak, page }) => {
+        await yak.open('automation-board/fortnight', undefined, undefined, (saved) => {
+            saved.props.automation.repositoryNotes = {};
+        });
+
+        await page.getByTestId('box-prompt').click();
+        await expect(page.getByTestId('inspector')).toContainText('What Claude does on each run, in plain words.');
+        await expect(page.getByTestId('repository-instructions')).toHaveCount(0);
+
+        await page.getByTestId('repository-instructions-add').click();
+        await expect(page.getByTestId('repository-instructions').getByRole('textbox')).toHaveCount(2);
+    });
+
     test('closes on Escape', async ({ yak, page }) => {
         await yak.open('automation-board/fortnight');
 
