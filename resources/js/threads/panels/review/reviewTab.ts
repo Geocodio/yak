@@ -123,12 +123,15 @@ export type ItemAction = 'fix' | 'dismiss' | 'retry' | 'option' | 'revert' | 'un
 export type LoopAction = 'fix_all' | 'continue' | 'review';
 export type StatusAction = { kind: 'select'; label: string; select: string } | { kind: 'loop'; label: string; action: LoopAction; isDisabled: boolean } | { kind: 'once' } | { kind: 'merge' };
 
-/** The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked. */
+/**
+ * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
+ * The review loop takes presses only from the thread that owns the pull request.
+ */
 export function actionOf({ review, tab, status }: ReviewView, now: number): StatusAction | null {
     const needs = tab.items.filter((item) => itemView(item, status).group === 'needs_you');
     const question = needs.find((item) => item.state === 'decide');
     const select = (label: string, item: ReviewTabItem | undefined): StatusAction | null => (item === undefined ? null : { kind: 'select', label, select: item.key });
-    const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction => ({ kind: 'loop', label, action, isDisabled });
+    const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction | null => (review.isPrimary ? { kind: 'loop', label, action, isDisabled } : null);
 
     switch (status.key) {
         case 'reviewing':

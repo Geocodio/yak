@@ -69,7 +69,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
     const [isResuming, setIsResuming] = useState(false);
     const menuId = codeActions?.mergeMenuId ?? null;
     const canMergeEarly = ['reviewing', 'fixing', 'checking', 'unreviewed_commits', 'reviewed'].includes(status.key);
-    const canReviewAgain = ['needs_you', 'reply', 'reviewed'].includes(status.key);
+    const canReviewAgain = review.isPrimary && ['needs_you', 'reply', 'reviewed'].includes(status.key);
 
     return (
         <>
@@ -350,7 +350,7 @@ export function ReviewPanel(props: PanelProps) {
         const loadError = findings === null && findingsError !== null && item.findingId !== null ? (
             <ErrorLine actions={<button type="button" onClick={reload} className="cursor-pointer text-accent-text hover:underline" data-testid="review-load-retry">Retry</button>} testId="review-load-error">Couldn't load the details.</ErrorLine>
         ) : null;
-        detail = <ReviewItemDetail {...props} key={item.key} canDrive={canAct} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} refusal={refusals[item.key] ?? null} onPress={(action, option) => press(pullRequest, item, action, option ?? null)} loadError={loadError} />;
+        detail = <ReviewItemDetail {...props} key={item.key} canDrive={canAct && view.review.isPrimary} view={view} item={item} finding={findings?.find((finding) => finding.id === item.findingId) ?? null} refusal={refusals[item.key] ?? null} onPress={(action, option) => press(pullRequest, item, action, option ?? null)} loadError={loadError} />;
     }
 
     return (

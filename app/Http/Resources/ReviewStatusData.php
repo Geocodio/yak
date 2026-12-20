@@ -45,14 +45,27 @@ final class ReviewStatusData
         'person' => 'Stopped by a person',
     ];
 
+    /** What waits for a person in the thread that owns the pull request, not in another thread that holds it. */
+    private const WAITS_IN_THREAD = ['needs_you', 'reply', 'blocked'];
+
     private const SETTLED = ['fixed', 'handled', 'skipped', 'wont_fix', 'held'];
 
     /**
+     * A pull request has one status, also when several threads hold it: that of the thread the review loop works in.
+     *
      * @param  ReviewRow|null  $review  the row of the pull request when the caller has it already
      * @return ReviewStatus
      */
     public static function for(ThreadRepository $row, ?array $review = null): array
     {
+        $owner = $row->pull_request_state === 'open' ? app(ReviewLoop::class)->rowOf((string) $row->pull_request_url) : null;
+
+        if ($owner !== null && $owner->id !== $row->id) {
+            $status = self::for($owner);
+
+            return in_array($status['key'], self::WAITS_IN_THREAD, true) ? [...$status, 'reason' => 'In another thread'] : $status;
+        }
+
         $review ??= app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;
         if ($row->pull_request_state === 'merged' || $row->pull_request_state === 'closed') {
             return self::make((string) $row->pull_request_state, self::counts($row));

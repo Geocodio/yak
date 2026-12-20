@@ -75,6 +75,22 @@ it('says fixing while a fix turn is about to start, and keeps an open question b
         ->and($status['counts'])->toMatchArray(['questions' => 1, 'toFix' => 1, 'total' => 0]);
 });
 
+it('shows one status in every thread that holds the pull request, that of the thread that fixes it', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    addressFinding($this->review, 'must_fix');
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+
+    expect(($this->status)()['key'])->toBe('fixing')
+        ->and(ReviewStatusData::for($other)['key'])->toBe('fixing');
+
+    $this->thread->update(['open_questions' => ['Which format?']]);
+
+    expect(($this->status)())->toMatchArray(['key' => 'blocked', 'reason' => 'The thread waits for an answer'])
+        ->and(ReviewStatusData::for($other))->toMatchArray(['key' => 'blocked', 'reason' => 'In another thread'])
+        ->and(ReviewStatusData::for($other)['counts']['toFix'])->toBe(1)
+        ->and(app(ReviewLoop::class)->isActive($other->thread))->toBeFalse();
+});
+
 it('says resolving while Yak fixes a merge conflict', function (): void {
     ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
 

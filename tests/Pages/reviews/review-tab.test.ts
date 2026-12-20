@@ -62,6 +62,20 @@ test.describe('one status in three places', () => {
 });
 
 test.describe('the items', () => {
+    test('a thread that does not own the pull request shows them without buttons', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
+            reviews.pullRequests[0].isPrimary = false;
+            reviews.pullRequests[0].status.reason = 'In another thread';
+            (reviews.tabs ?? [])[0].status.reason = 'In another thread';
+        });
+        await openTab(page);
+
+        await expect(page.getByTestId('review-status-detail')).toHaveText('In another thread');
+        await expect(page.getByTestId('review-detail-finding:1')).toBeVisible();
+        await expect(page.getByTestId('review-detail-footer').getByRole('button')).toHaveCount(0);
+        await expect(page.getByTestId('review-status-action')).toHaveCount(0);
+    });
+
     test('Fix it shows Queued with Undo before the server answers, and the undo goes out after it', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-blocked');
         await openTab(page);
