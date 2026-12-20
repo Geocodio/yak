@@ -106,12 +106,14 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
     private function finish(AppService $github, ReviewAddressRounds $rounds, ThreadReviews $reviews, PullRequestFacts $facts, Thread $thread, TaskRun $run, ThreadRepository $row): bool
     {
         if ($run->turn_state === TurnState::Interrupted) {
+            $this->reopenFixes($run, $row);
             $row->forceFill(['review_stopped_for' => $run->stopped_by_user_id !== null ? 'person' : 'failed'])->save();
 
             return true;
         }
 
         if ($run->endedInError() || $run->turn_state !== TurnState::Completed) {
+            $this->reopenFixes($run, $row);
             // A usage limit waits for Continue, also when a person writes to the thread before that.
             $row->forceFill(['review_stopped_for' => $thread->blocked_reason === ThreadBlockReason::UsageLimit ? 'usage_limit' : 'failed'])->save();
 
@@ -140,11 +142,14 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
 
         if (! $hasPushed && $hasOpenItems && ReviewFixTurn::wasAskedToFinish($run)) {
+            $this->reopenFixes($run, $row);
+
             // The loop takes the items up again after the person's message.
             return true;
         }
 
         if (! $hasPushed && $hasOpenItems) {
+            $this->reopenFixes($run, $row);
             $row->forceFill(['review_stopped_for' => 'no_push'])->save();
 
             return true;
@@ -163,6 +168,15 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         $round->update(['pushed_shas' => $this->pushedShas($github, $installationId, $row, $run, $base, $head, $hasPushed)]);
 
         return true;
+    }
+
+    /**
+     * Yak marks an item fixed when its commit exists, before the push at the end of the turn. A turn that did not get
+     * there leaves those items open, so the next one takes them up again.
+     */
+    private function reopenFixes(TaskRun $run, ThreadRepository $row): void
+    {
+        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('status', 'fixed')->update(['status' => 'fixing']);
     }
 
     /**

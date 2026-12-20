@@ -183,6 +183,16 @@ it('stores failed when the fix turn failed, and person when a person stopped it'
     expect(($this->row)()->review_stopped_for)->toBe('person')->and(($this->row)()->review_fix_run_id)->toBeNull();
 });
 
+it('opens a fix again when its turn ended before the push', function (TurnState $state): void {
+    fakeGitHubAfterFixTurn(['head' => ['sha' => FIX_BEFORE]]);
+    $item = ReviewAddressItem::query()->where('task_run_id', $this->run->id)->firstOrFail();
+    $item->update(['status' => 'fixed', 'sha' => str_repeat('f', 40)]);
+
+    endFixTurn($this, $state, ['finished_at' => now()->subMinutes(5)]);
+
+    expect($item->fresh()->status)->toBe('fixing');
+})->with([TurnState::Completed, TurnState::Failed, TurnState::Interrupted]);
+
 it('gives a merged pull request no reply and no review', function (): void {
     fakeGitHubAfterFixTurn(['state' => 'closed', 'merged' => true]);
     $this->item->update(['status' => 'fixed']);
