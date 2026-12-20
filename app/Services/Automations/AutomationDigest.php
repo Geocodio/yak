@@ -63,6 +63,8 @@ class AutomationDigest
 
         $runs = AutomationRun::query()->with('thread')->whereIn('automation_id', $ids)->where('created_at', '>=', $since->copy()->subDays(8))->get()->filter(fn (AutomationRun $run): bool => $canOpen($run->repository));
         $runUrl = fn (AutomationRun $run): string => $run->thread !== null && $this->threads->canSee($person, $run->thread) ? $this->openUrl($automations[$run->automation_id], $run->thread) : $link($automations[$run->automation_id]);
+        // A headline is written in the run's thread, so a person who may not open that thread reads only that it happened.
+        $headline = fn (AutomationRun $run, string $hidden): string => $run->thread === null || $this->threads->canSee($person, $run->thread) ? (string) $run->headline : $hidden;
 
         foreach ($runs->filter(fn (AutomationRun $run): bool => $run->asked_at !== null && $run->state === AutomationRunState::Running) as $run) {
             $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
@@ -83,11 +85,11 @@ class AutomationDigest
         $recent = $runs->filter(fn (AutomationRun $run): bool => $run->created_at !== null && $run->created_at->gte($since));
 
         foreach ($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Failed) as $run) {
-            $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'A run failed. ' . $run->headline, 'url' => $runUrl($run)];
+            $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'A run failed. ' . $headline($run, ''), 'url' => $runUrl($run)];
         }
 
         foreach ($recent->filter(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Result) as $run) {
-            $happened[] = ['automation' => $automations[$run->automation_id]->name, 'text' => (string) $run->headline, 'url' => $runUrl($run)];
+            $happened[] = ['automation' => $automations[$run->automation_id]->name, 'text' => $headline($run, 'It found something, in a thread you cannot open.'), 'url' => $runUrl($run)];
         }
 
         $effects = AutomationEffect::query()->with('run')->whereIn('automation_id', $ids)->where('created_at', '>=', $since)->whereNotIn('kind', self::QUIET_EFFECTS)->get()

@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\StepGateResult;
 use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationRunReason;
 use App\Models\Automation;
@@ -10,6 +11,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\Tools\RecordReadingHandler;
 use App\Services\Automations\Tools\ScheduleFollowUpHandler;
 use Illuminate\Support\Facades\Queue;
@@ -100,4 +102,19 @@ it('keeps a due follow-up waiting while its run could not start, and starts it o
 
     expect($due->fresh()->started_at)->not->toBeNull()
         ->and($this->automation->runs()->where('payload', 'like', '%Look again%')->count())->toBe(1);
+});
+
+it('treats a follow-up whose run the code steps skipped as done, not as waiting for the next hour', function () {
+    $this->run->forceFill(['state' => 'result'])->save();
+    $this->automation->forceFill(['steps' => [['step' => 'ci_timing']]])->save();
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->once()->andReturn(new StepGateResult(false, 'Nothing got slower.', ''));
+    app()->instance(AutomationStepGate::class, $gate);
+    $due = AutomationFollowUp::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'why' => 'Look again', 'due_at' => now()->subMinute()]);
+
+    $this->artisan('automations:start-follow-ups')->assertSuccessful();
+    $this->artisan('automations:start-follow-ups')->assertSuccessful();
+
+    expect($due->fresh()->started_at)->not->toBeNull()
+        ->and($this->automation->runs()->where('state', 'skipped')->count())->toBe(1);
 });

@@ -120,6 +120,16 @@ it('sweeps every linked repository from the scheduled job', function () {
     expect(YakTask::where('source', 'sentry')->count())->toBe(1);
 });
 
+it('holds the sweep to the runs a day of the Sentry job, not to the older Sentry policy limit', function () {
+    $this->repository->update(['sentry_policy' => ['dailyLimit' => 5]]);
+    app(BuiltInAutomations::class)->row(BuiltInAutomation::SentryIssues)->update(['guardrails' => ['runs_per_day' => 1]]);
+    fakeBacklog(['11' => [backlogIssue('1', 50), backlogIssue('2', 5)], '12' => []]);
+
+    app(SentryBacklogSweep::class)->sweep($this->repository);
+
+    expect(YakTask::where('source', 'sentry')->pluck('external_id')->all())->toBe(['1']);
+});
+
 it('skips filtered and covered issues without an observation of their own and counts them in the sweep', function () {
     YakTask::factory()->create(['source' => 'sentry', 'repo' => $this->repository->slug, 'external_id' => '1']);
     $this->repository->update(['sentry_policy' => ['dailyLimit' => 5]]);

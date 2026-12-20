@@ -7,10 +7,12 @@ use App\Enums\AutomationRunState;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Thread;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Goes on with a run that a web request recorded: its code steps read GitHub and CI, then the thread starts.
@@ -69,5 +71,17 @@ class ProceedAutomationRunJob implements ShouldQueue
         $continued = $this->continuedThreadId === null ? null : Thread::query()->withoutGlobalScopes()->find($this->continuedThreadId);
 
         $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, null, $continued);
+    }
+
+    /**
+     * A job that timed out or was killed would leave its run waiting for good, and the next run blocked behind it.
+     */
+    public function failed(?Throwable $exception = null): void
+    {
+        $run = AutomationRun::query()->with('automation')->find($this->runId);
+
+        if ($run !== null && $run->state === AutomationRunState::Waiting) {
+            app(AutomationOutcomes::class)->failed($run, 'The steps before the agent did not finish.');
+        }
     }
 }

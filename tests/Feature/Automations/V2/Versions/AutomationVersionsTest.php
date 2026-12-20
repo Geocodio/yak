@@ -1,9 +1,11 @@
 <?php
 
+use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationSwitch;
@@ -236,4 +238,18 @@ it('refuses to turn on an automation that starts on events without any event to 
 
     expect(fn () => app(AutomationSwitch::class)->assertReady($automation, $this->owner))
         ->toThrow(ValidationException::class, 'Pick at least one thing that starts it.');
+});
+
+it('starts the clock of an active card that is saved as a check, so the check runs', function () {
+    $connection = Connection::factory()->create(['slug' => 'analytics', 'name' => 'Analytics', 'tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'readOnly' => true]]]);
+    $event = Automation::factory()->active()->event()->create(['created_by_user_id' => $this->owner->id, 'claude_account_id' => ClaudeAccount::factory()->system()->create()->id]);
+
+    $saved = $this->versions->save($event, [
+        'trigger' => AutomationTrigger::Check,
+        'check' => ['connectionId' => $connection->id, 'tool' => 'read_report', 'arguments' => [], 'path' => 'total', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 100, 'window' => 3]],
+    ], $this->owner);
+
+    expect($saved->trigger)->toBe(AutomationTrigger::Check)
+        ->and($saved->fresh()->next_run_at)->not->toBeNull()
+        ->and($saved->fresh()->next_run_at->lte(now()))->toBeTrue();
 });

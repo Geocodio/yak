@@ -88,6 +88,11 @@ class AutomationVersions
                 if ($locked->trigger === AutomationTrigger::Time) {
                     $locked->next_run_at = $locked->built_in !== null ? null : app(AutomationSchedule::class)->next($locked, CarbonImmutable::now());
                 }
+
+                // A check runs from its own clock, which starts at once, as when it is turned on.
+                if ($locked->trigger === AutomationTrigger::Check && $locked->next_run_at === null) {
+                    $locked->next_run_at = now();
+                }
             }
 
             $locked->save();

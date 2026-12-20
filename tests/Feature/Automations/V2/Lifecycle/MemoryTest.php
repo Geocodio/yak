@@ -3,6 +3,7 @@
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\GitHubVisibility;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
@@ -236,4 +237,15 @@ it('locks the memory while a turn of its run works', function () {
     $run->forceFill(['asked_at' => now()])->save();
 
     expect($this->memory->isLocked($this->automation, 'acme/app'))->toBeFalse();
+});
+
+it('keeps what a private thread of a team automation learned out of the memory the team reads', function () {
+    [$run, $thread, $turn] = ($this->start)();
+    $thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->person->id])->save();
+    app(AutomationOutcomes::class)->turnStarting($thread, $turn);
+    $this->sandbox->disks[$thread->id][$this->path] = "- the customer list\n";
+
+    ($this->end)($turn);
+
+    expect($this->memory->current($this->automation, 'acme/app'))->toBeNull();
 });

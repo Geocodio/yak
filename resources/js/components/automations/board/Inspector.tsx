@@ -45,7 +45,6 @@ const TITLES: Record<string, [string, string]> = {
 const ROWS_OF: Record<string, string[]> = {
     threads: ['open_at_once', 'same_work_days', 'merge_rate'],
     prompt: ['failure_pause', 'attention_days'],
-    when: ['event_batch'],
 };
 
 /** The panel that slides over the board for one box: two or three plain controls, and the fine ones folded under Advanced. */

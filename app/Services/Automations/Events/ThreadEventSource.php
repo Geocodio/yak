@@ -60,7 +60,20 @@ class ThreadEventSource
             'run_id' => $run->id,
             'headline' => $headline,
             'thread_id' => $thread?->id,
-        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth, $run->automation->is_private ? ($run->automation->created_by_user_id ?? 0) : null, $this->origin->forRun($run)[2]);
+        ], "run:{$run->id}", $run->automation_id, $run->trigger_depth, $this->privateTo($run, $thread), $this->origin->forRun($run)[2]);
+    }
+
+    /**
+     * Who alone may wake on a result: the person of a private thread, which a team automation can run in when its check
+     * reads sensitive data, or of a private automation. Null when the team may.
+     */
+    private function privateTo(AutomationRun $run, ?Thread $thread): ?int
+    {
+        if ($thread?->isPrivate()) {
+            return $thread->effectiveOwnerUserId() ?? 0;
+        }
+
+        return $run->automation->is_private ? ($run->automation->created_by_user_id ?? 0) : null;
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\Automations;
 
+use App\Enums\AutomationTrigger;
 use App\Models\Automation;
 use App\Models\User;
 use Illuminate\Validation\ValidationException;
@@ -49,8 +50,16 @@ class AutomationOwnership
             throw ValidationException::withMessages(['automation' => 'This automation still has the person it acts for.']);
         }
 
+        $callTokenHash = $automation->call_token_hash;
+
         $this->switch->turnOn($automation, $admin, $automation->revision(), $automation->allowed_writes);
         $automation->refresh();
+
+        // Turning on made a new address for a Call automation and handed it back; the adopter never sees it, so the caller outside keeps the one it has.
+        if ($callTokenHash !== null && $automation->trigger === AutomationTrigger::Call) {
+            $automation->forceFill(['call_token_hash' => $callTokenHash])->save();
+        }
+
         $this->versions->snapshot($automation, $admin, "Adopted by {$admin->name}");
         $automation->refresh();
         $automation->forceFill(['consented_version_id' => $automation->current_version_id, 'last_attended_at' => now()])->save();

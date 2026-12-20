@@ -112,7 +112,7 @@ it('asks a job for the files of a pull request when a filter names paths, and ke
     Queue::assertPushed(ResolveEventPathsJob::class, 2);
 
     $github = Mockery::mock(AppService::class);
-    $github->shouldReceive('listPullRequestFilesOrFail')->with(5, 'acme/app', 7)->twice()->andReturn([['filename' => 'app/Billing/Invoice.php']]);
+    $github->shouldReceive('listPullRequestFilesOrFail')->with(5, 'acme/app', 7)->once()->andReturn([['filename' => 'app/Billing/Invoice.php']]);
 
     foreach ([$billing, $docs] as $automation) {
         (new ResolveEventPathsJob($automation->id, 'pull_request.merged', 'acme/app', $payload, 'pr-7', null, 0))->handle($github, $this->events);
@@ -133,4 +133,16 @@ it('keeps an event of a one-repository card only for its own repository when its
 
     expect($this->events->matches($one, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeTrue()
         ->and($this->events->matches($one, AutomationEventKind::PullRequestMerged, 'acme/other', merged()))->toBeFalse();
+});
+
+it('reads each dropped event in one daily digest only', function () {
+    $automation = listening();
+    $this->travelTo(now()->setDate(2027, 3, 1)->setTime(10, 0));
+    AutomationEvents::countDropped($automation->id, 2);
+
+    $this->travelTo(now()->setDate(2027, 3, 2)->setTime(8, 0));
+    expect(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(2);
+
+    $this->travelTo(now()->setDate(2027, 3, 3)->setTime(8, 0));
+    expect(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(0);
 });

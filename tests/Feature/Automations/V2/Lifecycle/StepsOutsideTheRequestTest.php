@@ -119,3 +119,14 @@ it('tries a list of repositories in its first one, not in the workspace', functi
 
     expect(AutomationRun::query()->sole()->repository)->toBe('acme/web');
 });
+
+it('marks a run failed when the job dies while the run still waits, and leaves a finished run alone', function (): void {
+    $waiting = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'acts_for_user_id' => $this->person->id]);
+    $done = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Result, 'acts_for_user_id' => $this->person->id]);
+
+    (new ProceedAutomationRunJob($waiting->id))->failed(new RuntimeException('Timed out'));
+    (new ProceedAutomationRunJob($done->id))->failed(new RuntimeException('Timed out'));
+
+    expect($waiting->fresh()->state)->toBe(AutomationRunState::Failed)->and($waiting->fresh()->finished_at)->not->toBeNull()
+        ->and($done->fresh()->state)->toBe(AutomationRunState::Result);
+});

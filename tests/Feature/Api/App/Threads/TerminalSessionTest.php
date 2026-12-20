@@ -173,6 +173,14 @@ it('names the slot a queued restore waits for', function () {
     openAppTerminal($thread, $user)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'global_cap', 'restoring' => true]);
 });
 
+it('tells the phone a full automation share as the slot limit it knows', function () {
+    Queue::fake();
+    [$thread, $user] = appTerminalThread(['sandbox_state' => ThreadSandboxState::Paused, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+    mockEviction(EvictionReason::AutomationShare);
+
+    openAppTerminal($thread, $user)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'global_cap', 'restoring' => false]);
+});
+
 it('answers a stranger like a missing thread', function () {
     [$thread] = appTerminalThread();
     $stranger = User::factory()->create();

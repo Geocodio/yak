@@ -9,6 +9,7 @@ use App\Models\Repository;
 use App\Services\Automations\AutomationEvents;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Asks GitHub which files a pull request changed, for the automation whose event filter names paths, and keeps the
@@ -54,7 +55,12 @@ class ResolveEventPathsJob implements ShouldQueue
             return;
         }
 
-        $files = $github->listPullRequestFilesOrFail((int) config('yak.channels.github.installation_id'), (string) $repository->github_full_name, (int) $this->payload['number']);
+        // Every automation with a paths filter has its own job for the same event; the first one asks GitHub, the others read this.
+        $files = Cache::remember(
+            "resolve-event-paths:{$repository->github_full_name}:{$this->payload['number']}:{$this->kind}:{$this->dedupeKey}",
+            now()->addMinutes(2),
+            fn (): array => $github->listPullRequestFilesOrFail((int) config('yak.channels.github.installation_id'), (string) $repository->github_full_name, (int) $this->payload['number']),
+        );
         $payload = [...$this->payload, 'paths' => array_slice(array_values(array_filter(array_column($files, 'filename'), is_string(...))), 0, 300)];
         $kind = AutomationEventKind::from($this->kind);
 

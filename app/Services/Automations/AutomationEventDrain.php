@@ -32,8 +32,8 @@ class AutomationEventDrain
 
     public const int KEEP_DAYS = 7;
 
-    /** Characters of JSON for one run; the runner cuts a payload at 16384, fence included. */
-    private const int PAYLOAD_BUDGET = 12000;
+    /** Characters of a run's payload, fence included; the runner cuts a payload at this length. */
+    private const int PAYLOAD_LIMIT = 16384;
 
     public function __construct(
         private readonly AutomationRunner $runner,
@@ -96,6 +96,14 @@ class AutomationEventDrain
         foreach ($waiting->groupBy(fn (AutomationEvent $event): string => (string) $event->repository) as $slug => $group) {
             $repository = $this->repositoryOf((string) $slug, $automation);
 
+            // The card may have lost this repository while the events waited.
+            if (! $this->events->covers($automation, $repository)) {
+                AutomationEvent::query()->whereKey($group->pluck('id')->all())->delete();
+                AutomationEvents::countDropped($automation->id, $group->count());
+
+                continue;
+            }
+
             // The runner is asked first: a limit or a working run in this repository leaves its events waiting and the batch
             // grows, and the origins of its thread events are read only for a group that may start.
             if ($this->runner->skipReason($automation, AutomationRunReason::Event, $repository) !== null) {
@@ -112,7 +120,7 @@ class AutomationEventDrain
             $runs = $this->runner->startFor(
                 $automation,
                 AutomationRunReason::Event,
-                UntrustedFence::wrap($this->json($batch), 'json'),
+                $this->payload($batch),
                 $repository,
                 triggerDepth: $batch->max('trigger_depth') + 1,
                 originAutomationId: $batch->first(fn (AutomationEvent $event): bool => $event->origin_automation_id !== null)?->origin_automation_id,
@@ -133,6 +141,7 @@ class AutomationEventDrain
 
     private function windowEnd(Automation $automation): CarbonInterface
     {
+        // The team's event_batch is the default for a card that has not chosen; the card's own choice on the When box wins.
         $batch = $automation->event_trigger['batch'] ?? $this->guardrails->for($automation)['event_batch'];
 
         return match ($batch) {
@@ -188,21 +197,29 @@ class AutomationEventDrain
      */
     private function fit(Collection $group): Collection
     {
-        $length = 0;
         $kept = collect();
 
         foreach ($group->take(self::EVENTS_PER_RUN) as $event) {
-            $size = strlen((string) json_encode($this->describe($event)));
+            $candidate = $kept->concat([$event]);
 
-            if ($kept->isNotEmpty() && $length + $size > self::PAYLOAD_BUDGET) {
+            if ($kept->isNotEmpty() && mb_strlen($this->payload($candidate)) > self::PAYLOAD_LIMIT) {
                 break;
             }
 
-            $length += $size;
-            $kept->push($event);
+            $kept = $candidate;
         }
 
         return $kept;
+    }
+
+    /**
+     * The text a run gets, exactly as it is stored.
+     *
+     * @param  Collection<int, AutomationEvent>  $events
+     */
+    private function payload(Collection $events): string
+    {
+        return UntrustedFence::wrap($this->json($events), 'json');
     }
 
     /**

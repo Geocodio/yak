@@ -342,3 +342,16 @@ it('gives a Linear issue the repository named in it, and none otherwise', functi
         ->and($elsewhere->events()->count())->toBe(0)
         ->and($all->events()->orderBy('id')->pluck('repository')->all())->toBe(['acme/web', null]);
 });
+
+it('gives the result of a team automation that ran in a private thread only to that person', function () {
+    $owner = User::factory()->create();
+    $mine = listensTo(['automation.result']);
+    $mine->update(['is_private' => true, 'created_by_user_id' => $owner->id]);
+    $team = listensTo(['automation.result']);
+    $producer = Automation::factory()->active()->create(['is_private' => false, 'created_by_user_id' => $owner->id]);
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+
+    app(ThreadEventSource::class)->result(AutomationRun::factory()->create(['automation_id' => $producer->id, 'trigger_depth' => 0]), $thread, 'The customer list leaked');
+
+    expect($mine->events()->count())->toBe(1)->and($team->events()->count())->toBe(0);
+});

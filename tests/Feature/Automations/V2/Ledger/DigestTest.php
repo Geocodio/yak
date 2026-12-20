@@ -60,7 +60,7 @@ it('leaves out what the person may not read or open', function () {
     $content = app(AutomationDigest::class)->build($this->person, now()->subDay());
     $text = app(AutomationDigest::class)->markdown($content);
 
-    expect($text)->not->toContain('Private one')->not->toContain('Not told')->toContain('Seen but not linked')->not->toContain($privateThread->public_id)
+    expect($text)->not->toContain('Private one')->not->toContain('Not told')->not->toContain('Seen but not linked')->toContain('in a thread you cannot open')->not->toContain($privateThread->public_id)
         ->and($content['happened'])->toHaveCount(1);
 });
 

@@ -3,10 +3,9 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Settings\UpdateDigestPreferenceRequest;
 use App\Models\DigestPreference;
 use App\Models\User;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -14,17 +13,12 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class DigestPreferenceController extends Controller
 {
-    public function update(Request $request): Response
+    public function update(UpdateDigestPreferenceRequest $request): Response
     {
         $user = $request->user();
         abort_unless($user instanceof User, 403);
 
-        $data = $request->validate([
-            'is_enabled' => ['required', 'boolean'],
-            'send_at' => ['required', 'date_format:H:i'],
-            'timezone' => ['nullable', 'timezone:all'],
-            'channel' => ['required', Rule::in(['yak', 'slack', 'email'])],
-        ]);
+        $data = $request->validated();
 
         DigestPreference::query()->updateOrCreate(['user_id' => $user->id], $data);
 

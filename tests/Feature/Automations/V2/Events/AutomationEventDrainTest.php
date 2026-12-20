@@ -14,11 +14,13 @@ use App\Services\Automations\AutomationEvents;
 use App\Services\Automations\AutomationNotice;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSwitch;
+use App\Services\Automations\Guardrails;
 use Illuminate\Support\Facades\Queue;
 use Mockery\MockInterface;
 
 beforeEach(function () {
     Queue::fake();
+    app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
 });
 
 function waiting(Automation $automation, int $number = 1, string $repository = 'acme/app', array $attributes = []): AutomationEvent
@@ -237,4 +239,48 @@ it('counts the events as dropped when their run could not start', function () {
     expect($automation->events()->count())->toBe(0)
         ->and($automation->fresh()->events_dropped)->toBe(2)
         ->and(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(2);
+});
+
+it('keeps a payload of full events under the length the runner keeps', function () {
+    $automation = eventAutomation();
+    foreach (range(1, 50) as $number) {
+        waiting($automation, $number, attributes: ['payload' => ['number' => $number, 'labels' => array_fill(0, 40, 'ab')]]);
+    }
+    $payload = null;
+    $runner = runnerThatStarts();
+    $runner->shouldReceive('startFor')->once()->andReturnUsing(function (...$arguments) use (&$payload, $automation) {
+        $payload = $arguments[2];
+
+        return [AutomationRun::query()->create(['automation_id' => $automation->id, 'reason' => AutomationRunReason::Event, 'state' => AutomationRunState::Running])];
+    });
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect(mb_strlen($payload))->toBeLessThanOrEqual(16384)->and($payload)->toContain('"number": 3')
+        ->and($automation->events()->count())->toBeGreaterThan(0)->and($automation->events()->count())->toBeLessThan(50);
+});
+
+it('waits for the team default batch when the card has not chosen one', function () {
+    app(Guardrails::class)->saveTeam(['event_batch' => 'hour'], []);
+    $automation = eventAutomation();
+    $automation->forceFill(['event_trigger' => ['kinds' => ['pull_request.merged']]])->save();
+    waiting($automation);
+    $this->mock(AutomationRunner::class)->shouldNotReceive('startFor');
+
+    $this->travel(30)->minutes();
+    app(AutomationEventDrain::class)->drain();
+
+    expect($automation->events()->count())->toBe(1);
+});
+
+it('drops waiting events of a repository the card no longer covers', function () {
+    $automation = eventAutomation(attributes: ['repository_mode' => 'list', 'repositories' => ['acme/app']]);
+    waiting($automation, 1, 'acme/removed');
+    $runner = $this->mock(AutomationRunner::class);
+    $runner->shouldNotReceive('startFor');
+    $runner->shouldReceive('skipReason')->andReturnNull();
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect($automation->events()->count())->toBe(0)->and($automation->fresh()->events_dropped)->toBe(1);
 });

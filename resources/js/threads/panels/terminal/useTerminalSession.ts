@@ -9,7 +9,7 @@ export type TerminalSessionState = 'idle' | 'connecting' | 'connected' | 'lost' 
 export type TerminalPhase = 'sandbox' | 'link' | 'shell';
 
 /** Why Yak queued the sandbox for a slot, as the session endpoint reports it. */
-export type TerminalLimit = 'person_share' | 'global_cap' | 'memory_floor';
+export type TerminalLimit = 'person_share' | 'global_cap' | 'memory_floor' | 'automation_share';
 
 export type TerminalSession = {
     state: TerminalSessionState;

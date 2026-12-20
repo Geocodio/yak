@@ -106,6 +106,15 @@ it('records a run when a Sentry issue starts a task', function () {
     Queue::assertPushed(RunYakJob::class);
 });
 
+it('holds Sentry issues to the runs a day of the Sentry job, not to the older Sentry policy limit', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'sentry_policy' => ['dailyLimit' => 5]]);
+    app(BuiltInAutomations::class)->row(BuiltInAutomation::SentryIssues)->update(['guardrails' => ['runs_per_day' => 1]]);
+    $issue = fn (string $id): TaskDescription => new TaskDescription('Boom', 'Fix it', 'sentry', $id, 'acme/api', ['culprit' => 'app/Checkout.php', 'error' => 'Boom', 'sentry_issue_url' => '']);
+
+    expect(app(SentryIssueIntake::class)->handle($issue('601'), $repository)->outcome)->toBe('created')
+        ->and(app(SentryIssueIntake::class)->handle($issue('602'), $repository)->outcome)->toBe('over_daily_limit');
+});
+
 it('records no run for an issue that is turned off', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/api']);
     app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);

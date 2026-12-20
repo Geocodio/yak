@@ -172,7 +172,9 @@ class AutomationMemory
     public function readBack(Thread $thread, AutomationRun $run): void
     {
         try {
-            if (! $thread->isRoot()) {
+            // A team automation runs in a private thread only when its check reads sensitive data, and its memory is
+            // read by the whole team, so what that thread learned stays in the thread.
+            if (! $thread->isRoot() || ($thread->isPrivate() && ! $run->automation->is_private)) {
                 return;
             }
 

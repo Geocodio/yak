@@ -129,6 +129,14 @@ class AutomationEvents
         return Automation::query()->where('is_active', true)->where('trigger', AutomationTrigger::Event->value)->get()->all();
     }
 
+    /**
+     * Whether the automation still works in the repository, as its card says now.
+     */
+    public function covers(Automation $automation, ?string $repository): bool
+    {
+        return $this->isInScope($automation, $repository);
+    }
+
     private function isInScope(Automation $automation, ?string $repository): bool
     {
         $slugs = $automation->repositories ?: array_filter([$automation->repository]);
@@ -173,26 +181,29 @@ class AutomationEvents
         }
 
         Automation::query()->whereKey($automationId)->increment('events_dropped', $count);
-        $key = self::droppedKey($automationId, now()->toDateString());
+        $key = self::droppedKey($automationId, now()->format('Y-m-d-H'));
         Cache::add($key, 0, now()->addDays(3));
         Cache::increment($key, $count);
     }
 
-    /** How many events the automation dropped from `$since` until now, by calendar day. */
+    /**
+     * How many events the automation dropped after the hour of `$since`, until now. Counts are kept per hour, and the hour a
+     * digest went out in belongs to that digest, so a count is read once and a digest misses at most the minutes after it.
+     */
     public static function droppedSince(int $automationId, CarbonInterface $since): int
     {
         $total = 0;
 
-        for ($day = $since->toImmutable()->startOfDay(); $day->lessThanOrEqualTo(now()); $day = $day->addDay()) {
-            $total += (int) Cache::get(self::droppedKey($automationId, $day->toDateString()), 0);
+        for ($hour = $since->toImmutable()->startOfHour()->addHour(); $hour->lessThanOrEqualTo(now()); $hour = $hour->addHour()) {
+            $total += (int) Cache::get(self::droppedKey($automationId, $hour->format('Y-m-d-H')), 0);
         }
 
         return $total;
     }
 
-    private static function droppedKey(int $automationId, string $date): string
+    private static function droppedKey(int $automationId, string $hour): string
     {
-        return "automation-events-dropped:{$automationId}:{$date}";
+        return "automation-events-dropped:{$automationId}:{$hour}";
     }
 
     /**
