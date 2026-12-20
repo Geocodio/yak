@@ -55,10 +55,15 @@ it('starts one run for the single repository of a mode of one, or for the one th
         ->and($runner->startFor($automation, AutomationRunReason::Manual, repository: 'acme/two')[0]->repository)->toBe('acme/two');
 });
 
-it('starts a run for every active repository in mode all', function () {
-    Repository::factory()->count(2)->create();
-    $expected = Repository::query()->selectable()->where('is_active', true)->count();
+it('starts a run for every active repository in mode all, and for no inactive or workspace one', function () {
+    Repository::query()->delete();
+    Repository::factory()->create(['slug' => 'acme/beta']);
+    Repository::factory()->create(['slug' => 'acme/alpha']);
+    Repository::factory()->inactive()->create(['slug' => 'acme/dormant']);
+    Repository::factory()->workspace()->create();
     $automation = Automation::factory()->active()->create(['created_by_user_id' => User::factory()->create()->id, 'repository_mode' => RepositoryMode::All, 'daily_limit' => 10]);
 
-    expect(app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Manual))->toHaveCount($expected);
+    $runs = app(AutomationRunner::class)->startFor($automation, AutomationRunReason::Manual);
+
+    expect(collect($runs)->pluck('repository')->sort()->values()->all())->toBe(['acme/alpha', 'acme/beta']);
 });

@@ -4,6 +4,7 @@ namespace App\Services\Automations;
 
 use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationRunReason;
+use App\Enums\AutomationRunState;
 use App\Models\AutomationFollowUp;
 use App\Models\AutomationRun;
 use App\Models\Repository;
@@ -52,13 +53,27 @@ class AutomationFollowUps
         $started = 0;
 
         foreach (AutomationFollowUp::query()->whereNull('started_at')->where('due_at', '<=', now())->with('automation')->get() as $followUp) {
+            $repository = $followUp->repository ?? $followUp->automation->repository ?? Repository::workspace()->slug;
+
+            // A follow-up that cannot run now (the automation is off, busy or out of runs today) waits for a later minute.
+            if ($this->runner->skipReason($followUp->automation, AutomationRunReason::Time, $repository) !== null) {
+                continue;
+            }
+
             $claimed = AutomationFollowUp::query()->whereKey($followUp->id)->whereNull('started_at')->update(['started_at' => now()]);
 
             if ($claimed === 0) {
                 continue;
             }
 
-            $this->runner->startFor($followUp->automation, AutomationRunReason::Time, "A follow-up that an earlier run asked for. Why: {$followUp->why}", $followUp->repository ?? $followUp->automation->repository ?? Repository::workspace()->slug);
+            $runs = $this->runner->startFor($followUp->automation, AutomationRunReason::Time, "A follow-up that an earlier run asked for. Why: {$followUp->why}", $repository);
+
+            if (collect($runs)->every(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Skipped)) {
+                AutomationFollowUp::query()->whereKey($followUp->id)->update(['started_at' => null]);
+
+                continue;
+            }
+
             $started++;
         }
 

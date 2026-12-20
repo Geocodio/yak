@@ -196,15 +196,16 @@ class AutomationRunner
      * @param  int|null  $originAutomationId  the automation whose work caused this run
      * @param  list<int>  $originChain  every automation the chain of work came through
      * @param  string|null  $incidentKey  what a check calls the incident; with `$reading` and `$checkText` see {@see start()}
+     * @param  bool  $stepsInBackground  queue the code steps, so a caller that starts many runs never waits on GitHub
      * @return list<AutomationRun>
      */
-    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = [], ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null): array
+    public function startFor(Automation $automation, AutomationRunReason $reason, ?string $payload = null, ?string $repository = null, ?User $pressedBy = null, int $triggerDepth = 0, ?int $originAutomationId = null, array $originChain = [], ?string $incidentKey = null, ?float $reading = null, ?string $checkText = null, bool $stepsInBackground = false): array
     {
         $runs = [];
 
         foreach ($this->repositoriesOf($automation, $repository) as $slug) {
             try {
-                $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId, originChain: $originChain);
+                $runs[] = $this->start($automation, $reason, $payload, $incidentKey, $reading, $checkText, $pressedBy, repository: $slug, triggerDepth: $triggerDepth, originAutomationId: $originAutomationId, originChain: $originChain, stepsInBackground: $stepsInBackground);
             } catch (AuthorizationException|ValidationException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {

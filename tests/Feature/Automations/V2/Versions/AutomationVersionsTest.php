@@ -59,6 +59,8 @@ it('keeps an automation on when somebody else tightens it, and switches it off w
     'a never level removed' => [['outcomes' => []], false],
     'a repository allowed more runs' => [['guardrails' => ['runs_per_day' => 4, 'repositories' => ['a/one' => ['runs_per_day' => 6]]]], true],
     'a repository allowed fewer runs' => [['guardrails' => ['runs_per_day' => 4, 'repositories' => ['a/one' => ['runs_per_day' => 2]]]], false],
+    'a repository allowed more open threads' => [['guardrails' => ['open_at_once' => 5, 'repositories' => ['a/one' => ['open_at_once' => 8]]]], true],
+    'a repository allowed fewer open threads' => [['guardrails' => ['open_at_once' => 5, 'repositories' => ['a/one' => ['open_at_once' => 2]]]], false],
     'another write' => [['allowed_writes' => ['x.y', 'x.z']], true],
     'fewer writes' => [['allowed_writes' => []], false],
     'raised guardrail' => [['guardrails' => ['runs_per_day' => 6]], true],

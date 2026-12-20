@@ -348,14 +348,16 @@ class AutomationVersions
             return true;
         }
 
-        return $this->guardrailsLoosened((array) ($from['guardrails'] ?? []), (array) ($to['guardrails'] ?? []));
+        return $this->guardrailsLoosened((array) ($from['guardrails'] ?? []), (array) ($to['guardrails'] ?? []), $from['daily_limit'] ?? null, $to['daily_limit'] ?? null);
     }
 
     /**
      * @param  array<string, mixed>  $from  overrides of the old card
      * @param  array<string, mixed>  $to  overrides of the new card
+     * @param  mixed  $fromDailyLimit  the old card's runs a day, which a repository without its own limit runs under
+     * @param  mixed  $toDailyLimit  the new card's runs a day
      */
-    private function guardrailsLoosened(array $from, array $to): bool
+    private function guardrailsLoosened(array $from, array $to, mixed $fromDailyLimit = null, mixed $toDailyLimit = null): bool
     {
         $defaults = $this->guardrails->defaults();
         $old = [...$defaults, ...$this->guardrails->clamp($from)];
@@ -376,10 +378,16 @@ class AutomationVersions
         $oldRepositories = (array) ($old[Guardrails::REPOSITORIES] ?? []);
         $newRepositories = (array) ($new[Guardrails::REPOSITORIES] ?? []);
 
+        // A run reads a repository's runs_per_day in place of the card's daily_limit, so that is what it falls back to.
+        $fallbacks = [
+            'runs_per_day' => [$fromDailyLimit ?? $old['runs_per_day'], $toDailyLimit ?? $new['runs_per_day']],
+            'open_at_once' => [$old['open_at_once'], $new['open_at_once']],
+        ];
+
         foreach (array_keys([...$oldRepositories, ...$newRepositories]) as $slug) {
-            foreach (['runs_per_day', 'open_at_once'] as $key) {
-                $before = (int) (((array) ($oldRepositories[$slug] ?? []))[$key] ?? $old[$key]);
-                $after = (int) (((array) ($newRepositories[$slug] ?? []))[$key] ?? $new[$key]);
+            foreach ($fallbacks as $key => [$oldFallback, $newFallback]) {
+                $before = (int) (((array) ($oldRepositories[$slug] ?? []))[$key] ?? $oldFallback);
+                $after = (int) (((array) ($newRepositories[$slug] ?? []))[$key] ?? $newFallback);
 
                 if ($after > $before) {
                     return true;

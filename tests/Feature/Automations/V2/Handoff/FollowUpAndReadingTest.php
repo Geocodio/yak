@@ -85,3 +85,19 @@ it('refuses a reading without a number and past 20 a run', function () {
 
     expect($handler->handle($this->thread, ['name' => 'n', 'value' => 21])->isError)->toBeTrue()->and(AutomationReading::query()->count())->toBe(20);
 });
+
+it('keeps a due follow-up waiting while its run could not start, and starts it once it can', function () {
+    $due = AutomationFollowUp::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'why' => 'Look again', 'due_at' => now()->subMinute()]);
+
+    // The first run is still working, so the follow-up's run would be skipped.
+    $this->artisan('automations:start-follow-ups')->assertSuccessful();
+
+    expect($due->fresh()->started_at)->toBeNull()
+        ->and($this->automation->runs()->count())->toBe(1);
+
+    $this->run->forceFill(['state' => 'result'])->save();
+    $this->artisan('automations:start-follow-ups')->assertSuccessful();
+
+    expect($due->fresh()->started_at)->not->toBeNull()
+        ->and($this->automation->runs()->where('payload', 'like', '%Look again%')->count())->toBe(1);
+});
