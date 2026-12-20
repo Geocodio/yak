@@ -684,7 +684,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -715,6 +733,24 @@
                         "state": "failed",
                         "passed": 1,
                         "total": 2
+                    },
+                    "status": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -729,7 +765,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1634d7256e3a5fdfe379344732a7cc3f",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -995,6 +1031,24 @@
                     "optionalFailures": [],
                     "yakReview": {
                         "status": "none"
+                    },
+                    "reviewStatus": {
+                        "key": "off",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     },
                     "approval": {
                         "approvedBy": [],

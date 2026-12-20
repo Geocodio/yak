@@ -20,6 +20,7 @@ use App\Services\ReviewFindings\ReferencedLines;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -38,20 +39,20 @@ function planItem(PrReviewFinding $finding, TaskRun $run, array $attributes = []
     return ReviewAddressItem::factory()->create(['thread_id' => $run->thread_id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $finding->pr_url, 'item_key' => "finding:{$finding->id}", ...$attributes]);
 }
 
-function finishRound(object $test): ReviewAddressRound
+function finishRound(object $test, ?string $sha = 'b72d4f1000'): ReviewAddressRound
 {
     $row = app(ThreadReviews::class)->rowFor($test->thread, 214);
 
-    return app(ReviewAddressRounds::class)->finish($test->thread, $test->run, $test->jane, $row, 'b72d4f1000', true);
+    return app(ReviewAddressRounds::class)->finish($test->thread, $test->run, $test->jane, $row, $sha, true);
 }
 
-it('skips the next round of a quick review when every fix was Yak\'s own suggestion applied as written', function (): void {
+it('runs the next round of a quick review too when every fix was Yak\'s own suggestion', function (): void {
     Queue::fake();
     PrTeammateReview::query()->delete();
     $this->review->update(['risk_assessment' => ['risk' => 'low']]);
     planItem(addressFinding($this->review, 'consider'), $this->run, ['status' => 'fixed', 'as_suggested' => true]);
 
-    expect(finishRound($this))->state->toBe('skipped')->tier->toBe('quick');
+    expect(finishRound($this))->state->toBe('requested')->tier->toBe('quick');
 });
 
 it('runs the next round of a careful review even when every fix was Yak\'s own suggestion', function (): void {
@@ -108,6 +109,85 @@ it('posts the replies on Yak\'s own threads, records them on the comment rows, r
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/comments/7002/replies') && $request['body'] === 'Not fixing this: The name matches the other exports.');
     $resolved = Http::recorded(fn (Request $request): bool => str_contains((string) ($request['query'] ?? ''), 'resolveReviewThread('))->map(fn (array $pair): string => $pair[0]['variables']['threadId'])->values()->all();
     expect($resolved)->toBe(['T2']);
+});
+
+/**
+ * Fakes GitHub for the replies of one round and runs the finishing job once.
+ *
+ * @return array<string, string> the reply bodies by comment id
+ */
+function sentReplies(object $test, ReviewAddressRound $round): array
+{
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/pulls/214/comments/*/replies' => Http::response(['id' => 9001], 201),
+        'api.github.com/repos/acme/app/contents/*' => Http::response("<?php\n"),
+        'api.github.com/repos/acme/app/pulls/214' => Http::response(['state' => 'closed']),
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequest' => ['reviewThreads' => ['nodes' => []]]]]]),
+    ]);
+    $actionRun = ActionRuns::latest($test->thread, "address-round:{$round->id}");
+    (new FinishAddressRoundJob($actionRun->id, $round->id))->handle();
+
+    return Http::recorded(fn (Request $request): bool => str_contains($request->url(), '/replies'))
+        ->mapWithKeys(fn (array $pair): array => [basename(dirname($pair[0]->url())) => $pair[0]['body']])->all();
+}
+
+function replyItems(object $test, string $sha = 'b72d4f1000'): array
+{
+    Queue::fake([FinishAddressRoundJob::class]);
+    $fixed = addressFinding($test->review, 'must_fix', [], githubCommentId: 7001);
+    $declined = addressFinding($test->review, 'consider', ['start_line' => 2, 'line_number' => 3], githubCommentId: 7002);
+    planItem($fixed, $test->run, ['status' => 'fixed', 'why' => 'Reads from the acme-internal-ledger now.', 'reply_body' => 'Moved off the acme-internal-ledger.', 'reply_status' => 'ready', 'sha' => $sha]);
+    planItem($declined, $test->run, ['status' => 'wont_fix', 'why' => 'The acme-internal-ledger needs it.', 'reply_body' => 'Not changing acme-internal-ledger.', 'sha' => $sha]);
+    $fixedThread = PrTeammateReviewThread::factory()->create(['pr_url' => $test->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'github_comment_id' => 5501]);
+    $declinedThread = PrTeammateReviewThread::factory()->create(['pr_url' => $test->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'github_comment_id' => 5502]);
+    $teammate = ['thread_id' => $test->thread->id, 'task_run_id' => $test->run->id, 'pr_url' => $test->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'reply_status' => 'ready', 'sha' => $sha];
+    ReviewAddressItem::factory()->create([...$teammate, 'item_key' => "thread:{$fixedThread->id}", 'status' => 'fixed', 'why' => 'Uses the acme-internal-ledger.', 'reply_body' => 'Now through the acme-internal-ledger.']);
+    ReviewAddressItem::factory()->create([...$teammate, 'item_key' => "thread:{$declinedThread->id}", 'status' => 'wont_fix', 'reply_body' => 'Staying as it is.']);
+
+    return [$fixedThread, $declinedThread];
+}
+
+it('posts only fixed sentences in a limited thread, whatever reason the item holds', function (): void {
+    DB::table('threads')->where('id', $this->thread->id)->update(['has_public_repo_limits' => true]);
+    replyItems($this);
+
+    $bodies = sentReplies($this, finishRound($this));
+
+    expect($bodies)->toBe(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
+    expect(ReviewAddressItem::query()->where('item_key', 'like', 'thread:%')->where('status', 'wont_fix')->sole()->reply_status)->toBe('ready');
+});
+
+it('counts a repository that became public after the turn as public', function (): void {
+    Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => 'public']);
+    replyItems($this);
+
+    expect(sentReplies($this, finishRound($this)))->toBe(['7001' => 'Fixed in b72d4f1.', '7002' => 'Not fixing this.', '5501' => 'Fixed in b72d4f1.']);
+});
+
+it('posts "Fixed." for an item whose sha is not a commit, in every repository', function (): void {
+    DB::table('threads')->where('id', $this->thread->id)->update(['has_public_repo_limits' => true]);
+    replyItems($this, 'not-a-sha; DROP');
+
+    expect(sentReplies($this, finishRound($this, null)))->toBe(['7001' => 'Fixed.', '7002' => 'Not fixing this.', '5501' => 'Fixed.']);
+});
+
+it('posts the reason in a private repository, to Yak\'s own threads and to a teammate, and a teammate hears a fix once', function (): void {
+    replyItems($this);
+    $round = finishRound($this);
+
+    expect(sentReplies($this, $round))->toBe([
+        '7001' => 'Moved off the acme-internal-ledger.',
+        '7002' => 'Not changing acme-internal-ledger.',
+        '5501' => 'Now through the acme-internal-ledger.',
+    ]);
+
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response([], 201)]);
+    $actionRun = ActionRuns::latest($this->thread, "address-round:{$round->id}");
+    (new FinishAddressRoundJob($actionRun->id, $round->id))->handle();
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/replies'));
+    expect(ReviewAddressItem::query()->where('kind', ReviewAddressItem::KIND_TEAMMATE_THREAD)->where('status', 'wont_fix')->sole()->reply_status)->toBe('ready');
 });
 
 it('posts a teammate reply as the app, naming who decided, and keeps the text when GitHub refuses', function (): void {

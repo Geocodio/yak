@@ -145,9 +145,10 @@ test.describe('the co-owner card', () => {
     test.describe('on a phone', () => {
         test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
 
-        test('keeps the composer and its Send button on screen with the card above it', async ({ yak, page }) => {
+        test('keeps the composer, and its Send button once the field is tapped, on screen with the card above it', async ({ yak, page }) => {
             await yak.open('thread/cards/co-owner');
             await expect(page.getByTestId('thread-cards')).toBeVisible();
+            await page.getByTestId('thread-composer-input').tap();
 
             for (const testId of ['thread-composer', 'thread-composer-input', 'thread-send']) {
                 await expect(page.getByTestId(testId)).toBeInViewport({ ratio: 1 });

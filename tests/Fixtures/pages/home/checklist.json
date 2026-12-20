@@ -223,6 +223,7 @@
         "defaultRepo": null,
 
         "defaultVisibility": "team",
+        "lastPicks": null,
         "myPullRequests": {
             "state": "loading",
             "data": null,

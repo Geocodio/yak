@@ -50,6 +50,9 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { ReviewTurnMessage } from './ReviewTurnMessage';
+import { reviewTurnsOf } from './reviewTurns';
+import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
 import { PinnedRequest } from './PinnedRequest';
 import { endsPinnedRequest, isPinnableRequest } from './pinnedRequestRules';
 import { SandboxMemoryNotice } from './SandboxMemoryNotice';
@@ -62,7 +65,8 @@ import { latestEntryKey } from './latestEntryKey';
 import { placeRunFooters } from './placeRunFooters';
 import { EnvironmentNoteCard } from './EnvironmentNoteCard';
 import { AddressPlanLine, AddressRoundLine, ReviewEventLine } from './ReviewEventLine';
-import { ReviewResultCard } from './ReviewResultCard';
+import { ReviewResultCard } from './review/ReviewResultCard';
+import { useReviewCards } from './review/useReviewCards';
 import { SideSwitchDivider } from './SideSwitchDivider';
 import { CompactionDivider } from './CompactionDivider';
 import { switchPosition } from './switchPosition';
@@ -473,6 +477,11 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
     const openingStints = localTurns.filter((stint) => stint.movedAt === null || !movedAts.has(stint.movedAt));
     const reviewComments = useMemo(() => new Map(messages.flatMap((message) => message.review?.comments ?? []).flatMap((comment) => (comment.id === null ? [] : [[comment.id, comment] as const]))), [messages]);
 
+    const threadReviews = useThreadReviews();
+    const reviewCards = useReviewCards(threadReviews);
+    const reviewTurns = useMemo(() => reviewTurnsOf(messages, reviewEvents, reviewAddress, (threadReviews?.pullRequests ?? []).map((review) => ({ number: review.pullRequest.number, status: review.status }))), [messages, reviewEvents, reviewAddress, threadReviews]);
+    const toldByTurns = new Set([...reviewTurns.values()].flatMap((turn) => turn.claims));
+
     // Each review event stands where its time puts it: after the last entry at or before it. The plan and the rounds of
     // addressing the feedback are placed the same way.
     const reviewsAfter = new Map<number, ConversationReviewEntry[]>();
@@ -482,7 +491,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         ...(reviewAddress?.plan ? [{ kind: 'address_plan' as const, key: `plan-${reviewAddress.plan.runId}`, at: reviewAddress.plan.at, plan: reviewAddress.plan }] : []),
         ...(reviewAddress?.rounds ?? []).map((round) => ({ kind: 'address_round' as const, key: `round-${round.id}`, at: round.at, round })),
     ];
-    reviewEntries.forEach((event) => {
+    reviewEntries.filter((event) => !toldByTurns.has(event.key)).forEach((event) => {
         const index = placeByTime(entries, (entry) => { const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt; return at === undefined ? null : Date.parse(at); }, event.at);
 
         if (index === -1) {
@@ -509,9 +518,12 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                     return <AddressPlanLine key={event.key} plan={event.plan} />;
                 case 'address_round':
                     return <AddressRoundLine key={event.key} round={event.round} />;
-                case 'review_posted':
-                    // A clean review keeps its LGTM card; every other review is one line of history.
-                    return event.findings.length === 0 && event.totalFindings === 0 ? <ReviewResultCard key={event.key} event={event} /> : <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
+                case 'review_posted': {
+                    // The newest clean review is a card; every other review is one line of history.
+                    const card = reviewCards.get(event.key);
+
+                    return card === undefined ? <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} /> : <ReviewResultCard key={event.key} {...card} threadId={threadId} canDrive={!readonly} />;
+                }
                 default:
                     return <ReviewEventLine key={event.key} event={event} round={roundKeys.get(event.key) ?? null} />;
             }
@@ -559,7 +571,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
         <SharedImagesContext.Provider value={sharedImages}>
         <ReviewCommentsContext.Provider value={reviewComments}>
         <TerrainFieldHost value={fieldHost}>
-        <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
+        <div ref={scroller} tabIndex={0} className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-5 sm:px-8" data-testid="thread-conversation-scroller">
             <TerrainFieldLayer onHost={setFieldHost} />
             <PinnedRequest scroller={scroller} requests={pinnableRequests} onLeaveBottom={leaveBottom} />
             <div ref={content} className="@container relative z-[1] mx-auto flex max-w-[760px] flex-col gap-4">
@@ -630,10 +642,12 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                         );
                     }
 
+                    const reviewTurn = reviewTurns.get(entry.message.id);
+
                     return (
                         <Fragment key={entry.message.uuid ?? entry.message.id}>
                             {before}
-                            <PersonMessage
+                            {reviewTurn !== undefined ? <ReviewTurnMessage message={entry.message} turn={reviewTurn} /> : <PersonMessage
                                 message={entry.message}
                                 pending={entry.pending && !isWaitingForRepository && !isSettingUp && (wantedWaiting === null || wantedWaiting.kind === 'queued' || entry !== last)}
                                 isRequest={entry === firstPerson}
@@ -646,7 +660,7 @@ export function Conversation({ canAddDetails = true, working = false, isQueued =
                                     setLightboxMedia(media);
                                     setLightboxIndex(index);
                                 }}
-                            />
+                            />}
                             {entry === firstPerson && setupBand}
                             {renderReviewEvents(reviewsAfter.get(index) ?? [])}
                         </Fragment>

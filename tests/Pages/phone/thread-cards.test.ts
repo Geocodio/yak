@@ -115,10 +115,10 @@ test.describe('the cards and the composer on a phone', () => {
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
     });
 
-    test('keeps what was typed in a card when the screen turns, and shows the field above the keyboard', async ({ yak, page }) => {
+    test('keeps what was typed in a card when the screen grows to a desktop and back, with the card inline in the conversation below 1024 px', async ({ yak, page }) => {
         await yak.open('thread/phone/co-owner');
         const isInScroller = () => page.getByTestId('thread-conversation-scroller').evaluate((scroller) => scroller.contains(document.querySelector('[data-testid="card-co-owner"]')));
-        await page.setViewportSize({ width: 844, height: 390 });
+        await page.setViewportSize({ width: 1280, height: 800 });
         await page.getByTestId('co-owner-request-changes').click();
         await page.getByTestId('co-owner-feedback-text').fill('Please also cover the proration.');
         await expect.poll(async () => !(await isInScroller())).toBe(true);
@@ -127,7 +127,7 @@ test.describe('the cards and the composer on a phone', () => {
         await expect.poll(isInScroller).toBe(true);
         await expect(page.getByTestId('co-owner-feedback-text')).toHaveValue('Please also cover the proration.');
 
-        await page.setViewportSize({ width: 844, height: 390 });
+        await page.setViewportSize({ width: 1280, height: 800 });
         await expect.poll(async () => !(await isInScroller())).toBe(true);
         await expect(page.getByTestId('co-owner-feedback-text')).toHaveValue('Please also cover the proration.');
     });
@@ -136,9 +136,11 @@ test.describe('the cards and the composer on a phone', () => {
 test.describe('on the short phone', () => {
     test.use(shortPhone);
 
-    test('keeps the composer and Send on the screen with a stop card above them, and no scroll of the page', async ({ yak, page }) => {
+    test('keeps the composer, and Send once the field is tapped, on the screen with a stop card above them, and no scroll of the page', async ({ yak, page }) => {
         await yak.open('thread/phone/stopped');
         await expect(page.getByTestId('card-stop')).toBeVisible();
+        await page.getByTestId('thread-composer-input').click();
+        await expect(page.getByTestId('thread-send')).toBeVisible();
         for (const testId of ['thread-composer', 'thread-composer-input', 'thread-send']) {
             await expect.poll(() => isOnScreen(page.getByTestId(testId)), { message: testId }).toBe(true);
         }
@@ -188,6 +190,7 @@ test.describe('on the short phone', () => {
     test('keeps a queued message, the field and Send on rows of their own inside the composer', async ({ yak, page }) => {
         await yak.open('thread/phone/running');
         await expect(page.getByTestId('thread-queued-messages')).toBeVisible();
+        await page.getByTestId('thread-composer-input').click();
         await expect(page.getByTestId('thread-send')).toBeVisible();
         for (const testId of ['thread-composer-input', 'thread-send']) {
             const box = await boxOf(page.getByTestId(testId));
@@ -199,11 +202,12 @@ test.describe('on the short phone', () => {
 });
 
 test.describe('a wider screen', () => {
-    test('keeps the tab bar from 640 px up, and lays the 768 px page out with tabs and the bar', async ({ yak, page }) => {
+    test('lays the 768 px page out with tabs and the cards inline, and no tab bar', async ({ yak, page }) => {
         await page.setViewportSize({ width: 768, height: 1024 });
         await yak.open('thread/phone/stopped');
         await expect(page.getByTestId('thread-phone-tabs')).toBeVisible();
-        await expect(page.getByTestId('mobile-tab-bar')).toBeVisible();
+        await expect(page.getByTestId('mobile-tab-bar')).toBeHidden();
+        await expect.poll(() => page.getByTestId('thread-conversation-scroller').evaluate((scroller) => scroller.contains(document.querySelector('[data-testid="card-stop"]')))).toBe(true);
         await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     });
 

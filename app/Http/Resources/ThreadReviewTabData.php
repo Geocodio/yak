@@ -53,6 +53,8 @@ use Illuminate\Support\Str;
  *     reply: ?array{body: string, status: string},
  *     proof: ?string,
  *     rating: ?FindingRating,
+ *     request: ?array{kind: 'fix'|'revert'|'option', option: ?string, byName: string, canUndo: bool},
+ *     choice: ?array{label: string, reason: string, options: list<array{label: string, description: string}>},
  * }
  * @phpstan-type ReviewTabRound array{
  *     key: string,
@@ -96,8 +98,8 @@ final class ThreadReviewTabData
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
         $plan = ReviewAddressItem::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
-        $openTeammateItems = collect(app(ReviewAddressItems::class)->openItems($thread))->where('source', 'teammate')->groupBy(fn (array $item): string => $item['pr']['url']);
-        $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy('pull_request_url');
+        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
+        $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
         return array_map(fn (array $row): array => self::tab(
             $row,
@@ -107,7 +109,7 @@ final class ThreadReviewTabData
             $plan->get($row['pullRequest']['url'], new Collection)->keyBy('item_key'),
             $card,
             $openTeammateItems->get($row['pullRequest']['url'], new Collection),
-            $repositoryRows->get($row['pullRequest']['url']),
+            $repositoryRows->get($row['pullRequest']['url'] . '|' . $row['threadId']),
             $viewer,
             $ratings,
             $isAddressing,
@@ -224,6 +226,29 @@ final class ThreadReviewTabData
             'reply' => $planned?->reply_body === null ? null : ['body' => (string) $planned->reply_body, 'status' => (string) $planned->reply_status],
             'proof' => $facts['proof'],
             'rating' => $facts['rating'],
+            'request' => self::request($planned),
+            'choice' => $planned?->choice,
+        ];
+    }
+
+    /**
+     * What a person pressed on the item that Yak has not finished: it can be undone until a fix turn takes it up.
+     *
+     * @return array{kind: 'fix'|'revert'|'option', option: ?string, byName: string, canUndo: bool}|null
+     */
+    private static function request(?ReviewAddressItem $planned): ?array
+    {
+        if ($planned === null || $planned->request === null || ! in_array($planned->status, ReviewAddressItem::OPEN_STATUSES, true)) {
+            return null;
+        }
+
+        $isOption = str_starts_with($planned->request, 'option:');
+
+        return [
+            'kind' => $isOption ? 'option' : ($planned->request === 'revert' ? 'revert' : 'fix'),
+            'option' => $isOption ? substr($planned->request, 7) : null,
+            'byName' => (string) User::query()->whereKey($planned->requested_by_user_id)->value('name'),
+            'canUndo' => $planned->task_run_id === null && $planned->status === 'queued',
         ];
     }
 

@@ -14,6 +14,8 @@ class SendReviewAnswersRequest extends FormRequest
     {
         return [
             'version' => ['required', 'integer', 'min:1'],
+            'steps' => ['sometimes', 'array', 'max:12'],
+            'steps.*' => ['string', 'max:20'],
         ];
     }
 }

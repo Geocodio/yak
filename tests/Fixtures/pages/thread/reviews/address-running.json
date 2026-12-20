@@ -696,6 +696,24 @@
                         "tone": "fail",
                         "mustFix": 1,
                         "activity": null
+                    },
+                    "status": {
+                        "key": "needs_you",
+                        "tone": "you",
+                        "counts": {
+                            "done": 4,
+                            "total": 5,
+                            "questions": 2,
+                            "stuck": 0,
+                            "replies": 1,
+                            "toFix": 2,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": true
                     }
                 }
             ],
@@ -997,15 +1015,21 @@
                                     "label": "Team and date range",
                                     "example": "acme-usage-2026-11.csv",
                                     "description": "Each month gets its own file.",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Team only",
                                     "example": "acme-usage.csv",
                                     "description": "Monthly downloads still collide.",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": {
@@ -1038,15 +1062,21 @@
                                     "label": "No, keep it a download",
                                     "example": "",
                                     "description": "",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Yes, queue it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": {
@@ -1079,15 +1109,21 @@
                                     "label": "Keep it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": true
+                                    "recommended": true,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 },
                                 {
                                     "label": "Remove it",
                                     "example": "",
                                     "description": "",
-                                    "recommended": false
+                                    "recommended": false,
+                                    "attachments": [],
+                                    "previewHtml": null
                                 }
                             ],
+                            "context": [],
+                            "isSent": false,
                             "answer": null,
                             "draft": null,
                             "finding": null
@@ -1150,7 +1186,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:2",
@@ -1182,7 +1220,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:3",
@@ -1214,7 +1254,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:5",
@@ -1246,7 +1288,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "finding:4",
@@ -1278,7 +1322,9 @@
                                 "note": null,
                                 "github": null,
                                 "postsToGitHub": false
-                            }
+                            },
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "thread:1",
@@ -1307,7 +1353,9 @@
                                 "status": "ready"
                             },
                             "proof": null,
-                            "rating": null
+                            "rating": null,
+                            "request": null,
+                            "choice": null
                         },
                         {
                             "key": "thread:2",
@@ -1336,7 +1384,9 @@
                                 "status": "failed"
                             },
                             "proof": null,
-                            "rating": null
+                            "rating": null,
+                            "request": null,
+                            "choice": null
                         }
                     ],
                     "rounds": [
@@ -1378,6 +1428,24 @@
                         "state": "none",
                         "passed": 0,
                         "total": 0
+                    },
+                    "status": {
+                        "key": "needs_you",
+                        "tone": "you",
+                        "counts": {
+                            "done": 4,
+                            "total": 5,
+                            "questions": 2,
+                            "stuck": 0,
+                            "replies": 1,
+                            "toFix": 2,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": true
                     }
                 }
             ]
@@ -1392,7 +1460,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "e21fd0b8ca576299ed8b54008cffbe2b",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1423,7 +1491,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "24991e3f053d"
+                        "showKey": "40e4559d2c76"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1437,7 +1505,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "e820471530f5"
+                        "showKey": "ebf359e6aae6"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1451,7 +1519,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c718691e0537"
+                        "showKey": "eca459e0b0dc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }

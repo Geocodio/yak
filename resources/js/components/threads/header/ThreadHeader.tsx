@@ -1,12 +1,11 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { Ban, Copy, GitPullRequest, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
+import { Ban, Copy, Link2, MessageSquareCode, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, XCircle } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { StatusPill } from '@/components/threads/StatusPill';
-import { SourceLink } from '@/components/threads/header/SourceLink';
 import { threadStatus } from '@/threads/threadStatus';
 import { headerPill, type HeaderPillInput } from '@/threads/phoneHeader';
 import { useLiveProps } from '@/components/async/useLiveProps';
@@ -14,10 +13,8 @@ import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
 import { LinearTicketsButton } from '@/components/threads/header/LinearTicketsButton';
 import { PullRequestsButton } from '@/components/threads/header/PullRequestsButton';
 import { isPullRequestLive } from '@/lib/pullRequests';
-import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
-import { combineGlyphs } from '@/components/threads/reviews/reviewWords';
 import { shownRepository } from '@/threads/workspaceRepository';
-import { CHANNEL_SOURCES, ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
+import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { HEADER_ICON_BUTTON, ShareButton } from '@/components/threads/share/ShareButton';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
@@ -33,7 +30,8 @@ import { ThreadPresence } from '@/components/threads/people/ThreadPresence';
 import { ThreadDockToggles } from '@/threads/dock/ThreadDock';
 import { PublicRepoHeaderBadge } from '@/threads/PublicRepoHeaderBadge';
 import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
-import { HeldPullRequestButton, OpenPullRequestButton, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
+import { HeldPullRequestButton, OpenPullRequestButton, PullRequestPill, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
+import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
 import type { Panel, PanelProps } from '@/threads/panels';
 import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
@@ -79,8 +77,6 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
-const PULL_REQUEST_STATE_LABEL = { open: 'Open', merged: 'Merged', closed: 'Closed' } as const;
-const PULL_REQUEST_STATE_TEXT = { open: 'text-ok', merged: 'text-merged', closed: 'text-muted' } as const;
 
 /** The thread page header: title and state, the line under it, the views, the pull requests, and the overflow menu. */
 export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCount, isRailOpen, onSelectDock, onToggleRail, onOpenChanges, onMove, failedStepLabel = null, isQueued = false, ownRequest = null, takenOver = null, isLegacy = false, following = null, onFollow }: Props) {
@@ -93,8 +89,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const parent = breadcrumbParent(thread, stackParent);
     // The sub-threads still at work without a pull request of their own; some of them work on one that is listed already.
     const withoutPullRequest = board?.rows.filter((row) => row.pullRequest === null && !['done', 'closed', 'stopped'].includes(row.state)) ?? [];
-    const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url)?.glyph ?? null;
-    const familyReview = combineGlyphs(familyPullRequests.filter(isPullRequestLive).map((link) => reviewOf(link.url)));
+    const reviewOf = (url: string) => reviews?.pullRequests.find((review) => review.pullRequest.url === url) ?? null;
+    const familyReview = focusOf(viewsOf(reviews).filter((view) => familyPullRequests.some((link) => link.url === view.review.pullRequest.url && isPullRequestLive(link))))?.status ?? null;
     // A sub-thread shows its own pull request; the whole family stands on the main thread.
     const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
@@ -167,8 +163,6 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     };
     const pill = headerPill(pillInput);
     const isLongPill = (pill?.label.length ?? 0) > 12;
-    const hasChannelSource = CHANNEL_SOURCES.includes(request.source.key);
-    const phoneRepo = thread.repo === 'unknown' ? null : repositories.length > 1 ? `${repositories.length} repositories` : (shownRepository(thread) ?? 'No repository');
     useCommandPaletteActions(THREAD_GROUP, actions);
 
     const startRenaming = () => {
@@ -312,16 +306,14 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         )}
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
-                    <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted sm:hidden" data-testid="thread-header-phone-meta">
-                        {parent !== null ? (
-                            <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>
-                        ) : hasChannelSource ? (
-                            <span className="inline-flex min-w-0 truncate [&_span]:truncate" data-testid="thread-phone-source"><SourceLink source={request.source} starterName={request.starter.name} testId="thread-phone-source-link" /></span>
-                        ) : null}
-                        {phoneRepo !== null && <span className={cn('min-w-0 truncate', thread.hasRepository && repositories.length < 2 && 'font-mono text-[12px]')}>{phoneRepo}</span>}
-                        {isPublicRepo && <PublicRepoHeaderBadge />}
-                    </div>
-                    <div className="flex min-w-0 items-center gap-2.5 max-sm:hidden">
+                    {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent, and a public repo its badge. */}
+                    {(parent !== null || isPublicRepo) && (
+                        <div className="mt-0.5 flex min-w-0 items-center gap-3 overflow-hidden text-[12.5px] whitespace-nowrap text-muted lg:hidden" data-testid="thread-header-phone-meta">
+                            {parent !== null && <span className="min-w-0 truncate">{takenOver !== null && `${takenOver}. `}Part of <Link href={show.url(parent.id)} className="text-muted underline-offset-2 hover:underline">{parent.title}</Link></span>}
+                            {isPublicRepo && <PublicRepoHeaderBadge />}
+                        </div>
+                    )}
+                    <div className="flex min-w-0 items-center gap-2.5 max-lg:hidden">
                         <StatusPill status={pill} className={cn('mt-0.5 hidden max-w-full', isLongPill ? 'lg:@max-[70rem]:block' : 'lg:@max-[50rem]:block')} testId="thread-status-pill-below" />
                         <ThreadHeaderMeta isPublicRepo={isPublicRepo} thread={thread} diffTotals={diffTotals} request={request} parent={parent} takenOver={takenOver} repositories={repositories} isShort={isLongPill} onOpenChanges={onOpenChanges} />
                     </div>
@@ -340,12 +332,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     canDrive && ((thread.status === 'open' && pullRequest.state === 'open') || pullRequest.state === 'merged') ? (
                         <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
                     ) : (
-                        <a href={pullRequest.url} target="_blank" rel="noreferrer" className="inline-flex h-8 shrink-0 items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body hover:bg-panel-2" data-testid="thread-header-pr">
-                            <GitPullRequest size={13} aria-hidden />
-                            #{pullRequest.number}
-                            <span className={`inline-flex h-[18px] items-center rounded-pill bg-panel-2 px-2 text-[11.5px] ${PULL_REQUEST_STATE_TEXT[pullRequest.state]}`} data-testid="thread-header-pr-state">{PULL_REQUEST_STATE_LABEL[pullRequest.state]}</span>
-                            <ReviewGlyphChip glyph={reviewOf(pullRequest.url)} testId="thread-header-pr-review" />
-                        </a>
+                        <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
                     )
                 ) : isDesktop && isHeldForCoOwner ? (
                     <HeldPullRequestButton />

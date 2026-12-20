@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeParts, combineGlyphs, deepSummary, glyphLabel, initialsOfLogin, placeByTime, skipText, stoppedSentence } from './reviewWords.ts';
+import { codeParts, deepSummary, glyphLabel, initialsOfLogin, placeByTime, skipText, stoppedSentence } from './reviewWords.ts';
 
 
 test('says why a review stopped, and that Yak will not retry on the usage limit', () => {
@@ -48,12 +48,6 @@ test('places an event after the last entry at or before its time', () => {
     assert.equal(placeByTime(entries, timeOf, '2026-12-17T10:36:00Z'), 1);
     assert.equal(placeByTime(entries, timeOf, '2026-12-17T09:00:00Z'), -1);
     assert.equal(placeByTime(entries, timeOf, '2026-12-17T12:00:00Z'), 3);
-});
-
-test('combines the chips of several pull requests into one', () => {
-    assert.equal(combineGlyphs([null, undefined]), null);
-    assert.deepEqual(combineGlyphs([{ tone: 'ok', mustFix: 0, activity: null }, { tone: 'fail', mustFix: 2, activity: 'held' }, { tone: 'warn', mustFix: 1, activity: 'running' }]), { tone: 'fail', mustFix: 3, activity: 'running' });
-    assert.deepEqual(combineGlyphs([{ tone: null, mustFix: 0, activity: 'limit' }]), { tone: null, mustFix: 0, activity: 'limit' });
 });
 
 test('says what a finished deep review added and withdrew', () => {

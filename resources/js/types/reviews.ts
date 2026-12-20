@@ -1,4 +1,6 @@
 import type { ActionRun } from '@/types/async';
+import type { ReviewStatus } from '@/threads/reviewStatus';
+import type { QuestionAttachmentData } from '@/types/tasks';
 
 /** What the thread page knows of the reviews of its pull requests. Mirrors the array shapes of `ThreadReviewsData`. */
 export type ReviewTone = 'fail' | 'warn' | 'ok';
@@ -51,6 +53,8 @@ export type PullRequestReview = {
     /** The latest "Resume" run: pending, failed, or done a moment ago. */
     resumeDeep: ActionRun | null;
     glyph: ReviewGlyph | null;
+    /** Where the review stands, decided by the server: the header, the bar, the tab and the GitHub check word it the same. */
+    status: ReviewStatus;
 };
 
 /** The signed-in person's rating of one finding. `postsToGitHub` is false when a rating can only be saved in Yak. */
@@ -131,6 +135,10 @@ export type ReviewTabItem = {
     reply: { body: string; status: string } | null;
     proof: 'reproduced' | 'traced' | null;
     rating: FindingRating | null;
+    /** What a person pressed and no turn has finished yet; `option` names the other option they want. */
+    request: { kind: 'fix' | 'revert' | 'option'; option: string | null; byName: string; canUndo: boolean } | null;
+    /** What Yak decided by itself on this item, why, and what else it could have done. */
+    choice: { label: string; reason: string; options: { label: string; description: string }[] } | null;
 };
 
 /** A review round or a deep review. Mirrors `ReviewTabRound`. */
@@ -160,6 +168,7 @@ export type ReviewTab = {
     rounds: ReviewTabRound[];
     commits: ReviewTabCommit[];
     checks: { state: 'passed' | 'failed' | 'running' | 'none'; passed: number; total: number };
+    status: ReviewStatus;
 };
 
 /** A finding a review question is about. Mirrors `AddressFinding` in `ThreadReviewAddressData`. */
@@ -192,7 +201,11 @@ export type AddressStep = {
     removedReason: string | null;
     multiSelect: boolean;
     /** `description` says what would happen; `example` is a short concrete result, or empty. */
-    options: { label: string; example: string; description: string; recommended: boolean }[];
+    options: { label: string; example: string; description: string; recommended: boolean; attachments: QuestionAttachmentData[]; previewHtml: string | null }[];
+    /** Shared files at the end of the question, as the thread's own questions show them. */
+    context: QuestionAttachmentData[];
+    /** Sent into the thread: locked, it takes no answer and no second send. */
+    isSent: boolean;
     /** `other` is the note the person wrote under the options. */
     answer: { choices: string[]; other: string | null; byName: string; at: string } | null;
     /** The viewer's own pick and note that are not saved as the answer yet; they survive a reload and a failed send. */

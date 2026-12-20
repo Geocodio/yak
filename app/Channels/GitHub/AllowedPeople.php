@@ -15,8 +15,13 @@ class AllowedPeople
 {
     public function __construct(private readonly AppService $github) {}
 
-    /** @param array<string, mixed> $user the webhook payload `user` object, with the numeric `id` */
-    public function permits(string $repoFullName, array $user): bool
+    /**
+     * The answer that needs no GitHub call: a Bot or an unusable payload is a no, a linked Yak user or a cached verdict
+     * is what it was, and null means nobody asked yet.
+     *
+     * @param  array<string, mixed>  $user  the webhook payload `user` object, with the numeric `id`
+     */
+    public function knownToPermit(string $repoFullName, array $user): ?bool
     {
         $login = (string) ($user['login'] ?? '');
         $userId = (int) ($user['id'] ?? 0);
@@ -29,16 +34,26 @@ class AllowedPeople
             return true;
         }
 
+        $cached = Cache::get("allowed-people:{$repoFullName}:{$userId}");
+
+        return is_bool($cached) ? $cached : null;
+    }
+
+    /** @param array<string, mixed> $user the webhook payload `user` object, with the numeric `id` */
+    public function permits(string $repoFullName, array $user): bool
+    {
+        $known = $this->knownToPermit($repoFullName, $user);
+
+        if ($known !== null) {
+            return $known;
+        }
+
+        $login = (string) $user['login'];
+        $userId = (int) $user['id'];
         $installationId = (int) config('yak.channels.github.installation_id');
 
         if ($installationId <= 0) {
             return false;
-        }
-
-        $key = "allowed-people:{$repoFullName}:{$userId}";
-        $cached = Cache::get($key);
-        if (is_bool($cached)) {
-            return $cached;
         }
 
         try {
@@ -51,7 +66,7 @@ class AllowedPeople
             return false;
         }
 
-        Cache::put($key, $verdict, now()->addMinutes(5));
+        Cache::put("allowed-people:{$repoFullName}:{$userId}", $verdict, now()->addMinutes(5));
 
         return $verdict;
     }

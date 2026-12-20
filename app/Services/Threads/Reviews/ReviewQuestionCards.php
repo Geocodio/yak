@@ -4,23 +4,34 @@ namespace App\Services\Threads\Reviews;
 
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
+use App\Enums\RepositoryRole;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadQuestionData;
+use App\Models\Artifact;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadPageRevision;
+use App\Support\QuestionAttachments;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Throwable;
 
 /**
  * The review question card of a thread. Unlike Claude's own question card it is kept on the server and does not pause
- * the turn: Yak asks, goes on fixing the clear items, and the answers arrive as a message into the running turn, or
- * start the next one. Anyone who can drive the thread may answer.
+ * the turn: Yak asks, goes on fixing the clear items, and a sent answer is stored. The next fix turn of the review loop
+ * carries every answer not delivered yet; an address turn a person started, and a thread that holds no pull request,
+ * get it as a message. Anyone who can drive the thread may answer.
  *
  * @phpstan-import-type ReviewQuestionStep from ReviewQuestionCard
+ * @phpstan-import-type ReviewQuestionFile from ReviewQuestionCard
+ * @phpstan-import-type ReviewQuestionDraft from ReviewQuestionCard
  */
 class ReviewQuestionCards
 {
@@ -35,17 +46,20 @@ class ReviewQuestionCards
      * Puts the steps on the thread's card: a new card, or new steps on the open one.
      *
      * @param  array<int, mixed>  $steps  as Claude wrote them
+     * @param  list<string>  $missing  filled with the names of referenced files that are not shared
      * @return list<string> the ids of the new steps
      *
      * @throws ThreadActionRefused
      */
-    public function ask(Thread $thread, ?TaskRun $run, array $steps): array
+    public function ask(Thread $thread, ?TaskRun $run, array $steps, array &$missing = []): array
     {
         if ($steps === []) {
             throw self::refused('Give at least one step.');
         }
 
-        return DB::transaction(function () use ($thread, $run, $steps): array {
+        $files = $this->sharedFiles($thread, $run, $steps);
+
+        $added = DB::transaction(function () use ($thread, $run, $steps, $files, &$missing): array {
             $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->where('state', 'open')->lockForUpdate()->latest('id')->first();
             $isNew = $card === null;
             $card ??= new ReviewQuestionCard(['thread_id' => $thread->id, 'task_run_id' => $run?->id, 'version' => 0, 'steps' => [], 'state' => 'open']);
@@ -59,7 +73,7 @@ class ReviewQuestionCards
             $added = [];
 
             foreach ($steps as $input) {
-                $step = $this->step(is_array($input) ? $input : [], 's' . (count($existing) + 1), $version);
+                $step = $this->step(is_array($input) ? $input : [], 's' . (count($existing) + 1), $version, $files, $missing);
                 $existing[] = $step;
                 $added[] = $step['id'];
             }
@@ -69,6 +83,43 @@ class ReviewQuestionCards
 
             return $added;
         });
+
+        $missing = array_values(array_unique($missing));
+
+        return $added;
+    }
+
+    /**
+     * Pulls the files the steps reference from the sandbox, then looks them up by name. A failed pull only leaves
+     * the files out; they are named in the tool's answer.
+     *
+     * @param  array<int, mixed>  $steps
+     * @return Collection<string, Artifact>
+     */
+    private function sharedFiles(Thread $thread, ?TaskRun $run, array $steps): Collection
+    {
+        $names = [];
+
+        foreach ($steps as $step) {
+            foreach ([(string) ($step['question'] ?? ''), ...array_map(fn (mixed $option): string => is_array($option) ? (string) ($option['preview'] ?? '') : '', (array) ($step['options'] ?? []))] as $markdown) {
+                array_push($names, ...array_column(QuestionAttachments::references($markdown), 'name'));
+            }
+        }
+
+        $names = array_values(array_unique($names));
+        $task = $thread->pullRequestTask();
+
+        if ($names === [] || $task === null) {
+            return collect();
+        }
+
+        try {
+            app(ThreadArtifacts::class)->collectShared($thread, $names, $run);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return ThreadQuestionData::sharedFiles($task, $names);
     }
 
     /**
@@ -127,6 +178,10 @@ class ReviewQuestionCards
                     throw self::refused("That question is no longer asked: {$step['removedReason']}");
                 }
 
+                if (($step['sentAt'] ?? null) !== null) {
+                    throw self::refused('That question was already sent.');
+                }
+
                 [$choices, $other] = $this->given($step, $answers[$step['id']]);
                 unset($drafts[(string) $person->id][$step['id']]);
 
@@ -160,7 +215,7 @@ class ReviewQuestionCards
             $card = ReviewQuestionCard::query()->lockForUpdate()->findOrFail($card->id);
             $step = collect($card->steps)->firstWhere('id', $stepId);
 
-            if ($card->state !== 'open' || $step === null) {
+            if ($card->state !== 'open' || $step === null || ($step['sentAt'] ?? null) !== null) {
                 throw self::refused('These questions were already answered.');
             }
 
@@ -189,15 +244,20 @@ class ReviewQuestionCards
     }
 
     /**
-     * Sends the person's draft as the card's answers into the thread: into the running turn, or as the start of the next one. The person must have
-     * seen the card's current version, so a step Yak added a moment ago is never sent unseen.
+     * Sends the person's draft of the named steps (every answered step when null) into the thread: into the running
+     * turn, or as the start of the next one. Steps without an answer stay open and are not mentioned. A sent step is
+     * locked. The card is `sent` when no step is left. The person must have seen the card's current version, so a step
+     * Yak added a moment ago is never sent unseen.
+     *
+     * @param  list<string>|null  $stepIds
      *
      * @throws ThreadActionRefused
      */
-    public function send(Thread $thread, ReviewQuestionCard $card, User $person, int $seenVersion): void
+    public function send(Thread $thread, ReviewQuestionCard $card, User $person, int $seenVersion, ?array $stepIds = null): void
     {
         $before = [];
-        $card = DB::transaction(function () use ($card, $seenVersion, $person, &$before): ReviewQuestionCard {
+        $sentIds = [];
+        $card = DB::transaction(function () use ($card, $seenVersion, $person, $stepIds, &$before, &$sentIds): ReviewQuestionCard {
             $card = ReviewQuestionCard::query()->lockForUpdate()->findOrFail($card->id);
 
             if ($card->state !== 'open') {
@@ -208,37 +268,201 @@ class ReviewQuestionCards
                 throw self::refused('Yak changed the questions. Look at the new ones, then send.');
             }
 
-            $mine = array_intersect_key($card->drafts[(string) $person->id] ?? [], array_column(array_filter($card->steps, fn (array $step): bool => $step['removedReason'] === null), null, 'id'));
-            $before = ['steps' => $card->steps, 'drafts' => $card->drafts ?? []];
-            $card = $this->answer($card, $person, $mine);
-            $card->forceFill(['state' => 'sent', 'sent_at' => now(), 'sent_by_user_id' => $person->id])->save();
+            $unsent = array_column(array_filter($card->steps, fn (array $step): bool => $step['removedReason'] === null && ($step['sentAt'] ?? null) === null), null, 'id');
+            $named = $stepIds === null ? $unsent : array_intersect_key($unsent, array_flip($stepIds));
+            $before = $card->drafts[(string) $person->id] ?? [];
+            $card = $this->answer($card, $person, array_intersect_key($before, $named));
+            $sentIds = array_column(array_filter($card->steps, fn (array $step): bool => isset($named[$step['id']]) && $step['answer'] !== null), 'id');
+
+            if ($sentIds === []) {
+                throw self::refused($unsent === [] ? 'These answers were already sent.' : 'Pick an answer first.');
+            }
+
+            $steps = $card->steps;
+
+            foreach ($steps as $index => $step) {
+                if (in_array($step['id'], $sentIds, true)) {
+                    $steps[$index]['sentAt'] = now()->toIso8601String();
+                }
+            }
+
+            $isDone = array_diff(array_keys($unsent), $sentIds) === [];
+            $card->forceFill(['steps' => $steps, ...($isDone ? ['state' => 'sent', 'sent_at' => now(), 'sent_by_user_id' => $person->id] : [])])->save();
 
             return $card;
         });
 
-        $steps = $card->currentSteps();
-        $round = [
-            'questions' => array_map(fn (array $step): array => ['id' => $step['id'], 'header' => $this->label($step), 'question' => $step['question'], 'options' => $step['options']], $steps),
-            'answers' => array_column(array_map(fn (array $step): array => ['id' => $step['id'], 'choices' => $step['answer']['choices'] ?? [], 'other' => $step['answer']['other'] ?? null], $steps), null, 'id'),
-        ];
+        // A fix turn runs with Yak's own GitHub rights, so an answer in a person's own words never joins it: it goes as
+        // that person's message, like the answer an address turn of a person waits for and one in a thread without a
+        // pull request. A picked option is stored, and the next fix turn delivers it.
+        $hasOwnWords = collect($card->steps)->contains(fn (array $step): bool => in_array($step['id'], $sentIds, true) && filled($step['answer']['other'] ?? null));
 
-        try {
-            app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput(
-                $this->textForClaude($steps),
-                null,
-                null,
-                null,
-                MessageDelivery::Steer,
-                null,
-                answeredQuestions: ThreadBuilder::answeredQuestions($round),
-            ));
-        } catch (ThreadActionRefused $refusal) {
-            $card->forceFill([...$before, 'state' => 'open', 'sent_at' => null, 'sent_by_user_id' => null])->save();
+        if ($hasOwnWords || $this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
+            try {
+                $this->deliverAsMessage($thread, $person, $card, $sentIds);
+            } catch (Throwable $exception) {
+                $this->unsend($card, $person, $sentIds, $before);
 
-            throw $refusal;
+                throw $exception;
+            }
+        } else {
+            // An answer lifts the stop of its own pull request only; a question that names none counts for all.
+            $numbers = array_column(array_filter($card->steps, fn (array $step): bool => in_array($step['id'], $sentIds, true)), 'pr');
+
+            foreach ($this->openPullRequestUrls($thread, in_array(null, $numbers, true) ? null : $numbers) as $url) {
+                app(ReviewLoop::class)->personActed($url);
+            }
         }
 
         ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * The sent answers no fix turn has taken yet, as the text of the turn's prompt and as the card the conversation
+     * shows, with where to mark them delivered once the turn has started. Null when there are none. An answer in a
+     * person's own words is never among them.
+     *
+     * @return array{text: string, answeredQuestions: array<string, mixed>, delivered: array<int, list<string>>}|null
+     */
+    public function undelivered(Thread $thread, ?int $pullRequestNumber = null): ?array
+    {
+        $steps = [];
+        $delivered = [];
+
+        foreach ($this->sentCards($thread) as $card) {
+            foreach ($card->currentSteps() as $step) {
+                if (($step['sentAt'] ?? null) !== null && ($step['deliveredAt'] ?? null) === null && blank($step['answer']['other'] ?? null) && ($pullRequestNumber === null || $step['pr'] === null || $step['pr'] === $pullRequestNumber)) {
+                    $steps[] = $step;
+                    $delivered[$card->id][] = $step['id'];
+                }
+            }
+        }
+
+        return $steps === [] ? null : ['text' => $this->textForClaude($steps, $this->stillOpen($thread)), 'answeredQuestions' => $this->answeredCard($steps), 'delivered' => $delivered];
+    }
+
+    public function hasUndelivered(Thread $thread, int $pullRequestNumber): bool
+    {
+        return $this->undelivered($thread, $pullRequestNumber) !== null;
+    }
+
+    /**
+     * Marks answers delivered once the turn that carries them has started, so a failed start loses nothing.
+     *
+     * @param  array<int, list<string>>  $delivered  step ids by card id
+     */
+    public function markDelivered(Thread $thread, array $delivered): void
+    {
+        DB::transaction(function () use ($delivered): void {
+            foreach (ReviewQuestionCard::query()->whereIn('id', array_keys($delivered))->lockForUpdate()->get() as $card) {
+                $steps = $card->steps;
+
+                foreach ($steps as $index => $step) {
+                    if (in_array($step['id'], $delivered[$card->id], true)) {
+                        $steps[$index]['deliveredAt'] = now()->toIso8601String();
+                    }
+                }
+
+                $card->forceFill(['steps' => $steps])->save();
+            }
+        });
+    }
+
+    /**
+     * @return Collection<int, ReviewQuestionCard>
+     */
+    private function sentCards(Thread $thread): Collection
+    {
+        return ReviewQuestionCard::query()->where('thread_id', $thread->id)->whereIn('state', ['open', 'sent'])->orderBy('id')->get();
+    }
+
+    private function stillOpen(Thread $thread): int
+    {
+        $card = $this->open($thread);
+
+        return $card === null ? 0 : count(array_filter($card->currentSteps(), fn (array $step): bool => ($step['sentAt'] ?? null) === null));
+    }
+
+    /**
+     * @param  list<ReviewQuestionStep>  $steps
+     * @return array<string, mixed>
+     */
+    private function answeredCard(array $steps): array
+    {
+        return ThreadBuilder::answeredQuestions([
+            'questions' => array_map(fn (array $step): array => ['id' => $step['id'], 'header' => $this->label($step), 'question' => $step['question'], 'options' => $step['options']], $steps),
+            'answers' => array_column(array_map(fn (array $step): array => ['id' => $step['id'], 'choices' => $step['answer']['choices'] ?? [], 'other' => $step['answer']['other'] ?? null], $steps), null, 'id'),
+        ]);
+    }
+
+    /**
+     * Whether the running turn is an address turn a person started: its agent waits for the answers.
+     */
+    private function isWaitedFor(Thread $thread): bool
+    {
+        $run = app(ReviewAddressFlow::class)->runningAddressTurn($thread);
+
+        return $run !== null && ! ReviewLoop::isFixTurn($run);
+    }
+
+    /**
+     * @param  list<int>|null  $numbers  only these pull requests, or all of them
+     * @return list<string>
+     */
+    private function openPullRequestUrls(Thread $thread, ?array $numbers = null): array
+    {
+        return array_values(array_map(strval(...), ThreadRepository::query()->where('thread_id', $thread->id)->whereNotNull('pull_request_url')
+            ->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
+            ->when($numbers !== null, fn ($rows) => $rows->whereIn('pull_request_number', $numbers ?? []))->pluck('pull_request_url')->all()));
+    }
+
+    /**
+     * @param  list<string>  $sentIds
+     *
+     * @throws ThreadActionRefused
+     */
+    private function deliverAsMessage(Thread $thread, User $person, ReviewQuestionCard $card, array $sentIds): void
+    {
+        $sent = array_values(array_filter($card->currentSteps(), fn (array $step): bool => in_array($step['id'], $sentIds, true)));
+        $open = count(array_filter($card->currentSteps(), fn (array $step): bool => ($step['sentAt'] ?? null) === null));
+
+        app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput(
+            $this->textForClaude($sent, $open),
+            null,
+            null,
+            null,
+            MessageDelivery::Steer,
+            null,
+            answeredQuestions: $this->answeredCard($sent),
+        ));
+
+        $this->markDelivered($thread, [$card->id => $sentIds]);
+    }
+
+    /**
+     * Puts steps back to unsent with the person's draft, touching no other step, so a send of another person that ran
+     * meanwhile stays.
+     *
+     * @param  list<string>  $stepIds
+     * @param  array<string, ReviewQuestionDraft>  $drafts  the person's drafts before the send
+     */
+    private function unsend(ReviewQuestionCard $card, User $person, array $stepIds, array $drafts): void
+    {
+        DB::transaction(function () use ($card, $person, $stepIds, $drafts): void {
+            $card = ReviewQuestionCard::query()->lockForUpdate()->findOrFail($card->id);
+            $steps = $card->steps;
+
+            foreach ($steps as $index => $step) {
+                if (in_array($step['id'], $stepIds, true)) {
+                    $steps[$index]['answer'] = null;
+                    $steps[$index]['sentAt'] = null;
+                }
+            }
+
+            $all = $card->drafts ?? [];
+            $all[(string) $person->id] = [...($all[(string) $person->id] ?? []), ...array_intersect_key($drafts, array_flip($stepIds))];
+            $card->forceFill(['steps' => $steps, 'drafts' => $all, 'state' => 'open', 'sent_at' => null, 'sent_by_user_id' => null])->save();
+        });
     }
 
     /**
@@ -252,15 +476,16 @@ class ReviewQuestionCards
     }
 
     /**
-     * @param  list<ReviewQuestionStep>  $steps
+     * @param  list<ReviewQuestionStep>  $steps  the answered steps being sent
+     * @param  int  $stillOpen  how many steps wait for an answer
      */
-    public function textForClaude(array $steps): string
+    public function textForClaude(array $steps, int $stillOpen = 0): string
     {
-        $lines = ['Answers to your review questions. Act on them now; the card is closed.'];
+        $lines = ['Answers to your review questions. Act on them now.' . ($stillOpen === 0 ? '' : " {$stillOpen} more " . ($stillOpen === 1 ? 'question stays' : 'questions stay') . ' open; their answers arrive later. Leave those items as they are.')];
 
         foreach ($steps as $step) {
             $answer = $step['answer'];
-            $chosen = $answer === null ? 'no answer: decide yourself, or leave the item open and say so' : implode('; ', array_filter([
+            $chosen = $answer === null ? '' : implode('; ', array_filter([
                 $answer['choices'] === [] ? null : implode(', ', $answer['choices']),
                 $answer['other'] === null ? null : ($answer['choices'] === [] ? "no option picked, they wrote: \"{$answer['other']}\"" : "and they added: \"{$answer['other']}\""),
             ]));
@@ -296,7 +521,7 @@ class ReviewQuestionCards
             $removed = 0;
 
             foreach ($steps as $index => $step) {
-                $reason = $step['removedReason'] === null ? $reasonFor($step) : null;
+                $reason = $step['removedReason'] === null && ($step['sentAt'] ?? null) === null ? $reasonFor($step) : null;
 
                 if ($reason !== null) {
                     $steps[$index]['removedReason'] = $reason;
@@ -315,26 +540,34 @@ class ReviewQuestionCards
 
     /**
      * @param  array<string, mixed>  $input
+     * @param  Collection<string, Artifact>  $files
+     * @param  list<string>  $missing
      * @return ReviewQuestionStep
      *
      * @throws ThreadActionRefused
      */
-    private function step(array $input, string $id, int $version): array
+    private function step(array $input, string $id, int $version, Collection $files, array &$missing): array
     {
         $header = trim((string) ($input['header'] ?? ''));
-        $question = trim((string) ($input['question'] ?? ''));
+        $questionText = (string) ($input['question'] ?? '');
+        $attachments = $this->attachments($questionText, $files, $missing);
+        $question = QuestionAttachments::strip($questionText);
         $options = array_values(array_filter((array) ($input['options'] ?? []), is_array(...)));
 
         if ($header === '' || $question === '' || count($options) < 2 || count($options) > 4) {
             throw self::refused('Each step needs a header, a question and 2 to 4 options.');
         }
 
-        $options = array_map(fn (array $option): array => [
-            'label' => Str::limit(trim((string) ($option['label'] ?? '')), 80, ''),
-            'example' => Str::limit(trim((string) ($option['example'] ?? '')), 120),
-            'description' => Str::limit(trim((string) ($option['description'] ?? '')), 300),
-            'recommended' => ($option['recommended'] ?? false) === true,
-        ], $options);
+        $options = array_map(function (array $option) use ($files, &$missing): array {
+            return [
+                'label' => Str::limit(trim((string) ($option['label'] ?? '')), 80, ''),
+                'example' => Str::limit(trim((string) ($option['example'] ?? '')), 120),
+                'description' => Str::limit(trim((string) ($option['description'] ?? '')), 300),
+                'recommended' => ($option['recommended'] ?? false) === true,
+                'preview' => ($preview = Str::limit(QuestionAttachments::strip((string) ($option['preview'] ?? '')), 600)) === '' ? null : $preview,
+                'attachments' => $this->attachments((string) ($option['preview'] ?? ''), $files, $missing),
+            ];
+        }, $options);
 
         if (in_array('', array_column($options, 'label'), true) || count(array_unique(array_column($options, 'label'))) !== count($options)) {
             throw self::refused('Every option needs its own label.');
@@ -359,10 +592,38 @@ class ReviewQuestionCards
             'itemKey' => $item === '' ? null : $item,
             'multiSelect' => ($input['multi_select'] ?? false) === true,
             'options' => $options,
+            'attachments' => $attachments,
             'addedInVersion' => $version,
             'removedReason' => null,
             'answer' => null,
         ];
+    }
+
+    /**
+     * The shared files a text references, by the artifact they are now, so a later file of the same name changes
+     * nothing. A reference to a file that is not shared is added to `$missing`.
+     *
+     * @param  Collection<string, Artifact>  $files
+     * @param  list<string>  $missing
+     * @return list<ReviewQuestionFile>
+     */
+    private function attachments(string $markdown, Collection $files, array &$missing): array
+    {
+        $attachments = [];
+
+        foreach (QuestionAttachments::references($markdown) as $reference) {
+            $file = $files->get($reference['name']);
+
+            if ($file === null) {
+                $missing[] = $reference['name'];
+
+                continue;
+            }
+
+            $attachments[] = ['artifactId' => (string) $file->public_id, 'caption' => $reference['alt'] !== '' ? $reference['alt'] : $file->filename];
+        }
+
+        return $attachments;
     }
 
     private static function refused(string $sentence): ThreadActionRefused

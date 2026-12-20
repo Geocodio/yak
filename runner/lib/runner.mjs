@@ -1,6 +1,7 @@
 // Yak SDK runner: JSON lines on stdin, one JSON line per SDK message on stdout.
 // stdin:  {type:'start',...} first, then user | interrupt | stop_agent | set_model | set_effort | end | tool_result | answer_question | decline_question.
 // stdout: every SDK message unchanged, plus {type:'runner', event} lifecycle lines (and context_usage after each turn and compaction).
+import path from 'node:path';
 import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
@@ -12,6 +13,7 @@ import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
+import { createSharedFilesWatch, SHARED_FILES_POLL_MS } from './shared-files-watch.mjs';
 
 const SWEEP_DELAY_MS = 60_000;
 const KILL_GRACE_MS = 5_000;
@@ -80,9 +82,29 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('memory_pressure', { uuid, usedBytes, limitBytes, top: top.map(({ command, count, rssBytes }) => ({ command, count, rssBytes })) });
     } catch { /* the watchdog must never disturb the message loop */ }
   }
-  const startMemoryWatch = () => { if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS); };
+
+  // Names the files Claude saved for the person, however it wrote them, so Yak collects only real changes.
+  let sharedFilesTimer = null;
+  let changedSharedFiles = () => [];
+
+  function checkSharedFiles() {
+    try {
+      const names = changedSharedFiles();
+      if (names.length > 0) runnerLine('shared_files_changed', { names });
+    } catch { /* the watch must never disturb the message loop */ }
+  }
+  const startWatches = () => {
+    if (memoryTimer === null) memoryTimer = setPoller(checkMemory, MEMORY_POLL_MS);
+    if (sharedFilesTimer === null) sharedFilesTimer = setPoller(checkSharedFiles, SHARED_FILES_POLL_MS);
+  };
   // A result can come mid-reply, so only idle ends the pressure episode; otherwise a restarted watch warns again.
   const stopMemoryWatch = () => { if (memoryTimer !== null) clearPoller(memoryTimer); memoryTimer = null; };
+  // Only idle ends the shared files watch: a background command can still write a file after the reply's result.
+  const stopWatches = () => {
+    stopMemoryWatch();
+    if (sharedFilesTimer !== null) clearPoller(sharedFilesTimer);
+    sharedFilesTimer = null;
+  };
 
   const cancelSweep = () => { if (sweepTimer) clearTimer(sweepTimer); sweepTimer = null; };
 
@@ -120,12 +142,12 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       return;
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
-    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopMemoryWatch(); memoryWarned = false; return; }
+    if (message.type === 'system' && message.subtype === 'session_state_changed' && message.state === 'idle') { cancelSweep(); sweepOwed = false; turnStartedAtMs = null; stopWatches(); memoryWarned = false; return; }
     if (message.type === 'result') { cancelSweep(); sweepOwed = false; stopMemoryWatch(); return; }
     // Subagent messages carry parent_tool_use_id and agent_id; only the main agent's answer ends the turn.
     if (message.type !== 'assistant' || message.parent_tool_use_id || message.agent_id) return;
     // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.
-    startMemoryWatch();
+    startWatches();
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
     if (turnStartedAtMs === null && blocks.some((block) => block?.type === 'tool_use')) turnStartedAtMs = now();
     cancelSweep();
@@ -157,6 +179,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('output_style_failed', { error: describe(error) });
       start = { ...start, outputStyle: null };
     }
+    if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
@@ -173,7 +196,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       if (!sawResult) throw error;
       runnerLine('exit_after_result', { error: describe(error) });
     }
-    stopMemoryWatch();
+    stopWatches();
     runnerLine('done');
   }
 
@@ -224,7 +247,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       turnStartedAtMs = null;
       cancelSweep();
       sweepOwed = false;
-      startMemoryWatch();
+      startWatches();
       queue.push({
         type: 'user',
         message: { role: 'user', content: command.text },
@@ -277,7 +300,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   return {
     shutdown() {
       cancelSweep();
-      stopMemoryWatch();
+      stopWatches();
       if (killTimer) clearTimer(killTimer);
       ended = true;
       yak.rejectAll('The runner shut down before Yak answered');

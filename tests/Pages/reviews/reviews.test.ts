@@ -7,25 +7,24 @@ test.describe('the Reviews group of the Overview', () => {
         await yak.open('thread/reviews/deep-running');
         const line = page.getByTestId('review-line-214');
 
-        await expect(line).toContainText('#214 · Deep review running');
+        await expect(line).toContainText('#214 · Reviewing');
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
-        for (const glyph of [page.getByTestId('thread-header-pr-review'), page.getByTestId('thread-review-glyph-thread01')]) {
-            await expect(glyph).toHaveAttribute('data-activity', 'running');
-        }
+        await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Reviewing');
+        await expect(page.getByTestId('thread-review-glyph-thread01')).toHaveAttribute('data-activity', 'running');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();
-        await expect(page.getByTestId('review-timeline-deep1')).toHaveAttribute('data-dot', 'run');
+        await expect(page.getByTestId('review-status-title')).toHaveText('Reviewing');
     });
 
     test('shows one line for each of several pull requests', async ({ yak, page }) => {
         await yak.open('thread/reviews/several');
 
         await expect(page.getByTestId('overview-reviews').getByRole('listitem')).toHaveCount(3);
-        await expect(page.getByTestId('review-line-41')).toContainText('Not reviewed yet');
+        await expect(page.getByTestId('review-line-41')).toContainText('Not reviewed');
         await expect(page.getByTestId('review-line-77')).toContainText('Reviewing');
-        await expect(page.getByTestId('review-line-77')).toHaveAttribute('data-tone', 'info');
+        await expect(page.getByTestId('review-line-77')).toHaveAttribute('data-tone', 'work');
     });
 
     test('shows skeleton rows until the reviews arrive, and says reviews start once a pull request opens', async ({ yak, page }) => {
@@ -42,34 +41,9 @@ test.describe('the Reviews group of the Overview', () => {
     });
 });
 
-test('the bar keeps Retry locked until the usage limit resets, and the conversation says why the review stopped', async ({ yak, page }) => {
-    await yak.open('thread/reviews/failed-usage-limit', (props) => {
-        props.reviews.pullRequests[0].canRequestReview = true;
-    });
-    const primary = page.getByTestId('review-bar-primary');
-
-    await expect(page.getByTestId('review-bar-status')).toContainText('Review stopped at the usage limit.');
-    await expect(primary).toBeDisabled();
-    await expect(primary).toHaveText('Retry at 11:30 AM');
+test('the conversation says why a review stopped', async ({ yak, page }) => {
+    await yak.open('thread/reviews/failed-usage-limit');
     await expect(page.getByTestId('review-stopped-line')).toContainText("Yak's review of #214 stopped");
-
-    await page.clock.fastForward('02:05:00');
-    await expect(primary).toHaveText('Retry review');
-    yak.answer('POST', '/threads/thread01/request-review', { status: 302, headers: { location: '/threads/thread01' } });
-    await primary.click();
-    await yak.waitForSent('POST', '/threads/thread01/request-review');
-});
-
-test('a quick review applies the ticked fixes from the bar', async ({ yak, page }) => {
-    await yak.open('thread/reviews/address-quick');
-
-    await expect(page.getByTestId('review-bar-primary')).toHaveText('Apply 3 fixes');
-    await page.getByTestId('review-bar-tick-finding:3').getByRole('checkbox').uncheck();
-    await page.getByTestId('review-bar-primary').click();
-
-    const sent = await yak.waitForSent('POST', '/threads/thread01/reviews/214/apply');
-    expect([...sent.body.findings].sort()).toEqual([1, 2]);
-    expect(sent.body.repo).toBe('acme/app');
 });
 
 test.describe('the review history in the conversation', () => {
@@ -85,18 +59,6 @@ test.describe('the review history in the conversation', () => {
         await page.getByTestId('review-round-item-finding:1').click();
         await page.getByTestId('finding-rating-up-1').click();
         expect((await yak.waitForSent('POST', '/review-findings/1/rating')).body).toMatchObject({ value: 'up' });
-    });
-
-    test('stamps a review with nothing to fix LGTM, with the mascot on the corner of the card', async ({ yak, page }) => {
-        await yak.open('thread/reviews/result-card', (props) => {
-            Object.assign(props.reviews.events[0], { verdict: 'Looks good', verdictTone: 'ok', totalFindings: 0, findings: [] });
-        });
-        const clean = page.getByTestId('review-result-card').getByTestId('review-result-clean');
-
-        await expect(clean.getByTestId('review-result-verdict')).toHaveText('· Looks good');
-        await expect(clean).toContainText('Nothing to fix · fast review · a41c9e2');
-        await expect(clean.getByTestId('review-lgtm-stamp')).toHaveText(/Yak.*LGTM/);
-        await expect(clean.locator('img[src="/mascot-lgtm.webp"]')).toBeVisible();
     });
 });
 

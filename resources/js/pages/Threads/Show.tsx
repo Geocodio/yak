@@ -242,9 +242,17 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     // Below the width that leaves room, the rail floats over an open view instead of sitting beside it.
     const viewportWidth = useViewportWidth();
     const hasRailRoom = (isPanelOpen: boolean): boolean => panelLayout(viewportWidth, { isListOpen: true, isPanelOpen }).rail;
-    // On a phone, and in the web view at any width, the card scrolls with the conversation and only the composer stays pinned. The placement follows the
-    // viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
-    const isPhone = useMediaQuery('(max-width: 639px)') || isEmbed;
+    // Below desktop width, and in the web view at any width, the card scrolls with the conversation and only the composer stays pinned. The placement
+    // follows the viewport; what was typed in the card is kept by the card drafts, so the move does not lose it.
+    const isPhone = useMediaQuery('(max-width: 1023px)') || isEmbed;
+    // The tab row gives its height to the conversation while the keyboard is up.
+    const [isComposerFocused, setIsComposerFocused] = useState(false);
+    // A composer that unmounts while focused sends no blur, so the tabs would stay hidden.
+    useEffect(() => {
+        if (!showsComposer) {
+            setIsComposerFocused(false);
+        }
+    }, [showsComposer]);
     const progress = withStoppedStep(storedProgress, request.status.key);
     const viewerState = viewerStateInList(usePage<SharedProps>().props.threadList, thread.id);
     // The Mac app's tab shows the state the thread list shows; it clears when the page goes away.
@@ -383,7 +391,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         selectDock('review');
         setPhoneTab('review');
     };
-    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange };
+    // The header's own pull request menu merges; a phone and a viewer have none.
+    const mergeMenuId = !isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request';
+    const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(null);
     // A request is for the view that is open now; closing the view forgets it so a later opening shows this thread again.
@@ -586,7 +596,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     };
 
     const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} diff={diff} isTabOpen={isDesktop ? activeDock?.id === 'review' : phoneTab === 'review'} onOpenReview={(pullRequest) => openReview(pullRequest)} onOpenRange={openReviewRange} onOpenFile={openFile} canDrive={canDrive} mergeMenuId={!isDesktop || !showsChrome || !canDrive ? null : familyPullRequests.length > 1 ? 'thread-header-pull-requests' : 'view-pull-request'} />
+        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
     );
     const showConversation = () => {
         selectDock(null);
@@ -727,7 +737,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             <AccessRequestCard threadId={thread.id} accessRequests={accessRequests} />
             {isEmbed && <ChildParentBanner thread={thread} parent={stackParent} />}
             {showsChrome && thread.parentThreadId !== null && <SiblingTabs stack={stack} currentId={thread.id} />}
-            {showsChrome && <ThreadPhoneTabs registeredDockIds={dockPanelIds} active={phoneTab} isWorking={thread.runnerState === 'busy'} changesCount={changesCount} onSelect={selectPhoneTab} />}
+            {showsChrome && !isComposerFocused && <ThreadPhoneTabs registeredDockIds={dockPanelIds} active={phoneTab} isWorking={thread.runnerState === 'busy'} changesCount={changesCount} onSelect={selectPhoneTab} />}
             {showsChrome && isPhoneDockVisible && <ClaudeWorkingStrip thread={thread} onOpenChat={() => setPhoneTab('chat')} />}
 
             <div className="relative flex min-h-0 flex-1 lg:overflow-hidden">
@@ -754,7 +764,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                             <ClosedCard threadId={thread.id} closedInfo={closedInfo} isMerged={familyPullRequests.length > 0 ? familyPullRequests.every((link) => link.state === 'merged') : pullRequest?.state === 'merged'} />
                         </div>
                     )}
-                    {showsComposer && <ThreadComposer isWaitingForReview={isBriefWaiting} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {showsComposer && <ThreadComposer isWaitingForReview={isBriefWaiting} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
                 {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={panelProps} onClose={() => selectDock(null)} />}

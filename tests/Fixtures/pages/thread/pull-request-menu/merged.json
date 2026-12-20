@@ -692,7 +692,25 @@
                     "reviewOnce": null,
                     "canResumeDeep": false,
                     "resumeDeep": null,
-                    "glyph": null
+                    "glyph": null,
+                    "status": {
+                        "key": "merged",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
+                    }
                 }
             ],
             "events": [],
@@ -723,6 +741,24 @@
                         "state": "passed",
                         "passed": 2,
                         "total": 2
+                    },
+                    "status": {
+                        "key": "merged",
+                        "tone": "idle",
+                        "counts": {
+                            "done": 0,
+                            "total": 0,
+                            "questions": 0,
+                            "stuck": 0,
+                            "replies": 0,
+                            "toFix": 0,
+                            "newCommits": 0,
+                            "round": 0
+                        },
+                        "at": null,
+                        "reason": null,
+                        "blockers": [],
+                        "hasOpenQuestion": false
                     }
                 }
             ]
@@ -737,7 +773,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "7f28af6937821d602d6415f98d136b1b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -768,7 +804,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "b46b611f4650"
+                        "showKey": "5c936c6af20e"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -782,7 +818,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "23aa7b4590a3"
+                        "showKey": "8a9f791d095c"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -796,7 +832,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "93b9709fab25"
+                        "showKey": "428682e1a88a"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1015,6 +1051,7 @@
                     "yakReview": {
                         "status": "none"
                     },
+                    "reviewStatus": null,
                     "approval": {
                         "approvedBy": [],
                         "changesRequestedBy": [],

@@ -85,7 +85,7 @@ The playbook configures UFW with these inbound ports:
 |---|---|
 | 22 | SSH for Ansible and operators (`ufw_allowed_ports`). |
 | 80 | HTTP, for certificate issuance and the redirect to HTTPS. |
-| 443 | HTTPS: dashboard, webhooks, previews and Reverb. |
+| 443 (TCP and UDP) | HTTPS: dashboard, webhooks, previews and Reverb. UDP carries HTTP/3. |
 | 2222 | The SSH jump host for `yak ssh` (`yak_ssh_jump_port`, opened by the `yak-ssh` role). |
 
 Everything else listens on loopback or on the sandbox bridge only: the container on `127.0.0.1:8080`, Redis on `127.0.0.1:6379`, the terminal bridge on `127.0.0.1:8090` and the auth proxy on `10.100.0.1:8787`. Do not publish them.

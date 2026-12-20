@@ -58,7 +58,7 @@ use App\Services\ReviewOutputParser;
 use App\Services\TaskLogger;
 use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
-use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\GitHubDiffLines;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
@@ -176,7 +176,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->runTask($agent);
         } finally {
             TaskContext::clear();
-            rescue(fn () => app(ReviewAddressRounds::class)->reviewEnded($this->task->refresh()));
+            rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
         }
     }
 
@@ -187,6 +187,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         app(ReviewCheck::class)->failed($this->task);
         $this->failUnfinishedDeepReview();
+        rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
     }
 
     /**

@@ -153,3 +153,15 @@ blender -b -P mascot_clips.py -- /tmp/clips walk --gpu --samples 32
 ```
 
 Add `--size 640x360 --samples 12 --step 3` for a quick draft, or `--frames 40,60` to render a range. Frames that already exist are skipped, so a crashed render resumes where it stopped. The intake logos in `source/clips/intake/` come from Simple Icons and lucide-static.
+
+## Review card clips
+
+The card of a clean review in a thread plays three clips of the walker: `review_stamp` (Yak stamps LGTM), `review_gate` (from there, Yak opens the barrier) and `review_only` (Yak only opens the barrier). The last frame of the stamp is the first pose of the gate, so they join. The encoded files are in `resources/media/review/`.
+
+```
+cd docs/brand/source
+for clip in review_stamp review_gate review_only; do blender -b -P mascot_clips.py -- /tmp/review $clip --size 1320x846 --samples 96 --gpu; done
+./encode_review_clips.sh /tmp/review ../../../resources/media/review
+```
+
+The word LGTM is not in the video: the page draws it flat on the card, at the spot that `review_stamp` prints. If the timing changes, change `MARKS` in `resources/js/components/threads/conversation/review/clips.ts` too.

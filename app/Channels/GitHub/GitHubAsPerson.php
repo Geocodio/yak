@@ -51,8 +51,8 @@ query($owner: String!, $name: String!, $number: Int!) {
       viewerCanMergeAsAdmin
       baseRef { branchProtectionRule { requiredApprovingReviewCount } }
       latestOpinionatedReviews(first: 50) { nodes { state author { login } } }
-      comments(last: 10) { nodes { createdAt url bodyText author { login } } }
-      reviews(last: 10) { nodes { submittedAt state url bodyText author { login } } }
+      comments(last: 10) { nodes { createdAt url bodyText author { __typename login } } }
+      reviews(last: 10) { nodes { submittedAt state url bodyText author { __typename login } } }
       commits(last: 1) {
         nodes {
           commit {
@@ -148,19 +148,31 @@ GRAPHQL;
 
         foreach ((array) data_get($pullRequest, 'comments.nodes', []) as $comment) {
             if (is_string($comment['createdAt'] ?? null)) {
-                $activity[] = ['kind' => 'comment', 'author' => (string) data_get($comment, 'author.login', 'someone'), 'at' => $comment['createdAt'], 'url' => $comment['url'] ?? null, 'excerpt' => self::excerpt((string) ($comment['bodyText'] ?? '')), 'reviewState' => null];
+                $activity[] = ['kind' => 'comment', 'author' => self::authorLogin($comment), 'at' => $comment['createdAt'], 'url' => $comment['url'] ?? null, 'excerpt' => self::excerpt((string) ($comment['bodyText'] ?? '')), 'reviewState' => null];
             }
         }
 
         foreach ((array) data_get($pullRequest, 'reviews.nodes', []) as $review) {
             if (is_string($review['submittedAt'] ?? null)) {
-                $activity[] = ['kind' => 'review', 'author' => (string) data_get($review, 'author.login', 'someone'), 'at' => $review['submittedAt'], 'url' => $review['url'] ?? null, 'excerpt' => self::excerpt((string) ($review['bodyText'] ?? '')), 'reviewState' => is_string($review['state'] ?? null) ? $review['state'] : null];
+                $activity[] = ['kind' => 'review', 'author' => self::authorLogin($review), 'at' => $review['submittedAt'], 'url' => $review['url'] ?? null, 'excerpt' => self::excerpt((string) ($review['bodyText'] ?? '')), 'reviewState' => is_string($review['state'] ?? null) ? $review['state'] : null];
             }
         }
 
         usort($activity, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
         return $activity;
+    }
+
+    /**
+     * The login as the REST API and the webhooks name it: GraphQL leaves out the `[bot]` of an app.
+     *
+     * @param  array<string, mixed>  $item
+     */
+    private static function authorLogin(array $item): string
+    {
+        $login = (string) data_get($item, 'author.login', 'someone');
+
+        return data_get($item, 'author.__typename') === 'Bot' && ! str_ends_with($login, '[bot]') ? "{$login}[bot]" : $login;
     }
 
     private static function excerpt(string $text): string
