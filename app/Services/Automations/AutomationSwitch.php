@@ -71,7 +71,8 @@ class AutomationSwitch
         $this->assertReady($automation, $actor);
 
         $token = null;
-        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null];
+        // The pause checks count only what happened after this, so a person who turns it back on gives it a fresh start.
+        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null, 'resumed_at' => now()];
 
         if ($automation->trigger === AutomationTrigger::Call) {
             $token = Str::random(40);
@@ -98,6 +99,10 @@ class AutomationSwitch
         return DB::transaction(function () use ($automation, $actor, $revision): Automation {
             $locked = $this->lockAsSeen($automation, $actor, $revision);
             $this->assertReady($locked, $actor);
+
+            if ($locked->built_in !== null) {
+                throw ValidationException::withMessages(['automation' => 'A built-in runs on its own triggers, so it cannot be tried by hand.']);
+            }
 
             if (! $locked->is_active && $locked->created_by_user_id !== null && $locked->created_by_user_id !== $actor->id) {
                 throw ValidationException::withMessages(['automation' => 'Only the person it acts for can run it while it is off. Turn it on yourself first.']);

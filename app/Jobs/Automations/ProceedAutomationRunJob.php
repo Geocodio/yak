@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Automations;
 
+use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Models\Automation;
 use App\Models\AutomationRun;
@@ -43,7 +44,8 @@ class ProceedAutomationRunJob implements ShouldQueue
 
             $refusal = match (true) {
                 $automation->current_version_id !== $run->automation_version_id => 'It changed a moment ago.',
-                ! $automation->is_active && ! $automation->is_draft => 'It was switched off before the run went on.',
+                // A person may try an automation that is off; only a run its trigger started stops when it is switched off.
+                $run->reason !== AutomationRunReason::Manual && ! $automation->is_active && ! $automation->is_draft => 'It was switched off before the run went on.',
                 default => null,
             };
 

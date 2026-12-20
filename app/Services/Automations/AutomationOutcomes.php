@@ -15,7 +15,7 @@ use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadFamilyWork;
 
 /**
- * What a run came to: nothing to report, a result, or a failure. Two failures in a row pause the automation.
+ * What a run came to: nothing to report, a result, or a failure. Failures in a row, as many as its guardrail says, pause the automation.
  */
 class AutomationOutcomes
 {
@@ -150,10 +150,18 @@ class AutomationOutcomes
     {
         $run->forceFill(['state' => AutomationRunState::Failed, 'headline' => $sentence, 'finished_at' => now()])->save();
         $automation = $run->automation;
-        $lastTwo = $automation->runs()->whereIn('state', [AutomationRunState::Failed, AutomationRunState::Result, AutomationRunState::Quiet])->latest('id')->limit(2)->get();
+        $limit = (int) app(Guardrails::class)->for($automation)['failure_pause'];
+        $last = $automation->runs()
+            ->whereIn('state', [AutomationRunState::Failed, AutomationRunState::Result, AutomationRunState::Quiet])
+            ->when($automation->resumed_at !== null, fn ($query) => $query->where('created_at', '>=', $automation->resumed_at))
+            ->latest('id')->limit($limit)->get();
 
-        if ($lastTwo->count() === 2 && $lastTwo->every(fn (AutomationRun $each): bool => $each->state === AutomationRunState::Failed)) {
-            $this->pause($automation, 'Two runs in a row failed.');
+        if ($last->count() === $limit && $last->every(fn (AutomationRun $each): bool => $each->state === AutomationRunState::Failed)) {
+            $this->pause($automation, match ($limit) {
+                1 => 'A run failed.',
+                2 => 'Two runs in a row failed.',
+                default => "{$limit} runs in a row failed.",
+            });
         }
 
         return $run;

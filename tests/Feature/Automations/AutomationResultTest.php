@@ -132,6 +132,30 @@ it('a run that fails twice pauses and tells the person', function () {
         ->and($sent[0])->toContain('paused');
 });
 
+it('pauses after as many failed runs in a row as its guardrail says, counting only runs since it was turned back on', function () {
+    Mail::shouldReceive('raw');
+    $this->automation->forceFill(['guardrails' => ['failure_pause' => 3]])->save();
+    $fail = function (): void {
+        $run = ($this->start)();
+        $thread = Thread::query()->findOrFail($run->thread_id);
+        event(new TurnFailed(TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->tasks()->first()->id, 'source' => 'automation'])));
+        $run->automation->runs()->whereKey($run->id)->update(['state' => AutomationRunState::Failed]);
+    };
+
+    $fail();
+    $fail();
+    expect($this->automation->refresh()->is_active)->toBeTrue();
+
+    $this->automation->forceFill(['resumed_at' => now()->addSecond()])->save();
+    $this->travel(2)->seconds();
+    $fail();
+    expect($this->automation->refresh()->is_active)->toBeTrue();
+
+    $fail();
+    $fail();
+    expect($this->automation->refresh())->is_active->toBeFalse()->paused_reason->toBe('3 runs in a row failed.');
+});
+
 it('one failed run does not pause the automation', function () {
     $run = ($this->start)();
     $thread = Thread::query()->findOrFail($run->thread_id);

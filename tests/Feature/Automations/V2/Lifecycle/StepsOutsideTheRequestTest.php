@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\StepGateResult;
+use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Jobs\Automations\ProceedAutomationRunJob;
 use App\Models\Automation;
@@ -8,6 +9,7 @@ use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -75,3 +77,24 @@ it('skips the run when the card changed or was switched off before the job', fun
     'a new version' => [['current_version_id' => 999999], 'It changed a moment ago.'],
     'switched off' => [['is_active' => false, 'is_draft' => false], 'It was switched off before the run went on.'],
 ]);
+
+it('goes on with a try of an automation that is off, as a person may try it before turning it on', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->once()->andReturn(new StepGateResult(true, 'Two jobs got slower.', ''));
+    app()->instance(AutomationStepGate::class, $gate);
+    $this->automation->forceFill(['is_active' => false, 'is_draft' => false])->save();
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'reason' => AutomationRunReason::Manual, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Running);
+});
+
+it('never runs a built-in by hand, which would pause it for having nobody behind it', function (): void {
+    $builtIn = Automation::factory()->active()->time()->create(['built_in' => 'flaky-test', 'created_by_user_id' => null, 'claude_account_id' => $this->automation->claude_account_id]);
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.run-now', $builtIn), ['revision' => $builtIn->revision()])->assertSessionHasErrors('automation');
+
+    expect($builtIn->runs()->count())->toBe(0)->and($builtIn->fresh()->is_active)->toBeTrue()
+        ->and(app(AutomationRunner::class)->skipReason($builtIn, AutomationRunReason::Time))->toBe('A built-in runs on its own triggers.');
+});

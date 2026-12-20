@@ -16,6 +16,7 @@ use App\Models\ThreadView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Automations\AutomationAttention;
+use App\Services\Automations\AutomationMergeRate;
 use App\Services\Automations\AutomationOwnership;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Support\Facades\Mail;
@@ -121,6 +122,19 @@ it('pauses an automation when 3 of its last 5 ended pull requests were closed wi
     }
 
     expect($this->automation->fresh()->paused_reason)->toBe('3 of its last 5 pull requests were closed without a merge.');
+});
+
+it('counts only the pull requests that ended after a person turned it back on', function () {
+    foreach (['closed', 'closed', 'closed'] as $index => $ending) {
+        $thread = Thread::factory()->create(['repo' => 'acme/app', 'started_by_run_id' => $this->run->id]);
+        ThreadRepository::query()->where('thread_id', $thread->id)->delete();
+        ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_url' => "https://github.com/acme/app/pull/{$index}", 'pull_request_state' => 'closed', 'pull_request_closed_at' => now()->subDays(5)]);
+    }
+    $this->automation->forceFill(['resumed_at' => now()->subDay()])->save();
+
+    app(AutomationMergeRate::class)->check($this->automation->fresh());
+
+    expect($this->automation->fresh()->is_active)->toBeTrue();
 });
 
 it('does not pause for pull requests of another automation or of people', function () {

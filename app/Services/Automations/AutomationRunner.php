@@ -239,6 +239,11 @@ class AutomationRunner
      */
     public function skipReason(Automation $automation, AutomationRunReason $reason, ?string $repository = null): ?string
     {
+        // A built-in acts for nobody; Yak's own triggers start its work, never this runner.
+        if ($automation->built_in !== null) {
+            return 'A built-in runs on its own triggers.';
+        }
+
         if (! $automation->is_active && $reason !== AutomationRunReason::Manual) {
             return 'The automation is off.';
         }

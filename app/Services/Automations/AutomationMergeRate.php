@@ -56,6 +56,8 @@ class AutomationMergeRate
             ->join('automation_runs', 'automation_runs.id', '=', 'threads.started_by_run_id')
             ->where('automation_runs.automation_id', $automation->id)
             ->whereIn('thread_repositories.pull_request_state', ['merged', 'closed'])
+            // A person who turned it back on gave it a fresh start: what ended before that no longer counts.
+            ->when($automation->resumed_at !== null, fn ($query) => $query->where('thread_repositories.pull_request_closed_at', '>=', $automation->resumed_at))
             ->orderByDesc('thread_repositories.pull_request_closed_at')
             ->orderByDesc('thread_repositories.id')
             ->limit($window)
