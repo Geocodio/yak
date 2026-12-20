@@ -75,7 +75,8 @@ final class BackgroundUploadSession: NSObject, UploadSession, URLSessionDataDele
             delegate: self, delegateQueue: nil)
     }
 
-    /// Uploads outlive the app: no total limit below a day, a 60 second idle limit, no cookies and no cache.
+    /// No total limit below a day, no cookies and no cache. A background session outlives the app and waits up to 60
+    /// seconds without progress. A normal session follows the request's own timeout instead, 15 seconds from `Endpoint`.
     static func configuration(identifier: String, appGroup: String?, isBackground: Bool = true)
         -> URLSessionConfiguration
     {
