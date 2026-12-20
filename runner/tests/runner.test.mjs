@@ -416,6 +416,44 @@ test('it reports a stop that never answers as failed after the timeout', async (
   await finish(run);
 });
 
+const bashCall = (id, input = { command: 'php artisan tinker' }) => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input }] }, parent_tool_use_id: null });
+const shellStarted = (taskId, toolUseId, isBackgrounded) => ({ type: 'system', subtype: 'task_started', task_id: taskId, tool_use_id: toolUseId, task_type: 'local_bash', is_backgrounded: isBackgrounded, description: taskId });
+
+test('it stops a shell the CLI moved to the background after the final answer, and spares every other task', async () => {
+  const sweeping = sweepOptions();
+  const tasks = { type: 'system', subtype: 'background_tasks_changed', tasks: [
+    { task_id: 'moved', task_type: 'local_bash', description: 'php artisan tinker' },
+    { task_id: 'chosen', task_type: 'local_bash', description: 'npm test' },
+    { task_id: 'agent1', task_type: 'local_agent', description: 'Research' },
+    { task_id: 'workflowShell', task_type: 'local_bash', description: 'composer test' },
+  ] };
+  const messages = [
+    bashCall('call1'), shellStarted('moved', 'call1', false),
+    bashCall('call2', { command: 'npm test', run_in_background: true }), shellStarted('chosen', 'call2', true),
+    shellStarted('workflowShell', 'workflowCall', false),
+    tasks, endTurn,
+  ];
+  const run = createHarness({ messages, runnerOptions: sweeping.options });
+  run.send(start());
+  await run.tick();
+  sweeping.timers[0].callback();
+  await run.tick();
+  assert.deepEqual(run.calls.stopTask, ['moved']);
+  assert.deepEqual(run.lines().find((line) => line.event === 'shells_stopped').tasks, [{ taskId: 'moved', description: 'php artisan tinker' }]);
+  assert.deepEqual(sweeping.kills, []);
+  await finish(run);
+});
+
+test('it stops no shell before the final answer has waited its minute', async () => {
+  const sweeping = sweepOptions();
+  const tasks = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'moved', task_type: 'local_bash', description: 'seed' }] };
+  const run = createHarness({ messages: [bashCall('call1'), shellStarted('moved', 'call1', false), tasks, endTurn], runnerOptions: sweeping.options });
+  run.send(start());
+  await run.tick();
+  assert.deepEqual(run.calls.stopTask ?? [], []);
+  await finish(run);
+});
+
 test('it arms the sweep again when the last background task ends after the final answer', async () => {
   const sweeping = sweepOptions();
   const run = createHarness({ messages: [toolUse, backgroundTasks(1), endTurn], runnerOptions: sweeping.options });

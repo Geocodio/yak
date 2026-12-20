@@ -36,6 +36,11 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   let killTimer = null;
   // Tasks (agents, workflows, background commands) the CLI reports as running; their processes belong to the session.
   let backgroundTaskCount = 0;
+  let backgroundTasks = [];
+  // Bash calls of the main agent, and the shells they started in the foreground: only such a shell can be one the CLI
+  // moved to the background at its timeout. A shell started with run_in_background, or by a subagent or a workflow, is not.
+  const mainShellCalls = new Set();
+  const foregroundShells = new Set();
   // The reply's final text came and no result has followed: the sweep is owed once nothing runs in the background.
   let sweepOwed = false;
 
@@ -111,6 +116,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
   // (for example a test server holding a pipe open) can keep the turn alive, so stop it.
   function sweep() {
     sweepTimer = null;
+    stopLeftShells();
     try {
       if (turnStartedAtMs === null || agentUid === undefined || backgroundTaskCount > 0) return;
       const processes = listProcesses();
@@ -133,11 +139,26 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     } catch { /* the sweep must never disturb the message loop */ }
   }
 
+  // A shell command the main agent left running after its final answer (one the CLI moved to the background
+  // when it ran past its timeout) holds the turn open until the command's time limit, so stop it. Shells started
+  // in the background on purpose, agents, workflows, monitors and the shells they started keep running.
+  function stopLeftShells() {
+    const shells = backgroundTasks.filter((task) => task?.task_type === 'local_bash' && foregroundShells.has(task.task_id));
+    if (shells.length === 0 || !activeQuery) return;
+    shells.forEach((task) => Promise.resolve().then(() => activeQuery.stopTask(task.task_id)).catch(() => { /* already over */ }));
+    runnerLine('shells_stopped', { tasks: shells.map((task) => ({ taskId: task.task_id, description: task.description ?? '' })) });
+  }
+
   function trackTurn(message) {
     if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
-      backgroundTaskCount = Array.isArray(message.tasks) ? message.tasks.length : 0;
+      backgroundTasks = Array.isArray(message.tasks) ? message.tasks : [];
+      backgroundTaskCount = backgroundTasks.length;
       // The sweep that was skipped for running tasks is armed again when the last one is over.
       if (backgroundTaskCount === 0 && sweepOwed && sweepTimer === null) sweepTimer = setTimer(sweep, SWEEP_DELAY_MS);
+      return;
+    }
+    if (message.type === 'system' && message.subtype === 'task_started') {
+      if (message.task_type === 'local_bash' && message.is_backgrounded === false && mainShellCalls.has(message.tool_use_id)) foregroundShells.add(message.task_id);
       return;
     }
     // The CLI reports idle only when the reply and every background task are over, so nothing is left to sweep.
@@ -148,6 +169,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     // A result can come mid-reply (a priority-now message interrupts the work), and the reply goes on after it.
     startWatches();
     const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
+    blocks.forEach((block) => { if (block?.type === 'tool_use' && block.name === 'Bash' && typeof block.id === 'string') mainShellCalls.add(block.id); });
     if (turnStartedAtMs === null && blocks.some((block) => block?.type === 'tool_use')) turnStartedAtMs = now();
     cancelSweep();
     sweepOwed = false;

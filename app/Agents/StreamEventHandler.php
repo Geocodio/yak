@@ -164,6 +164,11 @@ class StreamEventHandler
             $commands = implode(', ', array_filter($event['commands'], 'is_string'));
             TaskLogger::info($this->task, 'Stopped leftover processes after the final answer: ' . SecretRedactor::redact($commands));
         }
+
+        if (($event['event'] ?? null) === 'shells_stopped' && is_array($event['tasks'] ?? null)) {
+            $descriptions = array_filter(array_map(fn (mixed $task): ?string => is_array($task) && is_string($task['description'] ?? null) ? $task['description'] : null, $event['tasks']));
+            TaskLogger::info($this->task, 'Stopped commands left running after the final answer: ' . SecretRedactor::redact(implode(', ', $descriptions)));
+        }
     }
 
     /**
