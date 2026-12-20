@@ -61,7 +61,7 @@ it('notifies once per turn, not once per hold', function () {
     app(StepHolds::class)->open($thread, $run, heldLine('toolu_2', 'Other step'));
 
     Queue::assertPushed(SendNotificationJob::class, 1);
-    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::HeldStep && $job->message === 'Step held: Publish the package');
+    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::HeldStep && $job->directMessagesOnly && $job->message === 'Step held: Publish the package');
 });
 
 it('notifies a hold outside a turn only when no other hold is open', function () {

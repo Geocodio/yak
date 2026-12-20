@@ -120,7 +120,7 @@ class StepHolds
                 $task = $thread->headTask();
 
                 if ($task !== null) {
-                    SendNotificationJob::dispatch($task, NotificationType::HeldStep, "Step held: {$title}", personalize: false);
+                    SendNotificationJob::dispatch($task, NotificationType::HeldStep, "Step held: {$title}", personalize: false, directMessagesOnly: true);
                 }
 
                 app(ThreadPush::class)->send(PushEvent::NeedsYou, $thread, app(PushRecipients::class)->forBlockedThread($thread), "Step held: {$title}", "thread-{$thread->id}-held-step", 'card-hold');
