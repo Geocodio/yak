@@ -21,7 +21,7 @@ class PriorFindingsHydrator
      * @param  array<int, string>  $changedFiles
      * @param  bool  $includeResolved  Keep findings whose thread is resolved; approval rounds need every stored finding
      * @param  \Closure(string): ?string|null  $readFileAtHead  Reads a file at the reviewed commit; it tells a won't-fix finding whose lines changed from one that did not
-     * @return array<int, array{comment_id: int, file: string, line: int, severity: string, category: string, body: string, file_changed_in_this_push: bool, already_answered?: true}>
+     * @return array<int, array{comment_id: int, file: string, line: int, severity: string, category: string, body: string, file_changed_in_this_push: bool, already_answered?: true, has_no_thread?: true}> a finding without a comment has its own id, negated, as `comment_id`
      */
     public function hydrate(string $repoSlug, int $prNumber, string $prUrl, array $changedFiles, bool $includeResolved = false, ?\Closure $readFileAtHead = null): array
     {
@@ -108,6 +108,19 @@ class PriorFindingsHydrator
             }
 
             $hydrated[] = $finding;
+        }
+
+        foreach (PrReviewFinding::query()->withoutThread($prUrl)->open()->orderBy('id')->get() as $finding) {
+            $hydrated[] = [
+                'comment_id' => -$finding->id,
+                'file' => $finding->file_path,
+                'line' => (int) $finding->line_number,
+                'severity' => $finding->severity,
+                'category' => (string) $finding->category,
+                'body' => $finding->body,
+                'file_changed_in_this_push' => isset($changedSet[$finding->file_path]),
+                'has_no_thread' => true,
+            ];
         }
 
         if (count($hydrated) > $cap) {

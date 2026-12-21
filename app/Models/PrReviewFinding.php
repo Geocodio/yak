@@ -132,6 +132,21 @@ class PrReviewFinding extends Model
         return $query->where(fn (Builder $open) => $open->whereNull('resolution_status')->orWhereNotIn('resolution_status', self::CLOSED_STATUSES));
     }
 
+    /**
+     * The must-fix and should-fix findings without a comment of their own, such as those listed in the review's text,
+     * since the last review of the whole pull request. That review read the code of every earlier one again.
+     *
+     * @param  Builder<PrReviewFinding>  $query
+     * @return Builder<PrReviewFinding>
+     */
+    public function scopeWithoutThread(Builder $query, string $prUrl): Builder
+    {
+        return $query->where('pr_url', $prUrl)
+            ->whereNull('pr_review_comment_id')
+            ->whereIn('severity', ['must_fix', 'should_fix'])
+            ->where('pr_review_id', '>=', (int) PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->where('review_scope', 'full')->max('id'));
+    }
+
     public function isOpen(): bool
     {
         return ! in_array($this->resolution_status, self::CLOSED_STATUSES, true);

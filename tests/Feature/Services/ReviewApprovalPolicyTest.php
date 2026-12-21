@@ -8,6 +8,7 @@ use App\DataTransferObjects\ReviewFinding;
 use App\Enums\ThreadSource;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\ReviewAddressRound;
 use App\Models\Thread;
@@ -506,3 +507,39 @@ it('never approves a pull request a person asked Yak for when it holds Yak commi
     expect($decision['event'])->toBe('COMMENT')
         ->and($decision['reasons'])->toBe(['Yak wrote commits on this pull request.']);
 });
+
+function findingWithoutThread(string $severity = 'should_fix', ?string $status = null): PrReviewFinding
+{
+    $review = PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => POLICY_PR_URL, 'review_scope' => 'full', 'commit_sha_reviewed' => 'one', 'dismissed_at' => now()]);
+
+    return PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'pr_review_comment_id' => null, 'repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => POLICY_PR_URL, 'severity' => $severity, 'file_path' => 'app/Thing.php', 'placement' => PrReviewFinding::PLACEMENT_BODY, 'resolution_status' => $status]);
+}
+
+it('holds a review of new commits while an earlier finding without a comment is open', function () {
+    $finding = findingWithoutThread();
+    fakePolicyClassifier();
+    $newCommits = ['review_scope' => 'incremental', 'incremental_base_sha' => 'one'];
+
+    expect(policyEvaluate(policyFiles(), policyReview(), $newCommits)['reasons'])->toContain('An earlier Yak finding is still open.')
+        ->and(policyEvaluate(policyFiles(), policyReview(priorFindings: [new ParsedPriorFinding(-$finding->id, 'fixed', '')]), $newCommits)['candidate'])->toBe('APPROVE')
+        ->and(policyEvaluate(policyFiles(), policyReview())['candidate'])->toBe('APPROVE');
+});
+
+it('keeps asking for changes while an earlier must-fix is open', function (bool $hasComment, ?string $status, string $candidate) {
+    $id = -findingWithoutThread($hasComment ? 'should_fix' : 'must_fix', $hasComment ? 'fixed' : $status)->id;
+    if ($hasComment) {
+        earlierComment($status, severity: 'must_fix');
+        $id = 900;
+    }
+    fakePolicyClassifier();
+    $evaluate = fn (array $prior): string => policyEvaluate(policyFiles(), policyReview(priorFindings: $prior), ['review_scope' => 'incremental', 'incremental_base_sha' => 'one'])['candidate'];
+
+    expect($evaluate([]))->toBe($candidate)
+        ->and($evaluate([new ParsedPriorFinding($id, 'fixed', '')]))->toBe('APPROVE');
+})->with([
+    'comment, not judged' => [true, null, 'REQUEST_CHANGES'],
+    'comment, not solved' => [true, 'still_outstanding', 'REQUEST_CHANGES'],
+    'comment, will not be fixed' => [true, 'wont_fix', 'COMMENT'],
+    'no comment, not judged' => [false, null, 'REQUEST_CHANGES'],
+    'no comment, will not be fixed' => [false, 'wont_fix', 'COMMENT'],
+]);

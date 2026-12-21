@@ -7,7 +7,7 @@ use App\Models\YakTask;
 
 /**
  * Which commits of a pull request Yak has read. A review covers its own range only when its deep part, if it had one,
- * was not cut short, so the commits of a cancelled or failed deep review stay in the range of the next review.
+ * is done, so the commits of a running, cancelled or failed deep review stay in the range of the next review.
  */
 class ReviewCoverage
 {
@@ -18,7 +18,7 @@ class ReviewCoverage
     public function latest(string $prUrl, string $baseRef): ?PrReview
     {
         return PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->latest('id')->get()
-            ->first(fn (PrReview $review): bool => $this->isRead($review, $baseRef, ['done', 'running']));
+            ->first(fn (PrReview $review): bool => $this->isRead($review, $baseRef));
     }
 
     /**
@@ -27,7 +27,7 @@ class ReviewCoverage
     public function isWhole(string $prUrl, string $scope, ?string $incrementalBase, string $baseRef): bool
     {
         $reviews = PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->latest('id')->get()
-            ->filter(fn (PrReview $review): bool => $this->isRead($review, $baseRef, ['done']))->values();
+            ->filter(fn (PrReview $review): bool => $this->isRead($review, $baseRef))->values();
 
         foreach ($reviews as $review) {
             if ($scope === 'full') {
@@ -42,16 +42,13 @@ class ReviewCoverage
         return $scope === 'full';
     }
 
-    /**
-     * @param  list<string>  $deepStatuses  the states of a deep review that count as read
-     */
-    private function isRead(PrReview $review, string $baseRef, array $deepStatuses): bool
+    private function isRead(PrReview $review, string $baseRef): bool
     {
         $deepStatus = $review->deep_review['status'] ?? null;
         $context = json_decode((string) YakTask::query()->withoutGlobalScopes()->whereKey($review->yak_task_id)->value('context'), true);
         $reviewedBaseRef = is_array($context) ? ($context['base_ref'] ?? null) : null;
 
-        return ($deepStatus === null || in_array($deepStatus, $deepStatuses, true))
+        return ($deepStatus === null || $deepStatus === 'done')
             && ($review->pipeline['decision']['skip'] ?? null) !== 'planner_failed'
             && ($baseRef === '' || $reviewedBaseRef === null || $reviewedBaseRef === $baseRef);
     }

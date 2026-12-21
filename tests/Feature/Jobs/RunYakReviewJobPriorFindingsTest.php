@@ -10,6 +10,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\RunYakReviewJob;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PrReviewFinding;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -320,4 +321,18 @@ it('closes a finding an earlier review called open, and stays silent while it is
 
     expect(PrReviewComment::where('github_comment_id', 1001)->first())->resolution_status->toBe('fixed')->resolved_in_review_id->not->toBeNull()
         ->and(PrReviewComment::where('github_comment_id', 1002)->first())->resolution_status->toBe('still_outstanding')->resolved_in_review_id->toBeNull();
+});
+
+it('settles an earlier finding that has no comment without a reply', function (): void {
+    [$task, $fixed] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldNotReceive('replyToReviewComment')));
+    $finding = PrReviewFinding::factory()->create(['pr_review_id' => $fixed->pr_review_id, 'pr_review_comment_id' => null, 'pr_url' => $task->pr_url, 'severity' => 'must_fix', 'resolution_status' => null]);
+    $elsewhere = PrReviewFinding::factory()->create(['pr_review_comment_id' => null, 'severity' => 'must_fix', 'resolution_status' => null]);
+    $parser = Mockery::mock(ReviewOutputParser::class);
+    $parser->shouldReceive('parse')->andReturn(new ParsedReview(summary: 'Fine.', verdict: 'Approve', verdictDetail: '', findings: [], priorFindings: [new ParsedPriorFinding(-$finding->id, 'fixed', ''), new ParsedPriorFinding(-$elsewhere->id, 'fixed', '')]));
+    app()->instance(ReviewOutputParser::class, $parser);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect($finding->fresh()->resolution_status)->toBe('fixed')
+        ->and($elsewhere->fresh()->resolution_status)->toBeNull();
 });

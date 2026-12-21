@@ -56,6 +56,12 @@ class ReviewApprovalPolicy
             $mustFix = $mustFix || ($finding->severity === 'must_fix' && ! PathMatcher::matches($finding->file, $excludes));
         }
 
+        // A review of new commits replaces the one that asked for changes, so it asks again while that is not solved. A
+        // must-fix answered "won't fix" only holds the approval.
+        foreach ($this->openEarlierFindings($review, $metadata) as $earlier) {
+            $mustFix = $mustFix || ($earlier['severity'] === 'must_fix' && ! $earlier['is_wont_fix'] && ! PathMatcher::matches($earlier['file'], $excludes));
+        }
+
         $reasons = $this->holdReasons($repository, $review, $metadata, $files, $level, $isYakAuthored, $github, $decision);
         if ($mustFix && ! $isYakAuthored) {
             $decision['candidate'] = 'REQUEST_CHANGES';
@@ -193,7 +199,7 @@ class ReviewApprovalPolicy
             return [...$outcome, 'holds' => ['A deep review is still running.']];
         }
 
-        $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['pr_url' => $latestReview->pr_url, 'incremental_base_sha' => $latestReview->incremental_base_sha, 'base_ref' => (string) ($pullRequest['base']['ref'] ?? '')]);
+        $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['review_id' => $latestReview->id, 'review_scope' => $latestReview->review_scope, 'pr_url' => $latestReview->pr_url, 'incremental_base_sha' => $latestReview->incremental_base_sha, 'base_ref' => (string) ($pullRequest['base']['ref'] ?? '')]);
         if ($reasons !== []) {
             return [...$outcome, 'holds' => $reasons];
         }
@@ -511,11 +517,23 @@ class ReviewApprovalPolicy
      */
     private function earlierFindingReasons(ParsedReview $review, array $metadata): array
     {
-        $prUrl = (string) ($metadata['pr_url'] ?? '');
-        if ($prUrl === '') {
+        if ((string) ($metadata['pr_url'] ?? '') === '') {
             return ['Could not verify earlier findings.'];
         }
 
+        return $this->openEarlierFindings($review, $metadata) === [] ? [] : ['An earlier Yak finding is still open.'];
+    }
+
+    /**
+     * The stored findings of the reviews before this one that neither Yak's records nor this review closes, with and
+     * without a comment.
+     *
+     * @param  array<string, mixed>  $metadata  `review_id` names the review itself when it is stored already
+     * @return list<array{severity: string, file: string, is_wont_fix: bool}>
+     */
+    private function openEarlierFindings(ParsedReview $review, array $metadata): array
+    {
+        $prUrl = (string) ($metadata['pr_url'] ?? '');
         $closedStatuses = [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN];
         $reportedClosed = [];
         foreach ($review->priorFindings as $prior) {
@@ -526,19 +544,27 @@ class ReviewApprovalPolicy
 
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($query) => $query->where('pr_url', $prUrl))
-            ->get(['github_comment_id', 'resolution_status', 'severity']);
-        foreach ($comments as $comment) {
+            ->get(['github_comment_id', 'resolution_status', 'severity', 'file_path']);
+        // A review of the whole pull request reads the code of the findings without a comment again.
+        $withoutThread = ($metadata['review_scope'] ?? '') === 'full' ? [] : PrReviewFinding::query()->withoutThread($prUrl)
+            ->where('pr_review_id', '!=', $metadata['review_id'] ?? 0)
+            ->get();
+
+        $open = [];
+        foreach ([...$comments, ...$withoutThread] as $earlier) {
+            $id = $earlier instanceof PrReviewFinding ? -$earlier->id : (int) $earlier->github_comment_id;
+            $isWontFix = $earlier->resolution_status === PrReviewFinding::STATUS_WONT_FIX;
             // "Won't fix" can be set by anyone who answers, the author included, so it never clears a must-fix.
-            $isWontFixAllowed = $comment->resolution_status === PrReviewFinding::STATUS_WONT_FIX && $comment->severity !== 'must_fix';
-            $isClosed = in_array($comment->resolution_status, $closedStatuses, true)
-                || $isWontFixAllowed
-                || isset($reportedClosed[(int) $comment->github_comment_id]);
+            $isClosed = in_array($earlier->resolution_status, $closedStatuses, true)
+                || ($isWontFix && $earlier->severity !== 'must_fix')
+                || isset($reportedClosed[$id]);
+
             if (! $isClosed) {
-                return ['An earlier Yak finding is still open.'];
+                $open[] = ['severity' => (string) $earlier->severity, 'file' => (string) $earlier->file_path, 'is_wont_fix' => $isWontFix];
             }
         }
 
-        return [];
+        return $open;
     }
 
     /**

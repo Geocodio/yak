@@ -60,6 +60,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\GitHubDiffLines;
+use App\Support\Numstat;
 use App\Support\PathMatcher;
 use App\Support\ReviewLineComments;
 use App\Support\ReviewSuggestion;
@@ -557,12 +558,13 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         if ($scope === 'incremental' && $incrementalBase !== null) {
             $fetchResult = $sandbox->run(
                 $containerName,
-                "cd {$workspace} && git fetch origin " . escapeshellarg((string) $incrementalBase),
+                // After a force-push the last reviewed commit is not in the branch, and fixes made since can be gone.
+                "cd {$workspace} && git fetch origin " . escapeshellarg((string) $incrementalBase) . ' && git merge-base --is-ancestor ' . escapeshellarg((string) $incrementalBase) . ' ' . escapeshellarg($head),
                 timeout: 30,
             );
 
             if ($fetchResult->exitCode() !== 0) {
-                Log::warning('Incremental base SHA not fetchable, degrading to full', [
+                Log::warning('Incremental base SHA not fetchable or not in the branch, degrading to full', [
                     'task_id' => $this->task->id,
                     'base_sha' => $incrementalBase,
                 ]);
@@ -586,7 +588,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $changedList = $sandbox->run(
             $containerName,
-            "cd {$workspace} && git diff --name-only " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
+            // Plain paths, the same as `--numstat -z` gives.
+            "cd {$workspace} && git config core.quotePath false && git diff --name-only " . escapeshellarg($effectiveBase) . '...' . escapeshellarg($head),
             timeout: 30,
         )->output();
 
@@ -597,7 +600,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         if ($scope === 'incremental') {
             $ownList = $sandbox->run(
                 $containerName,
-                "cd {$workspace} && git diff --name-only " . escapeshellarg((string) $metadata['base_sha']) . '...' . escapeshellarg($head),
+                // The stored base commit can be older than the merge, so the base branch itself decides.
+                "cd {$workspace} && base=$(git fetch -q origin " . escapeshellarg('refs/heads/' . ($metadata['base_ref'] ?? $repository->default_branch)) . ' 2>/dev/null && git rev-parse FETCH_HEAD || echo ' . escapeshellarg((string) $metadata['base_sha']) . ') && git diff --name-only "$base"...' . escapeshellarg($head),
                 timeout: 30,
             );
 
@@ -679,15 +683,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     {
         $output = $sandbox->run(
             $containerName,
-            'cd ' . IncusSandboxManager::workspacePath() . ' && git diff --numstat ' . escapeshellarg($base) . '...' . escapeshellarg($head),
+            'cd ' . IncusSandboxManager::workspacePath() . ' && git diff --numstat -z ' . escapeshellarg($base) . '...' . escapeshellarg($head),
             timeout: 30,
         )->output();
 
         $stats = ['lines_added' => 0, 'lines_removed' => 0, 'files_changed' => 0, 'code_lines' => 0];
         $ignored = (array) config('yak.pr_review.deep.large_change_ignore', []);
-        foreach (array_filter(explode("\n", $output)) as $line) {
-            [$added, $removed, $path] = array_pad(explode("\t", $line, 3), 3, '');
-            if ($path === '' || PathMatcher::matches($path, $pathExcludes) || ($onlyFiles !== null && ! in_array($path, $onlyFiles, true))) {
+        foreach (Numstat::parse($output) as $path => [$added, $removed]) {
+            $path = (string) $path;
+            if (PathMatcher::matches($path, $pathExcludes) || ($onlyFiles !== null && ! in_array($path, $onlyFiles, true))) {
                 continue;
             }
 
@@ -815,6 +819,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 ->keyBy('github_comment_id');
 
             foreach ($priorFindings as $pf) {
+                // A finding without a comment has no thread to reply on.
+                if ($pf->commentId < 0 && $pf->status !== ParsedPriorFinding::STATUS_UNTOUCHED) {
+                    PrReviewFinding::query()->withoutThread((string) $this->task->pr_url)->whereKey(-$pf->commentId)->update(['resolution_status' => $pf->status]);
+                }
+
                 $row = $existingComments->get($pf->commentId);
                 if ($row === null) {
                     continue;

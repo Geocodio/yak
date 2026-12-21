@@ -29,6 +29,9 @@ Findings:
 @if (! empty($pf['already_answered']))
   Already answered on the thread: yes. Write no `Reply:` line for FIXED or UNTOUCHED. Reply only when you disagree with that answer (STILL_OUTSTANDING or WITHDRAWN).
 @endif
+@if (! empty($pf['has_no_thread']))
+  This one has no thread. Copy its id with the minus sign, and write no `Reply:` line.
+@endif
   Original comment:
   {!! $pf['body'] !!}
 

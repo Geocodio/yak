@@ -26,13 +26,13 @@ it('reads the whole pull request the first time and the new commits after that',
     expect(nextRange())->toBe(['incremental', 'two']);
 });
 
-it('reads the commits of a deep review that was cut short again', function (string $status, array $range): void {
+it('reads the commits of a deep review that is not done again', function (string $status, array $range): void {
     coverageReview('one');
     coverageReview('two', ['review_scope' => 'incremental', 'incremental_base_sha' => 'one', 'deep_review' => ['status' => $status]]);
 
     expect(nextRange())->toBe($range);
 })->with([
-    ['done', ['incremental', 'two']], ['running', ['incremental', 'two']],
+    ['done', ['incremental', 'two']], ['running', ['incremental', 'one']],
     ['pending', ['incremental', 'one']], ['cancelled', ['incremental', 'one']], ['failed', ['incremental', 'one']],
 ]);
 

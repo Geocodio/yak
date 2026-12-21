@@ -253,3 +253,21 @@ it('keeps raising a won\'t-fix answer whose lines were never recorded', function
     expect(array_column($hydrated, 'comment_id'))->toBe([5001, 5002])
         ->and($finding->refresh()->lines_hash)->toBeNull();
 });
+
+it('returns the open findings without a comment since the last whole review, under their own negative id', function (): void {
+    $url = 'https://github.com/acme/api/pull/77';
+    $github = mock(GitHubAppService::class);
+    $github->shouldReceive('listReviewThreads')->andReturn([]);
+    app()->instance(GitHubAppService::class, $github);
+    $finding = fn (PrReview $review, array $attributes = []): PrReviewFinding => PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'pr_review_comment_id' => null, 'pr_url' => $url, 'severity' => 'must_fix', 'resolution_status' => null, ...$attributes]);
+    $finding(PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']));
+    $whole = PrReview::factory()->create(['pr_url' => $url, 'review_scope' => 'full']);
+    $open = $finding($whole);
+    $finding($whole, ['resolution_status' => 'fixed']);
+    $finding($whole, ['severity' => 'consider']);
+
+    $hydrated = app(PriorFindingsHydrator::class)->hydrate('acme/api', 77, $url, []);
+
+    expect(array_column($hydrated, 'comment_id'))->toBe([-$open->id])
+        ->and($hydrated[0]['has_no_thread'])->toBeTrue();
+});
