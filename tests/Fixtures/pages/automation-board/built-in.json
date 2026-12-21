@@ -1,0 +1,334 @@
+{
+    "component": "Automations/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "startedThreadId": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": false,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0
+        },
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.5",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "version": null,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "automation": {
+            "id": "4w6hzzw4",
+            "revision": "8316569cb8e3f90437998948b97b8e2d58434bc8",
+            "name": "Fix flaky tests",
+            "prompt": "Find tests that failed on the default branch in the last two days and open a pull request with the fix.",
+            "builtIn": {
+                "key": "flaky-test",
+                "label": "Fix flaky tests",
+                "description": "Finds tests that failed on the default branch in the last two days and opens a PR with the fix.",
+                "when": "Every 2 hours, from the CI logs"
+            },
+            "isActive": true,
+            "isDraft": false,
+            "isPrivate": false,
+            "isMine": false,
+            "canEdit": false,
+            "pausedReason": null,
+            "createdBy": null,
+            "nextRunAt": "2026-03-02T10:30:00+00:00",
+            "trigger": "time",
+            "schedule": {
+                "every": "hour",
+                "at": "00:00"
+            },
+            "timezone": "UTC",
+            "check": null,
+            "eventTrigger": null,
+            "repositoryMode": "all",
+            "repositories": [
+                "workspace"
+            ],
+            "repositoryNotes": [],
+            "startMode": "by_itself",
+            "outcomes": [],
+            "steps": [
+                {
+                    "step": "flaky_tests",
+                    "settings": []
+                }
+            ],
+            "tell": [],
+            "allowedWrites": [],
+            "dailyLimit": 4,
+            "model": null,
+            "effort": null,
+            "version": {
+                "number": 1,
+                "count": 1
+            },
+            "setupProblem": null
+        },
+        "guardrails": {
+            "values": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 5,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "defaults": {
+                "runs_per_day": 4,
+                "threads_per_run": 3,
+                "open_at_once": 5,
+                "merge_rate_closed": 3,
+                "merge_rate_window": 5,
+                "same_work_days": 30,
+                "failure_pause": 2,
+                "attention_days": 14,
+                "event_batch": "day"
+            },
+            "ceilings": {
+                "runs_per_day": 12,
+                "threads_per_run": 10,
+                "open_at_once": 15
+            },
+            "overrides": [],
+            "repositoryLimits": [],
+            "customized": [],
+            "prBudgets": {
+                "workspace": 5
+            }
+        },
+        "memory": {
+            "limit": 8000,
+            "repositories": [
+                "workspace"
+            ],
+            "versions": {
+                "workspace": null
+            },
+            "lockedBy": []
+        },
+        "memoryEdits": [],
+        "runs": [
+            {
+                "id": 1,
+                "state": "quiet",
+                "isAsking": false,
+                "at": "2026-03-02T09:30:00+00:00",
+                "repository": "acme/app",
+                "headline": null,
+                "versionNumber": null,
+                "threadId": null,
+                "threads": [],
+                "drafts": [],
+                "memory": null,
+                "script": null
+            }
+        ],
+        "drafts": [],
+        "suggestions": [],
+        "effects": [],
+        "versions": [
+            {
+                "id": 1,
+                "number": 1,
+                "at": "2026-02-11T09:30:00+00:00",
+                "by": null,
+                "note": "Yak's version.",
+                "parentNumber": null,
+                "sourceRunId": null,
+                "isCurrent": true,
+                "card": {
+                    "name": "Fix flaky tests",
+                    "prompt": "Find tests that failed on the default branch in the last two days and open a pull request with the fix.",
+                    "trigger": "time",
+                    "start_mode": "by_itself"
+                }
+            }
+        ],
+        "options": {
+            "repositories": [],
+            "people": []
+        },
+        "counts": {
+            "days": 14,
+            "runs": 1,
+            "wentOn": 1,
+            "stopped": 0,
+            "started": 0,
+            "pullRequests": 0,
+            "merged": 0,
+            "open": 0,
+            "closed": 0,
+            "asked": 0,
+            "memoryRuns": 0,
+            "memoryPeople": []
+        },
+        "value": {
+            "series": [],
+            "markers": []
+        },
+        "cost": null
+    },
+    "url": "/automations/4w6hzzw4",
+    "version": "f68971bcbd783e3c1ceb247101db3037",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "version",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "savedAt": "2026-03-02T09:30:00Z"
+}

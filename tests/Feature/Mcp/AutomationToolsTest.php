@@ -86,7 +86,7 @@ it('runs an automation the person may run and answers with the thread', function
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
     $thread = Thread::factory()->create();
     app(ThreadParticipants::class)->record($thread, $this->ben);
-    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($this->ana))
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()->withArgs(fn (...$arguments) => $arguments[0]->is($automation) && $arguments[1] === AutomationRunReason::Manual && $arguments[6]->is($this->ana) && $arguments[11] === true)
         ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $thread->id]));
 
     [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
@@ -126,7 +126,7 @@ it('does not run a private automation of someone else', function () {
 it('names the thread of a run only to a person who may open it', function () {
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
     $closed = Thread::factory()->private($this->ben)->create();
-    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
         ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
 
     [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
@@ -136,7 +136,7 @@ it('names the thread of a run only to a person who may open it', function () {
 
 it('answers a skipped run as an error', function () {
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
-    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
         ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Skipped, 'headline' => 'It changed a moment ago.']));
 
     [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
@@ -144,10 +144,20 @@ it('answers a skipped run as an error', function () {
     expect($isError)->toBeTrue()->and($text)->toBe('It changed a moment ago.');
 });
 
+it('answers a run whose steps go first as started', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
+        ->andReturn($run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Waiting]));
+
+    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+
+    expect($isError)->toBeFalse()->and($text)->toBe("Started run {$run->id} of {$automation->name}. Its steps run first, then its thread opens.");
+});
+
 it('gives the dashboard link to the thread of a run only to a person who may open it', function () {
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
     $closed = Thread::factory()->private($this->ben)->create();
-    $this->mock(AutomationRunner::class)->shouldReceive('start')->once()
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
         ->andReturn(AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Running, 'thread_id' => $closed->id]));
 
     $this->actingAs($this->ana)->post(route('automations.run-now', $automation), ['revision' => $automation->fresh()->revision()])

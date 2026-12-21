@@ -190,11 +190,12 @@ function TimeField({ minutes, onChange }: { minutes: number; onChange: (minutes:
 
 function Strip({ label, max, step, value, valueText, marks, onChange, isDay = false }: { label: string; max: number; step: number; value: number; valueText: string; marks: { value: number; label: string }[]; onChange: (value: number) => void; isDay?: boolean }) {
     return (
-        <div className="min-w-0">
+        <div className="@container min-w-0">
             <input type="range" aria-label={label} aria-valuetext={valueText} min={0} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} className={cn('time-strip', isDay && 'time-strip-day')} />
             <div className="relative mx-[7px] mt-1 h-4 text-[12px] leading-4 tabular-nums text-muted" aria-hidden="true">
-                {marks.map((mark) => (
-                    <span key={mark.value} className={cn('absolute whitespace-nowrap', mark.value === 0 ? '-ml-[7px]' : mark.value === max ? 'ml-[7px] -translate-x-full' : '-translate-x-1/2')} style={{ left: `${(mark.value / max) * 100}%` }}>{mark.label}</span>
+                {marks.map((mark, index) => (
+                    // A narrow strip keeps every other mark, so the labels never run into each other.
+                    <span key={mark.value} className={cn('absolute whitespace-nowrap', index % 2 === 1 && 'hidden @[17rem]:inline', mark.value === 0 ? '-ml-[7px]' : mark.value === max ? 'ml-[7px] -translate-x-full' : '-translate-x-1/2')} style={{ left: `${(mark.value / max) * 100}%` }}>{mark.label}</span>
                 ))}
             </div>
         </div>

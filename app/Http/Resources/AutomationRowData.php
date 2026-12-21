@@ -2,8 +2,10 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
+use App\Enums\BuiltInAutomation;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Connection;
@@ -15,6 +17,7 @@ use App\Services\Connections\ConnectionAccess;
 use App\Services\Threads\ThreadAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /**
  * One automation as the Automations page shows it. The array shape is the source of truth for `AutomationRow` in `resources/js/types/automations.ts`.
@@ -52,11 +55,14 @@ final class AutomationRowData
             'timezone' => $automation->timezone,
             'check' => $check === null ? null : [...$check, 'connectionName' => $loaded['connections']->get($check['connectionId'] ?? 0)],
             'repository' => $automation->repository,
+            'repositories' => $automation->repositories ?? ($automation->repository === null ? [] : [$automation->repository]),
+            'repositoryMode' => $automation->repository_mode->value,
+            'builtIn' => $automation->built_in,
             'claudeAccountId' => $automation->claude_account_id,
             'runsOn' => self::runsOn($automation, $viewer, $loaded['accounts']),
             'model' => $automation->model,
             'effort' => $automation->effort,
-            'tell' => $loaded['users']->only($automation->tell_user_ids)->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
+            'tell' => $loaded['users']->only($automation->tell_user_ids ?? [])->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])->values()->all(),
             'allowedWrites' => $automation->allowed_writes,
             'dailyLimit' => $automation->daily_limit,
             'isActive' => $automation->is_active,
@@ -140,8 +146,30 @@ final class AutomationRowData
         return match ($automation->trigger) {
             AutomationTrigger::Call => 'When another tool calls',
             AutomationTrigger::Check => self::checkText($automation, $connectionNames),
-            AutomationTrigger::Time => null,
+            AutomationTrigger::Event => self::eventText($automation),
+            // A built-in without a schedule of its own runs on the one Yak keeps for it.
+            AutomationTrigger::Time => $automation->schedule === null && $automation->built_in !== null ? BuiltInAutomation::tryFrom($automation->built_in)?->triggerText() : null,
         };
+    }
+
+    /**
+     * `When a pull request was merged, once a day`: the events it waits for and how they are collected.
+     */
+    private static function eventText(Automation $automation): string
+    {
+        $labels = collect($automation->event_trigger['kinds'] ?? [])
+            ->map(fn (string $kind): ?string => AutomationEventKind::tryFrom($kind)?->label())
+            ->filter()
+            ->map(fn (string $label): string => preg_match('/^[A-Z](?![A-Z])/', $label) === 1 ? Str::lcfirst($label) : $label)
+            ->values();
+        $what = $labels->isEmpty() ? 'something happens' : ($labels->count() > 2 ? "{$labels->first()} or " . ($labels->count() - 1) . ' other events happen' : $labels->join(' or '));
+        $when = match ($automation->event_trigger['batch'] ?? 'each') {
+            'hour' => ', once an hour',
+            'day' => ', once a day',
+            default => '',
+        };
+
+        return "When {$what}{$when}";
     }
 
     /**
@@ -193,9 +221,9 @@ final class AutomationRowData
         $repositories = $automations->map(fn (Automation $automation): string => $automation->repository ?? Repository::WORKSPACE_SLUG)->unique()->values();
 
         return [
-            'runs' => self::ranked($ids, null)->where('rank_in_automation', '<=', self::RUNS_SHOWN)->orderByDesc('id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
+            'runs' => self::ranked($ids, null)->where('rank_in_automation', '<=', self::RUNS_SHOWN)->orderByDesc('automation_runs.id')->get()->groupBy('automation_id')->map(fn (Collection $group): array => $group->values()->all())->all(),
             'lastResults' => self::ranked($ids, AutomationRunState::Result)->where('rank_in_automation', 1)->get()->keyBy('automation_id'),
-            'users' => User::query()->whereIn('id', $automations->flatMap(fn (Automation $automation): array => $automation->tell_user_ids)->unique()->all())->get(['id', 'name'])->keyBy('id'),
+            'users' => User::query()->whereIn('id', $automations->flatMap(fn (Automation $automation): array => $automation->tell_user_ids ?? [])->unique()->all())->get(['id', 'name'])->keyBy('id'),
             'connections' => $connections->pluck('name', 'id'),
             'readableConnectionIds' => array_values($connections->filter(fn (Connection $connection): bool => app(ConnectionAccess::class)->mayUse($viewer, $connection))->pluck('id')->all()),
             'accounts' => app(ClaudeAccountResolver::class)->preloaded($starterIds, $repositories),
@@ -210,12 +238,13 @@ final class AutomationRowData
      */
     private static function ranked(array $ids, ?AutomationRunState $state): Builder
     {
+        // Only the ids are numbered, so a long history of runs is not copied, payloads and all, on every poll of the list.
+        $numbered = AutomationRun::query()->whereIn('automation_id', $ids)->when($state, fn (Builder $query) => $query->where('state', $state))
+            ->selectRaw('id as ranked_id, row_number() over (partition by automation_id order by id desc) as rank_in_automation');
+
         return AutomationRun::query()
-            ->fromSub(
-                AutomationRun::query()->whereIn('automation_id', $ids)->when($state, fn (Builder $query) => $query->where('state', $state))
-                    ->selectRaw('automation_runs.*, row_number() over (partition by automation_id order by id desc) as rank_in_automation'),
-                'automation_runs',
-            )
+            ->joinSub($numbered, 'ranked', 'ranked.ranked_id', '=', 'automation_runs.id')
+            ->select('automation_runs.*')
             ->with('thread');
     }
 }

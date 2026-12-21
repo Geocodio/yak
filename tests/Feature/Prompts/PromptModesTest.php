@@ -195,7 +195,7 @@ it('an automation run gets the text of the run and no research ban', function ()
     expect(YakPromptBuilder::taskPrompt($task))
         ->toStartWith('This is a run of the automation')
         ->toContain('Update the outdated packages.')
-        ->toContain('Ask no questions')
+        ->toContain('Use the question tool, ask once in this thread')
         ->toContain('Commit any code you changed')
         ->not->toContain('Do NOT')
         ->not->toContain('AskUserQuestion');

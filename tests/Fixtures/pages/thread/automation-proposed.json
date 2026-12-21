@@ -117,8 +117,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -509,7 +509,7 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": {
-            "id": "0qwr5r60",
+            "id": "c6206fbx",
             "revision": "0f5d64c276f7c61bdb764deefbdb51478f8b474c",
             "name": "Weekly report",
             "trigger": "time",
@@ -527,11 +527,17 @@
             "isActive": false,
             "canTurnOn": true,
             "writeTools": [],
-            "url": "/automations"
+            "url": "/automations/c6206fbx",
+            "proposal": null,
+            "repositories": []
         },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -539,11 +545,7 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
     "version": "54ddffe2080a2296f9b338eae6150fe9",

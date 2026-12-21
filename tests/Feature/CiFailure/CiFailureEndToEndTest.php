@@ -7,12 +7,17 @@ use App\Jobs\RunYakJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\CiFailureClaim;
 use App\Models\CiJobFailure;
+use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
+
+beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+});
 
 it('turns two red branches into one ci-failure task end to end', function () {
     // Only RunYakJob is faked: HandleCiJobFailureJob runs on the sync test queue, straight from the webhook.

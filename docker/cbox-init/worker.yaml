@@ -96,6 +96,17 @@ processes:
       kill_signal: SIGUSR1
       kill_timeout: 5
 
+  yak-scripts-worker:
+    command: ["run-logged", "--worker", "yak-scripts-worker.log", "yak-scripts-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-scripts", "--timeout=900", "--memory=512", "--tries=1", "--sleep=3"]
+    scale: 1
+    working_dir: /app
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 910
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
   yak-interactive-worker:
     command: ["run-logged", "--worker", "yak-interactive-worker.log", "yak-interactive-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-interactive", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
     scale: 4

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AutomationRunState;
+use App\Jobs\Automations\ProceedAutomationRunJob;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
@@ -47,4 +48,13 @@ it('leaves an automation that is off or not due alone', function () {
     $this->artisan('yak:run-automations')->assertSuccessful();
 
     expect($this->automation->runs()->count())->toBe(0)->and($off->runs()->count())->toBe(0);
+});
+
+it('queues the code steps of a scheduled run, so the scheduler never waits on GitHub', function () {
+    $this->automation->update(['next_run_at' => now()->subMinutes(5), 'steps' => [['step' => 'flaky_tests', 'settings' => []]]]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    Queue::assertPushed(ProceedAutomationRunJob::class, 1);
+    expect($this->automation->runs()->sole()->state)->toBe(AutomationRunState::Waiting);
 });

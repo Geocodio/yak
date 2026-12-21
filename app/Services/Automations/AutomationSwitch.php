@@ -3,6 +3,7 @@
 namespace App\Services\Automations;
 
 use App\Enums\AutomationTrigger;
+use App\Enums\RepositoryMode;
 use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
@@ -29,6 +30,7 @@ class AutomationSwitch
         private readonly ConnectionToolKind $toolKind,
         private readonly AutomationAccess $automationAccess,
         private readonly ClaudeAccountResolver $accounts,
+        private readonly AutomationVersions $versions,
     ) {}
 
     /**
@@ -54,7 +56,11 @@ class AutomationSwitch
             $locked->forceFill(['allowed_writes' => $allowedWrites, 'timezone' => $locked->timezone ?? $timezone ?? config('app.timezone'), 'is_private' => $isPrivate ?? $locked->is_private]);
             $this->settleWhoItIsFor($locked, $actor);
 
-            return $this->turnOnLocked($locked, $actor);
+            $token = $this->turnOnLocked($locked, $actor);
+            $this->versions->snapshot($locked, $actor);
+            $locked->forceFill(['consented_version_id' => $locked->current_version_id])->save();
+
+            return $token;
         });
         $this->bump($automation);
 
@@ -66,12 +72,15 @@ class AutomationSwitch
         $this->assertReady($automation, $actor);
 
         $token = null;
-        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null];
+        // The pause checks count only what happened after this, so a person who turns it back on gives it a fresh start,
+        // and turning it on is attending to it.
+        $attributes = ['created_by_user_id' => $actor->id, 'is_draft' => false, 'is_active' => true, 'paused_reason' => null, 'next_run_at' => null, 'resumed_at' => now(), 'last_attended_at' => now()];
 
         if ($automation->trigger === AutomationTrigger::Call) {
             $token = Str::random(40);
             $attributes['call_token_hash'] = hash('sha256', $token);
-        } else {
+        } elseif ($automation->trigger !== AutomationTrigger::Event) {
+            // An event automation runs when its events arrive, never on a clock.
             $attributes['next_run_at'] = $automation->trigger === AutomationTrigger::Check ? now() : $this->schedule->next($automation, CarbonImmutable::now());
         }
 
@@ -92,6 +101,10 @@ class AutomationSwitch
         return DB::transaction(function () use ($automation, $actor, $revision): Automation {
             $locked = $this->lockAsSeen($automation, $actor, $revision);
             $this->assertReady($locked, $actor);
+
+            if ($locked->built_in !== null) {
+                throw ValidationException::withMessages(['automation' => 'A built-in runs on its own triggers, so it cannot be tried by hand.']);
+            }
 
             if (! $locked->is_active && $locked->created_by_user_id !== null && $locked->created_by_user_id !== $actor->id) {
                 throw ValidationException::withMessages(['automation' => 'Only the person it acts for can run it while it is off. Turn it on yourself first.']);
@@ -171,12 +184,21 @@ class AutomationSwitch
             $errors['prompt'] = 'Say what Yak should do.';
         }
 
-        if ($automation->trigger === AutomationTrigger::Time && ($automation->schedule === null || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
+        if ($automation->trigger === AutomationTrigger::Time && (($automation->schedule === null && $automation->built_in === null) || ($automation->timezone !== null && ! in_array($automation->timezone, AutomationSchedule::timezones(), true)))) {
             $errors['schedule'] = 'Pick when it runs and a time zone.';
+        }
+
+        // A copy or an earlier version can carry all repositories, which only an admin may pick.
+        if ($automation->built_in === null && $automation->repository_mode === RepositoryMode::All && ! $actor->isAdmin()) {
+            $errors['repository_mode'] = 'Only an admin can run it in all repositories. Pick the repositories it runs in.';
         }
 
         if ($automation->trigger === AutomationTrigger::Check) {
             $errors += $this->checkErrors($automation, $actor);
+        }
+
+        if ($automation->trigger === AutomationTrigger::Event && ($automation->event_trigger['kinds'] ?? []) === []) {
+            $errors['event_trigger'] = 'Pick at least one thing that starts it.';
         }
 
         if ($automation->claude_account_id !== null) {

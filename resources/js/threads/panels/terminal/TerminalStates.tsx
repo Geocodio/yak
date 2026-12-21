@@ -122,6 +122,7 @@ const LIMIT_COPY: Record<TerminalLimit, string> = {
     person_share: 'You have reached your limit of awake sandboxes.',
     global_cap: 'Every sandbox slot on this server is in use.',
     memory_floor: 'The server is low on memory.',
+    automation_share: 'The sandbox slots set aside for automations are in use.',
 };
 
 type WaitProps = {

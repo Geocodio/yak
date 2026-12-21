@@ -7,6 +7,7 @@ use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Http\Controllers\Controller;
 use App\Models\Automation;
+use App\Models\AutomationRun;
 use App\Services\Automations\AutomationRunner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -46,8 +47,10 @@ class AutomationCallController extends Controller
         $body = $request->getContent();
         $decoded = json_decode($body, true);
         $incidentKey = is_array($decoded) && is_scalar($decoded['key'] ?? null) ? mb_substr((string) $decoded['key'], 0, 64) : null;
-        $run = $runner->start($automation, AutomationRunReason::Call, $body === '' ? null : $body, $incidentKey);
+        // A call is like its schedule: one run in each repository the automation works in.
+        $runs = $runner->startFor($automation, AutomationRunReason::Call, $body === '' ? null : $body, incidentKey: $incidentKey, stepsInBackground: true);
+        $started = array_values(array_filter($runs, fn (AutomationRun $run): bool => $run->state !== AutomationRunState::Skipped));
 
-        return response()->json(['run' => $run->id, 'state' => $run->state === AutomationRunState::Skipped ? 'skipped' : 'started'], 202);
+        return response()->json(['run' => ($started[0] ?? $runs[0] ?? null)?->id, 'runs' => array_map(fn (AutomationRun $run): int => $run->id, $runs), 'state' => $started === [] ? 'skipped' : 'started'], 202);
     }
 }

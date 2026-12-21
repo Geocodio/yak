@@ -3,7 +3,11 @@
 namespace App\Services\Automations;
 
 use App\Channels\ChannelRegistry;
+use App\Channels\Sentry\SentryPolicy;
 use App\Enums\BuiltInAutomation;
+use App\Enums\RepositoryMode;
+use App\Enums\StartMode;
+use App\Models\Automation;
 use App\Models\Repository;
 use App\Models\Setting;
 use App\Services\ObservationRecorder;
@@ -14,8 +18,10 @@ use Illuminate\Support\Facades\DB;
  * The switch and the repositories of each job that Yak starts by itself. A job is on, in every repository, until an
  * admin says otherwise. Each job asks {@see allows()} before it creates a task, so a switch stops new work only.
  *
- * The repositories of preview repair live in `repositories.preview_repair_enabled`, which the settings of a repository
- * change too. Those of the other jobs are stored by id, so they survive a rename.
+ * Each job is an automation row (`automations.built_in`), which holds its switch (`is_active`), its steps, its caps
+ * and the repositories it leaves out (`excluded_repository_ids`, stored by id, so they survive a rename). The
+ * repositories of preview repair live in `repositories.preview_repair_enabled`, which the settings of a repository
+ * change too. A row that does not exist yet is made from what the previous release stored in the `settings` table.
  */
 class BuiltInAutomations
 {
@@ -23,7 +29,63 @@ class BuiltInAutomations
 
     public function isOn(BuiltInAutomation $automation): bool
     {
-        return $this->stored($automation)['isOn'];
+        return $this->row($automation)->is_active;
+    }
+
+    /**
+     * The automation row of the job. It is made on first use, so a fresh install and a test need no seeding.
+     */
+    public function row(BuiltInAutomation $automation): Automation
+    {
+        return Automation::query()->where('built_in', $automation->value)->first()
+            ?? Automation::query()->createOrFirst(['built_in' => $automation->value], $this->attributes($automation));
+    }
+
+    /**
+     * Makes the rows that are missing.
+     *
+     * @return list<Automation>
+     */
+    public function ensureRows(): array
+    {
+        return array_map($this->row(...), BuiltInAutomation::cases());
+    }
+
+    /**
+     * Yak's version of the job: its words, its steps and its caps, as the row starts and as a reset brings it back.
+     *
+     * @return array<string, mixed>
+     */
+    public function yaksVersion(BuiltInAutomation $automation): array
+    {
+        return [
+            'prompt' => $automation->defaultPrompt(),
+            'steps' => $automation->defaultSteps(),
+            'guardrails' => $automation->defaultGuardrails() ?: null,
+            'outcomes' => $automation->defaultOutcomes(),
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::DEFAULTS['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function attributes(BuiltInAutomation $automation): array
+    {
+        $legacy = $this->shape(Setting::query()->where('key', $this->key($automation))->first()?->value);
+
+        return [
+            ...$this->yaksVersion($automation),
+            'name' => $automation->label(),
+            'trigger' => $automation->trigger(),
+            'is_active' => $legacy['isOn'],
+            'is_draft' => false,
+            // Sentry intake starts with the daily limit its team policy already had.
+            'daily_limit' => $automation === BuiltInAutomation::SentryIssues ? SentryPolicy::global()->values['dailyLimit'] : ($automation->defaultGuardrails()['runs_per_day'] ?? 4),
+            'repository_mode' => RepositoryMode::All,
+            'start_mode' => StartMode::ByItself,
+            'excluded_repository_ids' => $legacy['excludedRepositoryIds'],
+        ];
     }
 
     public function allows(BuiltInAutomation $automation, Repository $repository): bool
@@ -69,12 +131,12 @@ class BuiltInAutomations
     {
         return $automation === BuiltInAutomation::PreviewRepairs
             ? ! $repository->preview_repair_enabled
-            : in_array($repository->id, $this->stored($automation)['excludedRepositoryIds'], true);
+            : in_array($repository->id, $this->excludedIds($automation), true);
     }
 
     public function switch(BuiltInAutomation $automation, bool $isOn): void
     {
-        $this->change($automation, fn (array $stored): array => ['isOn' => $isOn] + $stored);
+        $this->change($automation, fn (Automation $row): array => ['is_active' => $isOn]);
     }
 
     /**
@@ -92,10 +154,10 @@ class BuiltInAutomations
             return;
         }
 
-        $this->change($automation, fn (array $stored): array => ['excludedRepositoryIds' => [
-            ...array_values(array_diff($stored['excludedRepositoryIds'], $offered->modelKeys())),
+        $this->change($automation, fn (Automation $row): array => ['excluded_repository_ids' => [
+            ...array_values(array_diff($this->excludedIds($automation, $row), $offered->modelKeys())),
             ...$offered->whereIn('slug', $slugs)->modelKeys(),
-        ]] + $stored);
+        ]]);
     }
 
     /**
@@ -119,22 +181,55 @@ class BuiltInAutomations
     }
 
     /**
-     * @return array{isOn: bool, excludedRepositoryIds: list<int>}
+     * A cap of the job as its automation says it (a guardrail value, or for runs per day the daily limit the board
+     * saves), or the one Yak ships.
      */
-    private function stored(BuiltInAutomation $automation): array
+    public function cap(BuiltInAutomation $automation, string $guardrail, int $default, ?Repository $repository = null): int
     {
-        return $this->shape(Setting::query()->where('key', $this->key($automation))->first()?->value);
+        if ($guardrail === 'runs_per_day') {
+            return app(Guardrails::class)->dailyLimit($this->row($automation), $repository?->slug);
+        }
+
+        return app(Guardrails::class)->cap($this->row($automation), $guardrail, $default, $repository);
     }
 
     /**
-     * @param  callable(array{isOn: bool, excludedRepositoryIds: list<int>}): array<string, mixed>  $change
+     * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
+     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board.
+     */
+    public function sentryDailyLimit(Repository $repository): int
+    {
+        $row = $this->row(BuiltInAutomation::SentryIssues);
+
+        return app(Guardrails::class)->explicitCap($row, 'runs_per_day', $repository)
+            ?? SentryPolicy::overridesOf($repository)['dailyLimit']
+            ?? max(1, $row->daily_limit);
+    }
+
+    /**
+     * The team Sentry limit and the runs per day on the job's board are one number, so saving either moves both.
+     */
+    public function syncSentryDailyLimit(int $dailyLimit): void
+    {
+        $this->row(BuiltInAutomation::SentryIssues)->forceFill(['daily_limit' => $dailyLimit])->saveQuietly();
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function excludedIds(BuiltInAutomation $automation, ?Automation $row = null): array
+    {
+        return ($row ?? $this->row($automation))->excluded_repository_ids ?? [];
+    }
+
+    /**
+     * @param  callable(Automation): array<string, mixed>  $change
      */
     private function change(BuiltInAutomation $automation, callable $change): void
     {
         DB::transaction(function () use ($automation, $change): void {
-            Setting::query()->insertOrIgnore(['key' => $this->key($automation), 'value' => json_encode($this->shape(null)), 'created_at' => now(), 'updated_at' => now()]);
-            $row = Setting::query()->where('key', $this->key($automation))->lockForUpdate()->firstOrFail();
-            $row->update(['value' => $change($this->shape($row->value))]);
+            $row = Automation::query()->lockForUpdate()->findOrFail($this->row($automation)->id);
+            $row->update($change($row));
         });
     }
 

@@ -150,6 +150,9 @@ use Illuminate\Support\Str;
  * @property int|null $continued_from_thread_id
  * @property int|null $follows_thread_id
  * @property int|null $automation_run_id
+ * @property int|null $started_by_run_id The run that started this thread with `start_thread`.
+ * @property string|null $automation_key What makes two threads of an automation the same work.
+ * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
  */
@@ -192,6 +195,7 @@ class Thread extends Model
     {
         return [
             'status' => ThreadStatus::class,
+            'is_automation_setup' => 'boolean',
             'visibility' => ThreadVisibility::class,
             'kind' => ThreadKind::class,
             'source' => ThreadSource::class,
@@ -871,6 +875,16 @@ class Thread extends Model
     public function isRoot(): bool
     {
         return $this->parent_thread_id === null;
+    }
+
+    /**
+     * The run of an automation that started this thread with `start_thread`.
+     *
+     * @return BelongsTo<AutomationRun, $this>
+     */
+    public function startedByRun(): BelongsTo
+    {
+        return $this->belongsTo(AutomationRun::class, 'started_by_run_id');
     }
 
     /**

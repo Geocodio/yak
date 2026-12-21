@@ -1,0 +1,299 @@
+/*
+ * The board of an automation: the dotted ground, the lines between boxes and how they move. Colours come from the theme
+ * tokens, so light and dark follow the system. Motion stops under Reduce Motion.
+ */
+.ab-ground {
+    --ab-ground: color-mix(in srgb, var(--panel) 55%, var(--bg));
+    background: radial-gradient(circle, color-mix(in srgb, var(--text) 13%, transparent) 0.8px, transparent 1.2px) 8px 8px / 16px 16px, var(--ab-ground);
+}
+
+/* The dots fade toward the edges, so the boxes sit on a soft field instead of a hard grid. */
+.ab-ground::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse 78% 72% at 50% 46%, transparent 50%, var(--ab-ground) 100%);
+}
+
+.ab-edges {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    overflow: visible;
+}
+
+.ab-edge {
+    fill: none;
+    stroke: color-mix(in srgb, var(--text-3) 55%, transparent);
+    stroke-width: 1.25;
+    transition: stroke 0.2s, stroke-width 0.2s, opacity 0.3s;
+}
+
+.ab-edge[data-style='off'] {
+    stroke-dasharray: 2 4;
+    opacity: 0.55;
+}
+
+.ab-edge[data-lit='true'] {
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-dasharray: none;
+    animation: none;
+    opacity: 1;
+}
+
+.ab-edge[data-dim='true'] {
+    opacity: 0.25;
+}
+
+.ab-head {
+    fill: color-mix(in srgb, var(--text-3) 55%, transparent);
+}
+
+/*
+ * Each kind of box has its own shape, as in a flow diagram: what starts it is a pill, the check in code a decision
+ * hexagon, Claude's work the dark-edged box, memory a store and what it produces a card. Colour stays on the small icon.
+ */
+.ab-node {
+    --ab-edge: var(--border-strong);
+    --ab-mark: var(--text-3);
+    position: relative;
+    isolation: isolate;
+    padding: 10px 12px;
+    border: 1px solid var(--ab-edge);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: var(--shadow-card);
+    transition: border-color 0.18s, box-shadow 0.18s, transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s;
+}
+
+.ab-node:hover {
+    --ab-edge: color-mix(in srgb, var(--text) 24%, var(--border-strong));
+    transform: translateY(-1px);
+    box-shadow: var(--shadow-overlay);
+}
+
+.ab-node[aria-pressed='true'],
+.ab-node[data-flash='true'] {
+    --ab-edge: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-card);
+}
+
+.ab-mark {
+    color: var(--ab-mark);
+}
+
+.ab-node[data-kind='input'] {
+    --ab-mark: var(--brand);
+    border-radius: 26px;
+    padding: 10px 18px;
+}
+
+/* The prompt is the heart of an automation, so it is the one box with colour of its own. */
+.ab-node[data-kind='prompt'] {
+    --ab-edge: var(--accent-edge);
+    --ab-mark: var(--accent-text);
+    padding: 14px 16px;
+    border-width: 1.5px;
+    border-radius: 8px;
+    background: var(--accent-tint);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 6%, transparent), var(--shadow-card);
+}
+
+.ab-node[data-kind='prompt']:hover {
+    --ab-edge: var(--accent);
+}
+
+.ab-node[data-kind='memory'] {
+    --ab-mark: var(--merged);
+    border-radius: 50% / 16px;
+    padding: 18px 16px 14px;
+}
+
+.ab-node[data-kind='output'] {
+    --ab-mark: var(--ok);
+}
+
+.ab-node[data-kind='gate'] {
+    --ab-mark: var(--warn);
+    --ab-hex: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%);
+    padding: 16px 13%;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    filter: drop-shadow(0 1px 1px color-mix(in srgb, var(--text) 7%, transparent));
+}
+
+.ab-node[data-kind='gate']::before,
+.ab-node[data-kind='gate']::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    clip-path: var(--ab-hex);
+    transition: background-color 0.18s;
+}
+
+.ab-node[data-kind='gate']::before {
+    inset: 0;
+    background: color-mix(in srgb, var(--warn) 45%, var(--border-strong));
+}
+
+.ab-node[data-kind='gate']::after {
+    inset: 1px;
+    background: var(--panel);
+}
+
+.ab-node[data-kind='gate']:hover::before {
+    background: color-mix(in srgb, var(--warn) 65%, var(--border-strong));
+}
+
+.ab-node[data-kind='gate'][aria-pressed='true']::before,
+.ab-node[data-kind='gate'][data-flash='true']::before {
+    background: var(--accent);
+}
+
+.ab-node[data-kind='gate'][aria-pressed='true'],
+.ab-node[data-kind='gate'][data-flash='true'] {
+    box-shadow: none;
+}
+
+.ab-node:focus-visible {
+    outline: 2px solid var(--accent-edge);
+    outline-offset: 2px;
+}
+
+.ab-node[data-dim='true'] {
+    opacity: 0.38;
+}
+
+.ab-pulse-dot {
+    position: absolute;
+    z-index: 4;
+    width: 10px;
+    height: 10px;
+    margin: -5px 0 0 -5px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft), 0 0 14px var(--accent);
+    pointer-events: none;
+}
+
+.ab-ring {
+    animation: ab-ring 2.4s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+@keyframes ab-ring {
+    0% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    70%,
+    100% {
+        box-shadow: 0 0 0 7px transparent;
+    }
+}
+
+.ab-shimmer {
+    background: linear-gradient(90deg, var(--panel-2) 0, color-mix(in srgb, var(--panel-2) 40%, var(--panel)) 40%, var(--panel-2) 80%) 0 0 / 300% 100%;
+    animation: ab-shimmer 1.6s linear infinite;
+}
+
+@keyframes ab-shimmer {
+    to {
+        background-position: -150% 0;
+    }
+}
+
+.ab-draw {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: ab-draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.15s forwards;
+}
+
+@keyframes ab-draw {
+    to {
+        stroke-dashoffset: 0;
+    }
+}
+
+.ab-rise {
+    animation: ab-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes ab-rise {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+
+.ab-hatch {
+    background: repeating-linear-gradient(-45deg, var(--panel-2), var(--panel-2) 3px, transparent 3px, transparent 6px);
+}
+
+.ab-disclosure {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.ab-disclosure[data-open='true'] {
+    grid-template-rows: 1fr;
+}
+
+.ab-disclosure > div {
+    overflow: hidden;
+    min-height: 0;
+}
+
+.ab-inspector {
+    transform: translateX(104%);
+    transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.32s;
+    visibility: hidden;
+}
+
+.ab-inspector[data-open='true'] {
+    transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+}
+
+.ab-scrim {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s;
+}
+
+.ab-scrim[data-open='true'] {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ab-ring,
+    .ab-shimmer,
+    .ab-rise {
+        animation: none;
+    }
+
+    .ab-node:hover {
+        transform: none;
+    }
+
+    .ab-draw {
+        animation: none;
+        stroke-dashoffset: 0;
+    }
+
+    .ab-node,
+    .ab-edge,
+    .ab-inspector,
+    .ab-scrim,
+    .ab-disclosure {
+        transition-duration: 0.001ms;
+        transition-delay: 0s;
+    }
+}

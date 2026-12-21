@@ -7,6 +7,7 @@ use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationAccess;
@@ -148,4 +149,40 @@ it('a try of a draft leaves the draft to everybody in the thread', function () {
         return true;
     });
     app(AutomationOutcomes::class)->finish($run, $run->thread, 'result', 'Two reports are old.');
+});
+
+it('lets only an admin turn on an automation that runs in all repositories', function () {
+    $automation = Automation::factory()->time()->create(['repository_mode' => 'all', 'created_by_user_id' => $this->jane->id]);
+
+    ($this->turnOn)($this->jane, $automation, $automation->revision())->assertSessionHasErrors('repository_mode');
+    expect($automation->fresh()->is_active)->toBeFalse();
+
+    ($this->turnOn)($this->admin, $automation, $automation->revision())->assertSessionHasNoErrors();
+    expect($automation->fresh()->is_active)->toBeTrue();
+});
+
+it('counts turning an automation back on as attending to it', function () {
+    $automation = Automation::factory()->time()->create(['created_by_user_id' => $this->jane->id, 'last_attended_at' => now()->subMonths(2)]);
+
+    ($this->turnOn)($this->jane, $automation, $automation->revision())->assertSessionHasNoErrors();
+
+    expect($automation->fresh()->last_attended_at->isToday())->toBeTrue();
+});
+
+it('saves the filters of events and refuses one the server cannot match', function () {
+    $automation = Automation::factory()->event()->create(['created_by_user_id' => $this->jane->id]);
+    $save = fn (array $filters) => $this->actingAs($this->jane)->patch(route('automations.update', $automation), ['event_trigger' => ['kinds' => ['issue.labeled'], 'batch' => 'day', 'filters' => $filters]]);
+
+    $save(['labels' => ['bug', 'security']])->assertSessionHasNoErrors();
+    expect($automation->fresh()->event_trigger['filters'])->toBe(['labels' => ['bug', 'security']]);
+
+    $save(['colour' => ['red']])->assertSessionHasErrors('event_trigger.filters');
+});
+
+it('refuses to empty the list of a list-mode automation when only the list is sent', function () {
+    Repository::factory()->create(['slug' => 'acme/app']);
+    $automation = Automation::factory()->time()->create(['created_by_user_id' => $this->jane->id, 'repository_mode' => 'list', 'repositories' => ['acme/app']]);
+
+    $this->actingAs($this->jane)->patch(route('automations.update', $automation), ['repositories' => []])->assertSessionHasErrors('repositories');
+    expect($automation->fresh()->repositories)->toBe(['acme/app']);
 });

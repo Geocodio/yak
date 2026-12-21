@@ -8,6 +8,7 @@ use App\Enums\EffortLevel;
 use App\Enums\ThreadKind;
 use App\Exceptions\StackRuleViolation;
 use App\Models\Thread;
+use App\Services\Automations\SetupThreadGuard;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\YakToolRouter;
@@ -28,7 +29,7 @@ class StackToolRouter implements YakToolRouter
     {
         try {
             return match ($call->tool) {
-                'spawn_thread' => $this->spawn($thread, $call->input),
+                'spawn_thread' => app(SetupThreadGuard::class)->refuse($thread, $call) ?? $this->spawn($thread, $call->input),
                 default => $this->inner->handle($thread, $call),
             };
         } catch (StackRuleViolation $violation) {

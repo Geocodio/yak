@@ -23,6 +23,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationCheck;
 use App\Services\Automations\AutomationRunner;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Connections\ConnectionCaller;
 use App\Services\Connections\ConnectionCheckReader;
 use App\Services\Threads\QueuedMessageRunner;
@@ -235,6 +236,8 @@ it('loads the page with the same number of queries for one automation as for man
     $connection->users()->attach($this->jane->id);
     $read = fn (Automation $automation) => AutomationRun::factory()->count(2)->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Quiet, ...$automation->readingColumns(80)]);
     $read(checkAutomation($connection, $this->jane, $this->shared));
+    // The rows of the built-in jobs are made once, on first use; the count is of a page that finds them.
+    app(BuiltInAutomations::class)->ensureRows();
     $one = $queries();
     Automation::factory()->count(5)->active()->time()->create(['created_by_user_id' => $this->jane->id, 'claude_account_id' => $this->shared->id]);
     Automation::factory()->count(3)->active()->time()->sequence(['repository' => 'acme/app'], ['repository' => 'acme/docs'], ['repository' => null])->create(['created_by_user_id' => $this->priya->id]);

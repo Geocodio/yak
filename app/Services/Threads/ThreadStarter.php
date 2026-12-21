@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
+use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Models\Repository;
@@ -19,6 +20,7 @@ use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Remote\RemoteAudience;
@@ -27,6 +29,7 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\RepositoryAccess;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\AttachmentReferences;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -51,12 +54,20 @@ class ThreadStarter
      * @param  ExistingWork|null  $existingWork  a branch, checked by ExistingWorkResolver, that the thread continues as its own
      * @param  PendingExistingWork|null  $pendingExistingWork  a branch or pull request that a queued job still checks with GitHub; the thread starts on it when that job is done ({@see self::launch()})
      * @param  string|null  $sendKey  stored with the thread; the database allows one thread per starter and key
+     * @param  string|null  $taskSource  the `source` of the root task when it is not the one of the thread, for a built-in job whose rules (co-owner, messages) key on it
+     * @param  string|null  $externalId  the `external_id` of the root task, which is what the job dedupes on
+     * @param  array<string, mixed>|null  $context  the `context` of the root task, which the prompt of the job reads
+     * @param  User|null  $responsible  the person the root task is responsible to
+     * @param  User|null  $starter  null for work that Yak starts by itself: the thread and its task then have no person who started them, as a built-in job's always had
+     * @param  bool  $launches  false when the caller dispatches the first turn itself, after its own transaction commits ({@see launch()})
+     * @param  class-string<RunYakJob|ResearchYakJob>  $jobClass  the job that runs the task
+     * @param  Closure(YakTask): void|null  $claim  runs in the transaction that creates the thread and its task, so a claim or a count is written with them or not at all
      *
      * @throws ValidationException when an extra is the primary, repeated, not reachable by the GitHub App, or a second public repository
      * @throws ThreadAccountUnavailable when no usable account exists, or the chosen one is not the starter's to use
      */
     public function start(
-        User $starter,
+        ?User $starter,
         string $repo,
         TaskMode $mode,
         string $description,
@@ -73,6 +84,13 @@ class ThreadStarter
         ?ExistingWork $existingWork = null,
         ?PendingExistingWork $pendingExistingWork = null,
         bool $isPublishConfirmed = false,
+        ?string $taskSource = null,
+        ?string $externalId = null,
+        ?array $context = null,
+        ?User $responsible = null,
+        ?Closure $claim = null,
+        bool $launches = true,
+        string $jobClass = RunYakJob::class,
     ): Thread {
         $requestedPrimary = $repo;
         ['primary' => $repo, 'extras' => $extraRepositories] = app(RepositoryMix::class)->arrange($repo, $extraRepositories);
@@ -84,7 +102,10 @@ class ThreadStarter
 
         $this->assertExtrasAllowed($starter, $repo, $extraRepositories, $repo === $requestedPrimary ? null : $repo);
 
-        $resolved = $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);
+        // Work that Yak starts by itself runs on the account routed for observations, as it did before it had a thread.
+        $resolved = $starter === null && in_array($taskSource, RunawayGuard::SELF_STARTED_SOURCES, true)
+            ? $this->resolver->forObservation($repo)
+            : $this->resolver->forNewThread($starter, $repo, $accountId, $model, $effort);
 
         if ($resolved->account === null) {
             throw new ThreadAccountUnavailable('No usable Claude account. Connect one in Settings, Claude accounts, or ask an admin to set up a shared account.');
@@ -104,7 +125,7 @@ class ThreadStarter
         $isRepositorySettingUp = in_array($repository?->setup_status, ['pending', 'running'], true);
         $description = trim($description);
 
-        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed): YakTask {
+        $task = DB::transaction(function () use ($starter, $repo, $mode, $description, $resolved, $attachments, $extraRepositories, $sendKey, $source, $visibility, $automationRunId, $follows, $existingWork, $isPublishConfirmed, $taskSource, $externalId, $context, $responsible, $claim): YakTask {
             $thread = Thread::query()->create([
                 'name' => Str::slug(Str::limit($description, 40, '')) . '-' . Str::lower(Str::random(6)),
                 'title' => Str::limit(AttachmentReferences::stripFromText((string) strtok($description, "\n")), 120, '...'),
@@ -114,8 +135,8 @@ class ThreadStarter
                 'visibility' => $visibility,
                 'publish_acknowledged_at' => $isPublishConfirmed ? now() : null,
                 'automation_run_id' => $automationRunId,
-                'created_by_user_id' => $starter->id,
-                'owner_user_id' => $starter->id,
+                'created_by_user_id' => $starter?->id,
+                'owner_user_id' => $starter?->id,
                 'claude_account_id' => $resolved->account->id,
                 'model' => $resolved->model,
                 'effort' => $resolved->effort,
@@ -147,13 +168,16 @@ class ThreadStarter
             }
 
             $task = YakTask::query()->create([
-                'source' => $source->value,
+                'source' => $taskSource ?? $source->value,
                 'repo' => $repo,
-                'external_id' => ($source === ThreadSource::Automation ? 'AUTO-' : 'DASH-') . Str::upper(Str::random(8)),
+                'external_id' => $externalId ?? (($source === ThreadSource::Automation ? 'AUTO-' : 'DASH-') . Str::upper(Str::random(8))),
+                'context' => $context === null ? null : json_encode($context),
+                'responsible_name' => $responsible?->name,
+                'responsible_user_id' => $responsible?->id,
                 'description' => $description,
                 'mode' => $mode,
-                'author_name' => $starter->name,
-                'started_by_user_id' => $starter->id,
+                'author_name' => $starter?->name,
+                'started_by_user_id' => $starter?->id,
                 'thread_id' => $thread->id,
                 'branch_name' => $existingWork?->branch,
                 'pr_number' => $existingWork?->pullRequestNumber(),
@@ -162,25 +186,32 @@ class ThreadStarter
 
             $attachments->each(fn (TaskAttachment $attachment) => $attachment->update(['yak_task_id' => $task->id]));
 
+            $claim?->__invoke($task);
+
             return $task;
         });
 
         $thread = $task->thread()->firstOrFail();
 
         GenerateThreadTitleJob::startFor($thread->id);
+        app(ThreadEventSource::class)->opened($thread);
 
         if ($existingWork?->pullRequest !== null) {
             $this->recordPullRequest($thread, $existingWork);
         }
 
         // The sandbox the starter warmed while typing becomes this thread's, also when the first turn waits for existing work.
-        app(WarmSandboxes::class)->claimFor($thread, $starter);
+        if ($starter !== null) {
+            app(WarmSandboxes::class)->claimFor($thread, $starter);
+        }
 
         if ($pendingExistingWork !== null) {
             return $thread;
         }
 
-        $this->launch($thread, $task, $isRepositorySettingUp);
+        if ($launches) {
+            $this->launch($thread, $task, $isRepositorySettingUp, $jobClass);
+        }
 
         return $thread;
     }
@@ -189,7 +220,10 @@ class ThreadStarter
      * Starts the first turn of a thread: it waits for a repository that is still set up, otherwise the before-turn
      * job prepares the branch in the thread's sandbox and writes the first turn.
      */
-    public function launch(Thread $thread, YakTask $task, ?bool $isRepositorySettingUp = null): void
+    /**
+     * @param  class-string<RunYakJob|ResearchYakJob>  $jobClass
+     */
+    public function launch(Thread $thread, YakTask $task, ?bool $isRepositorySettingUp = null, string $jobClass = RunYakJob::class): void
     {
         $isRepositorySettingUp ??= in_array(Repository::query()->where('slug', $thread->repo)->value('setup_status'), ['pending', 'running'], true);
 
@@ -205,7 +239,7 @@ class ThreadStarter
         // The thread and task are committed. A queue failure must not fail the request (a repeat would
         // start a second thread). Stamping dispatched_at lets yak:reap-lost-pending re-dispatch the task.
         try {
-            $this->dispatcher->dispatch($task, RunYakJob::class);
+            $this->dispatcher->dispatch($task, $jobClass);
         } catch (Throwable $exception) {
             report($exception);
             $task->update(['dispatched_at' => now()]);
@@ -250,7 +284,7 @@ class ThreadStarter
      * @param  list<array{repo: string, role: string}>  $extraRepositories
      * @param  string|null  $promoted  the extra that arranging made the primary, checked like any repo a person picks
      */
-    private function assertExtrasAllowed(User $starter, string $primary, array $extraRepositories, ?string $promoted = null): void
+    private function assertExtrasAllowed(?User $starter, string $primary, array $extraRepositories, ?string $promoted = null): void
     {
         $seen = [$primary];
 
@@ -269,8 +303,13 @@ class ThreadStarter
         }
     }
 
-    private function deniedReason(User $starter, string $slug): ?string
+    private function deniedReason(?User $starter, string $slug): ?string
     {
+        // Work that Yak starts by itself adds no repositories of a person's choosing.
+        if ($starter === null) {
+            return null;
+        }
+
         $access = $this->access->lookup($slug, RemoteAudience::forUser($starter));
 
         return $access['state'] === 'loading' ? null : $access['result']->reason;

@@ -1,4 +1,6 @@
 import PrReviewSettingsController from './PrReviewSettingsController'
+import DigestPreferenceController from './DigestPreferenceController'
+import AutomationTeamSettingsController from './AutomationTeamSettingsController'
 import McpServerController from './McpServerController'
 import ConnectionController from './ConnectionController'
 import ConnectionSignInController from './ConnectionSignInController'
@@ -23,6 +25,8 @@ import SshKeyController from './SshKeyController'
 
 const Settings = {
     PrReviewSettingsController: Object.assign(PrReviewSettingsController, PrReviewSettingsController),
+    DigestPreferenceController: Object.assign(DigestPreferenceController, DigestPreferenceController),
+    AutomationTeamSettingsController: Object.assign(AutomationTeamSettingsController, AutomationTeamSettingsController),
     McpServerController: Object.assign(McpServerController, McpServerController),
     ConnectionController: Object.assign(ConnectionController, ConnectionController),
     ConnectionSignInController: Object.assign(ConnectionSignInController, ConnectionSignInController),

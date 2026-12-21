@@ -782,6 +782,22 @@ it('cleanupStale deletes deploy-* containers whose row is Destroyed', function (
     Process::assertRan(fn ($p) => str_contains($p->command, 'incus delete deploy-dead --force'));
 });
 
+it('cleanupStale deletes script-* containers made more than 15 minutes ago and keeps newer ones', function () {
+    $old = 'script-' . now()->subMinutes(16)->getTimestamp() . '-abcd1234';
+    $new = 'script-' . now()->subMinutes(5)->getTimestamp() . '-efgh5678';
+
+    Process::fake([
+        'incus list --format csv -c n,s 2>/dev/null' => Process::result(exitCode: 0, output: "{$old},RUNNING\n{$new},RUNNING\n"),
+        'incus delete *' => Process::result(exitCode: 0),
+    ]);
+
+    $deleted = app(IncusSandboxManager::class)->cleanupStale();
+
+    expect($deleted)->toBe(1);
+    Process::assertRan(fn ($p) => str_contains($p->command, "incus delete {$old} --force"));
+    Process::assertNotRan(fn ($p) => str_contains($p->command, "incus delete {$new}"));
+});
+
 it('cleanupStale leaves active deploy-* containers alone', function () {
     $repo = Repository::factory()->create();
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Automations\AutomationAttention;
 use Carbon\CarbonImmutable;
 use Database\Factories\ThreadViewFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -29,6 +30,8 @@ class ThreadView extends Model
             ['user_id' => $user->id, 'thread_id' => $thread->id],
             ['last_seen_at' => now(), 'last_read_sequence' => (int) $thread->event_sequence],
         );
+
+        app(AutomationAttention::class)->attendedThread($user, $thread);
     }
 
     /**

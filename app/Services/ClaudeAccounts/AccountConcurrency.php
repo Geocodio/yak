@@ -8,6 +8,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\AccountSlotFreed;
 use App\Models\ClaudeAccount;
+use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,9 +35,7 @@ class AccountConcurrency
                 return false;
             }
 
-            $isOlderWaiterPresent = $this->healthyWaiters($locked->id)->where('id', '<', $run->id)->exists();
-
-            if (! $isOlderWaiterPresent && $this->heldCount($locked) < $locked->max_concurrent_turns) {
+            if (! $this->waitersAhead($locked->id, $fresh)->exists() && $this->heldCount($locked) < $locked->max_concurrent_turns) {
                 $run->forceFill(['account_slot_held_at' => now(), 'claude_account_id' => $locked->id])->save();
 
                 return true;
@@ -99,7 +98,24 @@ class AccountConcurrency
             return 0;
         }
 
-        return $this->healthyWaiters($run->claude_account_id)->where('id', '<=', $run->id)->count();
+        return $this->waitersAhead($run->claude_account_id, $run)->count() + 1;
+    }
+
+    /**
+     * The waiting runs that go before this one: older ones of its own kind, and for an automation turn every person's
+     * turn, so a person is never held up by automation work. Person turns ignore waiting automation turns.
+     *
+     * @return Builder<TaskRun>
+     */
+    private function waitersAhead(int $claudeAccountId, TaskRun $run): Builder
+    {
+        $isPerson = fn (Builder $query): Builder => $query->whereNull('source')->orWhere('source', '!=', PendingSteeringMessage::AUTOMATION_SOURCE);
+
+        return $this->healthyWaiters($claudeAccountId)->whereKeyNot($run->id)->where(
+            $run->source === PendingSteeringMessage::AUTOMATION_SOURCE
+                ? fn (Builder $query) => $query->where('id', '<', $run->id)->orWhere($isPerson)
+                : fn (Builder $query) => $query->where('id', '<', $run->id)->where($isPerson),
+        );
     }
 
     /**

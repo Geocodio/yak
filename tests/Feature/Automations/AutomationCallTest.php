@@ -73,3 +73,12 @@ it('the same key continues in the open thread', function () {
 
     expect($two)->toBe($one)->and($three)->not->toBe($one)->and($three)->not->toBeNull();
 });
+
+it('starts one run in each repository of the automation', function () {
+    Repository::factory()->create(['slug' => 'acme/web']);
+    $this->automation->update(['repository_mode' => 'list', 'repositories' => ['acme/app', 'acme/web']]);
+
+    $this->postJson('/webhooks/automations/secret-token', ['a' => 1])->assertStatus(202)->assertJson(['state' => 'started']);
+
+    expect($this->automation->runs()->orderBy('repository')->pluck('repository')->all())->toBe(['acme/app', 'acme/web']);
+});

@@ -24,6 +24,7 @@ use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\AgentJobDispatcher;
+use App\Services\Automations\Events\LinearEventSource;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\ClarificationMessage;
 use App\Services\CoOwner\CoOwnerDecisionException;
@@ -83,6 +84,10 @@ class WebhookController extends Controller
         $deliveryId = (string) $request->header('Linear-Delivery', '');
         if ($deliveryId !== '' && ! Cache::add("linear-delivery:{$deliveryId}", true, now()->addMinutes(10))) {
             return response()->json(['ok' => true, 'skipped' => 'duplicate delivery']);
+        }
+
+        if ($event === 'Issue') {
+            return response()->json(['ok' => true, 'recorded' => $this->resolveConnection($request) !== null && app(LinearEventSource::class)->issue($request)]);
         }
 
         if (! in_array($event, ['InboxNotificationEvent', 'AgentSessionEvent'], true)) {

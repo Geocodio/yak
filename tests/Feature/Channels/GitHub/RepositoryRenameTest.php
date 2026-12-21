@@ -3,6 +3,9 @@
 use App\Actions\Repositories\RenameRepositorySlug;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
+use App\Models\Automation;
+use App\Models\AutomationDraft;
+use App\Models\AutomationMemoryVersion;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
 use App\Models\ReviewTuningSuggestion;
@@ -10,6 +13,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use App\Services\Automations\AutomationVersions;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
@@ -317,4 +321,41 @@ it('falls back to the slug when no GitHub name has been recorded', function () {
     ]);
 
     expect($repo->github_full_name)->toBe('acme/api');
+});
+
+it('moves the memory and per-repository settings of automations to the new slug', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/old']);
+    $automation = Automation::factory()->active()->create([
+        'repository' => 'acme/old',
+        'repositories' => ['acme/old', 'acme/other'],
+        'repository_notes' => ['acme/old' => 'Tests run with make test'],
+        'guardrails' => ['runs_per_day' => 4, 'repositories' => ['acme/old' => ['runs_per_day' => 2]]],
+    ]);
+    $memory = AutomationMemoryVersion::query()->create(['automation_id' => $automation->id, 'repository' => 'acme/old', 'number' => 1, 'content' => 'notes', 'sha256' => hash('sha256', 'notes'), 'is_public' => false]);
+
+    expect(app(RenameRepositorySlug::class)->handle($repository, 'acme/new'))->toBeTrue();
+
+    $automation->refresh();
+    expect($automation->repository)->toBe('acme/new')
+        ->and($automation->repositories)->toBe(['acme/new', 'acme/other'])
+        ->and($automation->repository_notes)->toBe(['acme/new' => 'Tests run with make test'])
+        ->and($automation->guardrails['repositories'])->toBe(['acme/new' => ['runs_per_day' => 2]])
+        ->and($automation->is_active)->toBeTrue()
+        ->and($memory->fresh()->repository)->toBe('acme/new');
+});
+
+it('moves the agreed version and a waiting draft of an automation to the new slug', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/old']);
+    $owner = User::factory()->create();
+    $automation = Automation::factory()->active()->create(['repository' => 'acme/old', 'repository_mode' => 'list', 'repositories' => ['acme/old'], 'created_by_user_id' => $owner->id]);
+    $versions = app(AutomationVersions::class);
+    $agreed = $versions->snapshot($automation, $owner, 'Turned on');
+    $automation->forceFill(['consented_version_id' => $agreed->id])->save();
+    $draft = AutomationDraft::factory()->create(['automation_id' => $automation->id, 'payload' => ['what' => 'Fix it', 'repo' => 'acme/old']]);
+
+    app(RenameRepositorySlug::class)->handle($repository, 'acme/new');
+
+    expect($versions->needsConsent($agreed->fresh()->card, $versions->card($automation->fresh())))->toBeFalse()
+        ->and($agreed->fresh()->card_hash)->toBe($versions->cardHash($automation->fresh()))
+        ->and($draft->fresh()->payload)->toBe(['repo' => 'acme/new', 'what' => 'Fix it']);
 });

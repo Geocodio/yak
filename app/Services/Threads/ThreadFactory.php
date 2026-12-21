@@ -11,6 +11,7 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\SessionStore\SessionSync;
@@ -172,6 +173,10 @@ class ThreadFactory
             $to->forceFill(['builds_on_existing_branch' => true, 'started_from_pull_request' => $from->started_from_pull_request])->save();
         }
 
+        if ($from->started_by_run_id !== null) {
+            $to->forceFill(['started_by_run_id' => $from->started_by_run_id, 'automation_key' => $from->automation_key])->save();
+        }
+
         if ($from->automation_run_id !== null) {
             $to->forceFill(['automation_run_id' => $from->automation_run_id, 'title' => $from->title, 'title_source' => $from->title_source])->save();
             AutomationRun::query()->where('thread_id', $from->id)->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])->update(['thread_id' => $to->id]);
@@ -263,6 +268,8 @@ class ThreadFactory
         if ($thread->hasRepository()) {
             $this->addPrimaryRepository($thread, $branch);
         }
+
+        app(ThreadEventSource::class)->opened($thread);
 
         return $thread;
     }

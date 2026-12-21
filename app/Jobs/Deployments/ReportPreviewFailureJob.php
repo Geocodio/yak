@@ -3,6 +3,7 @@
 namespace App\Jobs\Deployments;
 
 use App\Models\BranchDeployment;
+use App\Services\Automations\Events\ThreadEventSource;
 use App\Services\PreviewRepair\PreviewFailureReporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -30,6 +31,7 @@ class ReportPreviewFailureJob implements ShouldQueue
         $deployment = BranchDeployment::with('repository')->find($this->deploymentId);
 
         if ($deployment !== null) {
+            app(ThreadEventSource::class)->previewFailed($deployment);
             $reporter->report($deployment, $this->exceptionMessage, $this->commitSha);
         }
     }

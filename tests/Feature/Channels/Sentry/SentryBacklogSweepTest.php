@@ -3,6 +3,7 @@
 use App\Channels\Sentry\SentryBacklogSweep;
 use App\Enums\BuiltInAutomation;
 use App\Jobs\SweepSentryBacklogJob;
+use App\Models\ClaudeAccount;
 use App\Models\Observation;
 use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
@@ -44,6 +45,7 @@ function fakeBacklog(array $issuesByProjectId, ?array $secondPage = null): void
 }
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     configureSentryAlerts();
     Queue::fake();
     $this->repository = linkedRepository(['sentry_projects' => ['backend', 'worker'], 'sentry_policy' => ['dailyLimit' => 2]]);
@@ -116,6 +118,16 @@ it('sweeps every linked repository from the scheduled job', function () {
     (new SweepSentryBacklogJob)->handle(app(SentryBacklogSweep::class));
 
     expect(YakTask::where('source', 'sentry')->count())->toBe(1);
+});
+
+it('holds the sweep to the runs a day of the Sentry job, not to the older Sentry policy limit', function () {
+    $this->repository->update(['sentry_policy' => ['dailyLimit' => 5]]);
+    app(BuiltInAutomations::class)->row(BuiltInAutomation::SentryIssues)->update(['guardrails' => ['runs_per_day' => 1]]);
+    fakeBacklog(['11' => [backlogIssue('1', 50), backlogIssue('2', 5)], '12' => []]);
+
+    app(SentryBacklogSweep::class)->sweep($this->repository);
+
+    expect(YakTask::where('source', 'sentry')->pluck('external_id')->all())->toBe(['1']);
 });
 
 it('skips filtered and covered issues without an observation of their own and counts them in the sweep', function () {

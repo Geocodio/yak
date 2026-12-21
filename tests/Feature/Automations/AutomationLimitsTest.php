@@ -29,6 +29,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationRunner;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Push\ThreadPush;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\ThreadFactory;
@@ -40,6 +41,7 @@ use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use Tests\Support\FilesystemSandboxManager;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -47,6 +49,7 @@ beforeEach(function () {
     fakeSettingsBaselineGitHub();
     Queue::fake();
     Mail::fake();
+    $this->app->instance(SandboxManager::class, new FilesystemSandboxManager);
     Repository::factory()->create(['slug' => 'acme/app']);
     Repository::factory()->create(['slug' => 'acme/website']);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper']);

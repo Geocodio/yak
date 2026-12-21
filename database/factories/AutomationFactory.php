@@ -42,7 +42,12 @@ class AutomationFactory extends Factory
 
     public function call(): static
     {
-        return $this->state(fn (): array => ['trigger' => AutomationTrigger::Call, 'schedule' => null, 'call_token_hash' => hash('sha256', 'example-token')]);
+        return $this->state(fn (): array => ['trigger' => AutomationTrigger::Call, 'schedule' => null, 'next_run_at' => null, 'call_token_hash' => hash('sha256', 'example-token')]);
+    }
+
+    public function event(): static
+    {
+        return $this->state(fn (): array => ['trigger' => AutomationTrigger::Event, 'schedule' => null, 'next_run_at' => null, 'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'day', 'filters' => []]]);
     }
 
     public function check(): static

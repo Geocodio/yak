@@ -7,6 +7,7 @@ use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Mcp\Tools\ApprovePlan;
 use App\Mcp\Tools\AskReviewQuestions;
+use App\Mcp\Tools\AutomationInventory;
 use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\CreateThread;
@@ -27,6 +28,7 @@ use App\Mcp\Tools\ProposePlan;
 use App\Mcp\Tools\QueueReviewReply;
 use App\Mcp\Tools\RaiseDecision;
 use App\Mcp\Tools\ReadThread;
+use App\Mcp\Tools\RecordReading;
 use App\Mcp\Tools\ReportJointTest;
 use App\Mcp\Tools\ReportNoteOutcome;
 use App\Mcp\Tools\RequestAccess;
@@ -39,11 +41,14 @@ use App\Mcp\Tools\RequestReview;
 use App\Mcp\Tools\RequestWalkthrough;
 use App\Mcp\Tools\ReviewItems;
 use App\Mcp\Tools\RunAutomation;
+use App\Mcp\Tools\ScheduleFollowUp;
 use App\Mcp\Tools\SendApiRequest;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\SetChecklist;
 use App\Mcp\Tools\SetMergeOrder;
 use App\Mcp\Tools\SpawnThread;
+use App\Mcp\Tools\StartThread;
+use App\Mcp\Tools\SuggestChange;
 use App\Mcp\Tools\ThreadPullRequest;
 use App\Mcp\Tools\ThreadStatus;
 use App\Mcp\Tools\UpdateReviewQuestions;
@@ -72,7 +77,8 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class, CreateThread::class,
+        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
+        StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
     ];
 
     /**

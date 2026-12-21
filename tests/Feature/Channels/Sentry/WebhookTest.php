@@ -4,6 +4,7 @@ use App\Enums\BuiltInAutomation;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadSource;
 use App\Jobs\RunYakJob;
+use App\Models\ClaudeAccount;
 use App\Models\Observation;
 use App\Models\Repository;
 use App\Models\User;
@@ -12,6 +13,10 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Automations\BuiltInAutomations;
 use App\Support\ObservationKind;
 use Illuminate\Support\Facades\Queue;
+
+beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
+});
 
 /**
  * Sign a Sentry webhook payload using HMAC-SHA256.

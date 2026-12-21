@@ -7,6 +7,7 @@ use App\Jobs\Deployments\ReportPreviewFailureJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\RunYakJob;
 use App\Models\BranchDeployment;
+use App\Models\ClaudeAccount;
 use App\Models\Observation;
 use App\Models\PreviewRepair;
 use App\Models\Repository;
@@ -19,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     Queue::fake();
     $this->messenger = Mockery::mock(PreviewRepairMessenger::class)->shouldIgnoreMissing();
     $this->app->instance(PreviewRepairMessenger::class, $this->messenger);

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\App\Threads;
 
 use App\DataTransferObjects\TerminalSessionResult;
+use App\Enums\EvictionReason;
 use App\Exceptions\PushRightNotTaken;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Controllers\Controller;
@@ -38,7 +39,8 @@ class TerminalSessionController extends Controller
 
         return match ($result->outcome) {
             TerminalSessionResult::READY => response()->json(['url' => $result->url, 'token' => $result->token, 'expires_at' => $result->expiresAt]),
-            TerminalSessionResult::WAITING => response()->json(['state' => 'waiting', 'limit' => $result->limit, 'restoring' => $result->restoring], 202),
+            // The phone app knows only the other three limits; the automation share is a full slot to it.
+            TerminalSessionResult::WAITING => response()->json(['state' => 'waiting', 'limit' => $result->limit === EvictionReason::AutomationShare->value ? EvictionReason::GlobalCap->value : $result->limit, 'restoring' => $result->restoring], 202),
             TerminalSessionResult::REFUSED => throw $this->refusal((string) $result->refusal),
             default => throw ThreadActionRefused::because(ThreadActionRefused::THREAD_BLOCKED, 'The sandbox could not be restored.', ['reason' => 'restore_failed']),
         };

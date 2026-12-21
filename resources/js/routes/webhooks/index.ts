@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationCallController::__invoke
-* @see app/Http/Controllers/Automations/AutomationCallController.php:24
+* @see app/Http/Controllers/Automations/AutomationCallController.php:25
 * @route '/webhooks/automations/{token}'
 */
 export const automations = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ automations.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationCallController::__invoke
-* @see app/Http/Controllers/Automations/AutomationCallController.php:24
+* @see app/Http/Controllers/Automations/AutomationCallController.php:25
 * @route '/webhooks/automations/{token}'
 */
 automations.url = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -43,7 +43,7 @@ automations.url = (args: { token: string | number } | [token: string | number ] 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationCallController::__invoke
-* @see app/Http/Controllers/Automations/AutomationCallController.php:24
+* @see app/Http/Controllers/Automations/AutomationCallController.php:25
 * @route '/webhooks/automations/{token}'
 */
 automations.post = (args: { token: string | number } | [token: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
