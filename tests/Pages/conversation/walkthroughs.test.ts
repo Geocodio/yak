@@ -69,8 +69,10 @@ test.describe('a thread with two walkthrough versions', () => {
 test('shows the checks of a recording with a ticking timer and not as a second list', async ({ yak, page }) => {
     const savedAt = Date.parse(savedPage('thread/conversation/walkthrough-recording').savedAt);
     await yak.open('thread/conversation/walkthrough-recording', (props) => {
-        props.walkthrough!.recordingStartedAt = new Date(savedAt - 90_000).toISOString();
+        props.walkthrough!.recordingStartedAt = new Date(savedAt - 60_000).toISOString();
     });
+    // The installed clock runs in real time, so stop it well past the time the page took to load and the timer only moves when the test moves it.
+    await page.clock.pauseAt(savedAt + 30_000);
 
     const steps = page.getByTestId('walkthrough-recording-steps').locator('li');
     await expect(page.getByTestId('walkthrough-recording')).toContainText('Recording walkthrough');
