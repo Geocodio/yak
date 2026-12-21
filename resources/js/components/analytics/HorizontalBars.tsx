@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { EChart, type EChartsOption } from '@/components/analytics/EChart';
 import { singleHue, useChartTheme } from '@/components/analytics/chartTheme';
 import { asParams, numericValue, tooltipHtml } from '@/components/analytics/tooltip';
-import { formatCount } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 
 /**
  * A single-hue horizontal bar list: category names on the left, the count
@@ -10,7 +10,7 @@ import { formatCount } from '@/lib/format';
  */
 export function HorizontalBars({ rows, valueLabel }: { rows: { label: string; value: number }[]; valueLabel: string }) {
     const { tokens, palette } = useChartTheme();
-    const max = Math.max(1, ...rows.map((row) => row.value));
+    const max = Math.max(0, ...rows.map((row) => row.value)) || 1;
 
     const option = useMemo<EChartsOption>(
         () => ({
@@ -27,7 +27,7 @@ export function HorizontalBars({ rows, valueLabel }: { rows: { label: string; va
                 formatter: (raw: unknown) => {
                     const [param] = asParams(raw);
 
-                    return param ? tooltipHtml(String(param.name), [{ color: singleHue(palette), label: valueLabel, value: formatCount(numericValue(param)) }]) : '';
+                    return param ? tooltipHtml(String(param.name), [{ color: singleHue(palette), label: valueLabel, value: formatNumber(numericValue(param)) }]) : '';
                 },
             },
             series: [
@@ -43,7 +43,7 @@ export function HorizontalBars({ rows, valueLabel }: { rows: { label: string; va
                         distance: 6,
                         color: tokens.text2,
                         fontSize: 11,
-                        formatter: (param: unknown) => formatCount(numericValue(asParams(param)[0]) ?? 0),
+                        formatter: (param: unknown) => formatNumber(numericValue(asParams(param)[0]) ?? 0),
                     },
                 },
             ],

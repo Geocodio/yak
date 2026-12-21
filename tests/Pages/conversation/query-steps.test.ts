@@ -49,6 +49,19 @@ test('a query with a number per day opens to its SQL and a chart, and switches t
     await expect(row.getByTestId('query-chart')).toHaveCount(0);
 });
 
+test('small numbers keep their digits, and the largest bar fills the chart', async ({ yak, page }) => {
+    const row = await openQuery(yak, page, 'SELECT plan, AVG(failed) AS failure_rate FROM runs GROUP BY plan', answer([column('plan', 'Text'), column('failure_rate', 'Decimal')], [['free', 0.042], ['team', 0.008]]));
+    const chart = row.getByTestId('query-chart');
+
+    await expect(chart).toContainText('0.042');
+    await expect(chart).toContainText('0.008');
+    await expect.poll(async () => {
+        const widths = await chart.locator('svg path').evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().width));
+
+        return Math.max(...widths) / ((await chart.boundingBox())?.width ?? 1);
+    }).toBeGreaterThan(0.5);
+});
+
 test('a query whose rows make no chart opens to a table', async ({ yak, page }) => {
     const row = await openQuery(yak, page, 'SELECT id, status, note, rounds FROM tasks', answer([column('id', 'BigInteger'), column('status', 'Text'), column('note', 'Text'), column('rounds', 'Integer')], [[91, 'answered', null, 1], [94, 'open', 'A long note about the task. '.repeat(20), 2]]));
 

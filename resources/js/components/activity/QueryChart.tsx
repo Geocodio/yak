@@ -3,7 +3,7 @@ import { EChart, type EChartsOption } from '@/components/analytics/EChart';
 import { seriesColor, useChartTheme } from '@/components/analytics/chartTheme';
 import { HorizontalBars } from '@/components/analytics/HorizontalBars';
 import { asParams, numericValue, tooltipHtml } from '@/components/analytics/tooltip';
-import { formatCount } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
 import { cellText, formatDate, holdsDays, wallClock, type QueryChart as Chart, type QueryResult } from './queryResult';
 
 function Lines({ result, chart }: { result: QueryResult; chart: Chart }) {
@@ -22,12 +22,12 @@ function Lines({ result, chart }: { result: QueryResult; chart: Chart }) {
                     const params = asParams(raw);
                     const [time] = (params[0]?.value ?? []) as number[];
 
-                    return tooltipHtml(time === undefined ? null : formatDate(time, isDay), params.map((param) => ({ color: String(param.color), label: String(param.seriesName), value: formatCount(numericValue(param)) })));
+                    return tooltipHtml(time === undefined ? null : formatDate(time, isDay), params.map((param) => ({ color: String(param.color), label: String(param.seriesName), value: formatNumber(numericValue(param)) })));
                 },
             },
             // A day names its month too: a tick is not always on the first of a month, where the library names it.
             xAxis: { type: 'time', splitLine: { show: false }, axisLabel: { formatter: { day: '{MMM} {d}' } }, ...(isDay ? { minInterval: 86_400_000 } : {}) },
-            yAxis: { type: 'value', axisLabel: { formatter: (value: number) => formatCount(value) } },
+            yAxis: { type: 'value', axisLabel: { formatter: (value: number) => formatNumber(value) } },
             series: chart.measures.map((measure, index) => ({
                 type: 'line' as const,
                 name: result.columns[measure].name,
