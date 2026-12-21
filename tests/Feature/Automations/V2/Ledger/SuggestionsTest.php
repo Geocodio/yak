@@ -159,6 +159,16 @@ it('never grants a repository that Yak does not have', function () {
     expect($this->automation->refresh()->repositories)->toBe(['acme/widgets', 'acme/secret'])->and($this->automation->repository_mode->value)->toBe('list');
 });
 
+it('narrows an all-repositories card to the one repository a suggestion names', function () {
+    $this->automation->update(['repository_mode' => 'all', 'repositories' => null]);
+    Repository::factory()->create(['slug' => 'acme/widgets', 'is_active' => true]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'repositories', 'from' => null, 'to' => ['acme/widgets']]);
+
+    $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertRedirect();
+
+    expect($this->automation->refresh()->repositories)->toBe(['acme/widgets'])->and($this->automation->repository_mode->value)->toBe('one');
+});
+
 it('lets only a person who may use the connection allow its write tool', function () {
     $connection = Connection::factory()->create(['slug' => 'tracker', 'access' => 'chosen']);
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'allowed_writes', 'from' => [], 'to' => ['tracker.save_issue']]);

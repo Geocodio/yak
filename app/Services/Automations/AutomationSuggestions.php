@@ -258,7 +258,12 @@ class AutomationSuggestions
         if ($setting === 'repositories') {
             $slugs = array_values((array) $suggestion->to);
 
-            return ['repositories' => $slugs, 'repository_mode' => count($slugs) > 1 ? RepositoryMode::List : $automation->repository_mode];
+            // A named list narrows a card that ran in all repositories, so the mode follows the list.
+            return ['repositories' => $slugs, 'repository_mode' => match (true) {
+                count($slugs) > 1 => RepositoryMode::List,
+                $automation->repository_mode === RepositoryMode::All => RepositoryMode::One,
+                default => $automation->repository_mode,
+            }];
         }
 
         return [$setting => $suggestion->to];
