@@ -29,7 +29,7 @@ const FOLD_FROM_CHARACTERS = 900;
 const isStep = (item: ConversationItem): boolean => item.kind === 'tools' || item.kind === 'edits' || item.kind === 'agent';
 const isReply = (item: ConversationItem): boolean => item.kind === 'text' || item.kind === 'result';
 const isLongReply = (item: ConversationItem): boolean => isReply(item) && (item.text ?? '').length >= FOLD_FROM_CHARACTERS;
-const isShortText = (item: ConversationItem): boolean => item.kind === 'text' && !isLongReply(item) && item.summary === undefined && item.workSummary === undefined && item.cutOff !== true;
+const isShortText = (item: ConversationItem): boolean => item.kind === 'text' && item.isQuestionNote !== true && !isLongReply(item) && item.summary === undefined && item.workSummary === undefined && item.cutOff !== true;
 const lastIndexWhere = <T,>(list: ReadonlyArray<T>, test: (value: T) => boolean): number => list.reduce((found, value, index) => (test(value) ? index : found), -1);
 const runKeyOf = (runs: ReadonlyArray<Run>, sequence: number): string => runOfReply(runs as ThreadRunSummary[], sequence)?.runId ?? 'next';
 
@@ -39,7 +39,7 @@ const runKeyOf = (runs: ReadonlyArray<Run>, sequence: number): string => runOfRe
  * - a long reply keeps its opening paragraph, with "Show all" for the rest, so a reply never collapses to one line;
  * - briefs sent together, and a report with the line about it, become one row.
  * Nothing after the read position folds, except the steps of a turn the person watches: they are one line with the live
- * step. People, comments, decisions, questions, reports and stopped replies never fold.
+ * step. People, comments, decisions, questions, the words right before a question, reports and stopped replies never fold.
  * An item keeps its key and the sequence of its first event, so everything placed by sequence keeps its place.
  */
 export function foldConversation(entries: ConversationEntry[], options: FoldOptions): ConversationEntry[] {
@@ -92,7 +92,7 @@ export function foldConversation(entries: ConversationEntry[], options: FoldOpti
     return markLive(withRunDurations(folded, runs), runs, isWorking, modeOf);
 }
 
-/** One stretch of steps and short words of one turn, as its line and the words that end it; `isAnswered` when a long reply comes right after it. */
+/** One stretch of steps and short words of one turn, as its line and the words that end it; `isAnswered` when a long reply or the words before a question come right after it. */
 function foldStretch(stretch: ConversationItem[], { isRead, isAnswered, nextAt, openKeys }: { isRead: boolean; isAnswered: boolean; nextAt: string | undefined; openKeys: ReadonlySet<string> }): ConversationItem[] {
     const first = stretch.findIndex((item) => isStep(item) || (isRead && item.kind === 'thinking'));
 
