@@ -8,6 +8,7 @@ use App\Enums\RepositoryMode;
 use App\Jobs\ResolveEventPathsJob;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use App\Models\Repository;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -141,8 +142,11 @@ class AutomationEvents
     {
         $slugs = $automation->repositories ?: array_filter([$automation->repository]);
 
+        // All means the repositories that are on in Yak, the same ones a run of the card would start in. An event of no
+        // repository, or of the workspace, still reaches it.
         if ($automation->repository_mode === RepositoryMode::All) {
-            return true;
+            return $repository === null || $repository === Repository::WORKSPACE_SLUG
+                || Repository::query()->selectable()->where('slug', $repository)->where('is_active', true)->exists();
         }
 
         // An automation in list mode with no repositories listens nowhere; one without a mode works in the workspace.

@@ -6,6 +6,7 @@ use App\Enums\AutomationRunState;
 use App\Enums\RepositoryMode;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
+use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationAttention;
 use App\Services\Automations\AutomationEvents;
@@ -26,6 +27,7 @@ function chainListener(array $kinds = ['pull_request.merged'], array $attributes
 
 it('refuses an automation that is already in the chain of an event, and tells its owner', function () {
     Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/app']);
     $notice = $this->mock(AutomationNotice::class);
     $a = chainListener();
     $b = chainListener();

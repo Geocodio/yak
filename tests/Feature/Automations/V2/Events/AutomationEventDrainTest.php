@@ -22,6 +22,9 @@ use Mockery\MockInterface;
 beforeEach(function () {
     Queue::fake();
     app(Guardrails::class)->saveTeam(['event_batch' => 'each'], []);
+    foreach (['acme/app', 'acme/other', 'acme/blocked', 'acme/fresh'] as $slug) {
+        Repository::factory()->create(['slug' => $slug]);
+    }
 });
 
 function waiting(Automation $automation, int $number = 1, string $repository = 'acme/app', array $attributes = []): AutomationEvent

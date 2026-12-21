@@ -16,6 +16,8 @@ beforeEach(function () {
     Queue::fake();
     $this->notice = $this->mock(AutomationNotice::class);
     $this->events = app(AutomationEvents::class);
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    Repository::factory()->create(['slug' => 'acme/other', 'github_full_name' => 'acme/other']);
 });
 
 function listening(array $trigger = [], array $attributes = []): Automation
@@ -103,7 +105,6 @@ it('asks a job for the files of a pull request when a filter names paths, and ke
     $billing = listening(['filters' => ['paths' => ['app/Billing/*']]], ['repository_mode' => RepositoryMode::All]);
     $docs = listening(['filters' => ['paths' => ['docs/*']]], ['repository_mode' => RepositoryMode::All]);
     config()->set('yak.channels.github.installation_id', 5);
-    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
 
     $payload = ['number' => 7, 'author' => 'ada', 'labels' => []];
     $this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', $payload, 'pr-7');
@@ -145,4 +146,14 @@ it('reads each dropped event in one daily digest only', function () {
 
     $this->travelTo(now()->setDate(2027, 3, 3)->setTime(8, 0));
     expect(AutomationEvents::droppedSince($automation->id, now()->subDay()))->toBe(0);
+});
+
+it('takes events of an all-repositories card only from repositories that are on in Yak', function () {
+    $automation = listening(attributes: ['repository_mode' => RepositoryMode::All]);
+    Repository::factory()->create(['slug' => 'acme/off', 'is_active' => false]);
+
+    expect($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/app', merged()))->toBeTrue()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/off', merged()))->toBeFalse()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/unknown', merged()))->toBeFalse()
+        ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, null, merged()))->toBeTrue();
 });
