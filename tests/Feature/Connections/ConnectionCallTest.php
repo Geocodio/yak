@@ -11,6 +11,7 @@ use App\Jobs\Connections\ExpireConnectionCallJob;
 use App\Models\Connection;
 use App\Models\ConnectionCall;
 use App\Models\ConnectionCredential;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadEvent;
@@ -244,10 +245,11 @@ describe('whose account', function () {
         [$thread] = runningTurnFor();
 
         $result = routeConnectionCall($thread, connectionCallLine());
+        $laterRun = TaskRun::factory()->create(['thread_id' => $thread->id]);
         routeConnectionCall($thread, connectionCallLine('22222222-2222-4222-8222-222222222222'));
 
         expect($result->isError)->toBeTrue()->and($result->content)->toContain('Priya Shah must sign in to Analytics')
-            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $priya->id)->where('kind', 'sign_in')->where('state', 'open')->sole()->task_run_id)->toBe($thread->runs()->max('id'));
+            ->and(ThreadConnectionRequest::query()->where('thread_id', $thread->id)->where('user_id', $priya->id)->where('kind', 'sign_in')->where('state', 'open')->sole()->task_run_id)->toBe($laterRun->id);
     });
 
     it('a person who lost access is refused at the next call', function () {
@@ -305,6 +307,19 @@ it('puts the sensitive-data rule in front of an answer of a sensitive connection
     runConnectionJob($thread, connectionCallLine(), $this->connection, null);
 
     expect(json_encode(connectionResults($thread)))->toContain('SENSITIVE DATA:')->toContain('Revenue: 42');
+});
+
+it('the card for sensitive data names the turn that made the call', function () {
+    $owner = User::factory()->create();
+    $this->connection->forceFill(['is_sensitive' => true, 'access' => ConnectionAccess::Chosen])->save();
+    $this->connection->users()->attach($owner->id);
+    User::factory()->create();
+    [$thread] = runningTurnFor();
+    $thread->forceFill(['owner_user_id' => $owner->id, 'visibility' => ThreadVisibility::Team])->save();
+
+    runConnectionJob($thread, connectionCallLine(), $this->connection, $owner);
+
+    expect(ThreadConnectionRequest::query()->where('kind', 'sensitive')->sole()->task_run_id)->toBe($thread->runs()->max('id'))->not->toBeNull();
 });
 
 it('the sensitive-data rule runs in the job, so the router never locks the root while the driver holds a sub-thread', function () {

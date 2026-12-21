@@ -200,12 +200,14 @@ class ConnectionSensitivity
     /**
      * Gives the current thread family the rules of the sensitive connections the source family read, before any text
      * moves. False when the current thread cannot be made private.
+     *
+     * @param  int|null  $taskRunId  the turn that moves the text, in either thread
      */
-    public function carryInto(Thread $current, Thread $source, ?User $person): bool
+    public function carryInto(Thread $current, Thread $source, ?User $person, ?int $taskRunId): bool
     {
-        return DB::transaction(function () use ($current, $source, $person): bool {
+        return DB::transaction(function () use ($current, $source, $person, $taskRunId): bool {
             foreach ($this->sensitiveUsesOf($source) as $connection) {
-                if ($this->guard($current, $connection, $person) !== null) {
+                if ($this->guard($current, $connection, $person, $taskRunId) !== null) {
                     return false;
                 }
             }

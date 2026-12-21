@@ -3,9 +3,13 @@
 use App\Enums\ConnectionAccess;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
+use App\Enums\ToolSource;
 use App\Exceptions\ThreadActionRefused;
 use App\Facades\Prompts;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
+use App\Mcp\ThreadTarget;
+use App\Mcp\ToolCaller;
+use App\Mcp\ToolRefused;
 use App\Models\Connection;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -222,12 +226,23 @@ it('asks before text of a thread that read a removed connection goes into an ope
     $this->actingAs(User::factory()->admin()->create())->delete(route('connections.destroy', $connection))->assertRedirect();
     $current = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->priya->id]);
 
-    expect(app(ConnectionSensitivity::class)->carryInto($current, $this->thread, $this->priya))->toBeFalse();
+    expect(app(ConnectionSensitivity::class)->carryInto($current, $this->thread, $this->priya, null))->toBeFalse();
 
     $card = ThreadConnectionRequestsData::for($current->fresh(), $this->priya)[0];
     expect($card['connection'])->toBe($connection->name)->and($card['canAllow'])->toBeTrue();
     $this->actingAs($this->priya)->post(route('threads.connection-requests.decide', [$current, $card['id']]), ['allow' => true])->assertRedirect();
     expect($current->fresh()->visibility)->toBe(ThreadVisibility::Private);
+});
+
+it('a card asked for by moving text into a thread names the turn that moved it', function () {
+    $connection = sensitiveConnection([$this->priya]);
+    $target = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->priya->id]);
+    [$earlier, $run] = TaskRun::factory()->count(2)->create(['thread_id' => $this->thread->id])->all();
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id]);
+    app(ConnectionSensitivity::class)->guard($target, $connection, $this->priya, $earlier->id);
+
+    expect(fn () => ThreadTarget::carryFromCaller(new ToolCaller($this->priya, $this->thread, ToolSource::Thread), $target))->toThrow(ToolRefused::class)
+        ->and(ThreadConnectionRequest::query()->where('thread_id', $target->id)->sole()->task_run_id)->toBe($run->id);
 });
 
 it('turning a sensitive connection off does not close the files for the people it is for', function () {
