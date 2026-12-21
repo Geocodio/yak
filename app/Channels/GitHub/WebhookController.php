@@ -685,15 +685,22 @@ class WebhookController extends Controller
         }
 
         // A failure counts at once; a pass counts only when it is the last answer.
-        if ($request->input('check_suite.conclusion') === 'success'
-            && $repository?->settings()->ciSystem() === 'github_actions'
-            && app(CommitChecks::class)->hasOtherWorkflowsRunning($repository, $branch, (string) $request->input('check_suite.head_sha', ''), (int) $request->input('check_suite.id'))) {
-            // Workflows that start with the pull request run on a commit that passed before it opened.
-            if ($routed?->row->ci_status === 'passing') {
-                $routed->row->recordChecks('running');
+        if ($this->hasPassed($request) && $repository?->settings()->ciSystem() === 'github_actions') {
+            $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), (int) $request->input('check_suite.id'));
+
+            if ($others === 'running') {
+                // Workflows that start with the pull request run on a commit that passed before it opened.
+                if ($routed?->row->ci_status === 'passing') {
+                    $routed->row->recordChecks('running');
+                }
+
+                return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
             }
 
-            return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
+            // A workflow that skipped its work says nothing against the failure of another one.
+            if ($others === 'failed' && $request->input('check_suite.conclusion') !== 'success') {
+                return response()->json(['ok' => true, 'skipped' => 'another workflow of the commit failed']);
+            }
         }
 
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
@@ -735,9 +742,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'the run has not pushed yet']);
         }
 
-        /** @var string $conclusion */
-        $conclusion = $request->input('check_suite.conclusion', 'failure');
-        $passed = $conclusion === 'success';
+        $passed = $this->hasPassed($request);
 
         $output = null;
         if (! $passed) {
@@ -763,6 +768,11 @@ class WebhookController extends Controller
         ProcessCIResultJob::dispatch($task, $passed, $output, $headSha);
 
         return response()->json(['ok' => true, 'dispatched' => true]);
+    }
+
+    private function hasPassed(Request $request): bool
+    {
+        return in_array($request->input('check_suite.conclusion'), AppService::PASSING_CONCLUSIONS, true);
     }
 
     private function isBranchHead(AppService $github, Repository $repository, string $branch, string $headSha): bool
@@ -898,7 +908,7 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'wrong CI system']);
         }
 
-        $passed = $request->input('check_suite.conclusion', 'failure') === 'success';
+        $passed = $this->hasPassed($request);
         $commitSha = (string) $request->input('check_suite.head_sha', '');
         $output = null;
 

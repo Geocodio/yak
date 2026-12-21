@@ -53,21 +53,30 @@ class CommitChecks
     }
 
     /**
-     * Whether another workflow of the commit still runs. GitHub reports each workflow in a check suite of its own, so one
-     * green suite is not the answer for the commit; the last one is. The suite that just reported counts as done, because
+     * What the other workflows of the commit say. GitHub reports each workflow in a check suite of its own, so one green
+     * suite is not the answer for the commit; the last one is. The suite that just reported counts as done, because
      * GitHub's list can lag behind its event. When GitHub cannot say, the answer waits: the CI timeout asks again later.
+     *
+     * @return 'running'|'failed'|'passed'
      */
-    public function hasOtherWorkflowsRunning(Repository $repository, string $branch, string $commitSha, int $checkSuiteId): bool
+    public function otherWorkflows(Repository $repository, string $branch, string $commitSha, int $checkSuiteId): string
     {
         try {
             $runs = $this->github->latestCommitWorkflowRunsForBranch((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch);
         } catch (\Throwable $exception) {
             Log::channel('yak')->warning('Could not ask GitHub for the other workflows of a commit', ['repository_id' => $repository->id, 'error' => $exception->getMessage()]);
 
-            return true;
+            return 'running';
         }
 
-        return array_any($runs, fn (array $run): bool => $run['head_sha'] === $commitSha && $run['check_suite_id'] !== $checkSuiteId && AppService::isUnfinishedWorkflowRun($run));
+        $others = array_filter($runs, fn (array $run): bool => $run['head_sha'] === $commitSha && $run['check_suite_id'] !== $checkSuiteId);
+
+        return match (true) {
+            array_any($others, AppService::isUnfinishedWorkflowRun(...)) => 'running',
+            // A newer run of the same workflow cancels the older one, so a cancelled run is no failure.
+            array_any($others, fn (array $run): bool => in_array($run['conclusion'], ['failure', 'timed_out', 'startup_failure'], true)) => 'failed',
+            default => 'passed',
+        };
     }
 
     /**
@@ -154,7 +163,7 @@ class CommitChecks
         }
 
         $commitSha = $runs[0]['head_sha'] ?? null;
-        $hasPassed = array_all($runs, fn (array $run): bool => in_array($run['conclusion'], ['success', 'skipped', 'neutral'], true));
+        $hasPassed = array_all($runs, fn (array $run): bool => in_array($run['conclusion'], AppService::PASSING_CONCLUSIONS, true));
 
         Log::channel('yak')->info('Answered for checks that never reported', ['thread_repository_id' => $row->id, 'passed' => $hasPassed, 'runs' => count($runs)]);
 

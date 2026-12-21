@@ -168,6 +168,26 @@ it('does not pass a task while another workflow runs or GitHub cannot say', func
     'GitHub does not answer' => [new RuntimeException('GitHub is down')],
 ]);
 
+it('counts a last workflow that was skipped or neutral as passed', function (string $conclusion) {
+    $this->api->update(['last_pushed_sha' => 'abc']);
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => 'success']]);
+
+    sendGitHub('check_suite', checkSuite('acme/api', $conclusion))->assertOk()->assertWebhookJson(['dispatched' => true]);
+    sendGitHub('check_suite', checkSuite('acme/web', $conclusion))->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->passed === true);
+    expect($this->web->refresh()->ci_status)->toBe('passing');
+})->with(['skipped', 'neutral']);
+
+it('keeps the failure of another workflow when the last one was skipped', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => 'failing'])->save();
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => 'failure']]);
+
+    sendGitHub('check_suite', checkSuite('acme/web', 'skipped'))->assertOk()->assertWebhookJson(['skipped' => 'another workflow of the commit failed']);
+
+    expect($this->web->refresh()->ci_status)->toBe('failing');
+});
+
 it('acts on a failed workflow while the others still run', function () {
     $this->api->update(['last_pushed_sha' => 'abc']);
     workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
