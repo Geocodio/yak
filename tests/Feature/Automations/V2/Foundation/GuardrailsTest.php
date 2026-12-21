@@ -9,7 +9,7 @@ it('gives the shipped defaults and ceilings when nobody saved anything', functio
     $guardrails = app(Guardrails::class);
 
     expect($guardrails->defaults())->toBe(Guardrails::DEFAULTS)
-        ->and($guardrails->ceilings())->toBe(['runs_per_day' => 24, 'threads_per_run' => 10, 'open_at_once' => 15])
+        ->and($guardrails->ceilings())->toBe(['runs_per_day' => 48, 'threads_per_run' => 10, 'open_at_once' => 15])
         ->and($guardrails->for(Automation::factory()->create()))->toBe(Guardrails::DEFAULTS);
 });
 
@@ -17,7 +17,7 @@ it('lets an automation override a default within the ceiling and marks it custom
     $guardrails = app(Guardrails::class);
     $automation = Automation::factory()->create(['guardrails' => ['runs_per_day' => 99, 'open_at_once' => 8, 'nonsense' => 1]]);
 
-    expect($guardrails->for($automation)['runs_per_day'])->toBe(24)
+    expect($guardrails->for($automation)['runs_per_day'])->toBe(48)
         ->and($guardrails->for($automation)['open_at_once'])->toBe(8)
         ->and($guardrails->for($automation))->not->toHaveKey('nonsense')
         ->and($guardrails->isCustomized($automation))->toBeTrue()
