@@ -321,6 +321,16 @@ test.describe('several pull requests', () => {
         await shot(page, 'menu-several');
     });
 
+    test('a merged pull request keeps its link to GitHub', async ({ yak, page }) => {
+        await openWith(yak, 'thread/pull-request-menu/several', (data) => {
+            data.pullRequests[0].state = 'merged';
+        });
+        await page.getByTestId('thread-header-pull-requests').click();
+
+        await expect(page.getByTestId('pull-request-line-418')).toContainText('Merged');
+        await expect(page.getByTestId('row-open-418')).toHaveAttribute('href', /\/pull\/418$/);
+    });
+
     test('the merge for the ready ones sends every head commit and the method', async ({ yak, page }) => {
         await openWith(yak, 'thread/pull-request-menu/several', (data) => {
             data.pullRequests[2].mergeableState = 'clean';
