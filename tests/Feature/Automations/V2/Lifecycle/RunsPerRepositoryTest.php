@@ -143,3 +143,9 @@ it('takes the shared account each repository routes to, when the card names none
     expect($this->automation->resolveAccount(app(ClaudeAccountResolver::class), null, 'acme/two')->account?->id)->toBe($routed->id)
         ->and($this->automation->resolveAccount(app(ClaudeAccountResolver::class), null)->account?->id)->not->toBe($routed->id);
 });
+
+it('tries a card of several repositories once, in its first repository', function () {
+    $this->actingAs($this->person)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->revision()])->assertSessionHasNoErrors();
+
+    expect($this->automation->runs()->pluck('repository')->all())->toBe(['acme/one']);
+});
