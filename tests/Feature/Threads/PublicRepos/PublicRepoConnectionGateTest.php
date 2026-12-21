@@ -36,6 +36,7 @@ use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
@@ -612,4 +613,15 @@ it('stores that an alert wrote the first turn, and still counts the turn as nobo
         ->and(TurnRequester::mayRedirect($run, $this->sam))->toBeTrue()
         ->and(TurnOrigin::for($thread)->label())->toBe('a Sentry alert')
         ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread))->toHaveCount(1);
+});
+
+it('keeps connections on in the thread that `/clear` starts, and not in another repository', function (): void {
+    $thread = publicGateAlertThread(['connections_turned_on_by_user_id' => $this->dana->id]);
+    Repository::factory()->public()->create(['slug' => 'acme/docs']);
+
+    $cleared = app(ThreadFactory::class)->continuing($thread, $thread->headTask());
+    expect($cleared->fresh()->connections_turned_on_by_user_id)->toBe($this->dana->id);
+
+    $moved = app(ThreadFactory::class)->moved($cleared->fresh(), $cleared->headTask(), 'acme/docs');
+    expect($moved->fresh()->connections_turned_on_by_user_id)->toBeNull();
 });
