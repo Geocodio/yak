@@ -76,7 +76,8 @@
                     "viewerState": "checks_running",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks running"
+                    "stateLine": "Checks running",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "needsYouCount": 0,

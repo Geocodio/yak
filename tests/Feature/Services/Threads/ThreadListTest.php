@@ -274,6 +274,28 @@ test('rows sort by last activity with null last and bucket into today, this week
         ->and($rows[3]['lastActivityAt'])->toBeNull();
 });
 
+test('open threads in the sidebar keep their place when an older one has new activity', function () {
+    $user = User::factory()->create();
+    $older = Thread::factory()->create(['created_by_user_id' => $user->id, 'created_at' => now()->subDays(2), 'last_activity_at' => now()]);
+    $newer = Thread::factory()->create(['created_by_user_id' => $user->id, 'created_at' => now()->subDay(), 'last_activity_at' => now()->subHours(3)]);
+
+    $rows = ThreadList::for($user, withSidebarExtras: true)['threads'];
+
+    expect(array_column($rows, 'id'))->toBe([$newer->public_id, $older->public_id])
+        ->and($rows[0]['startedAt'])->toBe($newer->created_at->toIso8601String());
+});
+
+test('closed threads in the sidebar keep the order of their last activity', function () {
+    $user = User::factory()->create();
+    $older = Thread::factory()->create(['created_by_user_id' => $user->id, 'status' => 'closed', 'created_at' => now()->subDays(2), 'last_activity_at' => now()]);
+    $newer = Thread::factory()->create(['created_by_user_id' => $user->id, 'status' => 'closed', 'created_at' => now()->subDay(), 'last_activity_at' => now()->subHours(3)]);
+
+    $rows = ThreadList::for($user, ThreadListFilter::Closed, withSidebarExtras: true)['threads'];
+
+    expect(array_column($rows, 'id'))->toBe([$older->public_id, $newer->public_id])
+        ->and($rows[0])->not->toHaveKey('startedAt');
+});
+
 test('a thread that was just started comes before threads with older activity', function () {
     $user = User::factory()->create();
     $earlier = Thread::factory()->create(['created_by_user_id' => $user->id, 'last_activity_at' => now()->subHour()]);

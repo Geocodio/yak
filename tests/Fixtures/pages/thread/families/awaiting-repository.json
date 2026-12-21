@@ -63,7 +63,8 @@
                     "viewerState": "needs_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Which repository?"
+                    "stateLine": "Which repository?",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "threads": [],
@@ -795,7 +796,8 @@
                     "viewerState": "needs_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Which repository?"
+                    "stateLine": "Which repository?",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "threads": [],

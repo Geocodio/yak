@@ -61,7 +61,7 @@ use Illuminate\Support\Str;
  * A sub-thread row also has `name: string` (the short name of its part of the work), `state` and `stateText` (its state on the plan board, {@see SubThreadState}), `stackState: 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'`,
  * `takenOver: bool`, `reviewKind: 'brief'|'message'` (only while a person has to read a text before it reaches the sub-thread) and `canClose: bool` (whether the sub-thread is open and the viewer may close it, as the close route decides); a root row has none of them.
  *
- * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show.
+ * With `withSidebarExtras`, each pull request of a row also has `review`: the glyph of its review (`array{tone: 'fail'|'warn'|'ok'|null, mustFix: int, activity: 'running'|'held'|'limit'|null}`), or null when there is nothing to show. An open root row also has `startedAt: ?string`, which open threads are sorted by.
  *
  * A row is `array{id: string, title: string, repo: string, status: string, isQueued: bool,
  * needsYouReason: ?string, needsYouLabel: ?string, needsYouDetail: ?string, isPausedForUpdate: bool, isPrivate: bool, isShared: bool,
@@ -112,8 +112,9 @@ class ThreadList
             ->when($filter === ThreadListFilter::Review, fn (Builder $query) => $query->where(fn (Builder $query) => self::mine($query, $user))->where(fn (Builder $query) => self::withOpenPullRequest($query)))
             ->when($filter === ThreadListFilter::StartedByYak, fn (Builder $query) => $query->whereNull('created_by_user_id'))
             ->when($searchText !== '', fn (Builder $query) => self::matching($query, $user, $status, $searchText))
-            // A thread nobody has acted on yet is as old as its creation, so one that was just started comes first.
-            ->orderByRaw('coalesce(last_activity_at, created_at) desc')
+            // Open threads keep their place in the sidebar while they work. Elsewhere the latest activity comes first, and a
+            // thread nobody has acted on yet is as old as its creation.
+            ->orderByRaw($withSidebarExtras && $status === 'open' ? 'created_at desc' : 'coalesce(last_activity_at, created_at) desc')
             ->orderByDesc('id')
             ->get();
 
@@ -121,7 +122,7 @@ class ThreadList
         $mineRoots = $isOtherTab && $status === 'open' && $filter !== ThreadListFilter::Review ? self::mineRoots($user) : null;
         // Mine threads the tab does not list are built in the same pass as the tab, so the badge needs no second one.
         $extraRoots = $mineRoots?->reject(fn (Thread $mine): bool => $roots->contains('id', $mine->id))->values() ?? collect();
-        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withReviewGlyphs: $withSidebarExtras);
+        $builtRows = self::rows($extraRoots->isEmpty() ? $roots : $roots->concat($extraRoots), $user, withSidebarExtras: $withSidebarExtras);
         $rows = array_slice($builtRows, 0, $roots->count());
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
@@ -435,10 +436,10 @@ class ThreadList
      * The rows of the given roots, each with its visible sub-thread rows.
      *
      * @param  Collection<int, Thread>  $roots
-     * @param  bool  $withReviewGlyphs  whether each open pull request also carries the glyph of its review
+     * @param  bool  $withSidebarExtras  whether each open pull request also carries the glyph of its review, and each open root its `startedAt`
      * @return list<array<string, mixed>>
      */
-    private static function rows(Collection $roots, User $user, bool $withReviewGlyphs = false): array
+    private static function rows(Collection $roots, User $user, bool $withSidebarExtras = false): array
     {
         if ($roots->isEmpty()) {
             return [];
@@ -520,10 +521,15 @@ class ThreadList
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
             $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $yakReviewing, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+
+            if ($withSidebarExtras && $root->isOpen()) {
+                $row['startedAt'] = $root->created_at?->toIso8601String();
+            }
+
             $rows[] = $row;
         }
 
-        return $withReviewGlyphs ? self::withReviewGlyphs($rows) : $rows;
+        return $withSidebarExtras ? self::withReviewGlyphs($rows) : $rows;
     }
 
     /**

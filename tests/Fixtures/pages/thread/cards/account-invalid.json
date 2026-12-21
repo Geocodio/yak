@@ -63,7 +63,8 @@
                     "viewerState": "needs_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Your token stopped working"
+                    "stateLine": "Your token stopped working",
+                    "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
             "threads": [],

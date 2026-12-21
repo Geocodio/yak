@@ -42,15 +42,16 @@ export function stateOf(row: ThreadListRow): ViewerState {
     return row.status === 'running' ? 'working' : row.status === 'closed' ? 'closed' : 'your_turn';
 }
 
-const time = (row: ThreadListRow): number => (row.lastActivityAt === null ? 0 : Date.parse(row.lastActivityAt));
+/** What holds a row's place: the start of an open thread, so new activity never moves it, and the last activity of a closed one. */
+const time = (row: ThreadListRow): number => Date.parse(row.startedAt ?? row.lastActivityAt ?? '') || 0;
 
-/** State priority first, then the newest activity. */
+/** State priority first, then the newest thread. */
 export function sortByState(rows: ThreadListRow[]): ThreadListRow[] {
     return [...rows].sort((a, b) => STATE_ORDER.indexOf(stateOf(a)) - STATE_ORDER.indexOf(stateOf(b)) || time(b) - time(a));
 }
 
-/** Newest activity first: a day group mixes the rows of every state. */
-const byActivity = (rows: ThreadListRow[]): ThreadListRow[] => [...rows].sort((a, b) => time(b) - time(a));
+/** Newest thread first: a day group mixes the rows of every state. */
+const byNewest = (rows: ThreadListRow[]): ThreadListRow[] => [...rows].sort((a, b) => time(b) - time(a));
 
 const slugOf = (key: string): string => key.replaceAll('_', '-');
 
@@ -62,7 +63,7 @@ function pullRequestGroup(data: ThreadListData, grouping: ThreadListGrouping): L
     return { key: `${grouping}:pull_requests`, slug: 'pull-requests', title: 'Your PRs without a thread', rows: [], pullRequests: data.unthreadedPullRequests?.items ?? [], isLoud: false };
 }
 
-/** Every row once, outside Starred: the server's order, which is newest activity first. */
+/** Every row once, outside Starred: the server's order, which is the newest thread first. */
 function unstarredRows(data: ThreadListData): ThreadListRow[] {
     const seen = new Set(data.starred.map((row) => row.id));
 
@@ -90,9 +91,9 @@ export function listGroups(data: ThreadListData, grouping: ThreadListGrouping): 
               ]
             : [
                   group('date', 'starred', 'Starred', sortByState(data.starred)),
-                  group('date', 'today', 'Today', byActivity(rows.filter((row) => row.group === 'today'))),
-                  group('date', 'this_week', 'This week', byActivity(rows.filter((row) => row.group === 'this_week'))),
-                  group('date', 'older', 'Older', byActivity(rows.filter((row) => row.group === 'older'))),
+                  group('date', 'today', 'Today', byNewest(rows.filter((row) => row.group === 'today'))),
+                  group('date', 'this_week', 'This week', byNewest(rows.filter((row) => row.group === 'this_week'))),
+                  group('date', 'older', 'Older', byNewest(rows.filter((row) => row.group === 'older'))),
                   pullRequestGroup(data, 'date'),
               ];
 
