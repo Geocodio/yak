@@ -6,6 +6,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\TurnOrigin;
 
@@ -25,32 +26,40 @@ final readonly class TurnSpeaker
     /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
     private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
 
-    /** The other sources of text that a Yak user stands behind. One that is on no list is kept, so it never reads as typed. */
-    private const array STANDS_BEHIND_SOURCES = [...TurnOrigin::PERSON_SOURCES, ...self::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE, 'manual'];
+    /** Sources of text that a Yak user typed or clicked in Yak: stored as `thread`. */
+    private const array TYPED_SOURCES = [...TurnOrigin::PERSON_SOURCES, 'manual'];
+
+    /** Text that Yak or Claude wrote and that works for a Yak user: it runs in their name, but was not written by them. */
+    private const array WORKS_FOR_SOURCES = [...self::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE];
 
     private function __construct(
         public ?User $user,
         public ?string $name,
         public ?string $source,
+        /** Where the text really came from, stored with the turn: whether a person wrote it is read from this. */
+        public ?string $writtenAs,
     ) {}
 
     /**
-     * `$source` is where the text came from. Text that the person typed, or that Yak wrote for work they started, counts as
-     * typed in Yak. The turn keeps every other source: a channel, an automation, Claude in another thread, or an unknown one.
+     * `$source` is where the text came from. The turn works for the person in the same way whether they typed it or Yak or
+     * Claude wrote it for them, so `source` is `thread` for both, and only `writtenAs` tells them apart. A channel, an
+     * automation, a message that Claude sent as them and an unknown source are kept in both.
      */
     public static function person(User $user, ?string $source = null): self
     {
-        return new self($user, $user->name, $source === null || in_array($source, self::STANDS_BEHIND_SOURCES, true) ? 'thread' : $source);
+        $writtenAs = $source === null || in_array($source, self::TYPED_SOURCES, true) ? 'thread' : $source;
+
+        return new self($user, $user->name, in_array($writtenAs, self::WORKS_FOR_SOURCES, true) ? 'thread' : $writtenAs, $writtenAs);
     }
 
     public static function outside(?string $name, string $source): self
     {
-        return new self(null, $name === null || trim($name) === '' ? null : $name, $source);
+        return new self(null, $name === null || trim($name) === '' ? null : $name, $source, $source);
     }
 
     public static function nobody(): self
     {
-        return new self(null, null, null);
+        return new self(null, null, null, null);
     }
 
     /**
@@ -59,7 +68,7 @@ final readonly class TurnSpeaker
      */
     public static function betweenThreads(?User $person): self
     {
-        return $person === null ? new self(null, null, PendingSteeringMessage::STACK_SOURCE) : self::person($person);
+        return $person === null ? new self(null, null, PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::STACK_SOURCE) : self::person($person, PendingSteeringMessage::STACK_SOURCE);
     }
 
     public function isNobody(): bool
@@ -128,7 +137,8 @@ final readonly class TurnSpeaker
         $author = $message->author_user_id === null ? null : User::query()->whereKey($message->author_user_id)->first();
 
         return match (true) {
-            $author !== null => self::person($author, $message->source),
+            // The person answered a card in Yak, and the text says only that.
+            $author !== null => self::person($author, ConnectionReadyTurn::isFor($message) ? null : $message->source),
             $message->isStackReport() => self::betweenThreads(null),
             default => self::outside($message->author_name, (string) ($message->source ?? 'thread')),
         };

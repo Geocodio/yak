@@ -107,7 +107,7 @@ it('a send-back runs for the person who asked, and is neither their message nor 
     expect($run->driver_user_id)->toBe($priya->id)
         ->and($run->prompt)->toContain('The export sends nothing.')
         ->and(collect(ThreadMessagesData::for($child->fresh()))->pluck('text')->filter()->implode(' '))->not->toContain('Run the work of this sub-thread again')
-        ->and(StackText::line(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', 'stack')->sole()->text))->toBe('New try of this sub-thread')
+        ->and(StackText::line(ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('source', 'stack')->where('kind', TurnMessageKind::Steer)->sole()->text))->toBe('New try of this sub-thread')
         ->and(recordedActionKinds($parent))->toBe([]);
 });
 

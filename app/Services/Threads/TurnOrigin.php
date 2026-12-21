@@ -5,12 +5,13 @@ namespace App\Services\Threads;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Connections\ConnectionReadyTurn;
 use Illuminate\Support\Str;
 
 /**
  * Who sent the messages of the thread's current turn. The turn is from a person only when it has messages and every one
  * has a Yak user as author and a source that means somebody typed or clicked in Yak. Anything else, a missing author or an
- * unknown source included, is not a person. A recovery message carries no new content, so it is left out.
+ * unknown source included, is not a person. Yak's line that a connection is ready counts as the click on its card. A recovery message carries no new content, so it is left out.
  */
 final class TurnOrigin
 {
@@ -25,9 +26,9 @@ final class TurnOrigin
     public static function for(Thread $thread): self
     {
         $runId = $thread->runs()->latest('id')->value('id');
-        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'author_user_id']);
+        $messages = $runId === null ? collect() : ThreadTurnMessage::query()->where('task_run_id', $runId)->where(fn ($query) => $query->whereNull('intent')->orWhere('intent', '!=', RunnerRecovery::INTENT))->get(['source', 'send_key', 'author_user_id']);
         $existing = User::query()->whereIn('id', $messages->pluck('author_user_id')->filter())->pluck('id')->all();
-        $offender = $messages->first(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
+        $offender = $messages->first(fn (ThreadTurnMessage $message): bool => ! (in_array($message->source, self::PERSON_SOURCES, true) || ConnectionReadyTurn::isFor($message)) || ! in_array($message->author_user_id, $existing, true));
 
         return new self($messages->isNotEmpty() && $offender === null, (string) ($offender->source ?? ''), array_values($existing));
     }

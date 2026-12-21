@@ -8,6 +8,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadGitHubLinkRequest;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Stacks\StackText;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -99,8 +100,8 @@ class ConnectionReadyTurn
         }
     }
 
-    /** Whether the text of a connection card waits in this request. Its turn goes on with the work that asked for the connection. */
-    public static function isFor(PendingSteeringMessage $request): bool
+    /** Whether the message is the text of a connection card. Its turn goes on with the work that asked for the connection. */
+    public static function isFor(PendingSteeringMessage|ThreadTurnMessage $request): bool
     {
         return $request->source === PendingSteeringMessage::STACK_SOURCE && (str_starts_with((string) $request->send_key, self::SEND_KEY) || str_starts_with((string) $request->send_key, self::GITHUB_LINK_SEND_KEY));
     }
