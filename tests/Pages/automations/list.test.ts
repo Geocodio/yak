@@ -79,6 +79,14 @@ test.describe('a team that has made no automation', () => {
         await expect(page.getByTestId('automation-library').locator('[aria-live]')).toHaveCount(0);
     });
 
+    test('only the page inside the app scrolls, never the window', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await yak.open('automations/list');
+        await expect(page.getByTestId('automation-library')).toBeAttached();
+
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
+    });
+
     test('the ideas of a yak and of a search come into view on a small laptop screen', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await yak.open('automations/list');
