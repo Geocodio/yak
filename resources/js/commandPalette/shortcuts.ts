@@ -2,8 +2,7 @@
 export const SHORTCUTS = {
     openPalette: { keys: ['mod', 'K'], label: 'Open the command palette', group: 'General' },
     showShortcuts: { keys: ['?'], label: 'Keyboard shortcuts', group: 'General' },
-    newThread: { keys: ['C'], label: 'New thread', group: 'General' },
-    newThreadAnywhere: { keys: ['mod', 'shift', 'O'], label: 'New thread, also while you type', group: 'General' },
+    newThread: { keys: ['mod', 'shift', 'O'], label: 'New thread', group: 'General' },
     toggleSidebar: { keys: ['['], label: 'Toggle the sidebar', group: 'General' },
     goHome: { keys: ['G', 'H'], label: 'Go to Home', group: 'General' },
     nextNeedsYou: { keys: ['G', 'N'], label: 'Next thread that needs you', group: 'General' },
@@ -86,7 +85,7 @@ export function createSequenceMatcher(timeoutMilliseconds: number): (key: string
 }
 
 /** The `mod` shortcut a keydown stands for. These work while the user types too. */
-export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): 'openPalette' | 'newThreadAnywhere' | null {
+export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): 'openPalette' | 'newThread' | null {
     if ((!event.metaKey && !event.ctrlKey) || event.altKey) {
         return null;
     }
@@ -95,7 +94,7 @@ export function modifierShortcut(event: Pick<KeyboardEvent, 'key' | 'metaKey' | 
         return 'openPalette';
     }
 
-    return event.shiftKey && pressed === SHORTCUTS.newThreadAnywhere.keys[2] ? 'newThreadAnywhere' : null;
+    return event.shiftKey && pressed === SHORTCUTS.newThread.keys[2] ? 'newThread' : null;
 }
 
 /** True while focus is somewhere the user is typing, where hotkeys must stay quiet. */

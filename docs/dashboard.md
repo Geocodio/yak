@@ -90,8 +90,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | --- | --- | --- |
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
 | General | `?` | Keyboard shortcuts |
-| General | `C` | New thread |
-| General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread, also while you type |
+| General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
 | General | `G N` | Next thread that needs you |

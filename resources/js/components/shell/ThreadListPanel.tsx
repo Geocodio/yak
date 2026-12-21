@@ -141,7 +141,7 @@ export function ThreadListPanel({
             <div className="flex flex-col gap-2 px-3 pb-2">
                 <div className="flex gap-2">
                     <Tooltip
-                        label={`New thread ${shortcutLabel("newThreadAnywhere", isMacPlatform())}`}
+                        label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
                     >
                         <Button
                             variant="primary"
