@@ -32,6 +32,9 @@ final class BoardRunsData
 {
     public const RUNS_SHOWN = 30;
 
+    /** What a viewer reads in place of a draft made in a private thread they cannot open. */
+    public const HIDDEN_DRAFT = 'A draft from a private thread';
+
     /** Only the newest runs carry their memory text, so the page stays light. */
     public const MEMORY_DIFFS = 10;
 
@@ -58,7 +61,7 @@ final class BoardRunsData
             'versionNumber' => $run->version?->number,
             'threadId' => $run->thread !== null && $access->canSee($viewer, $run->thread) ? $run->thread->public_id : null,
             'threads' => self::started($threads->get($run->id, collect()), $viewer, $access),
-            'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => $draft->title, 'state' => $draft->state->value, 'skipReason' => $draft->skip_reason])->all()),
+            'drafts' => array_values(($drafts->get($run->id) ?? collect())->map(fn (AutomationDraft $draft): array => ['id' => $draft->public_id, 'kind' => $draft->kind, 'title' => self::mayRead($run, $viewer) ? $draft->title : self::HIDDEN_DRAFT, 'state' => $draft->state->value, 'skipReason' => $draft->skip_reason])->all()),
             'memory' => $changed->contains('id', $run->id) ? [
                 'seenId' => $run->memory_version_seen_id,
                 'seenNumber' => $versions->get($run->memory_version_seen_id)?->number,
@@ -75,13 +78,13 @@ final class BoardRunsData
      *
      * @return list<array{id: string, kind: string, title: string, why: string|null, key: string|null, expiresAt: string, runId: int|null}>
      */
-    public static function waitingDrafts(Automation $automation): array
+    public static function waitingDrafts(Automation $automation, User $viewer): array
     {
-        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->orderBy('id')->limit(20)->get()->map(fn (AutomationDraft $draft): array => [
+        return array_values($automation->drafts()->where('state', AutomationDraftState::Waiting)->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationDraft $draft): array => [
             'id' => $draft->public_id,
             'kind' => $draft->kind,
-            'title' => $draft->title,
-            'why' => is_string($draft->payload['what'] ?? null) ? $draft->payload['what'] : null,
+            'title' => self::mayRead($draft->run, $viewer) ? $draft->title : self::HIDDEN_DRAFT,
+            'why' => self::mayRead($draft->run, $viewer) && is_string($draft->payload['what'] ?? null) ? $draft->payload['what'] : null,
             'key' => $draft->key,
             'expiresAt' => $draft->expires_at->toIso8601String(),
             'runId' => $draft->automation_run_id,
@@ -110,6 +113,17 @@ final class BoardRunsData
                 'after' => $edit->content,
             ];
         })->all());
+    }
+
+    /**
+     * Whether the viewer may read what the run wrote: its drafts and suggestions. A team automation runs in a private
+     * thread only when its check reads sensitive data, and what that run wrote stays with the people who may open it.
+     */
+    public static function mayRead(?AutomationRun $run, User $viewer): bool
+    {
+        $thread = $run?->thread;
+
+        return $thread === null || ! $thread->isPrivate() || app(ThreadAccess::class)->canSee($viewer, $thread);
     }
 
     /**

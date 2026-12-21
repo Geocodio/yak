@@ -1,6 +1,12 @@
 <?php
 
+use App\Enums\AutomationRunState;
+use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Models\Automation;
+use App\Models\AutomationDraft;
+use App\Models\AutomationRun;
+use App\Models\AutomationSuggestion;
+use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -112,4 +118,25 @@ it('shows a built-in on the same page', function (): void {
         ->assertInertia(fn (Assert $page) => $page->component('Automations/Show')->where('automation.builtIn.key', 'flaky-test'));
 
     expect(Automation::query()->count())->toBe(1);
+});
+
+it('keeps the drafts and suggestions of a run in a private thread to the people who may open it', function (): void {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->owner->id]);
+    $thread = Thread::factory()->private($this->owner)->create();
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'thread_id' => $thread->id, 'state' => AutomationRunState::Result]);
+    AutomationDraft::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key', 'payload' => ['what' => 'The key is in the logs.']]);
+    AutomationSuggestion::factory()->create(['automation_id' => $automation->id, 'automation_run_id' => $run->id, 'why' => 'The logs held a secret.', 'evidence' => 'line 42']);
+
+    $this->actingAs(User::factory()->create())->get(route('automations.show', $automation))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('drafts.0.title', BoardRunsData::HIDDEN_DRAFT)
+            ->where('drafts.0.why', null)
+            ->where('suggestions.0.evidence', null)
+            ->where('suggestions.0.why', 'It came from a private thread you cannot open.'));
+
+    $this->actingAs($this->owner)->get(route('automations.show', $automation))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('drafts.0.title', 'Rotate the leaked key')
+            ->where('drafts.0.why', 'The key is in the logs.')
+            ->where('suggestions.0.evidence', 'line 42'));
 });

@@ -51,8 +51,8 @@ final class AutomationPageData
             'memory' => BoardMemoryData::for($automation, $viewer),
             'memoryEdits' => BoardRunsData::memoryEdits($automation),
             'runs' => BoardRunsData::runs($automation, $viewer),
-            'drafts' => BoardRunsData::waitingDrafts($automation),
-            'suggestions' => BoardLedgerData::suggestions($automation),
+            'drafts' => BoardRunsData::waitingDrafts($automation, $viewer),
+            'suggestions' => BoardLedgerData::suggestions($automation, $viewer),
             'effects' => BoardLedgerData::effects($automation, $card['canEdit'], $viewer),
             'versions' => BoardLedgerData::versions($automation),
             'options' => $card['canEdit'] ? [

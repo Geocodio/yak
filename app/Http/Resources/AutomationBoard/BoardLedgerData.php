@@ -56,15 +56,15 @@ final class BoardLedgerData
     /**
      * @return list<SuggestionShape>
      */
-    public static function suggestions(Automation $automation): array
+    public static function suggestions(Automation $automation, User $viewer): array
     {
-        return array_values($automation->suggestions()->where('state', AutomationSuggestionState::Open)->orderBy('id')->limit(20)->get()->map(fn (AutomationSuggestion $suggestion): array => [
+        return array_values($automation->suggestions()->where('state', AutomationSuggestionState::Open)->with('run.thread')->orderBy('id')->limit(20)->get()->map(fn (AutomationSuggestion $suggestion): array => [
             'id' => $suggestion->public_id,
             'setting' => $suggestion->setting,
             'from' => $suggestion->from,
             'to' => $suggestion->to,
-            'why' => $suggestion->why,
-            'evidence' => $suggestion->evidence,
+            'why' => BoardRunsData::mayRead($suggestion->run, $viewer) ? $suggestion->why : 'It came from a private thread you cannot open.',
+            'evidence' => BoardRunsData::mayRead($suggestion->run, $viewer) ? $suggestion->evidence : null,
             'runId' => $suggestion->automation_run_id,
             'at' => $suggestion->created_at?->toIso8601String() ?? '',
         ])->all());

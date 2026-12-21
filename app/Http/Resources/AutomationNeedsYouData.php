@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\AutomationDraftState;
 use App\Enums\AutomationSuggestionState;
+use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationRun;
@@ -48,10 +49,10 @@ final class AutomationNeedsYouData
             $items[] = self::item('question', $readable->firstOrFail('id', $run->automation_id), $run->headline ?? 'It waits for your answer.', 1, $run->asked_at?->toIso8601String() ?? '', $mayOpen ? $run->thread->public_id : null);
         }
 
-        $drafts = AutomationDraft::query()->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->orderByDesc('id')->get()->groupBy('automation_id');
+        $drafts = AutomationDraft::query()->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->with('run.thread')->orderByDesc('id')->get()->groupBy('automation_id');
 
         foreach ($drafts as $automationId => $group) {
-            $titles = $group->take(2)->map(fn (AutomationDraft $draft): string => $draft->title)->implode(', ');
+            $titles = $group->take(2)->map(fn (AutomationDraft $draft): string => BoardRunsData::mayRead($draft->run, $viewer) ? $draft->title : BoardRunsData::HIDDEN_DRAFT)->implode(', ');
             $items[] = self::item('drafts', $readable->firstOrFail('id', $automationId), $group->count() === 1 ? "drafted a thread for you to start: {$titles}" : "drafted {$group->count()} threads for you to start: {$titles}" . ($group->count() > 2 ? ' and more' : ''), $group->count(), $group->firstOrFail()->created_at?->toIso8601String() ?? '');
         }
 
