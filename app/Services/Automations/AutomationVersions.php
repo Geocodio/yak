@@ -9,6 +9,7 @@ use App\Enums\RepositoryMode;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
+use App\Models\Repository;
 use App\Models\User;
 use BackedEnum;
 use Carbon\CarbonImmutable;
@@ -101,6 +102,11 @@ class AutomationVersions
             // The runs per day on the Sentry job's board is the team's Sentry daily limit, which its settings show too.
             if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('daily_limit')) {
                 SentryPolicy::saveGlobal([...SentryPolicy::global()->values, 'dailyLimit' => $locked->daily_limit]);
+            }
+
+            // So is the runs per day of one repository on the board and that repository's own Sentry limit.
+            if ($locked->built_in === BuiltInAutomation::SentryIssues->value && $locked->isDirty('guardrails')) {
+                $this->syncSentryRepositoryLimits((array) ($locked->getOriginal('guardrails') ?? []), (array) ($locked->guardrails ?? []));
             }
 
             $locked->save();
@@ -542,5 +548,28 @@ class AutomationVersions
     private function hash(array $card): string
     {
         return sha1((string) json_encode($card));
+    }
+
+    /**
+     * @param  array<string, mixed>  $from
+     * @param  array<string, mixed>  $to
+     */
+    private function syncSentryRepositoryLimits(array $from, array $to): void
+    {
+        $before = (array) ($from[Guardrails::REPOSITORIES] ?? []);
+        $after = (array) ($to[Guardrails::REPOSITORIES] ?? []);
+
+        foreach (array_unique([...array_keys($before), ...array_keys($after)]) as $slug) {
+            $limit = $after[$slug]['runs_per_day'] ?? null;
+            $repository = Repository::query()->where('slug', $slug)->first();
+
+            if ($repository === null || ($before[$slug]['runs_per_day'] ?? null) === $limit) {
+                continue;
+            }
+
+            $policy = $repository->sentry_policy ?? [];
+            $policy['dailyLimit'] = is_numeric($limit) ? (int) $limit : null;
+            $repository->forceFill(['sentry_policy' => SentryPolicy::overrides($policy)])->saveQuietly();
+        }
     }
 }

@@ -16,6 +16,7 @@ use App\Models\ActionRun;
 use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Remote\ActionRuns;
 use App\Services\Repositories\InstallationRepositories;
 use App\Services\Repositories\RepositoryConnectLink;
@@ -122,6 +123,10 @@ class RepositoryController extends Controller
         $previousIsActive = $repository->is_active;
 
         $repository->update($data);
+
+        if ($repository->sentry_policy !== $previousPolicy) {
+            app(BuiltInAutomations::class)->syncSentryRepositoryLimit($repository);
+        }
 
         $this->queueSentryWork($repository, $previousProjects, $previousPolicy, $previousIsActive);
 

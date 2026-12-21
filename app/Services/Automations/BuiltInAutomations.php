@@ -195,7 +195,8 @@ class BuiltInAutomations
 
     /**
      * The Sentry threads Yak starts in a repository each day: the guardrail `runs_per_day` of the job when the team or
-     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board.
+     * the repository set it, then the repository's own Sentry limit, then the runs per day on the job's board. A
+     * repository's limit on the board and its Sentry limit are kept as one number, so its settings page shows the one that holds.
      */
     public function sentryDailyLimit(Repository $repository): int
     {
@@ -204,6 +205,29 @@ class BuiltInAutomations
         return app(Guardrails::class)->explicitCap($row, 'runs_per_day', $repository)
             ?? SentryPolicy::overridesOf($repository)['dailyLimit']
             ?? max(1, $row->daily_limit);
+    }
+
+    /**
+     * A repository's Sentry limit and its runs per day on the Sentry job's board are one number, so saving the
+     * repository's settings moves the board's.
+     */
+    public function syncSentryRepositoryLimit(Repository $repository): void
+    {
+        $row = $this->row(BuiltInAutomation::SentryIssues);
+        $guardrails = $row->guardrails ?? [];
+        $limit = SentryPolicy::overridesOf($repository)['dailyLimit'];
+
+        if (($guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] ?? null) === $limit) {
+            return;
+        }
+
+        if ($limit === null) {
+            unset($guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day']);
+        } else {
+            $guardrails[Guardrails::REPOSITORIES][$repository->slug]['runs_per_day'] = $limit;
+        }
+
+        $row->forceFill(['guardrails' => $guardrails])->saveQuietly();
     }
 
     /**
@@ -232,7 +256,7 @@ class BuiltInAutomations
             $row->update($change($row));
 
             // The previous release reads the switch from the setting, so it is kept in step for one deploy.
-            Setting::query()->updateOrCreate(['key' => $this->key($automation)], ['value' => ['isOn' => $row->is_active, 'excludedRepositoryIds' => array_values($row->excluded_repository_ids ?? [])]]);
+            Setting::query()->updateOrCreate(['key' => $this->key($automation)], ['value' => ['isOn' => $row->is_active, 'excludedRepositoryIds' => $row->excluded_repository_ids ?? []]]);
         });
     }
 
