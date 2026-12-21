@@ -66,11 +66,14 @@ class ThreadPlans
 
         /** @var list<int> $abandoned sub-threads whose waiting brief was closed; they close after the transaction */
         $abandoned = [];
+        $namesThread = false;
 
-        $plan = ShortLockWait::threadTransaction(function () use ($thread, $input, $parts, $requester, &$abandoned): ThreadPlan {
+        $plan = ShortLockWait::threadTransaction(function () use ($thread, $input, $parts, $requester, &$abandoned, &$namesThread): ThreadPlan {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
             $plan = ThreadPlan::query()->where('thread_id', $locked->id)->lockForUpdate()->first() ?? new ThreadPlan(['thread_id' => $locked->id]);
             $wasStarted = $plan->exists && $plan->isStarted();
+            // A plan that grows, or one for side work of a thread with its own pull request, is not what the thread is about.
+            $namesThread = ! $wasStarted && ! $locked->repositories()->whereNotNull('pull_request_number')->exists();
 
             $plan->forceFill([
                 'headline' => Str::limit(trim((string) ($input['headline'] ?? '')), 160, ''),
@@ -142,7 +145,10 @@ class ThreadPlans
         }
 
         ThreadPageRevision::bump($thread->id);
-        GenerateThreadTitleJob::dispatch($thread->id, GenerateThreadTitleJob::REASON_PLAN);
+
+        if ($namesThread) {
+            GenerateThreadTitleJob::dispatch($thread->id, GenerateThreadTitleJob::REASON_PLAN);
+        }
 
         if ($plan->isStarted()) {
             $this->startParts($plan, $run);

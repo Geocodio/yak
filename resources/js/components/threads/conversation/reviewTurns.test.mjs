@@ -10,8 +10,17 @@ test('a fix turn says its round and how far it is', () => {
     const turn = reviewTurnsOf([fixTurn('a', '2026-03-02T09:10:00Z')], [posted('2026-03-02T09:00:00Z')], { plan, rounds: [] }, []).get('a');
 
     assert.equal(turn.round, 1);
-    assert.deepEqual(turn.steps, [{ text: '2 items, 1 from priya-shah', isRunning: false }, { text: 'Fixed 1', isRunning: true }]);
+    assert.deepEqual(turn.steps, [{ text: '2 items, 1 from priya-shah', isRunning: false }, { text: 'Fixing 2 of 2', isRunning: true }]);
     assert.deepEqual(turn.claims, ['plan-5']);
+});
+
+test('a running turn never says it fixed nothing', () => {
+    const steps = (isRunning, ...states) => reviewTurnsOf([fixTurn('a', '2026-03-02T09:10:00Z')], [], { plan: { ...plan, isRunning, items: states.map((status) => ({ status, authorLogin: null })) }, rounds: [] }, []).get('a').steps.map((step) => step.text);
+
+    assert.deepEqual(steps(true, 'queued', 'queued'), ['2 items', 'Fixing 1 of 2']);
+    assert.deepEqual(steps(true, 'fixed', 'handled'), ['2 items', 'Fixing 2 of 2']);
+    assert.deepEqual(steps(false, 'fixed', 'handled'), ['2 items', 'Fixed 1']);
+    assert.deepEqual(steps(false, 'handled'), ['1 item', 'No changes']);
 });
 
 test('an earlier fix turn keeps its own result, and the plan belongs to the last one', () => {

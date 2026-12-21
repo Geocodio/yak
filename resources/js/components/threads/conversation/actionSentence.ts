@@ -57,6 +57,8 @@ export function actionSentence(action: Action): string {
             return `ran ${action.text ?? 'a sub-thread'} again`;
         case 'thread.closed':
             return 'closed this thread';
+        case 'thread.renamed':
+            return `renamed this thread from “${action.from ?? ''}” to “${action.text ?? ''}”`;
         case 'review.requested':
             return 'asked for a review';
         case 'walkthrough.requested':

@@ -8,7 +8,7 @@ type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequen
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
-const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
+const planActionKinds = new Set(['plan.started', 'plan.part_changed', 'plan.part_left_out', 'plan.part_retried', 'checklist.ticked', 'checklist.cleared', 'connection.read', 'question.answered', 'question.put_away', 'thread.closed', 'thread.renamed', 'review.requested', 'walkthrough.requested', 'preview.requested', 'ci.fix_requested', 'conflicts.fix_requested', 'conflicts.found', 'conflicts.none_left', 'refresh.requested', 'automation.run', 'decision.chosen', 'message.sent']);
 
 const editTools = new Set(['Edit', 'MultiEdit', 'Write']);
 

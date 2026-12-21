@@ -381,11 +381,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01MA80N3FAH09GTF3QJT47TGC9",
+                "id": "01MAAKF5V85RYD8E7WZ4MPE6MZ",
                 "name": "totals.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MA80N3FAH09GTF3QJT47TGC9",
+                "url": "/files/01MAAKF5V85RYD8E7WZ4MPE6MZ",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -396,11 +396,11 @@
                 "versions": []
             },
             {
-                "id": "01MA80N3FB9KH8W7YZ1QWHBT0P",
+                "id": "01MAAKF5V9NE3HPWX1G2Q8QCRG",
                 "name": "with.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MA80N3FB9KH8W7YZ1QWHBT0P",
+                "url": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRG",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -411,11 +411,11 @@
                 "versions": []
             },
             {
-                "id": "01MA80N3FB9KH8W7YZ1QWHBT0Q",
+                "id": "01MAAKF5V9NE3HPWX1G2Q8QCRH",
                 "name": "without.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MA80N3FB9KH8W7YZ1QWHBT0Q",
+                "url": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRH",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -597,10 +597,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 75,
+            "stepCount": 106,
             "attempts": null,
-            "durationSeconds": 896,
-            "costUsd": 4.0519,
+            "durationSeconds": 736,
+            "costUsd": 0.4133,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:15:00+00:00",
@@ -730,9 +730,12 @@
                         {
                             "login": "priya-shah",
                             "state": "changes_requested",
-                            "openThreads": 0
+                            "openThreads": 0,
+                            "name": "Priya"
                         }
                     ],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -762,6 +765,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": true
                     }
                 }
@@ -781,7 +793,7 @@
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "totalFindings": 7,
                     "findings": [
                         {
@@ -1089,12 +1101,12 @@
                                     "recommended": true,
                                     "attachments": [
                                         {
-                                            "id": "01MA80N3FB9KH8W7YZ1QWHBT0P",
+                                            "id": "01MAAKF5V9NE3HPWX1G2Q8QCRG",
                                             "name": "with.png",
                                             "alt": "With archived teams",
                                             "kind": "image",
-                                            "url": "/files/01MA80N3FB9KH8W7YZ1QWHBT0P",
-                                            "rawUrl": "/files/01MA80N3FB9KH8W7YZ1QWHBT0P/raw"
+                                            "url": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRG",
+                                            "rawUrl": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRG/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1106,12 +1118,12 @@
                                     "recommended": false,
                                     "attachments": [
                                         {
-                                            "id": "01MA80N3FB9KH8W7YZ1QWHBT0Q",
+                                            "id": "01MAAKF5V9NE3HPWX1G2Q8QCRH",
                                             "name": "without.png",
                                             "alt": "Active teams only",
                                             "kind": "image",
-                                            "url": "/files/01MA80N3FB9KH8W7YZ1QWHBT0Q",
-                                            "rawUrl": "/files/01MA80N3FB9KH8W7YZ1QWHBT0Q/raw"
+                                            "url": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRH",
+                                            "rawUrl": "/files/01MAAKF5V9NE3HPWX1G2Q8QCRH/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1119,12 +1131,12 @@
                             ],
                             "context": [
                                 {
-                                    "id": "01MA80N3FAH09GTF3QJT47TGC9",
+                                    "id": "01MAAKF5V85RYD8E7WZ4MPE6MZ",
                                     "name": "totals.png",
                                     "alt": "Where the totals differ",
                                     "kind": "image",
-                                    "url": "/files/01MA80N3FAH09GTF3QJT47TGC9",
-                                    "rawUrl": "/files/01MA80N3FAH09GTF3QJT47TGC9/raw"
+                                    "url": "/files/01MAAKF5V85RYD8E7WZ4MPE6MZ",
+                                    "rawUrl": "/files/01MAAKF5V85RYD8E7WZ4MPE6MZ/raw"
                                 }
                             ],
                             "isSent": false,
@@ -1519,8 +1531,11 @@
                             "confirmedInRound": null,
                             "answer": null,
                             "reply": {
+                                "id": 5,
+                                "threadId": "thread01",
                                 "body": "Fixed in b72d4f1: it uses the shared header list.",
-                                "status": "posted"
+                                "status": "posted",
+                                "error": null
                             },
                             "proof": null,
                             "rating": null,
@@ -1549,7 +1564,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
                         },
                         {
                             "key": "r2",
@@ -1609,6 +1624,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": true
                     }
                 }
@@ -1624,7 +1648,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1881,7 +1905,7 @@
                             "$rows = UsageDay::query()->lazy();"
                         ]
                     },
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1904,7 +1928,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1927,7 +1951,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1950,7 +1974,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1973,7 +1997,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1996,7 +2020,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2019,7 +2043,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

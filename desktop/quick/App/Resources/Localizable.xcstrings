@@ -2032,6 +2032,56 @@
           }
         }
       }
+    },
+    "Could not send 1 file" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send 1 file"
+          }
+        }
+      }
+    },
+    "Could not send %@ files" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send %@ files"
+          }
+        }
+      }
+    },
+    "Yak did not answer. The task is saved." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yak did not answer. The task is saved."
+          }
+        }
+      }
+    },
+    "No answer from Yak" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer from Yak"
+          }
+        }
+      }
+    },
+    "Not sent yet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not sent yet"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

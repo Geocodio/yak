@@ -7,10 +7,14 @@ use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Where the review of one pull request stands, decided once for every surface: the header pill, the bar above the
@@ -18,13 +22,21 @@ use Illuminate\Support\Collection;
  * review loop's design. Built from stored data alone. The array shape is the source of truth for `ReviewStatus` in
  * `resources/js/threads/reviewStatus.ts`, which only words it.
  *
- * `tone` is `idle` (not reviewed), `work` (Yak), `you` (a person's turn) or `good`. A blocker's `kind` is `checks`,
- * `conflict`, `teammate`, `approval` or `checks_running`.
+ * `tone` is `idle` (nothing to do now), `work` (Yak), `you` (a person's turn) or `good`. `ready` means that GitHub lets the
+ * pull request merge. `reviewed` means that Yak is done and something else stands before the merge: `blockers` says what,
+ * the one to act on first. A blocker's `kind` is `checks`, `conflict`, `draft`, `teammate` (`name` still has to review),
+ * `approval` (GitHub wants one and nobody is asked), `behind`, `github` (a rule of GitHub's that Yak does not know),
+ * `findings` (open ones that no thread of Yak's works on) or `checks_running`.
+ *
+ * `people` is filled once Yak is done: who approved, since when a reviewer is asked, how many approvals GitHub wants,
+ * whether anybody can still be asked, and to whom a reply of Yak's waits to be posted.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
- * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>, hasOpenQuestion: bool}
+ * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string}
+ * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
+ * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<ReviewBlocker>, people: ReviewPeople, hasOpenQuestion: bool}
  */
 final class ReviewStatusData
 {
@@ -32,8 +44,13 @@ final class ReviewStatusData
         'merged' => 'idle', 'closed' => 'idle', 'off' => 'idle', 'skipped' => 'idle', 'unreviewed_commits' => 'idle', 'not_reviewed' => 'idle',
         'reviewing' => 'work', 'resolving' => 'work', 'fixing' => 'work', 'checking' => 'work', 'deep_waiting' => 'work',
         'paused' => 'you', 'failed' => 'you', 'needs_you' => 'you', 'reply' => 'you', 'blocked' => 'you',
-        'ready' => 'good', 'reviewed' => 'good',
+        'ready' => 'good', 'reviewed' => 'idle',
     ];
+
+    /** What a person has to act on; the others pass by themselves or wait for somebody else. */
+    private const BLOCKERS_FOR_YOU = ['checks', 'conflict', 'draft', 'approval', 'behind', 'github'];
+
+    private const NO_PEOPLE = ['approvedBy' => [], 'isAsked' => false, 'askedAt' => null, 'approvalsNeeded' => null, 'canAssign' => false, 'replyTo' => [], 'isDecline' => false];
 
     private const BLOCKED_REASONS = [
         'closed' => 'The thread is closed',
@@ -63,10 +80,11 @@ final class ReviewStatusData
         if ($owner !== null && $owner->id !== $row->id) {
             $status = self::ofRow($owner);
 
-            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread.
+            // A main thread and its sub-threads act on each other's pull requests, so to them it is no other thread. What
+            // blocks a reviewed pull request sits on GitHub, so every thread names it.
             $roots = Thread::query()->withoutGlobalScopes()->whereIn('id', [$owner->thread_id, $row->thread_id])->get()->map(fn (Thread $thread): int => $thread->root_thread_id ?? $thread->id)->unique();
 
-            return in_array($status['tone'], ['work', 'you'], true) && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
+            return in_array($status['tone'], ['work', 'you'], true) && $status['key'] !== 'reviewed' && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
         }
 
         return self::ofRow($row, $review);
@@ -171,13 +189,22 @@ final class ReviewStatusData
         };
 
         if ($key !== null) {
-            return self::make($key, $counts, $at, hasOpenQuestion: $counts['questions'] > 0);
+            return self::make($key, $counts, $at, hasOpenQuestion: $counts['questions'] > 0, people: $key === 'reply' ? self::replyPeople((string) $row->pull_request_url) : self::NO_PEOPLE);
         }
 
-        $blockers = self::blockers($row, $review);
-        $isReady = $blockers === [] && $review['findings']['open'] === 0;
+        $names = self::names([...array_column($review['teammates'], 'login'), ...($row->pull_request_requested_reviewers ?? [])]);
+        $blockers = self::blockers($row, $review, $names);
+        $needsApproval = in_array('approval', array_column($blockers, 'kind'), true);
+        $asked = $row->pull_request_requested_reviewers ?? [];
 
-        return self::make($isReady ? 'ready' : 'reviewed', $counts, blockers: $blockers);
+        return self::make($blockers === [] ? 'ready' : 'reviewed', $counts, blockers: $blockers, people: [
+            ...self::NO_PEOPLE,
+            'approvedBy' => array_values(array_map(fn (array $teammate): string => $names[$teammate['login']], array_filter($review['teammates'], fn (array $teammate): bool => $teammate['state'] === 'approved'))),
+            'isAsked' => $asked !== [],
+            'askedAt' => $asked === [] ? null : $row->pull_request_review_requested_at?->toIso8601String(),
+            'approvalsNeeded' => $row->pull_request_required_approvals,
+            'canAssign' => ($needsApproval || ($blockers === [] && $review['teammates'] === [])) && self::canAssign($row),
+        ]);
     }
 
     /**
@@ -185,9 +212,10 @@ final class ReviewStatusData
      * teammates, approval. Checks that still run come last, because nobody has to act on them.
      *
      * @param  ReviewRow  $review
-     * @return list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>
+     * @param  array<string, string>  $names  login => the name to show
+     * @return list<ReviewBlocker>
      */
-    private static function blockers(ThreadRepository $row, array $review): array
+    private static function blockers(ThreadRepository $row, array $review, array $names): array
     {
         $blockers = [];
 
@@ -199,17 +227,40 @@ final class ReviewStatusData
             $blockers[] = ['kind' => 'conflict', 'name' => null];
         }
 
+        if ($row->pull_request_is_draft) {
+            $blockers[] = ['kind' => 'draft', 'name' => null];
+        }
+
         foreach ($review['teammates'] as $teammate) {
-            if (in_array($teammate['state'], ['requested', 'changes_requested'], true) || $teammate['openThreads'] > 0) {
-                $blockers[] = ['kind' => 'teammate', 'name' => $teammate['login']];
+            $isAsked = in_array($teammate['login'], $row->pull_request_requested_reviewers ?? [], true);
+
+            if ($isAsked || in_array($teammate['state'], ['requested', 'changes_requested'], true) || ($teammate['state'] !== 'approved' && $teammate['openThreads'] > 0)) {
+                $blockers[] = ['kind' => 'teammate', 'name' => $names[$teammate['login']]];
             }
         }
 
-        if ($blockers === [] && $row->pull_request_mergeable_state === 'blocked' && ! in_array($row->ci_status, ['running', 'failing'], true)) {
+        $isBlocked = $row->pull_request_mergeable_state === 'blocked';
+        $isWaitingForChecks = $row->ci_status === 'running' || ($isBlocked && $row->ci_status === null && $row->base_has_required_checks === true);
+        $hasTeammate = in_array('teammate', array_column($blockers, 'kind'), true);
+
+        // GitHub's own word decides. Until it was read once, a block that nothing else explains is most likely an approval.
+        if (! $hasTeammate && ($row->pull_request_review_decision === 'review_required' || ($row->pull_request_review_decision === null && $isBlocked && $blockers === [] && ! $isWaitingForChecks))) {
             $blockers[] = ['kind' => 'approval', 'name' => null];
         }
 
-        if ($row->ci_status === 'running') {
+        if ($blockers === [] && ! $isWaitingForChecks && $isBlocked) {
+            $blockers[] = ['kind' => 'github', 'name' => null];
+        }
+
+        if ($row->pull_request_mergeable_state === 'behind') {
+            $blockers[] = ['kind' => 'behind', 'name' => null];
+        }
+
+        if (self::hasUnsettledFindings($row, $review)) {
+            $blockers[] = ['kind' => 'findings', 'name' => null];
+        }
+
+        if ($isWaitingForChecks) {
             $blockers[] = ['kind' => 'checks_running', 'name' => null];
         }
 
@@ -217,13 +268,101 @@ final class ReviewStatusData
     }
 
     /**
+     * Whether an open finding has no word of Yak's or of a person's. A later review can leave a finding open that Yak
+     * settled since, and that one holds nothing back. A fix is settled only once a review has closed its finding.
+     *
+     * @param  ReviewRow  $review
+     */
+    private static function hasUnsettledFindings(ThreadRepository $row, array $review): bool
+    {
+        if ($review['findings']['open'] === 0) {
+            return false;
+        }
+
+        $open = app(ThreadReviews::class)->openFindings((string) $row->pull_request_url)->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id}");
+        $settled = self::latestItems((string) $row->pull_request_url)
+            ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
+            ->pluck('item_key');
+
+        return $open->diff($settled)->isNotEmpty();
+    }
+
+    /**
+     * Whether somebody of this install besides the author and the thread's owner can be asked for a review.
+     */
+    private static function canAssign(ThreadRepository $row): bool
+    {
+        $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
+        $ownerId = $thread?->effectiveOwnerUserId() ?? $thread?->rootThread()->created_by_user_id;
+
+        return $thread !== null && app(ThreadAccess::class)->peopleWhoCanSee($thread)
+            ->whereNotNull('github_login')
+            ->when($row->pull_request_author_login !== null, fn ($query) => $query->whereRaw('lower(github_login) != ?', [strtolower((string) $row->pull_request_author_login)]))
+            ->when($ownerId !== null, fn ($query) => $query->whereKeyNot($ownerId))
+            ->exists();
+    }
+
+    /**
+     * The first name of everyone who uses Yak, and the GitHub login of anybody else.
+     *
+     * @param  list<string>  $logins
+     * @return array<string, string> login => name
+     */
+    public static function names(array $logins): array
+    {
+        $logins = array_values(array_unique($logins));
+        $people = $logins === [] ? new Collection : User::query()->whereIn(DB::raw('lower(github_login)'), array_map(strtolower(...), $logins))->get(['id', 'name', 'github_login'])->keyBy(fn (User $person): string => strtolower((string) $person->github_login));
+        $names = [];
+
+        foreach ($logins as $login) {
+            $names[$login] = Str::before(trim((string) $people->get(strtolower($login))?->name), ' ') ?: $login;
+        }
+
+        return $names;
+    }
+
+    /**
+     * The last word on every item of the pull request.
+     *
+     * @return Collection<int, ReviewAddressItem>
+     */
+    private static function latestItems(string $url): Collection
+    {
+        return ReviewAddressItem::query()->whereIn('id', ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)'))->get();
+    }
+
+    /**
+     * Replies that a person can post: those to a teammate. A reply on Yak's own finding posts by itself.
+     *
+     * @return Collection<int, ReviewAddressItem>
+     */
+    private static function waitingReplies(string $url): Collection
+    {
+        return self::latestItems($url)->filter(fn (ReviewAddressItem $item): bool => $item->isFromTeammate() && $item->taken_off_by_user_id === null && in_array($item->reply_status, ['ready', 'failed'], true))->values();
+    }
+
+    /**
+     * @return ReviewPeople
+     */
+    private static function replyPeople(string $url): array
+    {
+        $replies = self::waitingReplies($url);
+        $names = self::names(array_values($replies->pluck('author_login')->filter()->map(fn (mixed $login): string => (string) $login)->all()));
+
+        return [...self::NO_PEOPLE, 'replyTo' => array_values(array_unique($names)), 'isDecline' => $replies->every(fn (ReviewAddressItem $item): bool => $item->status === 'wont_fix' && $item->reply_status === 'ready')];
+    }
+
+    /**
      * @param  ReviewStatusCounts  $counts
-     * @param  list<array{kind: 'checks'|'conflict'|'teammate'|'approval'|'checks_running', name: ?string}>  $blockers
+     * @param  list<ReviewBlocker>  $blockers
+     * @param  ReviewPeople  $people
      * @return ReviewStatus
      */
-    private static function make(string $key, array $counts, ?string $at = null, ?string $reason = null, array $blockers = [], bool $hasOpenQuestion = false): array
+    private static function make(string $key, array $counts, ?string $at = null, ?string $reason = null, array $blockers = [], bool $hasOpenQuestion = false, array $people = self::NO_PEOPLE): array
     {
-        return ['key' => $key, 'tone' => self::TONES[$key], 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'hasOpenQuestion' => $hasOpenQuestion];
+        $tone = $key === 'reviewed' && in_array($blockers[0]['kind'] ?? null, self::BLOCKERS_FOR_YOU, true) ? 'you' : self::TONES[$key];
+
+        return ['key' => $key, 'tone' => $tone, 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'people' => $people, 'hasOpenQuestion' => $hasOpenQuestion];
     }
 
     /**
@@ -247,7 +386,7 @@ final class ReviewStatusData
             'total' => $own->count() ?: max(0, count($items) - $questions),
             'questions' => $questions,
             'stuck' => self::heldItems($url) + ($isStopped ? count($items) : 0),
-            'replies' => $plan->where('reply_status', 'ready')->count(),
+            'replies' => self::waitingReplies($url)->count(),
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => (int) $row->review_rounds,
@@ -260,8 +399,7 @@ final class ReviewStatusData
      */
     private static function heldItems(string $url): int
     {
-        $held = ReviewAddressItem::query()->whereIn('id', ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)'))
-            ->where('status', 'held')->whereNull('taken_off_by_user_id')->get();
+        $held = self::latestItems($url)->where('status', 'held')->whereNull('taken_off_by_user_id');
         $findingIds = $held->where('kind', ReviewAddressItem::KIND_FINDING)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
         $resolved = $findingIds->isEmpty() ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->count();
 

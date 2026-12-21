@@ -36,6 +36,8 @@ function checksLine(row: RowFacts): StatusLine {
 
 function approvalLine(row: RowFacts): StatusLine {
     const { approval } = row;
+    const isNeeded = row.reviewStatus?.blockers.some(({ kind }) => kind === 'approval') === true;
+    const missing = { key: 'approval', tone: isNeeded ? 'fail' : 'muted', label: isNeeded ? 'Approval needed' : 'Not reviewed yet' } as const;
 
     if (approval.changesRequestedBy.length > 0) {
         return { key: 'approval', tone: 'fail', label: `Changes requested by ${names(approval.changesRequestedBy)}` };
@@ -50,17 +52,18 @@ function approvalLine(row: RowFacts): StatusLine {
     }
 
     if (approval.canMarkReviewed) {
-        return { key: 'approval', tone: 'muted', label: 'Not reviewed yet', action: 'mark_reviewed' };
+        return { ...missing, action: 'mark_reviewed' };
     }
 
-    return approval.requestedReviewers.length > 0 ? { key: 'approval', tone: 'muted', label: `Waiting for ${names(approval.requestedReviewers)}` } : { key: 'approval', tone: 'muted', label: 'Not reviewed yet' };
+    return approval.requestedReviewers.length > 0 ? { key: 'approval', tone: 'muted', label: `Waiting for ${names(approval.requestedReviewers)}` } : missing;
 }
 
 const clock = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /** What Yak's review still needs, in the words of every other surface: Yak at work, or a person's turn. */
 function reviewLine(status: PullRequestRow['reviewStatus'] | undefined): StatusLine | null {
-    if (status === null || status === undefined || (status.tone !== 'work' && status.tone !== 'you')) {
+    // The other rows say what is missing after the review, except for a rule of GitHub's that has no row.
+    if (status === null || status === undefined || (status.key === 'reviewed' && status.blockers[0]?.kind !== 'github') || (status.tone !== 'work' && status.tone !== 'you')) {
         return null;
     }
 

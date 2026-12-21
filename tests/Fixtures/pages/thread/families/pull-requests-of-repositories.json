@@ -525,6 +525,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/api/412",
@@ -550,6 +552,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -588,6 +599,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 2,
+                    "canAskToFix": true,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/web/188",
@@ -613,6 +626,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -669,6 +691,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 },
@@ -700,6 +731,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -715,7 +755,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -994,6 +1034,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     },
                     "approval": {
@@ -1081,6 +1130,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     },
                     "approval": {

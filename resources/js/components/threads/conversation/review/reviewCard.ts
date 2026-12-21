@@ -1,5 +1,5 @@
 import type { PullRequestReview, ReviewEvent, ReviewTab } from '@/types/reviews';
-import type { ReviewStatus, ReviewStatusKey } from '../../../../threads/reviewStatus.ts';
+import { waitingFor, type ReviewStatus, type ReviewStatusKey } from '../../../../threads/reviewStatus.ts';
 
 /** stamp: Yak stamps LGTM. gate: from the stamp, Yak opens the barrier. only: nothing was missing, so Yak only opens the barrier. */
 export type Clip = 'stamp' | 'gate' | 'only';
@@ -66,22 +66,31 @@ export function cardTitle(key: ReviewStatusKey, number: number): string {
     }
 }
 
-export type CardCheck = { word: 'Review' | 'CI' | 'Conflict' | 'Approval'; state: 'done' | 'running' | 'waiting' | 'failed' };
+export type CardCheck = { word: string; state: 'done' | 'running' | 'waiting' | 'failed' };
+
+/** The card has room for two names. */
+function peopleChecks(names: string[], state: CardCheck['state']): CardCheck[] {
+    return names.length > 2 ? [{ word: `${names.length} people`, state }] : names.map((word) => ({ word, state }));
+}
 
 /** What a merge needs, and how far each is. CI and an approval are left out of a pull request that has none. */
-export function cardChecks({ status, tab, review }: { status: Pick<ReviewStatus, 'key' | 'blockers'>; tab: Pick<ReviewTab, 'checks'>; review: Pick<PullRequestReview, 'teammates'> }): CardCheck[] {
+export function cardChecks({ status, tab }: { status: Pick<ReviewStatus, 'key' | 'blockers' | 'people'>; tab: Pick<ReviewTab, 'checks'> }): CardCheck[] {
     if (status.key === 'merged') {
         return [];
     }
 
-    const isBlockedBy = (...kinds: ReviewStatus['blockers'][number]['kind'][]) => status.blockers.some(({ kind }) => kinds.includes(kind));
+    const isBlockedBy = (kind: ReviewStatus['blockers'][number]['kind']) => status.blockers.some((blocker) => blocker.kind === kind);
     const ci = isBlockedBy('checks') ? 'failed' : isBlockedBy('checks_running') ? 'running' : tab.checks.state === 'passed' ? 'done' : null;
-    const approval = isBlockedBy('teammate', 'approval') ? 'waiting' : review.teammates.some(({ state }) => state === 'approved') ? 'done' : null;
 
     return [
-        { word: 'Review', state: 'done' },
+        { word: 'Yak', state: 'done' },
         ...(ci === null ? [] : [{ word: 'CI', state: ci } as const]),
         ...(isBlockedBy('conflict') ? [{ word: 'Conflict', state: 'failed' } as const] : []),
-        ...(approval === null ? [] : [{ word: 'Approval', state: approval } as const]),
+        ...(isBlockedBy('draft') ? [{ word: 'Draft', state: 'waiting' } as const] : []),
+        ...(isBlockedBy('behind') ? [{ word: 'Branch', state: 'waiting' } as const] : []),
+        ...(isBlockedBy('github') ? [{ word: 'GitHub', state: 'waiting' } as const] : []),
+        ...peopleChecks(status.people.approvedBy, 'done'),
+        ...peopleChecks(waitingFor(status), 'waiting'),
+        ...(isBlockedBy('approval') ? [{ word: 'Approval', state: 'waiting' } as const] : []),
     ];
 }

@@ -2,7 +2,7 @@ import { cn } from '@geocodio/console-ui';
 import { Check, CircleDashed, LoaderCircle } from 'lucide-react';
 import { useState } from 'react';
 import type { Step } from '@/types/redesign';
-import { stepsWords, visibleSteps } from './boardWords';
+import { splitFixedStep, stepsWords, visibleSteps } from './boardWords';
 
 const RADIUS = 5.5;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -19,7 +19,7 @@ export function StepsRing({ steps, size = 14 }: { steps: Step[]; size?: number }
     );
 }
 
-const STATE_WORD = { done: 'Done', active: 'Now', pending: 'Next' } as const;
+export const STATE_WORD = { done: 'Done', active: 'Now', pending: 'Next' } as const;
 
 /** The to-do list of a thread. `isLive` turns the active step's icon; a list nobody works on stands still. */
 export function StepList({ steps, isLive }: { steps: Step[]; isLive: boolean }) {
@@ -36,7 +36,7 @@ export function StepList({ steps, isLive }: { steps: Step[]; isLive: boolean }) 
                         </span>
                         <span className="leading-5 wrap-break-word">
                             <span className="sr-only">{STATE_WORD[step.state]}: </span>
-                            {step.title}
+                            {splitFixedStep(step.title).title}
                         </span>
                     </li>
                 ))}

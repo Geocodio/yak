@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
 import { buildOptions } from './options.mjs';
+import { writeOutputStyle } from './output-style.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
@@ -193,6 +194,13 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     redactor = createRedactor(secrets);
     hasSecrets = secrets.length > 0;
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
+    try {
+      writeOutputStyle(start);
+    } catch (error) {
+      // A style that could not be written would name one Claude Code cannot find, so the thread writes in the default style.
+      runnerLine('output_style_failed', { error: describe(error) });
+      start = { ...start, outputStyle: null };
+    }
     if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, start.askUserQuestion ? questions.canUseTool : undefined) });
     runnerLine('started', { pid: process.pid });

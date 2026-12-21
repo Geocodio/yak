@@ -318,6 +318,9 @@ func slugify(text string) string {
 }
 
 func (s *Server) repoBySlug(slug string) (Repo, bool) {
+	if slug == "workspace" {
+		return Repo{Slug: slug}, true
+	}
 	for _, repo := range s.Repos {
 		if repo.Slug == slug {
 			return repo, true
@@ -433,9 +436,11 @@ func (s *Server) beginUp(w http.ResponseWriter, device *Device, req api.BeginUpR
 	if thread != nil {
 		created.ContinuedFromThreadID = &thread.ID
 	}
-	if req.Repos[0].OnDefaultBranch || req.Repos[0].Branch == nil {
+	switch {
+	case req.Repos[0].Repo == "workspace":
+	case req.Repos[0].OnDefaultBranch || req.Repos[0].Branch == nil:
 		created.Branch = "yak/" + slugify(req.TitleHint)
-	} else {
+	default:
 		created.Branch = *req.Repos[0].Branch
 	}
 	s.Threads[created.ID] = created

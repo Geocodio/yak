@@ -13,6 +13,7 @@ use App\Models\Thread;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Notes\ThreadNotes;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
 use Throwable;
 
@@ -87,6 +88,9 @@ class TurnFinisher
             + (in_array('raised', array_column($run->oom_events ?? [], 'action'), true) ? ['needs_sandbox_restart' => true] : []));
 
         $events[] = $to === TurnState::Completed ? new TurnCompleted($run) : new TurnFailed($run);
+
+        // However a recording ends, even when no finisher runs, the checks it kept do not stay on the thread.
+        $events[] = fn () => $this->isolated(fn () => app(WalkthroughTurn::class)->clearSteps($thread->refresh(), $run));
 
         if ($wasRunning) {
             $events[] = function () use ($thread, $run, $to): void {

@@ -88,16 +88,19 @@ class PullRequestActionsController extends Controller
     public function requestReview(RequestPullRequestReviewRequest $request, Thread $thread, int $row, MergeOrder $mergeOrder): JsonResponse
     {
         /** @var list<string> $reviewers */
-        $reviewers = array_values($request->validated('reviewers'));
+        $reviewers = array_values($request->validated('reviewers', []));
+        /** @var list<string> $removed */
+        $removed = array_values($request->validated('removed', []));
 
-        return $this->change($request, $thread, $row, $mergeOrder, 'request-review', null, $reviewers);
+        return $this->change($request, $thread, $row, $mergeOrder, 'request-review', null, $reviewers, $removed);
     }
 
     /**
      * @param  'draft'|'ready'|'update-branch'|'request-review'  $action
      * @param  list<string>  $reviewers
+     * @param  list<string>  $removedReviewers
      */
-    private function change(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, string $action, ?string $headSha = null, array $reviewers = []): JsonResponse
+    private function change(Request $request, Thread $thread, int $row, MergeOrder $mergeOrder, string $action, ?string $headSha = null, array $reviewers = [], array $removedReviewers = []): JsonResponse
     {
         [$user, $pullRequest] = $this->start($request, $thread, $row, $mergeOrder);
 
@@ -105,7 +108,7 @@ class PullRequestActionsController extends Controller
             $thread,
             ChangePullRequestJob::kindFor($action, $pullRequest->id),
             $user,
-            fn (ActionRun $run) => ChangePullRequestJob::dispatch($run->id, $action, $user->id, $pullRequest->id, $headSha, $reviewers),
+            fn (ActionRun $run) => ChangePullRequestJob::dispatch($run->id, $action, $user->id, $pullRequest->id, $headSha, $reviewers, $removedReviewers),
         );
 
         return response()->json(ActionRunData::for($run), 202);

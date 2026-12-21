@@ -42,6 +42,9 @@ use Illuminate\Support\Str;
  * @property bool $pull_request_is_draft
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
  * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
+ * @property string|null $pull_request_review_decision what GitHub says of approvals: review_required, approved, changes_requested, or none when it asks for none; null until it was read
+ * @property int|null $pull_request_required_approvals how many approvals the base branch asks for, when GitHub tells
+ * @property CarbonImmutable|null $pull_request_review_requested_at when a person was last asked to review
  * @property array<string, string>|null $pull_request_reviewed_marks lower-cased login => head sha marked reviewed in Yak
  * @property bool|null $base_has_required_checks
  * @property string|null $pull_request_mergeable_state
@@ -121,7 +124,7 @@ class ThreadRepository extends Model
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
             }
 
-            if ($row->pull_request_url !== null && $row->wasChanged(['pull_request_head_sha', 'pull_request_requested_reviewers', 'pull_request_reviews'])) {
+            if ($row->pull_request_url !== null && $row->wasChanged(['pull_request_head_sha', 'pull_request_requested_reviewers', 'pull_request_reviews', 'pull_request_review_decision', 'pull_request_mergeable_state'])) {
                 ThreadPageRevision::bumpForPullRequest($row->pull_request_url);
             }
 
@@ -152,6 +155,7 @@ class ThreadRepository extends Model
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
             'pull_request_requested_reviewers' => 'array',
+            'pull_request_review_requested_at' => 'immutable_datetime',
             'pull_request_reviewed_marks' => 'array',
             'base_has_required_checks' => 'boolean',
             'pull_request_opened_at' => 'datetime',

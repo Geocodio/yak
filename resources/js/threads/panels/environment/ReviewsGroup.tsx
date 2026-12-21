@@ -24,7 +24,7 @@ function Voices({ view }: { view: ReviewView }) {
             )}
             {review.teammates.map((teammate) => (
                 <span key={teammate.login} className="inline-flex items-center gap-1" data-testid={`review-teammate-${teammate.login}`}>
-                    <PersonAvatar name={teammate.login} initials={initialsOfLogin(teammate.login)} size={16} />
+                    <PersonAvatar name={teammate.name} initials={initialsOfLogin(teammate.login)} size={16} />
                     <span className={cn(teammate.state === 'approved' && 'text-ok')}>{teammateText(teammate)}</span>
                 </span>
             ))}

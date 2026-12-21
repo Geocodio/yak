@@ -121,7 +121,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Occaecati nihil quam quaerat",
+                            "name": "Non vitae totam sed",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -324,7 +324,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "ut-soluta-id-quaerat-suscipit",
             "title": "Add team invites",
             "repo": "acme/widgets",
             "kind": "general",
@@ -602,7 +602,7 @@
             "subThreads": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "non-vitae-totam-sed",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "state": "starting",
@@ -612,7 +612,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "ad-eius-tempore-error",
+                    "name": "dolorum-ad-velit-perspiciatis",
                     "title": "Second part",
                     "kind": "implement",
                     "state": "starting",
@@ -644,10 +644,10 @@
             "anchorSequence": 2,
             "rows": [
                 {
-                    "key": "occaecati-nihil-quam-quaerat",
+                    "key": "non-vitae-totam-sed",
                     "threadId": "thread02",
                     "position": null,
-                    "name": "Occaecati nihil quam quaerat",
+                    "name": "Non vitae totam sed",
                     "title": "Mention team invites on the pricing page",
                     "repo": "acme/widgets",
                     "model": "sonnet",
@@ -698,7 +698,7 @@
                     }
                 },
                 {
-                    "key": "ad-eius-tempore-error",
+                    "key": "dolorum-ad-velit-perspiciatis",
                     "threadId": "thread03",
                     "position": null,
                     "name": "Second part",
@@ -812,6 +812,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/widgets/77",
@@ -837,6 +839,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -886,6 +897,15 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
                         "hasOpenQuestion": false
                     }
                 }
@@ -901,7 +921,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -984,7 +1004,7 @@
             "children": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "non-vitae-totam-sed",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "model": "sonnet",
@@ -1004,7 +1024,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "ad-eius-tempore-error",
+                    "name": "dolorum-ad-velit-perspiciatis",
                     "title": "Second part",
                     "kind": "implement",
                     "model": "sonnet",

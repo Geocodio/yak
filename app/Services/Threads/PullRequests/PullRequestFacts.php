@@ -7,6 +7,7 @@ use App\Jobs\RecordThreadStatesJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
@@ -89,7 +90,7 @@ class PullRequestFacts
         $logins = $this->reviewerLogins($pullRequest['requested_reviewers']);
 
         foreach ($this->rowsFor($repoFullName, (int) ($pullRequest['number'] ?? 0)) as $row) {
-            $row->pull_request_requested_reviewers = $logins;
+            $this->fillRequestedReviewers($row, $logins);
             $row->save();
         }
     }
@@ -107,7 +108,37 @@ class PullRequestFacts
 
         foreach ($this->rowsFor($repoFullName, $prNumber) as $row) {
             $logins = array_values(array_diff($row->pull_request_requested_reviewers ?? [], [$login]));
-            $row->pull_request_requested_reviewers = $isRequested ? [...$logins, $login] : $logins;
+            $this->fillRequestedReviewers($row, $isRequested ? [...$logins, $login] : $logins);
+            $row->save();
+        }
+    }
+
+    /**
+     * @param  list<string>  $logins
+     */
+    private function fillRequestedReviewers(ThreadRepository $row, array $logins): void
+    {
+        if (array_diff($logins, $row->pull_request_requested_reviewers ?? []) !== []) {
+            $row->pull_request_review_requested_at = CarbonImmutable::now();
+        }
+
+        $row->pull_request_requested_reviewers = $logins;
+    }
+
+    /**
+     * Stores whether GitHub asks for an approval before the merge. Leaves the stored answer unchanged when GitHub cannot say.
+     */
+    public function refreshReviewDecision(string $repoFullName, int $prNumber): void
+    {
+        $answer = rescue(fn (): ?array => $this->appService->reviewDecision((int) config('yak.channels.github.installation_id'), $repoFullName, $prNumber), null, false);
+
+        if ($answer === null) {
+            return;
+        }
+
+        foreach ($this->rowsFor($repoFullName, $prNumber) as $row) {
+            $row->pull_request_review_decision = $answer['decision'];
+            $row->pull_request_required_approvals = $answer['requiredApprovals'];
             $row->save();
         }
     }

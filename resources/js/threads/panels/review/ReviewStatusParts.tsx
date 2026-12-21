@@ -1,12 +1,13 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
-import { Check, CircleAlert, CircleQuestionMark, Clock, Eye, GitCommitHorizontal, GitMerge, GitPullRequestClosed, Loader2, Pause, Reply, type LucideIcon } from 'lucide-react';
+import { Check, CircleAlert, CircleQuestionMark, CircleX, Clock, Eye, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequestClosed, GitPullRequestDraft, Loader2, Pause, Reply, UserPlus, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNow } from '@/components/threads/board/useNow';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { clockTime } from '@/components/threads/reviews/reviewWords';
 import { once as reviewOnceRoute } from '@/routes/threads/reviews';
-import { reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
+import { chipText, reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
+import { AssignReviewer } from './AssignReviewer';
 import { useReviewCodeActions } from './reviewFocus';
 import { actionOf, type ReviewView } from './reviewTab';
 import { useLoopAction } from './useReviewActions';
@@ -20,13 +21,16 @@ export const STATUS_DOT: Record<StatusTone, string> = { idle: 'bg-hair-strong', 
 
 const ICONS: Partial<Record<ReviewStatusKey, LucideIcon>> = { merged: GitMerge, closed: GitPullRequestClosed, deep_waiting: Clock, paused: Pause, reply: Reply, unreviewed_commits: GitCommitHorizontal };
 
+const BLOCKER_ICONS: Partial<Record<ReviewStatus['blockers'][number]['kind'], LucideIcon>> = { checks: CircleX, conflict: GitMerge, draft: GitPullRequestDraft, teammate: Clock, approval: UserPlus, behind: GitBranch, checks_running: Clock };
+
 export function StatusIcon({ status, size }: { status: ReviewStatus; size: number }) {
     if (status.tone === 'work' && status.key !== 'deep_waiting') {
         return <Loader2 size={size} aria-hidden className="animate-spin motion-reduce:animate-none" />;
     }
 
     const isQuestion = status.key === 'needs_you' && status.counts.questions > 0;
-    const Icon = ICONS[status.key] ?? (isQuestion ? CircleQuestionMark : status.tone === 'you' ? CircleAlert : status.tone === 'good' ? Check : Eye);
+    const blocker = status.key === 'reviewed' ? status.blockers[0]?.kind : undefined;
+    const Icon = ICONS[status.key] ?? (blocker === undefined ? undefined : BLOCKER_ICONS[blocker]) ?? (isQuestion ? CircleQuestionMark : status.tone === 'you' ? CircleAlert : status.tone === 'good' ? Check : Eye);
 
     return <Icon size={size} aria-hidden />;
 }
@@ -41,7 +45,7 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
     return (
         <span className={cn('inline-flex h-[22px] items-center gap-1.5 rounded-pill px-2 text-[12px] lg:@max-[62rem]:px-1 font-medium whitespace-nowrap', STATUS_SURFACE[status.tone], status.key === 'merged' ? 'text-merged' : STATUS_TEXT[status.tone], className)} title={statusWords(status).title} data-testid={testId} data-tone={status.tone}>
             <StatusIcon status={status} size={13} />
-            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{statusWords(status).title}</span>
+            <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{chipText(status)}</span>
             {status.tone === 'work' && status.hasOpenQuestion && <span role="img" aria-label="A question is open" className="size-2 rounded-pill bg-accent" />}
         </span>
     );
@@ -61,7 +65,18 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
     const pullRequest = { number: view.review.pullRequest.number, repo: view.review.pullRequest.repo };
     const common = { variant: isPrimary && view.status.tone !== 'work' ? ('primary' as const) : ('secondary' as const), className, 'data-testid': testId };
 
+    const { review } = view;
+    const target = review.rowId === null ? null : { rowId: review.rowId, number: review.pullRequest.number, headSha: review.pullRequest.headSha };
+
     switch (action?.kind) {
+        case 'assign':
+            return <AssignReviewer view={view} place={testId} label={action.label} variant={isPrimary && view.status.tone === 'you' ? 'primary' : 'secondary'} className={className} />;
+        case 'ask_to_fix':
+            return target === null ? null : <Button {...common} pending={flow.isAsked(target)} onClick={() => flow.askToFix(target)}>Ask Yak to fix</Button>;
+        case 'change':
+            return target === null ? null : <Button {...common} pending={flow.isChanging({ rowId: target.rowId, actionRuns: [] }, action.action)} onClick={() => flow.change(target, action.action)}>{action.label}</Button>;
+        case 'github':
+            return <Button {...common} onClick={() => window.open(review.pullRequest.url, '_blank', 'noopener')}>Open on GitHub</Button>;
         case 'select':
             return <Button {...common} onClick={() => onSelect(action.select)}>{action.label}</Button>;
         case 'loop':

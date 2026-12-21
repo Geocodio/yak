@@ -110,12 +110,16 @@ it('saves a thread with a quick review that offers Apply, and an applied quick r
     SavedPage::thread('thread/reviews/address-quick', $this->thread);
 });
 
-/** The page of one review status, with the details the Review tab reads by itself. */
-function saveReviewState(Thread $thread, string $name, string $status): void
+/**
+ * The page of one review status, with the details the Review tab reads by itself.
+ *
+ * @param  array<int|string, string>  $alsoFetches
+ */
+function saveReviewState(Thread $thread, string $name, string $status, array $alsoFetches = []): void
 {
     expect(ReviewStatusData::for(ThreadRepository::query()->where('pull_request_number', 214)->firstOrFail())['key'])->toBe($status);
 
-    SavedPage::thread("thread/reviews/state-{$name}", $thread, ['/threads/thread01/reviews/214/findings' => route('threads.reviews.findings', [$thread, 214, 'repo' => 'acme/app'])]);
+    SavedPage::thread("thread/reviews/state-{$name}", $thread, ['/threads/thread01/reviews/214/findings' => route('threads.reviews.findings', [$thread, 214, 'repo' => 'acme/app']), ...$alsoFetches]);
 }
 
 /** @param array<string, mixed> $attributes */
@@ -133,6 +137,7 @@ function changeReviewedPullRequest(array $attributes): void
  */
 function reviewWithFixTurn(Thread $thread, array $statuses = [], bool $isRunning = false, bool $isChecked = true): array
 {
+    User::factory()->withGitHub(4243, 'priya-shah')->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']);
     $sha = 'b72d4f1000000000000000000000000000000000';
     $url = 'https://github.com/acme/app/pull/214';
     $review = addressReview(214, ['submitted_at' => now()->subMinutes(20)]);
@@ -270,4 +275,20 @@ it('saves a pull request that is ready to merge', function (): void {
     changeReviewedPullRequest(['pull_request_requested_reviewers' => null]);
 
     saveReviewState($this->thread, 'ready', 'ready');
+});
+
+it('saves a finished review that needs an approval nobody was asked for', function (): void {
+    reviewWithFixTurn($this->thread);
+    User::factory()->withGitHub(4244, 'sam-lee')->create(['name' => 'Sam Lee', 'email' => 'sam@example.com']);
+    PrTeammateReview::query()->delete();
+    changeReviewedPullRequest(['pull_request_requested_reviewers' => null, 'pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required', 'pull_request_required_approvals' => 1]);
+
+    saveReviewState($this->thread, 'approval', 'reviewed', [route('threads.pull-requests.show', $this->thread)]);
+});
+
+it('saves a reply to a teammate that a person has to post', function (): void {
+    reviewWithFixTurn($this->thread, ['header' => 'wont_fix']);
+    ReviewAddressItem::query()->where('source', 'teammate')->update(['reply_body' => 'The shared list has no usage columns, so this file keeps its own header.', 'reply_status' => 'ready', 'why' => 'The shared list has no usage columns.']);
+
+    saveReviewState($this->thread, 'reply', 'reply');
 });
