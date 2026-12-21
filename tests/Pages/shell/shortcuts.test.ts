@@ -106,6 +106,33 @@ test('Cmd+K opens the palette while focus is in the composer', async ({ yak, pag
     await expect(page.getByTestId('app-palette')).toBeVisible();
 });
 
+test('Cmd+Shift+O opens the new thread dialog while focus is in the composer, and keeps the text in it', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack', dialogData);
+    const composer = page.getByTestId('thread-composer-input');
+    await composer.click();
+    await page.keyboard.type('half a reply');
+
+    await page.keyboard.press('Meta+Shift+o');
+    const description = page.getByTestId('new-thread-dialog').getByTestId('start-thread-description');
+    await expect(description).toBeFocused();
+    await page.keyboard.type('fix the login page');
+
+    // Pressed again, it leaves the open dialog and its text alone.
+    await page.keyboard.press('Meta+Shift+o');
+    await expect(description).toHaveValue('fix the login page');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('new-thread-dialog')).toHaveCount(0);
+    await expect(composer).toHaveValue('half a reply');
+});
+
+test('the New thread button names its shortcut', async ({ yak, page }) => {
+    await yak.open('home/start');
+
+    await page.getByTestId('new-thread').first().hover();
+
+    await expect(page.getByText(/^New thread (⌘⇧|Ctrl\+Shift\+)O$/)).toBeVisible();
+});
+
 test('a hotkey does nothing while a menu is open, or on a repeated keydown', async ({ yak, page }) => {
     await yak.open('thread/shell-stack');
     await page.getByTestId('thread-menu').click();

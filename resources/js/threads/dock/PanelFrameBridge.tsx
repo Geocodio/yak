@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
-import { isTypingTarget } from '@/commandPalette/shortcuts';
+import { isTypingTarget, modifierShortcut } from '@/commandPalette/shortcuts';
 import { isPanelFrameUrl, leavePage, type FrameMessage } from './panelFrame';
 
 /** Tells the page that holds the frame something; same origin only. */
@@ -54,15 +54,18 @@ export function PanelFrameBridge({ threadId, onBack }: { threadId: string; /** G
 
                 return;
             }
-            const isPaletteKey = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k';
+            const isModifierShortcut = modifierShortcut(event) !== null;
             const isPlainKey = !event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1 && !isTypingTarget(event.target as HTMLElement | null);
-            if (window.parent === window || event.repeat || (!isPaletteKey && !isPlainKey)) {
+            if (window.parent === window || (!isModifierShortcut && !isPlainKey)) {
                 return;
             }
-            if (isPaletteKey) {
+            if (isModifierShortcut) {
                 event.preventDefault();
             }
-            window.parent.dispatchEvent(new KeyboardEvent('keydown', { key: event.key, code: event.code, metaKey: event.metaKey, ctrlKey: event.ctrlKey, bubbles: true, cancelable: true }));
+            if (event.repeat) {
+                return;
+            }
+            window.parent.dispatchEvent(new KeyboardEvent('keydown', { key: event.key, code: event.code, metaKey: event.metaKey, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, bubbles: true, cancelable: true }));
         };
         // Capture, so a link handled by a component further down still opens in the top window.
         document.addEventListener('click', onClick, true);

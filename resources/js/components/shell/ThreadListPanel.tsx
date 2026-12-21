@@ -140,15 +140,19 @@ export function ThreadListPanel({
             )}
             <div className="flex flex-col gap-2 px-3 pb-2">
                 <div className="flex gap-2">
-                    <Button
-                        variant="primary"
-                        icon={<Plus size={14} />}
-                        onClick={() => openNewThread()}
-                        className={cn("min-w-0 flex-1", touch && "h-10")}
-                        data-testid="new-thread"
+                    <Tooltip
+                        label={`New thread ${shortcutLabel("newThreadAnywhere", isMacPlatform())}`}
                     >
-                        New thread
-                    </Button>
+                        <Button
+                            variant="primary"
+                            icon={<Plus size={14} />}
+                            onClick={() => openNewThread()}
+                            className={cn("min-w-0 flex-1", touch && "h-10")}
+                            data-testid="new-thread"
+                        >
+                            New thread
+                        </Button>
+                    </Tooltip>
                     <Tooltip
                         label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
                     >

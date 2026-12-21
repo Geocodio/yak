@@ -82,7 +82,7 @@ Rows show the pull request numbers of the thread and its sub-threads, in merge o
 
 ### Keyboard shortcuts
 
-Hotkeys do not fire while you type in a field, or while a dialog or menu is open. Press `?` to open the full list in a dialog.
+Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
 
 Keys written as `G H` are sequences: press `G`, then `H`. The second key must follow within one second, or the sequence starts over.
 
@@ -91,6 +91,7 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `Cmd+K` / `Ctrl+K` | Open the command palette |
 | General | `?` | Keyboard shortcuts |
 | General | `C` | New thread |
+| General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread, also while you type |
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
 | General | `G N` | Next thread that needs you |

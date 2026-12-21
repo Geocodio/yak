@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { createSequenceMatcher, isTypingTarget, keycapsFor, SHORTCUTS } from './shortcuts.ts';
+import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, SHORTCUTS } from './shortcuts.ts';
 
 test('no two entries share the same keys', () => {
     const joined = Object.values(SHORTCUTS).map((shortcut) => shortcut.keys.join('+'));
@@ -43,6 +43,18 @@ test('isTypingTarget', () => {
 test('keycapsFor swaps mod per platform', () => {
     assert.deepEqual(keycapsFor('openPalette', true), ['⌘', 'K']);
     assert.deepEqual(keycapsFor('openPalette', false), ['Ctrl', 'K']);
+    assert.deepEqual(keycapsFor('newThreadAnywhere', true), ['⌘', '⇧', 'O']);
+    assert.deepEqual(keycapsFor('newThreadAnywhere', false), ['Ctrl', 'Shift', 'O']);
+});
+
+test('modifierShortcut', () => {
+    const press = (key, held) => modifierShortcut({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+    assert.equal(press('k', { metaKey: true }), 'openPalette');
+    assert.equal(press('O', { ctrlKey: true, shiftKey: true }), 'newThreadAnywhere');
+    assert.equal(press('o', { metaKey: true, shiftKey: true }), 'newThreadAnywhere');
+    assert.equal(press('o', { metaKey: true }), null);
+    assert.equal(press('O', { shiftKey: true }), null);
+    assert.equal(press('O', { ctrlKey: true, altKey: true, shiftKey: true }), null);
 });
 
 test('a second key that is itself a first key restarts the sequence', () => {
@@ -60,9 +72,9 @@ function sourceFiles(directory) {
     });
 }
 
-test('every shortcut except openPalette is bound by an action', () => {
+test('every shortcut except the ones held with a modifier is bound by an action', () => {
     const sources = sourceFiles(fileURLToPath(new URL('..', import.meta.url))).filter((path) => !path.endsWith('commandPalette/shortcuts.ts')).map((path) => readFileSync(path, 'utf8'));
-    for (const id of Object.keys(SHORTCUTS).filter((key) => key !== 'openPalette')) {
+    for (const id of Object.keys(SHORTCUTS).filter((key) => SHORTCUTS[key].keys[0] !== 'mod')) {
         assert.ok(
             sources.some((source) => new RegExp(`shortcut:\\s*['"]${id}['"]`).test(source)),
             `${id} has no action`,

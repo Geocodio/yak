@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
-import { SHORTCUTS, createSequenceMatcher, isTypingTarget } from './shortcuts';
+import { openNewThread } from '@/components/Sidebar';
+import { createSequenceMatcher, isTypingTarget, modifierShortcut } from './shortcuts';
 import { findActionByShortcut } from './store';
 
 const SEQUENCE_TIMEOUT_MILLISECONDS = 1000;
-const PALETTE_KEY = SHORTCUTS.openPalette.keys[1].toLowerCase();
 
 /** The palette marks its own popup with this attribute. While it is open it blocks every hotkey except the toggle. */
 export const PALETTE_ATTRIBUTE = 'data-command-palette';
@@ -24,10 +24,16 @@ export function ShortcutListener() {
         const match = createSequenceMatcher(SEQUENCE_TIMEOUT_MILLISECONDS);
 
         const onKeyDown = (event: KeyboardEvent) => {
-            if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === PALETTE_KEY) {
+            const modified = modifierShortcut(event);
+            if (modified !== null) {
                 event.preventDefault();
-                if (!event.repeat) {
+                if (event.repeat) {
+                    return;
+                }
+                if (modified === 'openPalette') {
                     window.dispatchEvent(new CustomEvent('yak:toggle-palette'));
+                } else if (!isSurfaceOpen()) {
+                    openNewThread();
                 }
 
                 return;
