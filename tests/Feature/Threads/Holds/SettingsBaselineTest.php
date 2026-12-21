@@ -11,21 +11,8 @@ beforeEach(function () {
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets', 'default_branch' => 'main']);
 });
 
-it('takes the project settings of a new thread on an existing branch from that branch, and counts a missing file as absent', function () {
+it('takes the project settings from the default branch, never from the branch the thread works on', function () {
     $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null, 'builds_on_existing_branch' => true, 'branch' => 'feature/cart']);
-    Http::fake([...gitHubTokenFake(),
-        'api.github.com/repos/acme/widgets/branches/feature%2Fcart' => Http::response(['commit' => ['sha' => str_repeat('e', 40)]]),
-        'api.github.com/repos/acme/widgets/contents/*' => Http::response(['message' => 'Not Found'], 404),
-    ]);
-
-    app(SettingsBaseline::class)->ensure($thread);
-
-    expect($thread->fresh()->settings_baseline)->toBe(['project' => 'absent'])
-        ->and($thread->fresh()->settings_baseline_commit)->toBe(str_repeat('e', 40));
-});
-
-it('takes a thread whose agent already ran from the default branch, where the agent cannot push', function () {
-    $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null, 'builds_on_existing_branch' => true, 'branch' => 'feature/cart', 'runner_started_at' => now()]);
     Http::fake([...gitHubTokenFake(),
         'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('f', 40)]]),
         'api.github.com/repos/acme/widgets/contents/*' => Http::response('{}'),
@@ -33,8 +20,21 @@ it('takes a thread whose agent already ran from the default branch, where the ag
 
     app(SettingsBaseline::class)->ensure($thread);
 
-    expect($thread->fresh()->settings_baseline)->toBe(['project' => hash('sha256', '{}')]);
+    expect($thread->fresh()->settings_baseline)->toBe(['project' => hash('sha256', '{}')])
+        ->and($thread->fresh()->settings_baseline_commit)->toBe(str_repeat('f', 40));
     Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'feature'));
+});
+
+it('counts a settings file missing on the default branch as absent', function () {
+    $thread = Thread::factory()->create(['settings_baseline' => null, 'settings_baseline_commit' => null]);
+    Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/widgets/branches/main' => Http::response(['commit' => ['sha' => str_repeat('e', 40)]]),
+        'api.github.com/repos/acme/widgets/contents/*' => Http::response(['message' => 'Not Found'], 404),
+    ]);
+
+    app(SettingsBaseline::class)->ensure($thread);
+
+    expect($thread->fresh()->settings_baseline)->toBe(['project' => 'absent']);
 });
 
 it('stores nothing when GitHub does not answer', function () {

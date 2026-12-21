@@ -9,8 +9,8 @@ use RuntimeException;
 
 /**
  * The Claude settings files a thread's session may run with, as hashes the runner compares the files against. The
- * baseline never comes from the sandbox, where the agent can write: the project file is the one at the commit the
- * checkout started from, fetched from GitHub; the local file is never committed, so any copy is the agent's; Yak writes
+ * baseline never comes from the sandbox, where the agent can write, nor from the thread's branch: the project file is
+ * the one at the head of the default branch, fetched from GitHub; a checkout whose file differs does not run; the local file is never committed, so any copy is the agent's; Yak writes
  * no user settings file. It belongs to the sandbox owner: the parent, for a research sub-thread in its parent's sandbox.
  */
 class SettingsBaseline
@@ -56,9 +56,8 @@ class SettingsBaseline
 
         $installationId = (int) config('yak.channels.github.installation_id');
         $slug = (string) $repository->github_full_name;
-        // An existing branch is checked out as it was before the agent ran; once the agent ran, it may have pushed there.
-        $isUntouchedBranch = $owner->builds_on_existing_branch && $owner->branch !== null && $owner->runner_started_at === null && $owner->continued_from_thread_id === null;
-        $branch = $isUntouchedBranch ? (string) $owner->branch : (string) $repository->default_branch;
+        // Only the default branch counts: anyone who can push a branch (a contributor, an earlier session) controls its file.
+        $branch = (string) $repository->default_branch;
         $commit = $this->github->getBranchHeadSha($installationId, $slug, $branch) ?? throw new RuntimeException("GitHub gave no commit for {$slug}@{$branch}.");
         $content = $this->github->getFileContents($installationId, $slug, '.claude/settings.json', $commit);
 

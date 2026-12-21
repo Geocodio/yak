@@ -233,7 +233,8 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       const override = readAutoModeOverride(start);
       if (!baseline || typeof baseline !== 'object') startBlock = repositoryLine({ file: null, setting: 'no settings baseline' });
       else if (start.settingsChanged === true) startBlock = changedLine(null, 'changed during the session');
-      else if (changed) startBlock = changedLine(changed, 'changed during the session');
+      // The baseline is the default branch's file: a checkout whose file differs runs on settings nobody reviewed there.
+      else if (changed) startBlock = changedLine(changed, 'differs from the default branch');
       else if (override) startBlock = repositoryLine(override);
     }
     if (startBlock) {

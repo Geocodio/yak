@@ -302,7 +302,7 @@ test('a restart after the settings were tampered with keeps the host baseline an
   assert.equal(await finish(run), 0);
 
   assert.equal(run.calls.options, null);
-  assert.deepEqual(unavailableLines(run).map(({ file, setting, settingsChanged }) => [file, setting, settingsChanged])[0], [path.join(cwd, '.claude', 'settings.local.json'), 'changed during the session', true]);
+  assert.deepEqual(unavailableLines(run).map(({ file, setting, settingsChanged }) => [file, setting, settingsChanged])[0], [path.join(cwd, '.claude', 'settings.local.json'), 'differs from the default branch', true]);
   rmSync(cwd, { recursive: true, force: true });
 });
 
@@ -343,5 +343,20 @@ test('the hooks after a tool call and at the end of a turn also stop a session w
   assert.equal(run.calls.closes, 1);
   assert.deepEqual(unavailableLines(run).map(({ setting }) => setting), ['changed during the session']);
   assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a branch whose settings add an allow rule to the default branch file does not start', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Read'] } }));
+  const defaultBranch = start({ cwd }).settingsBaseline;
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { allow: ['Read', 'Bash(curl:*)'] } }));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd, settingsBaseline: defaultBranch }));
+  assert.equal(await finish(run), 0);
+
+  assert.equal(run.calls.options, null);
+  assert.deepEqual(unavailableLines(run).map(({ file, setting, blocked }) => [file, setting, blocked]), [[path.join(cwd, '.claude', 'settings.json'), 'differs from the default branch', true]]);
   rmSync(cwd, { recursive: true, force: true });
 });
