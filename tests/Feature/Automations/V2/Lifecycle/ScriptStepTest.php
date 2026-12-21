@@ -122,6 +122,18 @@ it('cuts what the script printed at 16 KB', function (): void {
         ->and($result->script?->output)->toEndWith('[The output was cut at 16 KB.]');
 });
 
+it('keeps the payload and the board readable when the script prints bytes that are not UTF-8', function (): void {
+    fakeScriptStepSandbox(0, "caf\xe9 is \xff broken\n");
+    $run = ($this->run)();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    $run->refresh();
+    expect($run->state)->toBe(AutomationRunState::Running)
+        ->and($run->payload)->toContain('caf?')->toContain('broken')
+        ->and(json_encode(BoardRunsData::runs($this->automation, $this->person), JSON_THROW_ON_ERROR))->toContain('broken');
+});
+
 it('runs in a limited sandbox for a public repository', function (): void {
     fakeScriptStepSandbox(0, 'ok');
     $isLimited = fn (): bool => collect(scriptStepSandboxCommands())->contains(fn (string $command): bool => str_contains($command, 'file delete script-') && str_contains($command, 'mcp-config.json'));

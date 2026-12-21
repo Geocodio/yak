@@ -105,12 +105,13 @@ class ScriptStep implements CodeStep
             $this->sandboxes->destroy($container);
         }
 
+        // A script may print any bytes; invalid UTF-8 would empty the JSON of the payload and of the board.
         $output = $process->output();
 
         if (strlen($output) > self::OUTPUT_LIMIT_BYTES) {
             $output = mb_strcut($output, 0, self::OUTPUT_LIMIT_BYTES) . "\n[The output was cut at 16 KB.]";
         }
 
-        return new ScriptResult($process->exitCode() ?? 1, $output, hasTimedOut: $process->exitCode() === self::TIMED_OUT);
+        return new ScriptResult($process->exitCode() ?? 1, mb_scrub($output, 'UTF-8'), hasTimedOut: $process->exitCode() === self::TIMED_OUT);
     }
 }
