@@ -85,14 +85,16 @@ export function StepDetail({ step }: { step: StepView }) {
                     )}
                 </>
             )}
-            <div className="tnum flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-hair px-[11px] py-1.5 text-[11.5px] text-faint">
-                <span>{footer}</span>
-                {canOpenFullLog && (
-                    <button type="button" onClick={() => source?.openInFullLog?.(step.logId as number)} className="cursor-pointer font-medium text-accent-text hover:underline">
-                        Open in full log
-                    </button>
-                )}
-            </div>
+            {(footer !== '' || canOpenFullLog) && (
+                <div className="tnum flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 border-t border-hair px-[11px] py-1.5 text-[11.5px] text-faint">
+                    <span>{footer}</span>
+                    {canOpenFullLog && (
+                        <button type="button" onClick={() => source?.openInFullLog?.(step.logId as number)} className="cursor-pointer font-medium text-accent-text hover:underline">
+                            Open in full log
+                        </button>
+                    )}
+                </div>
+            )}
         </div>
     );
 }

@@ -34,6 +34,8 @@ test('a query with a number per day opens to its SQL and a chart, and switches t
     await expect(row.getByTestId('query-result')).toContainText('14 rows');
     await expect(row.getByRole('img', { name: 'signups by day' }).locator('svg')).toBeVisible();
 
+    await expect(row.getByTestId('query-chart')).toContainText('Mar 5');
+
     // A live event leaves the drawn chart as it is.
     await row.getByTestId('query-chart').locator('svg path').first().evaluate((path) => path.setAttribute('data-drawn-once', ''));
     yak.append('entry', { role: 'assistant', messageId: 'm-next', blocks: [{ type: 'text', text: 'Signups rose.', html: '<p>Signups rose.</p>' }] });
@@ -53,6 +55,12 @@ test('a query whose rows make no chart opens to a table', async ({ yak, page }) 
     await expect(row.getByRole('columnheader')).toHaveText(['id', 'status', 'note', 'rounds']);
     await expect(row.getByRole('row').nth(1)).toHaveText('91answerednull1');
     await expect(row.getByRole('group', { name: 'Show the result as' })).toHaveCount(0);
+});
+
+test('a query without rows says so', async ({ yak, page }) => {
+    const row = await openQuery(yak, page, 'SELECT id FROM tasks WHERE id = 0', answer([column('id', 'BigInteger')], []));
+
+    await expect(row.getByTestId('query-result')).toHaveText('0 rows');
 });
 
 test('a query that failed shows its SQL with the error', async ({ yak, page }) => {

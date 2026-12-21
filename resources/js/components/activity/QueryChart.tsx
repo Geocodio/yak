@@ -25,7 +25,8 @@ function Lines({ result, chart }: { result: QueryResult; chart: Chart }) {
                     return tooltipHtml(time === undefined ? null : formatDate(time, isDay), params.map((param) => ({ color: String(param.color), label: String(param.seriesName), value: formatCount(numericValue(param)) })));
                 },
             },
-            xAxis: { type: 'time', splitLine: { show: false }, ...(isDay ? { minInterval: 86_400_000 } : {}) },
+            // A day names its month too: a tick is not always on the first of a month, where the library names it.
+            xAxis: { type: 'time', splitLine: { show: false }, axisLabel: { formatter: { day: '{MMM} {d}' } }, ...(isDay ? { minInterval: 86_400_000 } : {}) },
             yAxis: { type: 'value', axisLabel: { formatter: (value: number) => formatCount(value) } },
             series: chart.measures.map((measure, index) => ({
                 type: 'line' as const,
