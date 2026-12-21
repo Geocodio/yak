@@ -407,7 +407,11 @@ class PendingSteeringMessage extends Model
     public static function nextRequestFor(Thread $thread): ?self
     {
         // A taken-back allowance, then an answer to a held step that had to wait, go before every other request.
-        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->first()
+        // The allowance only while it can start: behind the gate it needs an author who may still answer.
+        $isGateClosed = StepHold::gateClosedFor($thread->id);
+
+        return self::queuedRequestsFor($thread)->where('intent', HoldAnswerers::NARROWING_INTENT)->get()
+            ->first(fn (self $request): bool => ! $isGateClosed || HoldAnswerers::narrowsPermission($thread, $request->intent, $request->author_user_id))
             ?? self::queuedRequestsFor($thread)->whereNotNull('answers_hold_ids')->first()
             ?? self::queuedRequestsFor($thread)->first();
     }

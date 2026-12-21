@@ -535,3 +535,13 @@ it('starts a taken-back allowance alone, leaving a waiting comment for when the 
         ->and($run->prompt)->not->toContain('Push it to production now')
         ->and($comment->refresh()->delivered_task_run_id)->toBeNull();
 });
+
+it('does not let a taken-back allowance whose author may no longer answer hold up the queue', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->sole(), $reader), 'read');
+    $first = app(ThreadTurns::class)->steer($thread, 'Then rename the helper', $requester, null, source: 'thread', isQueueOnly: true);
+    app(ThreadTurns::class)->steer($thread, 'You may no longer run npm publish.', $reader, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
+
+    expect(PendingSteeringMessage::nextRequestFor($thread)?->is($first))->toBeTrue();
+});

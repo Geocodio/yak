@@ -139,6 +139,17 @@ class HoldAnswerers
     }
 
     /**
+     * Whether this person's own right to answer is not known yet: the rule waits, or their write access is still being read.
+     */
+    public static function isCheckingAccessOf(Thread $thread, User $user): bool
+    {
+        $repository = self::repository($thread);
+
+        return self::isCheckingAccess($thread)
+            || ($repository !== null && self::rule($thread)[0] === self::WRITERS && $user->hasLinkedGitHub() && GitHubWriteAccess::cachedAccess($repository, $user) === null);
+    }
+
+    /**
      * Who may answer a step held now: the people who may drive the thread where nobody who can see it can have write
      * access, else the writers. When the access of someone who can see a private thread is not cached, it is not known
      * yet: the rule waits for {@see settlePending()}.
@@ -301,7 +312,7 @@ class HoldAnswerers
     /**
      * The stored rule of the holds an answer is bound to, or else of the open holds: pending when any of them is, writers
      * when any of them asks for writers, else the drivers every one of them named. Without an open hold (an allowance
-     * being taken back), the newest hold's rule; without any hold, the drivers of a workspace thread.
+     * being taken back), the newest hold's rule. Without any, or for a stop of the settings check, the rule of a step held now.
      *
      * @return array{0: self::WRITERS|self::DRIVERS|self::PENDING, 1: list<int>|null}
      */
@@ -313,14 +324,15 @@ class HoldAnswerers
             $holds = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->get(['answerable_by', 'answerer_ids']);
         }
 
-        if ($holds->isEmpty()) {
-            $holds = StepHold::query()->where('thread_id', $thread->id)->latest('id')->limit(1)->get(['answerable_by', 'answerer_ids']);
+        // A thread its settings check stopped waits for people now, so a step answered before says nothing about them.
+        if ($holds->isEmpty() && ! SettingsBaseline::changedOnce($thread)) {
+            $holds = StepHold::query()->where('thread_id', $thread->id)->where('answerable_by', '!=', self::PENDING)->latest('id')->limit(1)->get(['answerable_by', 'answerer_ids']);
         }
 
         if ($holds->isEmpty()) {
-            $repository = self::repository($thread);
+            $rule = self::forNewHold($thread);
 
-            return [$repository === null || ! self::hasGitHubSide($repository) ? self::DRIVERS : self::WRITERS, null];
+            return [$rule['answerable_by'], $rule['answerer_ids']];
         }
 
         if ($holds->contains(fn (StepHold $hold): bool => $hold->answerable_by === self::PENDING)) {

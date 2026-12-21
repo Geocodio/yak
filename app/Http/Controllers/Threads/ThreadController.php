@@ -41,12 +41,15 @@ use App\Services\DeployDrain;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -68,9 +71,16 @@ class ThreadController extends Controller
 
         $page = ThreadShowData::build($thread, $viewer);
 
-        // Answering a held step needs the viewer's write access: ask for it now, in the background, and reload the page when it lands.
-        if ($thread->hasRepository() && $thread->holds()->whereNull('answer')->exists() && ($holdRepository = Repository::query()->where('slug', $thread->repo)->first()) !== null) {
+        $isSettingsStopped = SettingsBaseline::changedOnce($thread);
+
+        // Answering a held step or a settings stop needs the viewer's write access: ask for it now, in the background, and reload the page when it lands.
+        if ($thread->hasRepository() && ($isSettingsStopped || $thread->holds()->whereNull('answer')->exists()) && ($holdRepository = Repository::query()->where('slug', $thread->repo)->first()) !== null) {
             app(GitHubWriteAccess::class)->forPage($holdRepository, $viewer, RemoteAudience::forThread($thread));
+        }
+
+        // Where everyone's access decides who may answer, it is read too. The job reloads this page, so it asks once a minute.
+        if ($isSettingsStopped && HoldAnswerers::isCheckingAccess($thread) && Cache::add("settings-stop-access:{$thread->id}", true, 60)) {
+            HoldAnswerers::refreshSoon($thread);
         }
         $page['thread']['hasRepository'] = $thread->hasRepository();
 
