@@ -87,15 +87,22 @@ test.describe('a team that has made no automation', () => {
         expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBe(0);
     });
 
-    test('the ideas of a yak and of a search come into view on a small laptop screen', async ({ yak, page }) => {
+    test('the ideas of a picked yak come into view on a small laptop screen', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1280, height: 720 });
         await yak.open('automations/list');
         await page.getByTestId('automation-library-search').scrollIntoViewIfNeeded();
 
         await page.getByRole('button', { name: 'Reliability and cost' }).click();
         await expect(page.getByTestId('automation-idea').last()).toBeInViewport({ ratio: 1 });
+    });
 
-        await page.getByTestId('automation-text').scrollIntoViewIfNeeded();
+    test('the ideas of a typed search come into view on a small laptop screen', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1280, height: 720 });
+        await yak.open('automations/list');
+        // The search field is at the bottom edge of the screen, so its ideas open below it.
+        await page.getByTestId('automation-library-search').evaluate((field) => field.scrollIntoView({ block: 'end' }));
+        await expect(page.getByTestId('automation-goal').first()).not.toBeInViewport();
+
         await page.getByTestId('automation-library-search').pressSequentially('cloud bill');
         await expect(page.getByTestId('automation-idea')).toHaveText([/Cloud bill/]);
         await expect(page.getByTestId('automation-idea')).toBeInViewport({ ratio: 1 });

@@ -18,7 +18,10 @@ export function Templates({ onPick }: { onPick: (template: Template) => void }) 
 
     // The ideas open below the yaks, which is often below the bottom of the screen.
     useEffect(() => {
-        if (isSearching || group !== null) {
+        if (isSearching) {
+            // At once: the browser cancels a smooth scroll that starts during a keystroke.
+            document.getElementById(libraryId)?.scrollIntoView({ block: 'nearest' });
+        } else if (group !== null) {
             scrollToId(libraryId, 'nearest');
         }
     }, [libraryId, isSearching, group]);
