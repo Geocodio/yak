@@ -137,6 +137,11 @@ class AutomationRunner
             return $this->outcomes->failed($run, 'A step before the agent failed.');
         }
 
+        // A broken step is a failure, so the failure pause can stop an automation whose step keeps breaking.
+        if ($gate->hasFailed) {
+            return $this->outcomes->failed($run, $gate->say);
+        }
+
         if (! $gate->shouldRun) {
             $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $gate->say, 'finished_at' => now()])->save();
 

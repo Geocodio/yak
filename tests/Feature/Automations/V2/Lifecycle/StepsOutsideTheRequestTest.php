@@ -130,3 +130,18 @@ it('marks a run failed when the job dies while the run still waits, and leaves a
     expect($waiting->fresh()->state)->toBe(AutomationRunState::Failed)->and($waiting->fresh()->finished_at)->not->toBeNull()
         ->and($done->fresh()->state)->toBe(AutomationRunState::Result);
 });
+
+it('fails a run whose step breaks, so two broken runs in a row pause the automation', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->twice()->andReturn(new StepGateResult(false, null, 'The step "ci_timing" failed, so nothing started.', hasFailed: true));
+    app()->instance(AutomationStepGate::class, $gate);
+
+    foreach ([1, 2] as $attempt) {
+        $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+        app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+        expect($run->fresh()->state)->toBe(AutomationRunState::Failed)->and($run->fresh()->headline)->toBe('The step "ci_timing" failed, so nothing started.');
+    }
+
+    expect($this->automation->fresh()->is_active)->toBeFalse();
+});

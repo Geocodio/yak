@@ -60,7 +60,7 @@ class AutomationStepGate
             } catch (Throwable $exception) {
                 report($exception);
 
-                return new StepGateResult(false, null, "The step \"{$name}\" failed, so nothing started.");
+                return new StepGateResult(false, null, "The step \"{$name}\" failed, so nothing started.", hasFailed: true);
             }
 
             array_push($items, ...$found);

@@ -44,7 +44,7 @@ it('does not start the agent for a repository it does not know, a step it does n
     expect($gate->run(Automation::factory()->create(['steps' => [['step' => 'review_feedback']]]), 'acme/missing', false)->say)->toBe('Yak does not know the repository acme/missing.');
 
     $unknown = $gate->run(Automation::factory()->create(['steps' => [['step' => 'made_up']]]), 'acme/api', false);
-    expect($unknown->shouldRun)->toBeFalse()->and($unknown->say)->toBe('There is no step named made_up.');
+    expect($unknown->shouldRun)->toBeFalse()->and($unknown->say)->toBe('There is no step named made_up.')->and($unknown->hasFailed)->toBeFalse();
 
     $failing = $gate->run(Automation::factory()->create(['steps' => [['step' => 'connection_check', 'settings' => ['connection_id' => 1, 'tool' => 'x', 'path' => 'y']]]]), 'acme/api', false);
     expect($failing->shouldRun)->toBeFalse();
