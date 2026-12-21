@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -34,7 +35,7 @@ final class TurnOrigin
         $existing = User::query()->whereIn('id', $messages->concat($deciding)->pluck('author_user_id')->filter())->pluck('id')->all();
         $offenders = $deciding->filter(fn (ThreadTurnMessage $message): bool => ! in_array($message->source, self::PERSON_SOURCES, true) || ! in_array($message->author_user_id, $existing, true));
 
-        return new self($deciding->isNotEmpty() && $offenders->isEmpty(), $offenders->isNotEmpty() && $offenders->every(fn (ThreadTurnMessage $message): bool => $message->source === 'sentry'), (string) ($offenders->first()->source ?? ''), array_values($existing));
+        return new self($deciding->isNotEmpty() && $offenders->isEmpty(), $offenders->isNotEmpty() && $offenders->every(fn (ThreadTurnMessage $message): bool => $message->source === TurnSpeaker::SENTRY_SOURCE), (string) ($offenders->first()->source ?? ''), array_values($existing));
     }
 
     /**
@@ -98,7 +99,7 @@ final class TurnOrigin
     public function label(): string
     {
         return match (true) {
-            $this->source === 'sentry' => 'a Sentry alert',
+            $this->source === TurnSpeaker::SENTRY_SOURCE => 'a Sentry alert',
             $this->source === 'automation' => 'an automation',
             in_array($this->source, self::REVIEW_SOURCES, true) => 'a review request',
             default => 'Yak',

@@ -3,7 +3,9 @@
 use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
+use App\Enums\BuiltInAutomation;
 use App\Enums\ConnectionsOffReason;
+use App\Enums\TaskMode;
 use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
@@ -22,6 +24,7 @@ use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\BuiltInStarter;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Remote\RemoteRead;
@@ -33,7 +36,9 @@ use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
@@ -464,14 +469,20 @@ it('does not count a turn of another thread that is stored on a card', function 
     expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
 });
 
-/** A public-repo thread of a Sentry alert, with nobody in it, and a Sentry connection beside the other one. */
+/**
+ * A public-repo thread of a Sentry alert, with nobody in it, and a Sentry connection beside the other one. The thread and
+ * its first turn start the way an alert starts them, so the stored message is the one that production stores.
+ */
 function publicGateAlertThread(array $attributes = []): Thread
 {
+    Queue::fake();
+    ClaudeAccount::factory()->system()->create(['is_default' => true]);
     Connection::factory()->create(['name' => 'Acme Errors', 'slug' => 'acme-errors', 'url' => 'https://mcp.sentry.dev/mcp']);
-    $thread = Thread::factory()->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Sentry, 'owner_user_id' => null, 'created_by_user_id' => null, ...$attributes]);
-    publicGateTurn($thread, 'sentry');
+    $task = app(BuiltInStarter::class)->start(BuiltInAutomation::SentryIssues, 'acme/storefront', TaskMode::Fix, 'TypeError in cart total', fake()->unique()->numerify('######'), [], launches: false);
+    app(ThreadTurns::class)->start($task, 'Fix the error.', null, null, speaker: TurnSpeaker::forTask($task), queuesAdvance: true);
+    $task->thread->forceFill($attributes)->save();
 
-    return $thread;
+    return $task->thread->fresh();
 }
 
 it('offers only the Sentry connection in the thread of a Sentry alert, from its first turn, and says so in the prompt', function (): void {
@@ -577,3 +588,14 @@ it('does not say that Sentry is on in an alert turn when the connection needs a 
 
     expect($gate->sentryKeptOn($thread)->values()->modelKeys())->toBe([$sentry->id]);
 })->with(['each person signs in' => [['account_mode' => 'personal']], 'chosen people only' => [['access' => 'chosen']]]);
+
+it('stores that an alert wrote the first turn, and still counts the turn as nobody\'s request', function (): void {
+    $thread = publicGateAlertThread();
+    $run = $thread->runs()->sole();
+
+    expect(ThreadTurnMessage::query()->where('task_run_id', $run->id)->sole()->only(['source', 'author_user_id', 'author_name']))->toBe(['source' => 'sentry', 'author_user_id' => null, 'author_name' => null])
+        ->and(TurnRequester::of($run)->isNobody())->toBeTrue()
+        ->and(TurnRequester::mayRedirect($run, $this->sam))->toBeTrue()
+        ->and(TurnOrigin::for($thread)->label())->toBe('a Sentry alert')
+        ->and(app(ThreadRequesters::class)->everyoneWhoAskedIn($thread))->toHaveCount(1);
+});
