@@ -106,9 +106,12 @@ class AutomationRunner
             return $run;
         }
 
-        // Code steps read GitHub and CI, which a web request never waits on.
-        if ($stepsInBackground && ($automation->steps ?? []) !== []) {
-            ProceedAutomationRunJob::dispatch($run->id, $continued?->id, $automation->is_active);
+        // Code steps read GitHub and CI, which a web request never waits on. A script makes a sandbox and runs for up to
+        // two minutes, which no caller waits on: a check job, the scheduler and an event drain all have their own work.
+        $hasScript = in_array('script', array_column($automation->steps ?? [], 'step'), true);
+
+        if (($stepsInBackground || $hasScript) && ($automation->steps ?? []) !== []) {
+            ProceedAutomationRunJob::dispatch($run->id, $continued?->id, $automation->is_active, $checkText);
 
             return $run;
         }

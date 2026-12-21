@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\BuiltInAutomation;
 use App\Enums\GitHubVisibility;
@@ -11,6 +12,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationProposal;
+use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\BuiltInAutomations;
@@ -130,6 +132,16 @@ it('runs in a limited sandbox for a public repository', function (): void {
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
     app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
     expect($isLimited())->toBeTrue();
+});
+
+it('queues a card with a script even for a caller that runs other steps itself, such as a check or a follow-up', function (): void {
+    Process::fake();
+
+    [$run] = app(AutomationRunner::class)->startFor($this->automation, AutomationRunReason::Check, repository: 'acme/app', reading: 12.0, checkText: 'Open issues went from 4 to 12.');
+
+    expect($run->state)->toBe(AutomationRunState::Waiting);
+    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id && $job->checkText === 'Open issues went from 4 to 12.');
+    Process::assertNothingRan();
 });
 
 it('never runs the script in a web request: the run goes on in a queued job', function (): void {

@@ -30,9 +30,13 @@ class ProceedAutomationRunJob implements ShouldQueue
     /** Whether the automation was on when the run started. A job queued before this was known reads as on, the safe side. */
     public bool $wasActive = true;
 
-    public function __construct(public int $runId, public ?int $continuedThreadId = null, bool $wasActive = true)
+    /** What the check of a check run read, in words. A job queued before this was known has none, as before. */
+    public ?string $checkText = null;
+
+    public function __construct(public int $runId, public ?int $continuedThreadId = null, bool $wasActive = true, ?string $checkText = null)
     {
         $this->wasActive = $wasActive;
+        $this->checkText = $checkText;
     }
 
     public function handle(AutomationRunner $runner): void
@@ -77,7 +81,7 @@ class ProceedAutomationRunJob implements ShouldQueue
 
         $continued = $this->continuedThreadId === null ? null : Thread::query()->withoutGlobalScopes()->find($this->continuedThreadId);
 
-        $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, null, $continued);
+        $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, $this->checkText, $continued);
     }
 
     /**
