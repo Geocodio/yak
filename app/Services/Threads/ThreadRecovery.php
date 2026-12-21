@@ -87,7 +87,7 @@ class ThreadRecovery
     public function retryRestore(Thread $thread, ?User $actor = null): bool
     {
         // A sub-thread whose first start failed has a brief nobody has worked on, so the retry is the start itself.
-        if ($thread->isChild() && $thread->isOpen() && $thread->kind !== ThreadKind::Research && $thread->blocked_reason === ThreadBlockReason::RestoreFailed && ! $thread->runs()->exists()) {
+        if ($thread->isChild() && $thread->isOpen() && $thread->taken_over_at === null && $thread->kind !== ThreadKind::Research && $thread->blocked_reason === ThreadBlockReason::RestoreFailed && ! $thread->runs()->exists()) {
             return app(StackActions::class)->rerun($thread, $actor, isPersonRequest: $actor !== null);
         }
 

@@ -16,6 +16,7 @@ use App\Services\Stacks\ChildSpawner;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use Illuminate\Process\Factory as ProcessFactory;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\FakeSessionFileSync;
@@ -156,6 +157,25 @@ it('never removes the sandbox of a sub-thread that had a turn', function () {
     rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
 
     expect(array_column($this->sandbox->calls, 'operation'))->not->toContain('destroy');
+});
+
+it('never removes the sandbox of a sub-thread that a person took over', function () {
+    $this->child->forceFill(['sandbox_container' => 'yak-thread-taken', 'sandbox_state' => ThreadSandboxState::Running, 'taken_over_at' => now()])->save();
+
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
+
+    expect(array_column($this->sandbox->calls, 'operation'))->not->toContain('destroy');
+});
+
+it('removes what a copy that was cut off left behind', function () {
+    $sandbox = Mockery::mock(IncusThreadSandboxManager::class)->makePartial();
+    $sandbox->shouldReceive('copyFrom')->once()->andThrow(new RuntimeException('The command timed out'));
+    app()->instance(SandboxManager::class, $sandbox);
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
+
+    Process::assertRan(fn ($process): bool => $process->command === ['incus', 'delete', "yak-thread-{$this->child->id}", '--force']);
 });
 
 function parentWithData(Thread $parent): void

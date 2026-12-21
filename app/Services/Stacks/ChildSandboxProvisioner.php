@@ -79,10 +79,14 @@ class ChildSandboxProvisioner
             return;
         }
 
+        $this->recordContainer($child);
+
         try {
             $this->sandboxes->copyFrom($parent, $child);
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
+            $this->removeLeftover($child);
+
             if ($this->mustWaitForTemplate($child)) {
                 return;
             }
@@ -134,12 +138,13 @@ class ChildSandboxProvisioner
     }
 
     /**
-     * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. Only a child that never
-     * had a turn is provisioned, so the container holds no work.
+     * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. The name is recorded
+     * before the copy, so a copy that was cut off is found too. Only a child that never had a turn is provisioned, so the
+     * container holds no work, unless a person took the child over.
      */
     private function removeLeftover(Thread $child): void
     {
-        if ($child->sandbox_container === null || $child->runs()->exists() || $this->isSharedContainer($child)) {
+        if ($child->sandbox_container === null || $child->taken_over_at !== null || $child->runs()->exists() || $this->isSharedContainer($child)) {
             return;
         }
 
@@ -179,11 +184,12 @@ class ChildSandboxProvisioner
             return;
         }
 
+        $this->recordContainer($child);
+
         if (! $this->restorer->restore($child)) {
             throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
         }
 
-        $this->recordContainer($child);
         $this->checkoutBranch($child);
         $child->forceFill(['queued_for_slot_at' => null])->save();
     }
@@ -213,11 +219,12 @@ class ChildSandboxProvisioner
         $untracked = array_values(array_diff($untrackedAll, SecretFilePatterns::filter($untrackedAll)));
         $archive = $untracked === [] ? '' : trim($this->mustRun($parent, ['bash', '-c', 'tar -cf - -T - | base64 -w0'], implode("\n", $untracked)));
 
+        $this->recordContainer($child);
+
         if (! $this->restorer->restore($child)) {
             throw new RuntimeException("Could not build the sandbox of sub-thread {$child->name}.");
         }
 
-        $this->recordContainer($child);
         $this->mustRun($child, ['git', 'checkout', '-B', (string) ($child->branch ?? $parent->branch ?? 'HEAD'), $head]);
 
         if (trim($diff) !== '') {
