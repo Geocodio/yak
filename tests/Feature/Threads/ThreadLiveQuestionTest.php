@@ -936,7 +936,7 @@ it('carries a recording on when the person answers its question late', function 
 it('carries no recording on when its question is cancelled late', function () {
     [$thread, $started, $asking] = lateAnswerTurn('record_walkthrough_and_open_pr', cancel: true);
 
-    $carried = PendingSteeringMessage::query()->where('root_task_id', $asking->task_id)->whereNotNull('intent')->exists();
+    $carried = PendingSteeringMessage::query()->where('root_task_id', $asking->yak_task_id)->whereNotNull('intent')->exists();
 
     expect($carried)->toBeFalse()
         ->and($started->id === $asking->id || ! app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeTrue();

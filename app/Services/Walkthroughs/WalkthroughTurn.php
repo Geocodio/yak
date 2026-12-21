@@ -16,7 +16,6 @@ use App\Models\ThreadTurnMessage;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\Stacks\StackProgress;
-use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadBusy;
@@ -94,9 +93,6 @@ class WalkthroughTurn
         if ($task === null) {
             return;
         }
-
-        app(SandboxManager::class)->pushRecorder($thread);
-        app(WalkthroughExport::class)->write($thread);
 
         try {
             $run = app(ThreadTurns::class)->start(
