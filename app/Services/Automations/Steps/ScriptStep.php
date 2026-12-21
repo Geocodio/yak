@@ -94,9 +94,10 @@ class ScriptStep implements CodeStep
             $this->sandboxes->run($container, 'cat > /tmp/yak-step.sh', timeout: 30, input: $script);
 
             $limit = self::TIME_LIMIT_SECONDS;
+            // A script that ignores TERM gets KILL 5 seconds later and exits 137; past the limit that is still the time limit.
             $process = $this->sandboxes->run(
                 $container,
-                'cd ' . escapeshellarg($directory) . " && timeout -k 5 {$limit} bash /tmp/yak-step.sh < /dev/null > /tmp/yak-step.out 2>&1; code=\$?; tail -c " . (self::OUTPUT_LIMIT_BYTES + 1) . ' /tmp/yak-step.out; exit $code',
+                'cd ' . escapeshellarg($directory) . " && timeout -k 5 {$limit} bash /tmp/yak-step.sh < /dev/null > /tmp/yak-step.out 2>&1; code=\$?; [ \$code -eq 137 ] && [ \$SECONDS -ge {$limit} ] && code=" . self::TIMED_OUT . '; tail -c ' . (self::OUTPUT_LIMIT_BYTES + 1) . ' /tmp/yak-step.out; exit $code',
                 timeout: $limit + 30,
             );
         } catch (ProcessTimedOutException) {
