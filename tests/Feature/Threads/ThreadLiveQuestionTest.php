@@ -13,6 +13,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadQuestionData;
 use App\Http\Resources\ThreadQueuedMessagesData;
@@ -20,6 +21,8 @@ use App\Jobs\Concerns\AsksClarifyingQuestions;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\RunYakJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -27,7 +30,9 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClarificationAnswerSubmitter;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Push\ThreadPush;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\QueuedMessageRunner;
@@ -914,3 +919,29 @@ it('keeps the channel a live answer came from, so only a web or app answer is a 
     'slack' => ['slack', 'slack', false],
     'mcp' => ['mcp', 'mcp', false],
 ]);
+
+it('lets only a person who may answer a held step answer a live question while the step waits', function () {
+    [$thread, , $task, $dana] = threadWithRunningTurn();
+    $repository = Repository::factory()->create();
+    $thread->forceFill(['repo' => $repository->slug])->save();
+    $dana->forceFill(['github_id' => 801, 'name' => 'Dana Scully'])->save();
+    $sam = User::factory()->create(['github_id' => 802, 'name' => 'Sam Rivera']);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), 'write');
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $sam), 'read');
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    questionLineFor($thread, [widthQuestion()]);
+    $answer = ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]];
+
+    $this->actingAs($sam)->post(route('threads.clarification-answers.store', $thread), $answer);
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $sam, new ThreadMessageInput('laptop', null, null, null, MessageDelivery::Steer, null)))
+        ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
+    expect(ThreadLiveQuestions::mayReachClaude($task, $sam))->toBeFalse()
+        ->and(runnerCommands($thread, 'answer_question'))->toBe([])
+        ->and(runnerCommands($thread, 'decline_question'))->toBe([])
+        ->and($task->refresh()->liveClarificationRound())->not->toBeNull();
+
+    $this->actingAs($dana)->post(route('threads.clarification-answers.store', $thread), $answer)->assertRedirect();
+
+    expect(runnerCommands($thread, 'answer_question'))->toHaveCount(1)
+        ->and($task->refresh()->liveClarificationRound())->toBeNull();
+});

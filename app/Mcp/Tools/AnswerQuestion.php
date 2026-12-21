@@ -10,6 +10,8 @@ use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Services\ClarificationAnswerSubmitter;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\ThreadLiveQuestions;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\Validator;
@@ -75,7 +77,7 @@ class AnswerQuestion extends YakTool
         }
 
         if (! app(ClarificationAnswerSubmitter::class)->submit($head, $answers, $note, $person->name, 'mcp', $person)) {
-            throw new ToolRefused(StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE);
+            throw new ToolRefused(ThreadLiveQuestions::mayReachClaude($head, $person) ? StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE : HoldAnswerers::refusal($target, $person)->getMessage());
         }
 
         ToolAttribution::record($caller, $target, 'question.answered');

@@ -10,6 +10,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Jobs\SendNotificationJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
@@ -22,6 +23,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\PushRecipients;
 use App\Services\Push\ThreadPush;
 use App\Services\ThreadBuilder;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Support\QuestionAttachments;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -123,12 +125,32 @@ class ThreadLiveQuestions
     }
 
     /**
+     * Whether a person's answer to the question may reach Claude now. While a step is held, or its answer is on its way,
+     * an answer could read as consent to it, so only a person who may answer the step gives one; anyone else's waits
+     * until the gate opens. Cancelling is no consent and is never held back.
+     */
+    public static function mayReachClaude(YakTask $task, ?User $person): bool
+    {
+        $thread = $task->thread;
+
+        if (! $thread instanceof Thread || ! StepHold::gateClosedFor($thread->id)) {
+            return true;
+        }
+
+        return $person !== null && HoldAnswerers::canAnswer($thread, $person);
+    }
+
+    /**
      * Sends the person's answers to the waiting runner. The caller holds the task row lock.
      *
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
     public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
+        if (! self::mayReachClaude($task, $answeredByUser)) {
+            return false;
+        }
+
         $round = $task->liveClarificationRound();
         $isGap = $round === null && self::isParkPending($task);
 
@@ -163,6 +185,10 @@ class ThreadLiveQuestions
      */
     public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
+        if (! self::mayReachClaude($task, $answeredByUser)) {
+            return false;
+        }
+
         return $this->decline($task, [], 'Let Yak decide', $answeredBy, self::DECIDE_MESSAGE, 'Asked Yak to decide', $answeredByUser, $via);
     }
 
@@ -187,7 +213,7 @@ class ThreadLiveQuestions
      */
     public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        if (trim($text) === '' || ! self::isOpen($task)) {
+        if (trim($text) === '' || ! self::isOpen($task) || ! self::mayReachClaude($task, $answeredByUser)) {
             return false;
         }
 
