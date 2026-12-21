@@ -56,8 +56,14 @@ class ConnectionToolsChecker
      */
     private function sentence(Connection $connection, Throwable $exception): string
     {
-        return $exception instanceof ConnectionNeedsSignIn || $exception instanceof ConnectionRefused
-            ? $exception->getMessage()
-            : mb_substr($connection->name . ': ' . trim(class_basename($exception) . ' ' . $exception->getMessage()), 0, 2000);
+        if ($exception instanceof ConnectionNeedsSignIn || $exception instanceof ConnectionRefused) {
+            return $exception->getMessage();
+        }
+
+        // The page hides the URL from members, and its query string can carry a key: the message names only the address.
+        $url = (string) $connection->url;
+        $message = $url === '' ? $exception->getMessage() : str_replace($url, strtok($url, '?#') ?: $url, $exception->getMessage());
+
+        return mb_substr($connection->name . ': ' . trim(class_basename($exception) . ' ' . $message), 0, 2000);
     }
 }
