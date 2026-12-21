@@ -13,6 +13,7 @@ use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\TurnMessageKind;
 use App\Http\Resources\ThreadQuestionData;
+use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\PendingSteeringMessage;
@@ -432,6 +433,8 @@ class ReviewLoop
             }
 
             $this->recordWhenLoopEnds($thread);
+            // A loop that ends may change no row, and the sidebar held the thread back while it ran.
+            RecordThreadStatesJob::dispatchFor($row->thread_id);
 
             return null;
         }

@@ -181,6 +181,7 @@ class ThreadPullRequestsPanel
             'mergeableState' => $row->pull_request_mergeable_state,
             'hasRequiredChecks' => (bool) $row->base_has_required_checks,
             'isYakReviewRunning' => false,
+            'isYakFixing' => false,
             'isReviewedByViewer' => false,
             'isReviewRequestedFromViewer' => false,
             'hasChangesRequested' => false,

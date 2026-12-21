@@ -16,6 +16,7 @@ use Carbon\CarbonInterface;
  *     mergeableState: string|null,
  *     hasRequiredChecks: bool,
  *     isYakReviewRunning: bool,
+ *     isYakFixing: bool,
  *     isReviewedByViewer: bool,
  *     isReviewRequestedFromViewer: bool,
  *     hasChangesRequested: bool,
@@ -124,6 +125,11 @@ class ThreadStateRule
 
         if ($facts['isFixingConflicts']) {
             return [ThreadState::Working, 'Fixing merge conflicts'];
+        }
+
+        // Between two turns of the review loop nothing runs, but the next fix is about to change the head commit.
+        if (array_filter($live, fn (array $pr): bool => $pr['isYakFixing']) !== []) {
+            return [ThreadState::Working, 'Fixing review feedback'];
         }
 
         // GitHub starts no checks on a pull request with conflicts, so there is nothing to wait for.
