@@ -501,3 +501,29 @@ test('a compaction that ends without a boundary stops showing once Claude writes
 
     assert.deepEqual(items.map((item) => item.kind), ['text']);
 });
+
+const question = { type: 'tool_use', id: 'q', name: 'AskUserQuestion', input: { questions: [] } };
+
+test('a note right before a question shows as a normal reply, also when it came as thinking', () => {
+    const { items } = project(
+        feedOf(
+            entry(1, { role: 'system', subtype: 'init', model: 'claude-opus-5-5' }),
+            assistant(2, 'm1', [{ type: 'thinking', text: '' }]),
+            entry(3, { role: 'assistant', messageId: 'm1', blocks: [{ type: 'thinking', text: 'I propose **two** steps.' }], blockIndex: 1 }),
+            assistant(4, 'm1', [question]),
+        ),
+    );
+
+    assert.deepEqual(items.map((item) => [item.kind, item.key, item.isQuestionNote]), [['text', 'm1:1', true], ['tools', 'tools:m1:0', undefined]]);
+    assert.match(items[0].html, /<strong>two<\/strong>/);
+    assert.equal(items[0].model, 'claude-opus-5-5');
+});
+
+test('thinking stays thinking when another step or message sits between it and the question', () => {
+    const note = { type: 'thinking', text: 'hm' };
+    const kinds = (...events) => project(feedOf(...events)).items.filter((item) => item.kind !== 'tools').map((item) => [item.kind, item.isQuestionNote]);
+
+    assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read'), question])), [['thinking', undefined]]);
+    assert.deepEqual(kinds(assistant(1, 'm1', [note]), assistant(2, 'm2', [question])), [['thinking', undefined]]);
+    assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read')])), [['thinking', undefined]]);
+});
