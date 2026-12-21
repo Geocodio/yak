@@ -69,18 +69,19 @@ class PublicRepoConnectionGate
     }
 
     /**
-     * The Sentry connections that the thread of a Sentry alert keeps while its other connections are off.
+     * The Sentry connections that the thread of a Sentry alert keeps while its other connections are off. A queued job
+     * may pass `$mayAskGitHub`, as in {@see offReason()}.
      *
      * @return Collection<int, Connection>
      */
-    public function sentryKeptOn(Thread $thread): Collection
+    public function sentryKeptOn(Thread $thread, bool $mayAskGitHub = false): Collection
     {
         if ($thread->source !== ThreadSource::Sentry) {
             return new Collection;
         }
 
         return Connection::query()->where('is_active', true)->get()
-            ->filter(fn (Connection $connection): bool => $connection->isSentry() && $this->offReason($thread, passesUnread: true, connection: $connection) === null);
+            ->filter(fn (Connection $connection): bool => $connection->isSentry() && $this->offReason($thread, $mayAskGitHub, passesUnread: true, connection: $connection) === null);
     }
 
     /**
