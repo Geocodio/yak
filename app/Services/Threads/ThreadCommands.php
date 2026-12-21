@@ -111,6 +111,8 @@ class ThreadCommands
                 'passthroughEnv' => IncusSandboxManager::passthroughNames(),
                 'subagents' => (bool) config('yak.threads.subagents'),
                 'askUserQuestion' => (bool) config('yak.threads.ask_user_question'),
+                // Only a model known to lack auto mode may run its steps without the safety check; anything else stays held.
+                'allowStepsWithoutAutoMode' => ! $this->models->supportsAutoMode($thread->model),
                 'forwardNestedSubagentToolCalls' => (bool) config('yak.threads.subagents_forward_nested'),
             ],
         ]);

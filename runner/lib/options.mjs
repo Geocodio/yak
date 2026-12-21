@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { buildChildEnvironment } from './environment.mjs';
 
 // Wakeup and cron tools would outlive the sandbox turn, so the agent never gets them.
@@ -47,13 +48,30 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   return options;
 }
 
+// The checkout's project or local settings file that turns auto mode off or sets another default mode, or null. The
+// host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so the runner looks itself.
+export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
+  const sources = start.settingSources || ['user', 'project', 'local'];
+  const files = [['project', 'settings.json'], ['local', 'settings.local.json']].filter(([source]) => sources.includes(source));
+  for (const [, name] of files) {
+    const file = path.join(start.cwd || '/workspace', '.claude', name);
+    let settings;
+    try { settings = JSON.parse(read(file)); } catch { continue; }
+    const defaultMode = settings?.permissions?.defaultMode;
+    if (settings?.disableAutoMode !== undefined || settings?.permissions?.disableAutoMode !== undefined || (defaultMode !== undefined && defaultMode !== 'auto')) return file;
+  }
+  return null;
+}
+
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
+// An auto mode run also pins the default mode in these flag settings, which rank above the checkout's own.
 function buildSettings(start) {
   const caller = start.settings ?? {};
+  const pinned = (start.permissionMode || 'auto') === 'auto' ? { permissions: { ...caller.permissions, defaultMode: 'auto' } } : {};
   const hook = {
     matcher: 'resume',
     hooks: [{ type: 'command', command: start.environmentNoteHookCommand || ENVIRONMENT_NOTE_HOOK_COMMAND }],
   };
   // Commits and pull requests carry no SDK attribution text.
-  return { attribution: { commit: '', pr: '', sessionUrl: false }, ...caller, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
+  return { attribution: { commit: '', pr: '', sessionUrl: false }, ...caller, ...pinned, hooks: { ...caller.hooks, SessionStart: [hook, ...(caller.hooks?.SessionStart ?? [])] } };
 }

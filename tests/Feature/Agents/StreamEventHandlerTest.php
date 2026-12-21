@@ -584,11 +584,13 @@ test('logs the commands the runner swept after the final answer', function () {
 });
 
 test('logs a session that runs without auto mode', function () {
-    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default']);
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']);
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json']);
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
-    expect($log->level)->toBe('warning')
-        ->and($log->message)->toBe('Auto mode is not available in this session (mode default); its steps run without the safety check.');
+    expect(TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->pluck('message')->all())->toBe([
+        'Auto mode is off for this session: the session runs in default mode.',
+        'Auto mode is off for this session: the repository settings turn it off (settings.json).',
+    ]);
 });
 
 test('ignores runner events that are not errors', function () {

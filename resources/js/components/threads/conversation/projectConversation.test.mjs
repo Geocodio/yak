@@ -547,3 +547,10 @@ test('a new session that ended allowed statements shows at its place', () => {
     assert.deepEqual(items.map((item) => [item.kind, item.sequence]), [['text', 1], ['allowancesEnded', 2]]);
     assert.deepEqual(items[1].allowancesEnded, { count: 2, ids: ['a1', 'a2'] });
 });
+
+test('a session without auto mode shows as one line at its place', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'On it.' }]), { sequence: 2, type: 'auto_mode.off', createdAt: at, data: { cause: 'the session runs in default mode' } }));
+
+    assert.deepEqual(items.map((item) => [item.kind, item.sequence]), [['text', 1], ['autoModeOff', 2]]);
+    assert.deepEqual(items[1].autoModeOff, { cause: 'the session runs in default mode' });
+});

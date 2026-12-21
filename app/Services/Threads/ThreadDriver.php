@@ -395,6 +395,10 @@ class ThreadDriver
             app(ThreadLiveQuestions::class)->runnerClosed($run->task, $line);
         } elseif ($event === 'held') {
             app(StepHolds::class)->open($thread, $run, $line);
+        } elseif ($event === 'auto_mode_unavailable') {
+            // Shown in the thread: its steps stay held, and nothing classifies them.
+            $cause = StreamEventHandler::autoModeOffCause($line);
+            DB::afterCommit(fn () => rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => $cause])));
         }
     }
 

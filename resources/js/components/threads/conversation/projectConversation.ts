@@ -5,7 +5,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges' | 'endedAllowances'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges' | 'endedAllowances' | 'autoModeOff'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
@@ -373,6 +373,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
     (state.endedAllowances ?? []).forEach(({ sequence, at, data }) => {
         items.push({ kind: 'allowancesEnded', key: `allowances-ended:${sequence}`, sequence, role: 'assistant', at, allowancesEnded: data });
+    });
+
+    (state.autoModeOff ?? []).forEach(({ sequence, at, data }) => {
+        items.push({ kind: 'autoModeOff', key: `auto-mode-off:${sequence}`, sequence, role: 'assistant', at, autoModeOff: data });
     });
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {

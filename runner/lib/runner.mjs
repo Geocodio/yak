@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions } from './options.mjs';
+import { buildOptions, readAutoModeOverride } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
@@ -175,21 +175,26 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (start.memoryWarnRatio > 0 && start.memoryWarnRatio <= 1) memoryWarnRatio = start.memoryWarnRatio;
     if (typeof start.cwd === 'string') changedSharedFiles = createSharedFilesWatch(path.join(start.cwd, '.yak-artifacts/shared'));
     holds = createHoldTracker(write);
-    // A run in auto mode answers every escalated step; a run in another mode (one without a person) passes the
+    // A run in auto mode holds every escalated step; a run in another mode (one without a person) passes the
     // callback only for questions, and allows every other call as bypass mode does.
     const isAutoMode = (start.permissionMode || 'auto') === 'auto';
-    let isAutoModeOff = !isAutoMode;
-    questions.allowSteps(isAutoModeOff);
+    questions.allowSteps(!isAutoMode);
     const canUseTool = isAutoMode || start.askUserQuestion ? (start.askUserQuestion ? questions.canUseTool : questions.canUseToolWithoutQuestions).bind(questions) : undefined;
-    // A model or account without auto mode runs the session in another mode, so no classifier judges a call and the
-    // callback would hold every one of them: the steps are allowed as before auto mode, and Yak is told once.
+    // A repository's own settings can turn auto mode off. Steps stay held then (fail closed), and Yak is told.
+    const repositoryOverride = isAutoMode ? readAutoModeOverride(start) : null;
+    if (repositoryOverride) runnerLine('auto_mode_unavailable', { permissionMode: null, reason: 'repository_settings', file: repositoryOverride });
+    // A session that reports another mode has no classifier judging its calls. Its steps stay held, unless Yak said
+    // at start that the model is known to lack auto mode, and Yak is told once per change.
+    let isAutoModeOff = false;
     const followPermissionMode = (message) => {
       if (!isAutoMode || message.type !== 'system' || (message.subtype !== 'init' && message.subtype !== 'status') || typeof message.permissionMode !== 'string') return;
+      // Plan mode is a mode the agent enters for a while, not a session without auto mode.
+      if (message.permissionMode === 'plan') return;
       const isOff = message.permissionMode !== 'auto';
       if (isOff === isAutoModeOff) return;
       isAutoModeOff = isOff;
-      questions.allowSteps(isOff);
-      if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode });
+      questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true && !repositoryOverride);
+      if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool) });
     runnerLine('started', { pid: process.pid });

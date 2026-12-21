@@ -161,14 +161,27 @@ class StreamEventHandler
         }
 
         if (($event['event'] ?? null) === 'auto_mode_unavailable') {
-            $mode = is_string($event['permissionMode'] ?? null) ? $event['permissionMode'] : 'unknown';
-            TaskLogger::warning($this->task, "Auto mode is not available in this session (mode {$mode}); its steps run without the safety check.");
+            TaskLogger::warning($this->task, 'Auto mode is off for this session: ' . self::autoModeOffCause($event) . '.');
         }
 
         if (($event['event'] ?? null) === 'swept' && is_array($event['commands'] ?? null)) {
             $commands = implode(', ', array_filter($event['commands'], 'is_string'));
             TaskLogger::info($this->task, 'Stopped leftover processes after the final answer: ' . SecretRedactor::redact($commands));
         }
+    }
+
+    /**
+     * Why a session runs without auto mode, from an `auto_mode_unavailable` runner line.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public static function autoModeOffCause(array $event): string
+    {
+        if (($event['reason'] ?? null) === 'repository_settings') {
+            return 'the repository settings turn it off' . (is_string($event['file'] ?? null) ? ' (' . basename($event['file']) . ')' : '');
+        }
+
+        return 'the session runs in ' . (is_string($event['permissionMode'] ?? null) ? $event['permissionMode'] : 'another') . ' mode';
     }
 
     /**

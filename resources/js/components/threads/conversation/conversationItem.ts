@@ -5,7 +5,7 @@ import type { StepHold } from '@/types/threads';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded' | 'autoModeOff';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -75,6 +75,8 @@ export type ConversationItem = {
     otherHolds?: StepHold[];
     /** The allowances a new session ended, for an `allowancesEnded` item. */
     allowancesEnded?: ThreadEventDataMap['allowances.ended'];
+    /** Why the session runs without auto mode, for an `autoModeOff` item. */
+    autoModeOff?: ThreadEventDataMap['auto_mode.off'];
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

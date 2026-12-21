@@ -51,6 +51,7 @@ import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
 import { AllowancesEndedRow } from '../holds/AllowancesEndedRow';
+import { AutoModeOffRow } from '../holds/AutoModeOffRow';
 import { HeldStep } from '../holds/HeldStepCard';
 import { ReviewTurnMessage } from './ReviewTurnMessage';
 import { reviewTurnsOf } from './reviewTurns';
@@ -146,6 +147,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'allowancesEnded') {
         return item.allowancesEnded ? <AllowancesEndedRow ended={item.allowancesEnded} at={item.at ?? null} /> : null;
+    }
+
+    if (item.kind === 'autoModeOff') {
+        return item.autoModeOff ? <AutoModeOffRow off={item.autoModeOff} at={item.at ?? null} /> : null;
     }
 
     if (item.kind === 'hold') {

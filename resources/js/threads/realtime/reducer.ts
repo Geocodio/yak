@@ -27,6 +27,7 @@ export function initialEventState(): ThreadEventState {
         armedMerges: [],
         limitCards: [],
         endedAllowances: [],
+        autoModeOff: [],
         setup: [],
         repositories: {},
         apiRequestCards: {},
@@ -175,6 +176,8 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             return { ...next, holdVersion: state.holdVersion + 1 };
         case 'allowances.ended':
             return { ...next, holdVersion: state.holdVersion + 1, endedAllowances: [...state.endedAllowances, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'allowances.ended'>['data'] }] };
+        case 'auto_mode.off':
+            return { ...next, autoModeOff: [...state.autoModeOff, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'auto_mode.off'>['data'] }] };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         case 'comment': {

@@ -13,6 +13,7 @@ export function heldMessage({ toolUseID, agentID } = {}) {
   const text = agentID ? SUBAGENT_HELD_MESSAGE : HELD_MESSAGE;
   return toolUseID ? `${text} (held step id ${toolUseID})` : text;
 }
+export const NOT_IN_THREADS_MESSAGE = 'This tool is not available here. Go on without it.';
 export const NO_QUESTIONS_MESSAGE = 'Ask your question in your reply instead.';
 
 export function createQuestionBridge({ write, onHeld = () => {}, randomUuid = () => crypto.randomUUID() }) {
@@ -44,6 +45,9 @@ export function createQuestionBridge({ write, onHeld = () => {}, randomUuid = ()
     canUseTool(toolName, input, options) {
       if (toolName === QUESTION_TOOL) return ask(input, options);
       if (isAllowingSteps) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+      // A tool whose own card is the person's answer (plan mode's exit) always reaches the callback, and no classifier
+      // judges it: it is refused without a held step nobody could usefully answer.
+      if (options?.requiresUserInteraction === true) return Promise.resolve(deny(NOT_IN_THREADS_MESSAGE));
       onHeld(toolName, input, options);
       return Promise.resolve(deny(heldMessage(options)));
     },

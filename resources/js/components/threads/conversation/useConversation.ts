@@ -43,7 +43,7 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
     }, [threadId, liveDiffVersion]);
     const track = useRef(createReadTracker()).current;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- lists the parts of events the projection reads; every event also moves lastSequence
-    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes, holds), [holds, events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.endedAllowances, events.lastSequence]);
+    const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes, holds), [holds, events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.endedAllowances, events.autoModeOff, events.lastSequence]);
     const readUuids = track(Object.keys(readSequences));
     const readKey = readUuids.join(',');
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- keyed on the joined read uuids, the tracker returns a new array every render

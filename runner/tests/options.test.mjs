@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildOptions } from '../lib/options.mjs';
+import { buildOptions, readAutoModeOverride } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
@@ -109,4 +109,19 @@ test('it turns the agent options on only with subagents', () => {
 test('it turns the SDK attribution off unless the caller sets it', () => {
   assert.deepEqual(buildOptions(start(), {}).settings.attribution, { commit: '', pr: '', sessionUrl: false });
   assert.equal(buildOptions(start({ settings: { attribution: false } }), {}).settings.attribution, false);
+});
+
+test('an auto mode run pins the default mode in its flag settings, keeping the caller permissions', () => {
+  assert.deepEqual(buildOptions(start({ settings: { permissions: { allow: ['Read'] } } }), {}).settings.permissions, { allow: ['Read'], defaultMode: 'auto' });
+  assert.equal(buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings.permissions, undefined);
+});
+
+test('it finds a checkout setting that turns auto mode off or sets another default mode', () => {
+  const files = (map) => (file) => { if (!(file in map)) throw new Error('missing'); return map[file]; };
+  assert.equal(readAutoModeOverride(start(), files({})), null);
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), '/workspace/.claude/settings.json');
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.local.json': '{"permissions":{"defaultMode":"bypassPermissions"}}' })), '/workspace/.claude/settings.local.json');
+  assert.equal(readAutoModeOverride(start({ settingSources: ['user'] }), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), null);
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), null);
 });

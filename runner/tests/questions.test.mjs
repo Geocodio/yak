@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELD_MESSAGE, SUBAGENT_HELD_MESSAGE } from '../lib/questions.mjs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { HELD_MESSAGE, NOT_IN_THREADS_MESSAGE, SUBAGENT_HELD_MESSAGE } from '../lib/questions.mjs';
 import { createHarness, start } from './helpers/fake-sdk.mjs';
 
 const questions = [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }], multiSelect: false }];
@@ -109,13 +112,23 @@ test('it allows every step of a bypass run that takes questions', async () => {
   await finish(run);
 });
 
-test('it reports a session that is not in auto mode once and allows its steps from then on', async () => {
-  const init = (permissionMode) => ({ type: 'system', subtype: 'init', session_id: 's', tools: [], mcp_servers: [], model: 'm', permissionMode, slash_commands: [], cwd: '/workspace' });
+const init = (permissionMode) => ({ type: 'system', subtype: 'init', session_id: 's', tools: [], mcp_servers: [], model: 'm', permissionMode, slash_commands: [], cwd: '/workspace' });
+const unavailableLines = (run) => run.lines().filter((line) => line.type === 'runner' && line.event === 'auto_mode_unavailable');
+
+test('it reports a session that is not in auto mode once and keeps holding its steps', async () => {
   const run = createHarness({ messages: [init('default'), init('default')] });
   run.send(start());
   await run.tick();
-  const unavailable = run.lines().filter((line) => line.type === 'runner' && line.event === 'auto_mode_unavailable');
-  assert.deepEqual(unavailable.map(({ permissionMode }) => permissionMode), ['default']);
+  assert.deepEqual(unavailableLines(run).map(({ permissionMode, reason }) => [permissionMode, reason]), [['default', 'session_mode']]);
+  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' })).behavior, 'deny');
+  assert.equal(heldLines(run).length, 1);
+  await finish(run);
+});
+
+test('it allows the steps of a session without auto mode only when the start says the model lacks it', async () => {
+  const run = createHarness({ messages: [init('default')] });
+  run.send(start({ allowStepsWithoutAutoMode: true }));
+  await run.tick();
   assert.deepEqual(await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' }), { behavior: 'allow', updatedInput: { command: 'ls' } });
   assert.equal(heldLines(run).length, 0);
 
@@ -124,6 +137,19 @@ test('it reports a session that is not in auto mode once and allows its steps fr
   assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't2' })).behavior, 'deny');
   assert.equal(heldLines(run).length, 1);
   await finish(run);
+});
+
+test('a checkout whose settings turn auto mode off is reported at start and its steps stay held, whatever the start says', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { disableAutoMode: 'disable' } }));
+  const run = createHarness({ messages: [init('default')] });
+  run.send(start({ cwd, allowStepsWithoutAutoMode: true }));
+  await run.tick();
+  assert.deepEqual(unavailableLines(run).map(({ reason, file }) => [reason, file]), [['repository_settings', path.join(cwd, '.claude', 'settings.json')], ['session_mode', undefined]]);
+  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' })).behavior, 'deny');
+  await finish(run);
+  rmSync(cwd, { recursive: true, force: true });
 });
 
 test('a tool use and its permission_denied through the runner write one held line with the id', async () => {
@@ -137,5 +163,22 @@ test('a tool use and its permission_denied through the runner write one held lin
   const held = heldLines(run);
   assert.equal(held.length, 1);
   assert.deepEqual({ toolUseId: held[0].toolUseId, input: held[0].input, reasonType: held[0].reasonType }, { toolUseId: 'toolu_7', input: { command: 'curl -X POST https://example.com' }, reasonType: 'classifier' });
+  await finish(run);
+});
+
+test('a status message for plan mode does not count as a session without auto mode', async () => {
+  const run = createHarness({ messages: [init('auto'), { type: 'system', subtype: 'status', status: null, permissionMode: 'plan', session_id: 's' }] });
+  run.send(start({ allowStepsWithoutAutoMode: true }));
+  await run.tick();
+  assert.equal(unavailableLines(run).length, 0);
+  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' })).behavior, 'deny');
+  await finish(run);
+});
+
+test('a call that needs a person on its own card is refused without a held step', async () => {
+  const run = await boot();
+  const result = await run.calls.options.canUseTool('ExitPlanMode', { plan: 'x' }, { toolUseID: 't9', requiresUserInteraction: true, displayName: 'Exit plan mode' });
+  assert.deepEqual(result, { behavior: 'deny', message: NOT_IN_THREADS_MESSAGE });
+  assert.equal(heldLines(run).length, 0);
   await finish(run);
 });
