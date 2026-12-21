@@ -66,7 +66,7 @@ test.describe('a team that has made no automation', () => {
 
     test('a screen reader hears how many ideas there are, not every idea', async ({ yak, page }) => {
         await yak.open('automations/empty');
-        const announcement = page.getByTestId('automation-ideas-announcement');
+        const announcement = page.getByTestId('automation-library').getByRole('status');
         const search = page.getByTestId('automation-library-search');
 
         await expect(announcement).toBeEmpty();
