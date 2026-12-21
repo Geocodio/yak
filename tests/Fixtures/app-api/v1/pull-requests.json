@@ -86,6 +86,7 @@
                     "replyTo": []
                 },
                 "reason": null,
+                "stop": null,
                 "tone": "idle"
             },
             "role": "primary",
@@ -176,6 +177,7 @@
                     "replyTo": []
                 },
                 "reason": null,
+                "stop": null,
                 "tone": "idle"
             },
             "role": "changes",

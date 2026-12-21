@@ -176,6 +176,7 @@ it('saves a main thread whose sub-threads wait, work, ask, fail and finish', fun
     $merged = named(Thread::factory()->child($parent)->create(['name' => 'merger', 'title' => 'Page the client', 'result_summary' => 'Paged the client.']), 'mrg00001');
     $research = named(Thread::factory()->child($parent)->create(['name' => 'reader', 'title' => 'Read the website README', 'kind' => ThreadKind::Research]), 'rdr00001');
 
+    TaskRun::factory()->create(['thread_id' => $failed->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(5), 'finished_at' => now()->subMinute()]);
     StackThreadMessage::factory()->create(['root_thread_id' => $parent->id, 'from_thread_id' => $failed->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Failure, 'text' => 'Sub-thread builder failed before finishing.', 'delivered_at' => now()]);
     StackThreadMessage::factory()->create(['root_thread_id' => $parent->id, 'from_thread_id' => $asking->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Question, 'text' => 'Which table should hold it?', 'delivered_at' => now()]);
     StackThreadMessage::factory()->count(4)->create(['root_thread_id' => $parent->id, 'from_thread_id' => $research->id, 'to_thread_id' => $parent->id, 'kind' => StackThreadMessageKind::Result, 'text' => 'The README is short.']);

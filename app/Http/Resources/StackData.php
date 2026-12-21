@@ -12,6 +12,7 @@ use App\Services\Stacks\StackListing;
 use App\Services\Stacks\StackRules;
 use App\Services\Stacks\StackUsage;
 use App\Services\Stacks\StopStack;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadChangeTotals;
 use App\Services\Threads\ThreadTurns;
@@ -33,7 +34,7 @@ final class StackData
      *     rootId: string,
      *     isRoot: bool,
      *     parent: ?array{id: string, name: string, title: string},
-     *     children: list<array{id: string, name: string, title: string, kind: string, model: ?string, effort: ?string, state: string, step: ?string, resultSummary: ?string, branch: ?string, repo: ?string, pullRequestUrl: ?string, ciStatus: ?string, filesChanged: ?int, queued: bool, messagesPaused: bool, takenOver: bool, canOverride: bool}>,
+     *     children: list<array{id: string, name: string, title: string, kind: string, model: ?string, effort: ?string, state: string, step: ?string, resultSummary: ?string, branch: ?string, repo: ?string, pullRequestUrl: ?string, ciStatus: ?string, filesChanged: ?int, queued: bool, messagesPaused: bool, takenOver: bool, canOverride: bool, startFailedAt: ?string}>,
      *     limit: array{current: int, max: int, oneMore: ?int, awake: int, waiting: int},
      *     maxChildren: int,
      *     models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>,
@@ -57,9 +58,13 @@ final class StackData
         $children = [];
         $hasOpenChild = false;
 
-        foreach (Thread::query()->withoutVisibilityScope()->visibleTo($viewer)->where('root_thread_id', $root->id)->with(['primaryRepository', 'diff'])->orderBy('id')->get() as $child) {
+        $rows = Thread::query()->withoutVisibilityScope()->visibleTo($viewer)->where('root_thread_id', $root->id)->with(['primaryRepository', 'diff'])->orderBy('id')->get();
+        $states = StackListing::states($rows);
+        $failedStarts = SubThreadState::failedStarts($rows, $states);
+
+        foreach ($rows as $child) {
             $isOtherRepo = $child->repo !== $root->repo;
-            $state = StackListing::state($child);
+            $state = $states[$child->id];
             $hasOpenChild = $hasOpenChild || $child->isOpen();
 
             $children[] = [
@@ -81,6 +86,7 @@ final class StackData
                 'messagesPaused' => $child->messages_paused_at !== null,
                 'takenOver' => $child->taken_over_at !== null,
                 'canOverride' => $canDrive && $state === 'failed' && $child->taken_over_at === null,
+                'startFailedAt' => ($failedStarts[$child->id] ?? null)?->toIso8601String(),
             ];
         }
 

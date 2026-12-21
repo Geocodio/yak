@@ -6,6 +6,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\StartReviewOfHeadJob;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
@@ -20,6 +21,7 @@ class ReviewLoopActions
     public function __construct(
         private readonly ReviewLoop $loop,
         private readonly ThreadReviews $reviews,
+        private readonly ReviewAddressItems $items,
     ) {}
 
     /**
@@ -27,7 +29,7 @@ class ReviewLoopActions
      *
      * @throws ThreadActionRefused
      */
-    public function run(Thread $thread, ThreadRepository $row, string $action): void
+    public function run(Thread $thread, ThreadRepository $row, string $action, ?User $person = null): void
     {
         $url = (string) $row->pull_request_url;
         $review = $this->reviews->rowFor($thread, (int) $row->pull_request_number, $row->repo);
@@ -38,7 +40,14 @@ class ReviewLoopActions
             default => null,
         };
 
-        // The loop takes every open item by itself, so Fix everything only lifts a stop and starts it.
+        // A finding that came back stops the loop again at once, unless a person asks for its fix.
+        if ($action === 'fix_all' && $person !== null) {
+            foreach ($this->loop->returnedItems($this->loop->itemsToFix($row)) as $key) {
+                $this->items->request($thread, $person, $url, $key, 'fix');
+            }
+        }
+
+        // The loop takes every other open item by itself, so Fix everything only lifts a stop and starts it.
         $this->loop->personActed($url, advances: $action !== 'review');
 
         if ($action === 'review') {

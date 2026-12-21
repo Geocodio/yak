@@ -26,7 +26,7 @@ test.describe('one status in three places', () => {
         ['reviewing', 'Reviewing', null],
         ['fixing', 'Fixing 3 of 5', 'Answer'],
         ['questions', '3 questions for you', 'Answer'],
-        ['stuck', '1 fix needs you', 'Open'],
+        ['stuck', '1 fix did not work', 'Open'],
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
         ['new-commits', 'New commits not reviewed', 'Review now'],
@@ -61,6 +61,20 @@ test.describe('one status in three places', () => {
             }
         });
     }
+});
+
+test('a review that found the same problems again offers another try', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
+        for (const { status } of [reviews.pullRequests[0], (reviews.tabs ?? [])[0]]) {
+            Object.assign(status, { key: 'needs_you', reason: null, stop: { reason: 'returned', count: 2 }, counts: { ...status.counts, stuck: 2, toFix: 2 } });
+        }
+    });
+    const bar = page.getByTestId('review-bar');
+
+    await expect(bar.getByTestId('review-bar-title')).toHaveText('2 fixes did not work');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveText('The review found the same problems again');
+    await bar.getByRole('button', { name: 'Try again' }).click();
+    expect((await yak.waitForSent('POST', '/threads/thread01/review-loop')).body).toMatchObject({ action: 'fix_all' });
 });
 
 test.describe('the items', () => {

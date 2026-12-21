@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadKind;
 use App\Models\Thread;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\ChildSpawner;
@@ -58,6 +60,11 @@ class StartChildThreadJob implements ShouldQueue
         $child = Thread::query()->withoutGlobalScopes()->find($this->childThreadId);
 
         if ($child !== null && $child->isOpen()) {
+            // It failed, so it waits for a person or its parent and no longer for a place.
+            $child->forceFill([
+                'queued_for_slot_at' => null,
+                ...($child->blocked_reason === null && $child->kind !== ThreadKind::Research && ! $child->runs()->exists() ? ['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()] : []),
+            ])->save();
             app(ChildOutcomeRecorder::class)->recordStartFailed($child, $exception->getMessage());
         }
     }

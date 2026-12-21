@@ -730,7 +730,8 @@
                             ],
                             "isDecline": true
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -1199,7 +1200,8 @@
                             ],
                             "isDecline": true
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]

@@ -155,7 +155,7 @@ it('says needs_you after three rounds, with the open items as stuck', function (
     addressFinding($this->review, 'must_fix');
     ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you'])
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
 });
 

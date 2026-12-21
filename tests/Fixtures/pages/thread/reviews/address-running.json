@@ -724,7 +724,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": true
+                        "hasOpenQuestion": true,
+                        "stop": null
                     }
                 }
             ],
@@ -1471,7 +1472,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": true
+                        "hasOpenQuestion": true,
+                        "stop": null
                     }
                 }
             ]

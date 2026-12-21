@@ -82,7 +82,7 @@ it('a sub-thread that opens a pull request starts its branch from the newest def
     (new ReflectionMethod(ChildSandboxProvisioner::class, 'checkoutBranch'))->invoke(app(ChildSandboxProvisioner::class), $child);
 
     $commands = collect($sandbox->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->values();
-    expect($commands->all())->toBe(['git fetch origin main', 'git checkout -B yak/main-fix/docs origin/main']);
+    expect($commands->all())->toBe(['git fetch origin main', 'git checkout --force -B yak/main-fix/docs origin/main']);
 });
 
 it('a sub-thread in another repository opens its pull request before its sandbox goes', function () {

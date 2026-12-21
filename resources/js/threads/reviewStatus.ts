@@ -13,6 +13,8 @@ export type ReviewStatus = {
     /** Filled once Yak is done; names are first names of people who use Yak. */
     people: { approvedBy: string[]; isAsked: boolean; askedAt: string | null; approvalsNeeded: number | null; canAssign: boolean; replyTo: string[]; isDecline: boolean };
     hasOpenQuestion: boolean;
+    /** Why Yak gave up on open items, and on how many. */
+    stop: { reason: 'returned' | 'rounds' | 'no_push' | 'failed'; count: number } | null;
 };
 
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
@@ -42,6 +44,20 @@ function blockedTitle(status: ReviewStatus): string {
     }
 }
 
+/** What a stop with open items is about; `didNotWork` counts fixes that Yak tried and gave up on. */
+function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string } {
+    const left = `${stop?.count ?? 0} left to fix`;
+    const didNotWork = (count: number): string => `${plural(count, 'fix', 'fixes')} did not work`;
+
+    switch (stop?.reason) {
+        case 'returned': return { title: didNotWork(stop.count), detail: 'The review found the same problems again' };
+        case 'rounds': return { title: left, detail: `Yak stopped after ${plural(counts.round, 'round')}` };
+        case 'no_push': return { title: `${plural(stop.count, 'fix is', 'fixes are')} not on GitHub`, detail: `Yak could not push ${stop.count === 1 ? 'it' : 'them'}` };
+        case 'failed': return { title: 'Yak stopped while fixing', detail: left };
+        default: return { title: didNotWork(counts.stuck), detail: 'Yak tried twice' };
+    }
+}
+
 function title(status: ReviewStatus): string {
     const { key, counts, people } = status;
 
@@ -60,7 +76,7 @@ function title(status: ReviewStatus): string {
                 return `${counts.questions + counts.stuck} need you`;
             }
 
-            return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : plural(counts.stuck, 'fix needs you', 'fixes need you');
+            return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : stopWords(status).title;
         case 'reply': {
             const to = people.replyTo.length === 1 ? ` to ${people.replyTo[0]}` : '';
 
@@ -116,7 +132,7 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
         }
         case 'needs_you':
             if (counts.stuck > 0) {
-                return counts.questions === 0 && counts.round > 1 ? `Failed in ${counts.round} rounds` : reason;
+                return counts.questions === 0 ? stopWords(status).detail : reason;
             }
 
             return counts.total > 0 && counts.done === counts.total ? 'Everything else is fixed and checked' : reason;
