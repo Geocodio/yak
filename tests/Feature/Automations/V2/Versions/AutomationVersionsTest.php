@@ -253,3 +253,17 @@ it('starts the clock of an active card that is saved as a check, so the check ru
         ->and($saved->fresh()->next_run_at)->not->toBeNull()
         ->and($saved->fresh()->next_run_at->lte(now()))->toBeTrue();
 });
+
+it('lets only an admin bring back a version that runs in all repositories', function () {
+    $this->versions->save($this->automation, ['repository_mode' => 'all'], $this->admin);
+    $everywhere = $this->automation->refresh()->currentVersion;
+    $this->versions->save($this->automation, ['repository_mode' => 'list', 'repositories' => ['acme/app']], $this->admin);
+
+    $this->actingAs($this->owner)->post(route('automations.versions.restore', [$this->automation, $everywhere]))->assertSessionHasErrors('repository_mode');
+
+    expect($this->automation->refresh()->repository_mode->value)->toBe('list');
+
+    $this->actingAs($this->admin)->post(route('automations.versions.restore', [$this->automation, $everywhere]))->assertSessionHasNoErrors();
+
+    expect($this->automation->refresh()->repository_mode->value)->toBe('all');
+});

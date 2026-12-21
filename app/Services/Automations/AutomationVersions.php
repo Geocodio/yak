@@ -5,6 +5,7 @@ namespace App\Services\Automations;
 use App\Channels\Sentry\SentryPolicy;
 use App\Enums\AutomationTrigger;
 use App\Enums\BuiltInAutomation;
+use App\Enums\RepositoryMode;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\AutomationVersion;
@@ -153,6 +154,11 @@ class AutomationVersions
     public function restore(Automation $automation, AutomationVersion $version, User $actor): Automation
     {
         $card = $version->card;
+
+        // Only an admin picks all repositories, also by bringing back a version that had them.
+        if (($card['repository_mode'] ?? null) === RepositoryMode::All->value && $automation->repository_mode !== RepositoryMode::All && ! $actor->isAdmin()) {
+            throw ValidationException::withMessages(['repository_mode' => 'Only an admin can pick all repositories. This version runs in all of them.']);
+        }
 
         // A card keeps an empty list as null so that equal cards hash alike; the automation keeps it as a list.
         foreach (self::SETS as $column) {
