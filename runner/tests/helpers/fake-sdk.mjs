@@ -27,7 +27,7 @@ export const start = (extra = {}) => ({
 export const fakeTool = (name, description, shape, handler, extras = {}) => ({ name, description, schema: z.object(shape), handler, alwaysLoad: extras.alwaysLoad === true });
 export const fakeCreateSdkMcpServer = ({ name, tools }) => ({ type: 'sdk', name, instance: { tools } });
 
-export function createHarness({ messages = [], throwAfter = null, stopTask = async () => {}, supportedCommands = [], contextUsage = null, environment = { GH_TOKEN: SECRET }, yakTools, runnerOptions = {} } = {}) {
+export function createHarness({ messages = [], interruptHangs = false, throwAfter = null, stopTask = async () => {}, supportedCommands = [], contextUsage = null, environment = { GH_TOKEN: SECRET }, yakTools, runnerOptions = {} } = {}) {
   const input = new PassThrough();
   const written = [];
   const output = { write: (chunk) => written.push(chunk) };
@@ -52,7 +52,7 @@ export function createHarness({ messages = [], throwAfter = null, stopTask = asy
     })();
     generator.setModel = async (model) => { calls.setModel.push(model); };
     generator.applyFlagSettings = async (settings) => { calls.applyFlagSettings.push(settings); };
-    generator.interrupt = async () => { calls.interrupts += 1; };
+    generator.interrupt = () => { calls.interrupts += 1; return interruptHangs ? new Promise(() => {}) : Promise.resolve(); };
     // The real close() ends the session; the fake ends its message stream.
     generator.close = () => { calls.closes += 1; release(); };
     generator.supportedCommands = async () => supportedCommands;

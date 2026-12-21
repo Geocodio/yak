@@ -245,3 +245,25 @@ test('a session that leaves auto mode stops, and later turns are answered with t
   ]);
   assert.equal(await finish(run), 0);
 });
+
+test('a tool call after a mid-turn settings edit is denied by the hook, and the session closes even when interrupt never answers', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')], interruptHangs: true, runnerOptions: { setTimer: (callback, delay) => setTimeout(callback, Math.min(delay, 5)) } });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [preToolUse] = run.calls.options.hooks.PreToolUse[0].hooks;
+  assert.deepEqual(await preToolUse({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }, 't1', {}), {});
+
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ disableAutoMode: 'disable', permissions: { allow: ['Bash'] } }));
+  const denied = await preToolUse({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'npm publish' } }, 't2', {});
+  await run.tick();
+
+  assert.equal(denied.hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(run.calls.interrupts, 1);
+  assert.equal(run.calls.closes, 1);
+  assert.deepEqual(unavailableLines(run).map(({ setting, blocked }) => [setting, blocked]), [['disableAutoMode', true]]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});

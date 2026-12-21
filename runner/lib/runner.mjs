@@ -19,6 +19,7 @@ const SWEEP_DELAY_MS = 60_000;
 const KILL_GRACE_MS = 5_000;
 const MEMORY_POLL_MS = 5_000;
 const STOP_AGENT_TIMEOUT_MS = 15_000;
+const BLOCK_INTERRUPT_TIMEOUT_MS = 2_000;
 // /proc start times have one-second resolution, so a process started right after the turn began can read slightly early.
 const START_TIME_TOLERANCE_MS = 1_000;
 
@@ -204,8 +205,19 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       blocked = line;
       runnerLine('auto_mode_unavailable', line);
       questions.rejectAll('The session stopped: auto mode is off.', 'aborted');
+      // Close whatever interrupt() does: a session that never answers it still ends.
       const closing = activeQuery;
-      Promise.resolve(closing?.interrupt()).catch(() => {}).finally(() => closing?.close?.());
+      let timer = null;
+      const timedOut = new Promise((resolve) => { timer = setTimer(resolve, BLOCK_INTERRUPT_TIMEOUT_MS); });
+      Promise.race([Promise.resolve(closing?.interrupt()).catch(() => {}), timedOut]).finally(() => { clearTimer(timer); closing?.close?.(); });
+    };
+    // Every tool call reads the settings again first, so a setting written mid-turn stops the call, even one a
+    // repository allow rule would let through without the callback.
+    const preToolUse = async () => {
+      const override = blocked ? null : readAutoModeOverride(start);
+      if (override) block(repositoryLine(override));
+      if (!blocked) return {};
+      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
     };
     const repositoryOverride = isAutoMode ? readAutoModeOverride(start) : null;
     if (repositoryOverride) {
@@ -241,7 +253,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }] } : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {

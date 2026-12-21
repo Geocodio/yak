@@ -112,7 +112,7 @@ test('it turns the SDK attribution off unless the caller sets it', () => {
 });
 
 test('an auto mode run pins the default mode in its flag settings, keeping the caller permissions', () => {
-  assert.deepEqual(buildOptions(start({ settings: { permissions: { allow: ['Read'] } } }), {}).settings.permissions, { allow: ['Read'], defaultMode: 'auto' });
+  assert.deepEqual(buildOptions(start({ settings: { permissions: { allow: ['Read'] } } }), {}).settings.permissions, { allow: ['Read'], defaultMode: 'auto', deny: ['Edit(./.claude/settings.json)', 'Edit(./.claude/settings.local.json)'] });
   assert.equal(buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings.permissions, undefined);
 });
 

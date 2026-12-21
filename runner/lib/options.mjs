@@ -8,7 +8,7 @@ export const DEFAULT_DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDe
 export const ENVIRONMENT_NOTE_HOOK_COMMAND = 'node /opt/yak-runner/hooks/environment-note.mjs';
 
 // canUseTool is what makes the SDK offer AskUserQuestion; without it the tool does not exist for the agent.
-export function buildOptions(start, environment, extraMcpServers = {}, canUseTool = undefined) {
+export function buildOptions(start, environment, extraMcpServers = {}, canUseTool = undefined, hooks = undefined) {
   const options = {
     cwd: start.cwd || '/workspace',
     model: start.model,
@@ -22,6 +22,7 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   };
   if (start.effort) options.effort = start.effort;
   if (canUseTool) options.canUseTool = canUseTool;
+  if (hooks) options.hooks = hooks;
   if (start.subagents) {
     // A stop of Claude's reply spares background agents; each one stops through stopTask.
     options.perTaskStopAffordance = true;
@@ -74,10 +75,14 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
 }
 
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
-// An auto mode run also pins the default mode in these flag settings, which rank above the checkout's own.
+// An auto mode run also pins the default mode in these flag settings, which rank above the checkout's own, and keeps
+// the agent from editing the checkout's settings files, which could turn auto mode off.
+export const SETTINGS_FILE_DENY_RULES = ['Edit(./.claude/settings.json)', 'Edit(./.claude/settings.local.json)'];
 function buildSettings(start) {
   const caller = start.settings ?? {};
-  const pinned = (start.permissionMode || 'auto') === 'auto' ? { permissions: { ...caller.permissions, defaultMode: 'auto' } } : {};
+  const pinned = (start.permissionMode || 'auto') === 'auto'
+    ? { permissions: { ...caller.permissions, defaultMode: 'auto', deny: [...new Set([...(caller.permissions?.deny ?? []), ...SETTINGS_FILE_DENY_RULES])] } }
+    : {};
   const hook = {
     matcher: 'resume',
     hooks: [{ type: 'command', command: start.environmentNoteHookCommand || ENVIRONMENT_NOTE_HOOK_COMMAND }],
