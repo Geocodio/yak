@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import { z } from 'zod';
 import { createRunner } from '../../lib/runner.mjs';
+import { snapshotSettingsFiles } from '../../lib/options.mjs';
 
 export const SECRET = 'ghp_secret_passthrough_value';
 export const PLACEHOLDER = 'yakph-0123456789abcdef';
@@ -11,16 +12,20 @@ export const BASE_URL = 'http://10.0.0.1:8787';
 export const yakToolDefinitions = Object.entries(JSON.parse(readFileSync(new URL('../../../tests/Fixtures/mcp/tool-schemas.json', import.meta.url), 'utf8')))
   .map(([name, definition]) => ({ name, alwaysLoad: false, ...definition }));
 
-export const start = (extra = {}) => ({
-  type: 'start',
-  model: 'claude-haiku-4-5',
-  cwd: '/workspace',
-  claudeConfigDir: '/home/yak/.claude-thread',
-  placeholder: PLACEHOLDER,
-  anthropicBaseUrl: BASE_URL,
-  yakTools: yakToolDefinitions,
-  ...extra,
-});
+// The host records the settings baseline before any agent runs; here that is the files as they are when the start is built.
+export const start = (extra = {}) => {
+  const line = {
+    type: 'start',
+    model: 'claude-haiku-4-5',
+    cwd: '/workspace',
+    claudeConfigDir: '/home/yak/.claude-thread',
+    placeholder: PLACEHOLDER,
+    anthropicBaseUrl: BASE_URL,
+    yakTools: yakToolDefinitions,
+    ...extra,
+  };
+  return 'settingsBaseline' in extra ? line : { ...line, settingsBaseline: snapshotSettingsFiles(line) };
+};
 
 // Fake SDK surface: tool() and createSdkMcpServer() return plain descriptors the tests can inspect.
 // The real tool() takes a zod raw shape, so the fake wraps it into an object schema for parse().

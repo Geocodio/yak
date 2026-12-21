@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions, changedSettingsFile, readAutoModeOverride, snapshotSettingsFiles } from './options.mjs';
+import { buildOptions, changedSettingsFile, readAutoModeOverride } from './options.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
@@ -211,16 +211,33 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       const timedOut = new Promise((resolve) => { timer = setTimer(resolve, BLOCK_INTERRUPT_TIMEOUT_MS); });
       Promise.race([Promise.resolve(closing?.interrupt()).catch(() => {}), timedOut]).finally(() => { clearTimer(timer); closing?.close?.(); });
     };
-    // Every tool call reads the settings again first, so a setting written mid-turn stops the call, even one a
-    // repository allow rule would let through without the callback.
+    // The settings files must stay as the host recorded them before any agent ran. A difference stops the session for
+    // good (Yak keeps it stopped after a restart, even once the file is back): before each turn, and in hooks before and
+    // after every tool call and when the agent stops, so a setting written mid-turn never takes effect unseen.
+    const baseline = start.settingsBaseline;
+    const changedLine = (file, setting) => ({ ...repositoryLine({ file, setting }), settingsChanged: true });
+    const checkSettings = () => {
+      if (blocked || !isAutoMode) return;
+      const changed = changedSettingsFile(start, baseline);
+      if (changed) block(changedLine(changed, 'changed during the session'));
+    };
     const preToolUse = async () => {
       checkSettings();
       if (!blocked) return {};
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
     };
-    const repositoryOverride = isAutoMode ? readAutoModeOverride(start) : null;
-    if (repositoryOverride) {
-      blocked = repositoryLine(repositoryOverride);
+    const afterToolUse = async () => { checkSettings(); return {}; };
+    let startBlock = null;
+    if (isAutoMode) {
+      const changed = baseline && typeof baseline === 'object' ? changedSettingsFile(start, baseline) : null;
+      const override = readAutoModeOverride(start);
+      if (!baseline || typeof baseline !== 'object') startBlock = repositoryLine({ file: null, setting: 'no settings baseline' });
+      else if (start.settingsChanged === true) startBlock = changedLine(null, 'changed during the session');
+      else if (changed) startBlock = changedLine(changed, 'changed during the session');
+      else if (override) startBlock = repositoryLine(override);
+    }
+    if (startBlock) {
+      blocked = startBlock;
       runnerLine('auto_mode_unavailable', blocked);
       runnerLine('started', { pid: process.pid });
       await refuseTurns(blocked);
@@ -228,12 +245,6 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       runnerLine('done');
       return;
     }
-    // Mid-session, any change to the checkout's settings files stops the session, whatever it sets.
-    const snapshot = isAutoMode ? snapshotSettingsFiles(start) : {};
-    const checkSettings = () => {
-      const changed = blocked ? null : changedSettingsFile(start, snapshot);
-      if (changed) block(repositoryLine({ file: changed, setting: 'changed during the session' }));
-    };
     mayPrompt = (message) => {
       checkSettings();
       if (!blocked) return true;
@@ -257,7 +268,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }] } : undefined) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }] } : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {

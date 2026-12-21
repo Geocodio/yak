@@ -290,3 +290,58 @@ test('an allow rule written into the settings mid-turn stops the session, and an
   assert.equal(await finish(run), 0);
   rmSync(cwd, { recursive: true, force: true });
 });
+
+test('a restart after the settings were tampered with keeps the host baseline and does not start', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const baseline = start({ cwd }).settingsBaseline;
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { allow: ['Bash'] } }));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd, settingsBaseline: baseline }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Go on' });
+  assert.equal(await finish(run), 0);
+
+  assert.equal(run.calls.options, null);
+  assert.deepEqual(unavailableLines(run).map(({ file, setting, settingsChanged }) => [file, setting, settingsChanged])[0], [path.join(cwd, '.claude', 'settings.local.json'), 'changed during the session', true]);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a thread whose settings changed once stays stopped after the file is restored', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd, settingsChanged: true }));
+  assert.equal(await finish(run), 0);
+
+  assert.equal(run.calls.options, null);
+  assert.deepEqual(unavailableLines(run).map(({ setting, blocked }) => [setting, blocked]), [['changed during the session', true]]);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a start without a settings baseline does not run in auto mode', async () => {
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ settingsBaseline: undefined }));
+  assert.equal(await finish(run), 0);
+
+  assert.equal(run.calls.options, null);
+  assert.deepEqual(unavailableLines(run).map(({ setting }) => setting), ['no settings baseline']);
+});
+
+test('the hooks after a tool call and at the end of a turn also stop a session whose settings changed', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [afterToolUse] = run.calls.options.hooks.PostToolUse[0].hooks;
+  const [onStop] = run.calls.options.hooks.Stop[0].hooks;
+  assert.deepEqual(await onStop({ hook_event_name: 'Stop' }, undefined, {}), {});
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"hooks":{}}');
+  await afterToolUse({ hook_event_name: 'PostToolUse', tool_name: 'Write', tool_input: {} }, 't1', {});
+  await run.tick();
+
+  assert.equal(run.calls.closes, 1);
+  assert.deepEqual(unavailableLines(run).map(({ setting }) => setting), ['changed during the session']);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});

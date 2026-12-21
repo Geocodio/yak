@@ -116,7 +116,7 @@ test('an auto mode run pins the default mode in its flag settings, keeping the c
   assert.equal(buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings.permissions, undefined);
 });
 
-test('it finds a checkout setting that turns auto mode off or sets another default mode', () => {
+test('it finds a user or checkout setting that turns auto mode off or sets another default mode', () => {
   const files = (map) => (file) => { if (!(file in map)) throw Object.assign(new Error('missing'), { code: 'ENOENT' }); return map[file]; };
   assert.equal(readAutoModeOverride(start(), files({})), null);
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
@@ -126,5 +126,6 @@ test('it finds a checkout setting that turns auto mode off or sets another defau
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"permissions":{"defaultMode":"auto"}}' })), null);
-  assert.deepEqual(readAutoModeOverride(start(), () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
+  assert.deepEqual(readAutoModeOverride(start(), () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }), { file: '/home/yak/.claude-thread/settings.json', setting: 'unreadable settings' });
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/home/yak/.claude-thread/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/home/yak/.claude-thread/settings.json', setting: 'disableAutoMode' });
 });

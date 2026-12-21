@@ -53,11 +53,19 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
 // The checkout's project or local settings file that turns auto mode off or sets another default mode, with the setting
 // that does it, or null. The host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so
 // the runner looks itself.
-export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
+// The Claude settings files a session reads: the user's in the config directory, the checkout's project and local ones.
+export function settingsFiles(start) {
   const sources = start.settingSources || ['user', 'project', 'local'];
-  const files = [['project', 'settings.json'], ['local', 'settings.local.json']].filter(([source]) => sources.includes(source));
-  for (const [, name] of files) {
-    const file = path.join(start.cwd || '/workspace', '.claude', name);
+  const cwd = start.cwd || '/workspace';
+  return [
+    ['user', path.join(start.claudeConfigDir || '/home/yak/.claude', 'settings.json')],
+    ['project', path.join(cwd, '.claude', 'settings.json')],
+    ['local', path.join(cwd, '.claude', 'settings.local.json')],
+  ].filter(([source]) => sources.includes(source)).map(([, file]) => file);
+}
+
+export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
+  for (const file of settingsFiles(start)) {
     let settings;
     // Fail closed: only a missing file is no override. One this runner cannot read or parse may still be read by
     // Claude Code (comments, another parser), so it blocks the session.
@@ -75,12 +83,10 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
   return null;
 }
 
-// The checkout's project and local settings files as the session starts: each file's sha256, or 'absent'.
+// The settings files as they are now: each file's sha256, 'absent', or 'unreadable'. The host records the same before
+// any agent runs, as the session's baseline.
 export function snapshotSettingsFiles(start, read = (file) => readFileSync(file)) {
-  const sources = start.settingSources || ['user', 'project', 'local'];
-  const files = [['project', 'settings.json'], ['local', 'settings.local.json']].filter(([source]) => sources.includes(source));
-  return Object.fromEntries(files.map(([, name]) => {
-    const file = path.join(start.cwd || '/workspace', '.claude', name);
+  return Object.fromEntries(settingsFiles(start).map((file) => {
     let state;
     try {
       state = createHash('sha256').update(read(file)).digest('hex');
@@ -91,11 +97,11 @@ export function snapshotSettingsFiles(start, read = (file) => readFileSync(file)
   }));
 }
 
-// The first settings file that is no longer as it was when the session started, or null. Any change counts: an allow
-// rule, a hook or an extra directory the agent writes would widen what the session may do.
-export function changedSettingsFile(start, snapshot, read) {
+// The first settings file that is not as the baseline recorded it, or null. Any change counts: an allow rule, a hook
+// or an extra directory the agent writes would widen what the session may do. A file the baseline lacks counts too.
+export function changedSettingsFile(start, baseline, read) {
   const now = snapshotSettingsFiles(start, read);
-  return Object.keys(snapshot).find((file) => now[file] !== snapshot[file]) ?? null;
+  return Object.keys(now).find((file) => now[file] !== baseline[file]) ?? null;
 }
 
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
