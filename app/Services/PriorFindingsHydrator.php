@@ -51,13 +51,12 @@ class PriorFindingsHydrator
         }
 
         $changedSet = array_flip($changedFiles);
-        $cap = (int) config('yak.pr_review.max_findings_per_review', 20);
+        $cap = (int) config('yak.pr_review.max_prior_findings');
 
-        // Re-present rows the agent hasn't decided on yet, plus rows the
-        // agent previously marked UNTOUCHED (the file may now have changed).
-        // FIXED / STILL_OUTSTANDING / WITHDRAWN are sticky decisions — even
-        // if the reply API failed (resolution_reply_github_id stays null),
-        // we don't retry on the next push.
+        // Re-present every row that is still open: undecided, UNTOUCHED (the
+        // file may now have changed) or STILL_OUTSTANDING (a later push may
+        // solve it). FIXED / WITHDRAWN are sticky decisions, even if the
+        // reply API failed (resolution_reply_github_id stays null).
         // A finding an address turn already answered is shown again until a review has confirmed it (a fixed one),
         // and a won't-fix one when its lines changed.
         $comments = PrReviewComment::query()
@@ -75,7 +74,7 @@ class PriorFindingsHydrator
                     ->whereNotNull('resolution_reply_github_id')
                     ->whereNull('resolved_in_review_id')
                 )
-                ->orWhere('resolution_status', PrReviewFinding::STATUS_WONT_FIX)
+                ->orWhereIn('resolution_status', [ParsedPriorFinding::STATUS_STILL_OUTSTANDING, PrReviewFinding::STATUS_WONT_FIX])
             )
             ->orderBy('created_at')
             ->get();
@@ -104,7 +103,7 @@ class PriorFindingsHydrator
                 'file_changed_in_this_push' => isset($changedSet[(string) $comment->file_path]),
             ];
 
-            if ($isAnswered) {
+            if ($isAnswered && $comment->resolution_status !== ParsedPriorFinding::STATUS_STILL_OUTSTANDING) {
                 $finding['already_answered'] = true;
             }
 

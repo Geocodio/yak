@@ -8,7 +8,7 @@ final readonly class DeepReviewPlan
 {
     /**
      * @param  list<array{code: string, text: string}>  $reasons
-     * @param  list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>  $specialists
+     * @param  list<array{name: string, model: string, runs: int, file_orders: list<list<string>>, is_split?: bool}>  $specialists
      * @param  list<array{name: string, model: string}>  $optionalSpecialists
      * @param  string  $fastPassReason  the first review's own sentence on why it asked for a deeper look, already neutralized
      */
@@ -33,7 +33,7 @@ final readonly class DeepReviewPlan
     }
 
     /**
-     * @return array{should_run: bool, reasons: list<array{code: string, text: string}>, is_critical: bool, specialists: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>}>, optional_specialists: list<array{name: string, model: string}>, fast_pass_reason: string, skip_reason: string, changed_lines: int}
+     * @return array{should_run: bool, reasons: list<array{code: string, text: string}>, is_critical: bool, specialists: list<array{name: string, model: string, runs: int, file_orders: list<list<string>>, is_split?: bool}>, optional_specialists: list<array{name: string, model: string}>, fast_pass_reason: string, skip_reason: string, changed_lines: int}
      */
     public function toArray(): array
     {

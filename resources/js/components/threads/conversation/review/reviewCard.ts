@@ -11,18 +11,20 @@ const CARD_STATUSES: ReviewStatusKey[] = ['reviewed', 'ready', 'merged'];
 
 type ReviewOfCard = Pick<PullRequestReview, 'pullRequest' | 'status'>;
 
-/** The newest review of a pull request, when it found nothing. */
+/** The newest review of a pull request, when neither it nor its deep review found anything. */
 function newestCleanReview(events: ReviewEvent[], review: ReviewOfCard): ReviewEvent | null {
     const newest = events
         .filter((event) => event.kind === 'review_posted' && event.pullRequest.url === review.pullRequest.url)
         .reduce<ReviewEvent | null>((latest, event) => (latest === null || Date.parse(event.at) >= Date.parse(latest.at) ? event : latest), null);
 
-    return newest !== null && newest.findings.length === 0 && newest.totalFindings === 0 ? newest : null;
+    const hasDeepFindings = newest !== null && events.some((event) => event.kind === 'deep_finished' && event.pullRequest.url === review.pullRequest.url && event.round === newest.round && event.totalFindings > 0);
+
+    return newest !== null && !hasDeepFindings && newest.findings.length === 0 && newest.totalFindings === 0 ? newest : null;
 }
 
 /** The review that stands in the conversation as a card: the newest one, when it found nothing and nothing came after it. */
 export function cardEventOf(events: ReviewEvent[], review: ReviewOfCard): ReviewEvent | null {
-    return CARD_STATUSES.includes(review.status.key) ? newestCleanReview(events, review) : null;
+    return CARD_STATUSES.includes(review.status.key) && !review.status.blockers.some(({ kind }) => kind === 'findings') ? newestCleanReview(events, review) : null;
 }
 
 /** What a page knows when it opens: a review that is already there was stamped before, also while its card is folded. */

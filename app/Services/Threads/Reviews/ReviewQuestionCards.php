@@ -8,6 +8,7 @@ use App\Enums\RepositoryRole;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadQuestionData;
 use App\Models\Artifact;
+use App\Models\PrReviewFinding;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -137,6 +138,50 @@ class ReviewQuestionCards
         }
 
         return $this->withdrawWhere($thread, fn (array $step): ?string => $byId[$step['id']] ?? null);
+    }
+
+    /**
+     * The items the thread's open questions wait for an answer on. A question about a finding that is fixed, withdrawn or
+     * answered with "don't fix" waits for nobody.
+     *
+     * @return list<string>
+     */
+    public static function waitingItemKeys(int $threadId): array
+    {
+        $keys = [];
+
+        foreach (ReviewQuestionCard::query()->where('thread_id', $threadId)->where('state', 'open')->get() as $card) {
+            foreach ($card->currentSteps() as $step) {
+                $key = self::itemKeyOf($step);
+
+                if ($key !== null && ($step['sentAt'] ?? null) === null) {
+                    $keys[] = $key;
+                }
+            }
+        }
+
+        $findingIds = array_map(fn (string $key): int => (int) Str::after($key, 'finding:'), array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:')));
+        $closed = $findingIds === [] ? [] : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->pluck('id')->map(fn (int $id): string => "finding:{$id}")->all();
+
+        return array_values(array_unique(array_diff($keys, $closed)));
+    }
+
+    /**
+     * @param  array<string, mixed>  $step
+     */
+    public static function itemKeyOf(array $step): ?string
+    {
+        return $step['itemKey'] ?? (($step['findingId'] ?? null) === null ? null : "finding:{$step['findingId']}");
+    }
+
+    /**
+     * Withdraws the questions about findings that were settled another way, such as by a fix that a review confirmed.
+     */
+    public function withdrawSettled(Thread $thread): int
+    {
+        $waiting = self::waitingItemKeys($thread->id);
+
+        return $this->withdrawWhere($thread, fn (array $step): ?string => self::itemKeyOf($step) === null || in_array(self::itemKeyOf($step), $waiting, true) ? null : 'The finding is settled.');
     }
 
     /**
@@ -297,7 +342,12 @@ class ReviewQuestionCards
         // pull request. A picked option is stored, and the next fix turn delivers it.
         $hasOwnWords = collect($card->steps)->contains(fn (array $step): bool => in_array($step['id'], $sentIds, true) && filled($step['answer']['other'] ?? null));
 
-        if ($hasOwnWords || $this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === []) {
+        // An answer lifts the stop of its own pull request only; a question that names none counts for all.
+        $numbers = array_column(array_filter($card->steps, fn (array $step): bool => in_array($step['id'], $sentIds, true)), 'pr');
+        $urls = $this->openPullRequestUrls($thread, in_array(null, $numbers, true) ? null : $numbers);
+        $isMessage = $hasOwnWords || $this->isWaitedFor($thread) || $this->openPullRequestUrls($thread) === [];
+
+        if ($isMessage) {
             try {
                 $this->deliverAsMessage($thread, $person, $card, $sentIds);
             } catch (Throwable $exception) {
@@ -305,13 +355,10 @@ class ReviewQuestionCards
 
                 throw $exception;
             }
-        } else {
-            // An answer lifts the stop of its own pull request only; a question that names none counts for all.
-            $numbers = array_column(array_filter($card->steps, fn (array $step): bool => in_array($step['id'], $sentIds, true)), 'pr');
+        }
 
-            foreach ($this->openPullRequestUrls($thread, in_array(null, $numbers, true) ? null : $numbers) as $url) {
-                app(ReviewLoop::class)->personActed($url);
-            }
+        foreach ($urls as $url) {
+            app(ReviewLoop::class)->personActed($url, advances: ! $isMessage, restartsCount: true);
         }
 
         ThreadPageRevision::bump($thread->id);

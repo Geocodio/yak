@@ -15,8 +15,8 @@ export function ReviewTurnMessage({ message, turn }: { message: ThreadMessage; t
             </span>
             <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                    <span className="font-medium text-body">Yak review</span>
-                    <span className="text-muted" data-testid="review-turn-round">Round {turn.round}</span>
+                    <span className="font-medium text-body" data-testid="review-turn-round">Round {turn.round}</span>
+                    {turn.result !== null && <span className="text-muted" data-testid="review-turn-result">{turn.result}</span>}
                     <Timestamp at={message.sentAt} className="text-muted" />
                 </div>
                 {message.answeredQuestions && <AnsweredQuestionsCard answered={message.answeredQuestions} />}

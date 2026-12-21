@@ -9,7 +9,7 @@ import { once as reviewOnceRoute } from '@/routes/threads/reviews';
 import { chipText, reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
 import { AssignReviewer } from './AssignReviewer';
 import { useReviewCodeActions } from './reviewFocus';
-import { actionOf, type ReviewView } from './reviewTab';
+import { actionOf, keepFixing, type ReviewView } from './reviewTab';
 import { useLoopAction } from './useReviewActions';
 
 type StatusTone = ReviewStatus['tone'];
@@ -48,6 +48,27 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
             <span className={status.tone === 'idle' ? 'lg:@max-[70rem]:sr-only' : 'lg:@max-[62rem]:sr-only'}>{chipText(status)}</span>
             {status.tone === 'work' && status.hasOpenQuestion && <span role="img" aria-label="A question is open" className="size-2 rounded-pill bg-accent" />}
         </span>
+    );
+}
+
+/** Beside an open question: lets Yak go on with the items it stopped at. */
+export function KeepFixingButton({ threadId, view, variant, onRefusal, testId, className }: { threadId: string; view: ReviewView; variant: 'secondary' | 'tertiary'; onRefusal: (reason: string | null) => void; testId: string; className?: string }) {
+    const loop = useLoopAction(threadId);
+    const action = view.status.counts.questions > 0 ? keepFixing(view) : null;
+
+    return action === null ? null : (
+        <Button
+            variant={variant}
+            className={className}
+            pending={loop.isPending}
+            onClick={() => {
+                onRefusal(null);
+                void loop.start({ number: view.review.pullRequest.number, repo: view.review.pullRequest.repo }, action.action).then(onRefusal);
+            }}
+            data-testid={testId}
+        >
+            {action.label}
+        </Button>
     );
 }
 

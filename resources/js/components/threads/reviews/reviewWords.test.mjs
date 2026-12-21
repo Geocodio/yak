@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeParts, deepSummary, glyphLabel, initialsOfLogin, placeByTime, skipText, stoppedSentence } from './reviewWords.ts';
+import { codeParts, glyphLabel, initialsOfLogin, placeByTime, reviewResult, skipText, stoppedSentence } from './reviewWords.ts';
 
 
 test('says why a review stopped, and that Yak will not retry on the usage limit', () => {
@@ -51,7 +51,9 @@ test('places an event after the last entry at or before its time', () => {
 });
 
 test('says what a finished deep review added and withdrew', () => {
-    assert.equal(deepSummary(1, 1), 'added 1 finding, withdrew 1 finding');
-    assert.equal(deepSummary(2, 0), 'added 2 findings');
-    assert.equal(deepSummary(0, 3), 'added nothing, withdrew 3 findings');
+    const result = (counts) => reviewResult({ confirmed: 0, totalFindings: 0, mustFix: 0, withdrawn: 0, ...counts });
+
+    assert.equal(result({ confirmed: 13 }), '13 confirmed, nothing new');
+    assert.equal(result({ totalFindings: 8, mustFix: 1 }), '8 new, 1 must fix');
+    assert.equal(result({ withdrawn: 3 }), 'nothing new, 3 withdrawn');
 });

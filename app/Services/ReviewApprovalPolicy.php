@@ -193,7 +193,7 @@ class ReviewApprovalPolicy
             return [...$outcome, 'holds' => ['A deep review is still running.']];
         }
 
-        $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['pr_url' => $latestReview->pr_url]);
+        $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['pr_url' => $latestReview->pr_url, 'incremental_base_sha' => $latestReview->incremental_base_sha, 'base_ref' => (string) ($pullRequest['base']['ref'] ?? '')]);
         if ($reasons !== []) {
             return [...$outcome, 'holds' => $reasons];
         }
@@ -421,8 +421,8 @@ class ReviewApprovalPolicy
         if ($review->verdict !== 'Approve') {
             $reasons[] = 'Review verdict is not a clean approval.';
         }
-        if ($reviewScope !== 'full') {
-            $reasons[] = 'Approval requires a full review; request another review.';
+        if (! app(ReviewCoverage::class)->isWhole((string) ($metadata['pr_url'] ?? ''), $reviewScope, $metadata['incremental_base_sha'] ?? null, (string) ($metadata['base_ref'] ?? ''))) {
+            $reasons[] = 'Yak has not read the whole pull request yet; request another review.';
         }
         foreach ($review->priorFindings as $prior) {
             if (in_array($prior->status, [ParsedPriorFinding::STATUS_STILL_OUTSTANDING, ParsedPriorFinding::STATUS_UNTOUCHED], true)) {

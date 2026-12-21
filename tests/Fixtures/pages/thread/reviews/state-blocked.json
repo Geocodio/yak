@@ -731,12 +731,15 @@
                         "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
+                    "round": 1,
+                    "confirmed": 0,
                     "isFollowUp": false,
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
                     "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
                     "totalFindings": 2,
+                    "mustFix": 1,
                     "findings": [
                         {
                             "id": 1,

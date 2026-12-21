@@ -311,3 +311,13 @@ it('leaves an answered fix it did not look at again for a later review to confir
     expect(PrReviewComment::where('github_comment_id', 1003)->first())->resolution_status->toBe('fixed')->resolved_in_review_id->toBeNull()
         ->and(PrReviewComment::where('github_comment_id', 1001)->first()->resolved_in_review_id)->not->toBeNull();
 });
+
+it('closes a finding an earlier review called open, and stays silent while it is open', function () {
+    [$task] = array_values(bootIncrementalScenario(fn ($github) => $github->shouldReceive('replyToReviewComment')->once()->andReturn(['id' => 900])));
+    PrReviewComment::query()->whereIn('github_comment_id', [1001, 1002])->update(['resolution_status' => 'still_outstanding', 'resolution_reply_github_id' => 77]);
+
+    (new RunYakReviewJob($task))->handle(app(AgentRunner::class));
+
+    expect(PrReviewComment::where('github_comment_id', 1001)->first())->resolution_status->toBe('fixed')->resolved_in_review_id->not->toBeNull()
+        ->and(PrReviewComment::where('github_comment_id', 1002)->first())->resolution_status->toBe('still_outstanding')->resolved_in_review_id->toBeNull();
+});

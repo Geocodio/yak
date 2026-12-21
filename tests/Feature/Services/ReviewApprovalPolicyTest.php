@@ -270,9 +270,24 @@ it('holds an unclean review', function (ParsedReview $review, array $metadata, s
 })->with([
     'findings' => [fn () => policyReview([new ReviewFinding('app/Thing.php', 1, 'should_fix', 'Tests', 'Missing.')]), [], 'Review contains findings.'],
     'verdict' => [fn () => policyReview(verdict: 'Request changes'), [], 'Review verdict is not a clean approval.'],
-    'scope' => [fn () => policyReview(), ['review_scope' => 'incremental'], 'Approval requires a full review; request another review.'],
+    'scope' => [fn () => policyReview(), ['review_scope' => 'incremental'], 'Yak has not read the whole pull request yet; request another review.'],
     'outstanding' => [fn () => policyReview(priorFindings: [new ParsedPriorFinding(1, 'still_outstanding', '')]), [], 'An earlier finding is still open.'],
     'untouched' => [fn () => policyReview(priorFindings: [new ParsedPriorFinding(1, 'untouched', '')]), [], 'An earlier finding is still open.'],
+]);
+
+it('approves a review of new commits when the reviews before it read the rest', function (array $first, array $second, bool $isWhole) {
+    fakePolicyClassifier();
+    PrReview::factory()->create(['pr_url' => POLICY_PR_URL, 'commit_sha_reviewed' => 'one', 'review_scope' => 'full', ...$first]);
+    PrReview::factory()->create(['pr_url' => POLICY_PR_URL, 'commit_sha_reviewed' => 'two', 'review_scope' => 'incremental', 'incremental_base_sha' => 'one', ...$second]);
+
+    $decision = policyEvaluate(policyFiles(), policyReview(), ['review_scope' => 'incremental', 'incremental_base_sha' => 'two']);
+
+    expect($decision['candidate'])->toBe($isWhole ? 'APPROVE' : 'COMMENT');
+})->with([
+    'every commit read' => [['dismissed_at' => '2026-01-01'], ['deep_review' => ['status' => 'done']], true],
+    'a gap between two reviews' => [[], ['incremental_base_sha' => 'zero'], false],
+    'a deep review that failed' => [['deep_review' => ['status' => 'failed']], [], false],
+    'a deep review that a newer round cancelled' => [[], ['deep_review' => ['status' => 'cancelled']], false],
 ]);
 
 it('approves a second round whose prior findings are fixed or withdrawn', function () {

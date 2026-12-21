@@ -78,8 +78,10 @@ it('computes diff against incremental_base_sha in incremental scope', function (
     $diffCommands = array_filter($capturedCommands, fn ($c) => str_contains($c, 'git diff'));
     $commandsText = implode("\n", $diffCommands);
 
-    expect($commandsText)->toContain("'old-head'")
-        ->and($commandsText)->not->toContain("'pr-base'");
+    // The pull request's own base only says which files are its own.
+    expect($commandsText)->toContain("--stat 'old-head'")
+        ->and($commandsText)->toContain("--name-only 'pr-base'")
+        ->and($commandsText)->not->toContain("--stat 'pr-base'");
 });
 
 it('falls back to full review when incremental base fetch fails', function () {

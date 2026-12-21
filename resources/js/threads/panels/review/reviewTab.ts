@@ -51,7 +51,7 @@ export function tabBadgeOf(views: ReviewView[]): { kind: 'count'; count: number 
     return views.length > 0 && views.every((view) => view.status.key === 'ready') ? { kind: 'ready' } : null;
 }
 
-export type ItemGroup = 'needs_you' | 'progress' | 'choices' | 'done';
+export type ItemGroup = 'questions' | 'needs_you' | 'progress' | 'choices' | 'done';
 
 /** The one mark in an item row's icon column. */
 export type Mark = 'dot' | 'ring' | 'spin' | 'check' | 'dash';
@@ -59,7 +59,7 @@ export type Mark = 'dot' | 'ring' | 'spin' | 'check' | 'dash';
 /** What an item row says: its mark, at most one word, and the group it stands in. */
 export function itemView(item: Pick<ReviewTabItem, 'state' | 'request' | 'choice' | 'reply' | 'source'>, status: ReviewStatus): { group: ItemGroup; mark: Mark; tone: ReviewStatus['tone']; word: string } {
     if (item.state === 'decide') {
-        return { group: 'needs_you', mark: 'dot', tone: 'you', word: '' };
+        return { group: 'questions', mark: 'dot', tone: 'you', word: '' };
     }
 
     if (item.request !== null && item.state !== 'fixing') {
@@ -102,9 +102,9 @@ export function isReplyWaiting(item: Pick<ReviewTabItem, 'reply' | 'source'>): b
     return item.source === 'teammate' && item.reply !== null && ['ready', 'failed'].includes(item.reply.status);
 }
 
-const GROUP_TITLES: Record<ItemGroup, string> = { needs_you: 'Needs you', progress: 'In progress', choices: "Yak's choices", done: 'Done' };
+const GROUP_TITLES: Record<ItemGroup, string> = { questions: 'Questions', needs_you: 'Needs you', progress: 'In progress', choices: "Yak's choices", done: 'Done' };
 
-/** The list of items in its four groups; empty groups are left out, and what Yak fixes now leads the work in progress. */
+/** The list of items in its groups; empty groups are left out, and what Yak fixes now leads the work in progress. */
 export function groupsOf(items: ReviewTabItem[], status: ReviewStatus): { key: ItemGroup; title: string; items: ReviewTabItem[] }[] {
     const rank = (item: ReviewTabItem) => (item.state === 'fixing' ? 0 : item.state === 'fixed' ? 2 : 1);
 
@@ -153,6 +153,11 @@ function blockerAction({ review, status }: ReviewView): StatusAction | null {
     }
 }
 
+/** Lets Yak go on with the items it stopped at. Beside an open question it is the second button. */
+export function keepFixing({ review, status }: ReviewView): Extract<StatusAction, { kind: 'loop' }> | null {
+    return status.key !== 'needs_you' || status.stop === null || !review.isPrimary || isElsewhere(status) ? null : { kind: 'loop', label: status.stop.reason === 'rounds' ? 'Keep fixing' : 'Try again', action: 'fix_all', isDisabled: false };
+}
+
 /**
  * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
  * The review loop takes presses only from the thread that owns the pull request.
@@ -160,7 +165,7 @@ function blockerAction({ review, status }: ReviewView): StatusAction | null {
 export function actionOf(view: ReviewView, now: number): StatusAction | null {
     const { review, tab, status } = view;
     const needs = tab.items.filter((item) => itemView(item, status).group === 'needs_you');
-    const question = needs.find((item) => item.state === 'decide');
+    const question = tab.items.find((item) => item.state === 'decide');
     const select = (label: string, item: ReviewTabItem | undefined): StatusAction | null => (item === undefined ? null : { kind: 'select', label, select: item.key });
     const loop = (action: LoopAction, label: string, isDisabled = false): StatusAction | null => (review.isPrimary ? { kind: 'loop', label, action, isDisabled } : null);
 
@@ -173,7 +178,7 @@ export function actionOf(view: ReviewView, now: number): StatusAction | null {
                 return select('Answer', question);
             }
 
-            return status.stop === null ? select('Open', needs[0]) : loop('fix_all', status.stop.reason === 'rounds' ? 'Keep fixing' : 'Try again');
+            return keepFixing(view) ?? select('Open', needs[0]);
         case 'reply': return select('Read reply', needs.find(isReplyWaiting));
         // Only a stop by a person, or feedback nobody started on, can be started here.
         case 'blocked': return status.reason === null || status.reason.startsWith('Stopped by') ? loop('fix_all', status.counts.toFix === 1 ? 'Fix it' : `Fix all ${status.counts.toFix}`) : null;

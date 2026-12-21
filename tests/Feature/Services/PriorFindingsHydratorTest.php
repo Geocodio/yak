@@ -98,7 +98,7 @@ it('skips sticky decisions whose reply failed (does not retry on next push)', fu
         'resolution_status' => 'fixed',
         'resolution_reply_github_id' => null,
     ]);
-    // STILL_OUTSTANDING with no reply id: sticky, do not re-present.
+    // STILL_OUTSTANDING: a later push may solve it, so it is judged again.
     PrReviewComment::factory()->create([
         'pr_review_id' => $review->id,
         'github_comment_id' => 4002,
@@ -130,7 +130,7 @@ it('skips sticky decisions whose reply failed (does not retry on next push)', fu
         ->hydrate('acme/api', 77, 'https://github.com/acme/api/pull/77', ['app/Foo.php']);
 
     $ids = array_column($hydrated, 'comment_id');
-    expect($ids)->toBe([4003]);
+    expect($ids)->toBe([4002, 4003]);
 });
 
 it('returns empty array and logs warning when GraphQL fails', function () {
@@ -146,8 +146,8 @@ it('returns empty array and logs warning when GraphQL fails', function () {
     expect($hydrated)->toBe([]);
 });
 
-it('caps at max_findings_per_review and drops oldest first', function () {
-    config()->set('yak.pr_review.max_findings_per_review', 2);
+it('caps at max_prior_findings and drops oldest first', function () {
+    config()->set('yak.pr_review.max_prior_findings', 2);
 
     $review = PrReview::factory()->create([
         'pr_url' => 'https://github.com/acme/api/pull/77',

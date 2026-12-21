@@ -10,6 +10,7 @@ use App\Jobs\Threads\ResumeDeepReviewJob;
 use App\Jobs\Threads\ReviewPullRequestOnceJob;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
+use App\Models\PrReviewComment;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewRating;
 use App\Models\Repository;
@@ -84,12 +85,15 @@ use Illuminate\Support\Str;
  *     at: string,
  *     pullRequest: array{number: int, url: string, repo: string},
  *     sha: ?string,
+ *     round: int,
+ *     confirmed: int,
  *     isFollowUp: bool,
  *     verdict: ?string,
  *     verdictTone: 'fail'|'warn'|'ok'|null,
  *     summaryHtml: string,
  *     githubUrl: ?string,
  *     totalFindings: int,
+ *     mustFix: int,
  *     findings: list<ReviewFindingLine>,
  *     added: int,
  *     withdrawn: int,
@@ -152,7 +156,7 @@ final class ThreadReviewsData
             $status['canAskToFix'] = $viewer !== null && $thread->isOpen() && $pullRequestRow->thread_id === $thread->id && ($pullRequestRow->ci_status === 'failing' || $pullRequestRow->pull_request_mergeable_state === 'dirty') && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $statuses[$url] = $status['status'];
             $pullRequests[] = $status;
-            array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
+            array_push($events, ...self::events($row, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
         }
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
@@ -300,31 +304,38 @@ final class ThreadReviewsData
      * came after the last review, and a review that stopped.
      *
      * @param  ReviewRow  $row
-     * @param  Collection<int, PrReview>  $reviews  the rounds that stand, oldest first
-     * @param  Collection<int, PrReview>  $allReviews  every round of the pull request, dismissed ones too
+     * @param  Collection<int, PrReview>  $reviews  every round of the pull request, oldest first; the history also names those a later one dismissed
      * @param  Collection<int, PrReviewFinding>  $findings
      * @param  Collection<int, PrReviewRating>  $ratings  the viewer's, by finding id
      * @return list<ReviewEvent>
      */
-    private static function events(array $row, Collection $reviews, Collection $allReviews, Collection $findings, ?YakTask $latestTask, ?User $viewer, Collection $ratings): array
+    private static function events(array $row, Collection $reviews, Collection $findings, ?YakTask $latestTask, ?User $viewer, Collection $ratings): array
     {
         $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url'], 'repo' => $row['pullRequest']['repo']];
         $events = [];
 
-        foreach ($reviews as $review) {
+        $reviews = $reviews->where('id', '<=', $reviews->whereNull('dismissed_at')->last()->id ?? 0)->values();
+        $confirmed = PrReviewComment::query()->whereIn('resolved_in_review_id', $reviews->pluck('id')->all())->where('resolution_status', 'fixed')->pluck('resolved_in_review_id')->countBy();
+
+        $mustFix = fn (Collection $set): int => $set->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count();
+
+        foreach ($reviews as $index => $review) {
             $own = $findings->where('pr_review_id', $review->id);
             $postedAt = $review->pipeline['posted_first_at'] ?? ($review->submitted_at ?? $review->created_at)?->toIso8601String();
             $fast = $own->where('source', PrReviewFinding::SOURCE_FAST)->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED);
 
             $events[] = self::event($pullRequest, "review-{$review->id}", 'review_posted', (string) $postedAt, [
                 'sha' => $review->commit_sha_reviewed,
-                'isFollowUp' => $allReviews->contains(fn (PrReview $earlier): bool => $earlier->id < $review->id),
+                'round' => $index + 1,
+                'confirmed' => $confirmed->get($review->id, 0),
+                'isFollowUp' => $index > 0,
                 'verdict' => self::verdictLabel($review->verdict, $review->risk_assessment),
-                'verdictTone' => self::verdictTone($review->verdict, $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count(), $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'should_fix')->count()),
+                'verdictTone' => self::verdictTone($review->verdict, $mustFix($fast), $fast->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'should_fix')->count()),
                 'summaryHtml' => Markdown::toHtml($review->summary),
                 'githubUrl' => $review->github_review_id === null ? null : "{$review->pr_url}#pullrequestreview-{$review->github_review_id}",
                 'totalFindings' => $fast->count(),
-                'findings' => self::lines($fast, $viewer, $ratings),
+                'mustFix' => $mustFix($fast),
+                'findings' => $review->dismissed_at === null ? self::lines($fast, $viewer, $ratings) : [],
             ]);
 
             $deepStatus = $review->deep_review['status'] ?? null;
@@ -334,10 +345,12 @@ final class ThreadReviewsData
 
                 $events[] = self::event($pullRequest, "deep-{$review->id}", 'deep_finished', (string) ($review->pipeline['deep']['finished_at'] ?? $review->updated_at?->toIso8601String()), [
                     'sha' => $review->commit_sha_reviewed,
+                    'round' => $index + 1,
                     'added' => $added->count(),
                     'withdrawn' => $own->where('source', PrReviewFinding::SOURCE_FAST)->where('resolution_status', 'withdrawn')->count(),
                     'totalFindings' => $added->count(),
-                    'findings' => self::lines($added, $viewer, $ratings),
+                    'mustFix' => $mustFix($added),
+                    'findings' => $review->dismissed_at === null ? self::lines($added, $viewer, $ratings) : [],
                 ]);
             }
         }
@@ -364,7 +377,7 @@ final class ThreadReviewsData
     /**
      * @param  array{number: int, url: string, repo: string}  $pullRequest
      * @param  'review_posted'|'deep_finished'|'commits_after_review'|'review_stopped'|'deep_stopped'  $kind
-     * @param  array{sha?: ?string, isFollowUp?: bool, verdict?: ?string, verdictTone?: 'fail'|'warn'|'ok'|null, summaryHtml?: string, githubUrl?: ?string, totalFindings?: int, findings?: list<ReviewFindingLine>, added?: int, withdrawn?: int, failure?: ?array{kind: string, resetsAt: ?string, message: ?string}}  $fields
+     * @param  array{sha?: ?string, round?: int, confirmed?: int, isFollowUp?: bool, verdict?: ?string, verdictTone?: 'fail'|'warn'|'ok'|null, summaryHtml?: string, githubUrl?: ?string, totalFindings?: int, mustFix?: int, findings?: list<ReviewFindingLine>, added?: int, withdrawn?: int, failure?: ?array{kind: string, resetsAt: ?string, message: ?string}}  $fields
      * @return ReviewEvent
      */
     private static function event(array $pullRequest, string $key, string $kind, string $at, array $fields): array
@@ -375,12 +388,15 @@ final class ThreadReviewsData
             'at' => $at,
             'pullRequest' => $pullRequest,
             'sha' => null,
+            'round' => 0,
+            'confirmed' => 0,
             'isFollowUp' => false,
             'verdict' => null,
             'verdictTone' => null,
             'summaryHtml' => '',
             'githubUrl' => null,
             'totalFindings' => 0,
+            'mustFix' => 0,
             'findings' => [],
             'added' => 0,
             'withdrawn' => 0,
