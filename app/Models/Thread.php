@@ -57,7 +57,8 @@ use Illuminate\Support\Str;
  * @property string|null $effort
  * @property string|null $runner_effort
  * @property bool $fresh_session_pending
- * @property array<string, string>|null $settings_baseline
+ * @property array{project?: string}|null $settings_baseline
+ * @property string|null $settings_baseline_commit
  * @property CarbonImmutable|null $settings_changed_at
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart

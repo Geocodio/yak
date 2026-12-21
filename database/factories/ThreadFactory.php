@@ -35,6 +35,9 @@ class ThreadFactory extends Factory
             'visibility' => ThreadVisibility::Team,
             'kind' => ThreadKind::General,
             'model' => 'sonnet',
+            // A thread made here already has the settings baseline its first turn fetches from GitHub.
+            'settings_baseline' => ['project' => 'absent'],
+            'settings_baseline_commit' => str_repeat('0', 40),
         ];
     }
 

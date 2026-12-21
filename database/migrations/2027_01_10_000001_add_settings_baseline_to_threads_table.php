@@ -9,8 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('threads', function (Blueprint $table) {
-            // The sha256 of each Claude settings file of the sandbox before any agent ran, or 'absent'.
+            // The sha256 of the project settings file at the commit the checkout started from, fetched from GitHub, or 'absent'.
             $table->json('settings_baseline')->nullable();
+            $table->string('settings_baseline_commit', 64)->nullable();
             // When a runner saw a settings file differ from that baseline; the thread stays stopped.
             $table->timestamp('settings_changed_at')->nullable();
         });
@@ -19,7 +20,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('threads', function (Blueprint $table) {
-            $table->dropColumn(['settings_baseline', 'settings_changed_at']);
+            $table->dropColumn(['settings_baseline', 'settings_baseline_commit', 'settings_changed_at']);
         });
     }
 };

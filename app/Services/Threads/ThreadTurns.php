@@ -39,6 +39,7 @@ use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
@@ -473,6 +474,10 @@ class ThreadTurns
             app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true);
         }
 
+        // The runner judges the settings files against a baseline from GitHub. Until it is fetched the turn waits: a failed
+        // fetch throws, and the sweep of waiting turns tries again and fails the turn after its last try.
+        app(SettingsBaseline::class)->ensure($thread);
+
         $systemPrompt = null;
 
         // The runner holds the system prompt and the connection tools it started with, and that prompt says where a push
@@ -627,6 +632,11 @@ class ThreadTurns
                         Cache::add($failureKey, 0, now()->addDay());
 
                         if ($exception instanceof ModelNotFoundException || Cache::increment($failureKey) >= self::MAX_ADVANCE_FAILURES) {
+                            if (SettingsBaseline::owner($thread)->refresh()->settings_baseline === null) {
+                                // The turn never ran: the settings it would be judged by could not be read from GitHub.
+                                rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => 'the settings could not be read from GitHub', 'setting' => null, 'blocked' => true]));
+                            }
+
                             $this->failWaiter($waiting);
                             Cache::forget($failureKey);
                         }

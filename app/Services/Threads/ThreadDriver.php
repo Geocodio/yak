@@ -36,6 +36,7 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
@@ -359,8 +360,12 @@ class ThreadDriver
         $this->applyQuestionLine($thread, $run, $line);
 
         // A settings file that differed from its baseline keeps the thread stopped, even once the file is back.
-        if (BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['settingsChanged'] ?? false) === true && $thread->settings_changed_at === null) {
-            $thread->forceFill(['settings_changed_at' => now()])->save();
+        if (BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['settingsChanged'] ?? false) === true) {
+            foreach ([$thread, SettingsBaseline::owner($thread)] as $record) {
+                if ($record->settings_changed_at === null) {
+                    $record->forceFill(['settings_changed_at' => now()])->save();
+                }
+            }
         }
 
         // A runner that cannot run in auto mode (repository settings turn it off, or the session left it) stops its session: the turn ends there.

@@ -50,6 +50,11 @@ final class E2eGitHub
 
                 return Http::response([]);
             },
+            'api.github.com/repos/example/api/branches/*' => function (Request $request) use ($log) {
+                $log($request);
+
+                return Http::response(['name' => 'main', 'commit' => ['sha' => str_repeat('0', 40)]]);
+            },
             'api.github.com/repos/example/api/contents/*' => function (Request $request) use ($log) {
                 $log($request);
 

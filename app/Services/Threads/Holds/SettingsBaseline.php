@@ -2,88 +2,92 @@
 
 namespace App\Services\Threads\Holds;
 
+use App\Channels\GitHub\AppService;
+use App\Models\Repository;
 use App\Models\Thread;
-use App\Services\Threads\Contracts\SandboxManager;
-use Throwable;
+use RuntimeException;
 
 /**
- * The Claude settings files of a thread's sandbox as they were before any agent ran there: the sha256 of each, or
- * 'absent'. Recorded once, at the thread's first runner start, and passed in every start after it, so a file the
- * agent wrote is never taken as the baseline. A thread that shares its parent's sandbox uses the parent's.
+ * The Claude settings files a thread's session may run with, as hashes the runner compares the files against. The
+ * baseline never comes from the sandbox, where the agent can write: the project file is the one at the commit the
+ * checkout started from, fetched from GitHub; the local file is never committed, so any copy is the agent's; Yak writes
+ * no user settings file. It belongs to the sandbox owner: the parent, for a research sub-thread in its parent's sandbox.
  */
 class SettingsBaseline
 {
-    public function __construct(private readonly SandboxManager $sandbox) {}
+    public const ABSENT = 'absent';
 
-    /**
-     * @param  list<string>  $settingSources
-     * @return array<string, string>
-     */
-    public function for(Thread $thread, string $workingDirectory, array $settingSources): array
+    public function __construct(private readonly AppService $github) {}
+
+    public static function owner(Thread $thread): Thread
     {
-        $owner = $thread->sharesParentSandbox() && $thread->parent !== null ? $thread->parent : $thread;
-        $files = self::files($thread, $workingDirectory, $settingSources);
-        $stored = $owner->settings_baseline ?? [];
-        $missing = array_values(array_diff($files, array_keys($stored)));
+        return $thread->sharesParentSandbox() && $thread->parent !== null ? $thread->parent : $thread;
+    }
 
-        if ($missing !== []) {
-            try {
-                $read = $this->read($thread, $missing);
-            } catch (Throwable) {
-                // Nothing is stored, so the next start reads again; this start counts the files as unreadable and stops.
-                return array_intersect_key($stored + array_fill_keys($missing, 'unreadable'), array_flip($files));
-            }
-
-            // Read only once per file: a later start reuses what was stored, never the files as they are then.
-            $stored += $read;
-            $owner->forceFill(['settings_baseline' => $stored])->save();
-        }
-
-        return array_intersect_key($stored, array_flip($files));
+    /** True when a runner of this sandbox once saw a settings file differ from the baseline. */
+    public static function changedOnce(Thread $thread): bool
+    {
+        return $thread->settings_changed_at !== null || self::owner($thread)->settings_changed_at !== null;
     }
 
     /**
-     * @param  list<string>  $settingSources
-     * @return list<string>
+     * Fetches the owner's baseline when it has none. Runs in a job; throws when GitHub does not answer, and the turn
+     * waits and tries again, so a thread never runs on a baseline taken from its sandbox.
      */
-    public static function files(Thread $thread, string $workingDirectory, array $settingSources): array
+    public function ensure(Thread $thread): void
     {
-        $files = [];
+        $owner = self::owner($thread);
 
-        if (in_array('user', $settingSources, true)) {
-            $files[] = rtrim($thread->claude_config_dir, '/') . '/settings.json';
+        if ($owner->settings_baseline !== null) {
+            return;
         }
 
-        if (in_array('project', $settingSources, true)) {
-            $files[] = rtrim($workingDirectory, '/') . '/.claude/settings.json';
+        $repository = $owner->hasRepository() ? Repository::query()->where('slug', $owner->repo)->first() : null;
+
+        if ($owner->hasRepository() && $repository === null) {
+            throw new RuntimeException("The settings baseline of thread {$owner->id} needs its repository {$owner->repo}.");
         }
 
-        if (in_array('local', $settingSources, true)) {
-            $files[] = rtrim($workingDirectory, '/') . '/.claude/settings.local.json';
+        if ($repository === null || $repository->slug === Repository::WORKSPACE_SLUG) {
+            $owner->forceFill(['settings_baseline' => ['project' => self::ABSENT], 'settings_baseline_commit' => null])->save();
+
+            return;
         }
 
-        return $files;
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $slug = (string) $repository->github_full_name;
+        // An existing branch is checked out as it was before the agent ran; once the agent ran, it may have pushed there.
+        $isUntouchedBranch = $owner->builds_on_existing_branch && $owner->branch !== null && $owner->runner_started_at === null && $owner->continued_from_thread_id === null;
+        $branch = $isUntouchedBranch ? (string) $owner->branch : (string) $repository->default_branch;
+        $commit = $this->github->getBranchHeadSha($installationId, $slug, $branch) ?? throw new RuntimeException("GitHub gave no commit for {$slug}@{$branch}.");
+        $content = $this->github->getFileContents($installationId, $slug, '.claude/settings.json', $commit);
+
+        $owner->forceFill([
+            'settings_baseline' => ['project' => $content === null ? self::ABSENT : hash('sha256', $content)],
+            'settings_baseline_commit' => $commit,
+        ])->save();
     }
 
     /**
-     * @param  list<string>  $files
-     * @return array<string, string>
+     * The hash of each settings file the session reads, by path, or null while the owner has no baseline yet.
+     *
+     * @param  list<string>  $settingSources
+     * @return array<string, string>|null
      */
-    private function read(Thread $thread, array $files): array
+    public static function forStart(Thread $thread, string $workingDirectory, array $settingSources): ?array
     {
-        $script = 'for f in "$@"; do if [ ! -e "$f" ]; then echo "absent $f"; elif h=$(sha256sum "$f" 2>/dev/null); then echo "${h%% *} $f"; else echo "unreadable $f"; fi; done';
-        $output = $this->sandbox->exec($thread, ['sh', '-c', $script, 'sh', ...$files], timeout: 30)->output();
-        $read = [];
+        $project = self::owner($thread)->settings_baseline['project'] ?? null;
 
-        foreach (preg_split('/\R/', trim($output)) ?: [] as $line) {
-            [$state, $file] = array_pad(explode(' ', $line, 2), 2, '');
-
-            if (in_array($file, $files, true)) {
-                $read[$file] = $state;
-            }
+        if ($project === null) {
+            return null;
         }
 
-        // A file the sandbox did not answer for counts as unreadable, which stops the session.
-        return $read + array_fill_keys($files, 'unreadable');
+        $directory = rtrim($workingDirectory, '/') . '/.claude';
+
+        return array_filter([
+            rtrim($thread->claude_config_dir, '/') . '/settings.json' => in_array('user', $settingSources, true) ? self::ABSENT : null,
+            "{$directory}/settings.json" => in_array('project', $settingSources, true) ? $project : null,
+            "{$directory}/settings.local.json" => in_array('local', $settingSources, true) ? self::ABSENT : null,
+        ], fn (?string $state): bool => $state !== null);
     }
 }

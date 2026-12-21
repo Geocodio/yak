@@ -81,7 +81,7 @@ class ThreadCommands
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
         $settingSources = $this->settingSourcesFor($thread);
-        $settingsBaseline = app(SettingsBaseline::class)->for($thread, $workingDirectory, $settingSources);
+        $settingsBaseline = SettingsBaseline::forStart($thread, $workingDirectory, $settingSources);
 
         $this->send($thread, [
             'type' => 'start_runner',
@@ -101,9 +101,9 @@ class ThreadCommands
                 'connections' => $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
                 'settingSources' => $settingSources,
-                // The settings files as they were before any agent ran; a file that differs, now or once before, stops the session.
-                'settingsBaseline' => (object) $settingsBaseline,
-                'settingsChanged' => $thread->settings_changed_at !== null,
+                // The settings files as Yak knows them from outside the sandbox; a file that differs, now or once before, stops the session.
+                'settingsBaseline' => $settingsBaseline === null ? null : (object) $settingsBaseline,
+                'settingsChanged' => SettingsBaseline::changedOnce($thread),
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),
                 'resume' => $resumeSessionId,
                 'partial' => (bool) config('yak.threads.stream_replies'),

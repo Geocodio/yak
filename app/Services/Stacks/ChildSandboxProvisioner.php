@@ -77,8 +77,12 @@ class ChildSandboxProvisioner
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
-            // The copy carries whatever the parent's agent wrote, so the child keeps the parent's baseline, not its files.
-            $child->forceFill(['settings_baseline' => $parent->settings_baseline, 'settings_changed_at' => $parent->settings_changed_at])->save();
+            // The copy carries whatever the parent's agent wrote. The child takes the parent's baseline only when GitHub gave
+            // it; otherwise its first turn fetches its own. A change the parent's runner saw stays with the copy.
+            $child->forceFill([
+                ...($parent->settings_baseline_commit !== null ? ['settings_baseline' => $parent->settings_baseline, 'settings_baseline_commit' => $parent->settings_baseline_commit] : []),
+                'settings_changed_at' => $parent->settings_changed_at,
+            ])->save();
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
             if ($this->mustWaitForTemplate($child)) {

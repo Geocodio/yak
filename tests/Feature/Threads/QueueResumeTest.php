@@ -41,8 +41,8 @@ function runningTurnWithRequestFromJonas(): array
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'interrupt');
     [$thread, $run] = runningTurnFor();
-    $root = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Success]);
-    $head = YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $root->id, 'status' => TaskStatus::Running]);
+    $root = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'status' => TaskStatus::Success]);
+    $head = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'parent_task_id' => $root->id, 'status' => TaskStatus::Running]);
     $run->forceFill(['yak_task_id' => $head->id])->save();
     $thread->forceFill(['runner_model' => 'sonnet', 'model' => 'sonnet'])->save();
     $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount($thread->claudeAccount, 'sonnet'));
@@ -126,6 +126,20 @@ it('carries waiting requests to the new thread, which starts the first one', fun
         ->and($started->prompt)->toContain('Rename the helper')
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->exists())->toBeFalse()
         ->and(ThreadQueuedMessagesData::for($thread, User::factory()->create()))->toBe([]);
+});
+
+it('gives the thread /clear goes on in the earlier settings baseline and a change its runner saw, without reading the branch', function () {
+    [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
+    $fakes['commands']->shouldReceive('turn');
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('9', 64)], 'settings_baseline_commit' => str_repeat('8', 40), 'settings_changed_at' => now()])->save();
+    endTurnWithoutHandover($thread, $run);
+
+    sendClear($thread);
+
+    $new = Thread::query()->where('continued_from_thread_id', $thread->id)->firstOrFail();
+    expect($new->settings_baseline)->toBe(['project' => str_repeat('9', 64)])
+        ->and($new->settings_baseline_commit)->toBe(str_repeat('8', 40))
+        ->and($new->settings_changed_at)->not->toBeNull();
 });
 
 it('withdraws a queued answer to a held step on /clear instead of carrying it to the new thread', function () {
