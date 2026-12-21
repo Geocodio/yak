@@ -567,3 +567,46 @@ func TestWaitingNoticeReadsTheRestoreStepThatWaits(t *testing.T) {
 		t.Fatalf("waitingNotice of a restored sandbox = %q, want empty", got)
 	}
 }
+
+func TestUpFromFolderOutsideGitMovesOnlyTheSession(t *testing.T) {
+	h := newHarness(t)
+	h.cwd, _ = filepath.EvalSymlinks(t.TempDir())
+	h.writeTranscript(firstLine)
+	res, err := h.up(PrepareOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ThreadID == 0 || res.Branch != "" {
+		t.Fatalf("%+v", res)
+	}
+	var begin api.BeginUpRequest
+	if err := json.Unmarshal(h.requests("POST /api/cli/v1/teleports")[0].Body, &begin); err != nil {
+		t.Fatal(err)
+	}
+	if len(begin.Repos) != 1 || begin.Repos[0].Repo != "workspace" || begin.Repos[0].Branch != nil || begin.LocalPath != h.cwd {
+		t.Fatalf("%+v", begin)
+	}
+	if m, ok := config.ReadMarker(h.deps.ConfigDir, testSession); !ok || m.Owner != "yak" {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	if out := h.out.String(); !strings.Contains(out, "only the session moves") || strings.Contains(out, "Pushed") {
+		t.Fatalf("output:\n%s", out)
+	}
+}
+
+func TestUpFromCheckoutWithoutRemoteNeverCommits(t *testing.T) {
+	h := newHarness(t)
+	h.local.Git("remote", "remove", "origin")
+	h.local.Write("notes.md", "ideas\n")
+	head := h.local.Git("rev-parse", "HEAD")
+	h.writeTranscript(firstLine)
+	if _, err := h.up(PrepareOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if h.local.Git("rev-parse", "HEAD") != head {
+		t.Fatal("a commit was made")
+	}
+	if len(h.requests("/repos/resolve")) != 0 {
+		t.Fatal("asked Yak to resolve a checkout without remotes")
+	}
+}

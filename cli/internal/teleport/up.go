@@ -48,6 +48,14 @@ type upRepo struct {
 	localBranch string
 }
 
+// workspaceSlug is Yak's repository without git: it holds the files of a thread that has no repository yet.
+const workspaceSlug = "workspace"
+
+// hasNoBranch is true for a repo that is neither committed nor pushed: a context repo, or the workspace.
+func (r *upRepo) hasNoBranch() bool {
+	return r.role == "context" || r.slug == workspaceSlug
+}
+
 const maxPolls = 900
 
 // Up moves the session and its branch to Yak. The default branch never moves: changes on it are snapshotted as a
@@ -56,10 +64,19 @@ const maxPolls = 900
 func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	primaryRepo := gitx.Repo{Dir: in.Cwd}
 	top, err := primaryRepo.Toplevel()
-	if err != nil {
-		return UpResult{}, userErrorf(err, "This folder is not a git checkout, so there is nothing to teleport.")
+	var remotes []string
+	if err == nil {
+		primaryRepo.Dir = top
+		if remotes, err = primaryRepo.Remotes(); err != nil {
+			return UpResult{}, err
+		}
 	}
-	primaryRepo.Dir = top
+	// A folder outside git, or a checkout without a remote yet, has nothing to push: only its session moves, into
+	// Yak's workspace.
+	inWorkspace := len(remotes) == 0
+	if inWorkspace {
+		top = in.Cwd
+	}
 
 	sid, transcript, err := pickSession(d, in)
 	if err != nil {
@@ -68,14 +85,20 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	projectDir := filepath.Dir(transcript)
 	titleHint := firstPrompt(transcript)
 
-	item, onYak, err := resolveCheckout(ctx, d, primaryRepo)
-	if err != nil {
-		return UpResult{}, err
+	var repos []*upRepo
+	if inWorkspace {
+		d.say("This folder is not a checkout of a GitHub repo, so only the session moves. Its files stay on this computer.")
+		repos = []*upRepo{{repo: primaryRepo, dir: top, slug: workspaceSlug, role: "primary"}}
+	} else {
+		item, onYak, err := resolveCheckout(ctx, d, primaryRepo)
+		if err != nil {
+			return UpResult{}, err
+		}
+		if !onYak {
+			return UpResult{}, userErrorf(nil, "This repo is not on Yak, so the session cannot move. Add it to Yak first.")
+		}
+		repos = []*upRepo{{repo: primaryRepo, dir: top, slug: *item.Repo, role: "primary", remote: item.Remote}}
 	}
-	if !onYak {
-		return UpResult{}, userErrorf(nil, "This repo is not on Yak, so the session cannot move. Add it to Yak first.")
-	}
-	repos := []*upRepo{{repo: primaryRepo, dir: top, slug: *item.Repo, role: "primary", remote: item.Remote}}
 
 	var missing []string
 	var extras []*upRepo
@@ -130,7 +153,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	}
 
 	for _, r := range repos {
-		if r.role == "context" {
+		if r.hasNoBranch() {
 			continue
 		}
 		opts := in.Options
@@ -162,7 +185,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	}
 	for _, r := range repos {
 		entry := api.BeginRepo{Repo: r.slug, Role: r.role, LocalPath: r.dir}
-		if r.role != "context" {
+		if !r.hasNoBranch() {
 			branch, head := r.prepared.Branch, r.prepared.Head
 			entry.Branch, entry.HeadSHA, entry.OnDefaultBranch = &branch, &head, r.prepared.OnDefaultBranch
 		}
@@ -186,7 +209,7 @@ func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 		if local == nil {
 			continue
 		}
-		if local.role == "context" {
+		if local.hasNoBranch() {
 			completeRepos = append(completeRepos, api.CompleteUpRepo{Repo: planned.Repo})
 			continue
 		}
@@ -599,6 +622,8 @@ func reportUpRepos(d Deps, repos []*upRepo, sandboxRepos []api.SandboxRepo, miss
 			switch {
 			case failure != nil:
 				d.say("! %s could not be set up on Yak: %s", r.slug, failure.Reason)
+			case r.slug == workspaceSlug:
+				d.say("%s: session only, no repo", r.slug)
 			case r.role == "context":
 				d.say("%s: context, not changed", r.slug)
 			default:
