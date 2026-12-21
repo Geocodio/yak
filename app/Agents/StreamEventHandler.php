@@ -161,7 +161,9 @@ class StreamEventHandler
         }
 
         if (($event['event'] ?? null) === 'auto_mode_unavailable') {
-            TaskLogger::warning($this->task, 'Auto mode is off for this session: ' . self::autoModeOffCause($event) . '.');
+            TaskLogger::warning($this->task, ($event['blocked'] ?? false) === true
+                ? 'The turn did not run: ' . self::autoModeOffCause($event) . '.'
+                : 'Auto mode is off for this session: ' . self::autoModeOffCause($event) . '.');
         }
 
         if (($event['event'] ?? null) === 'swept' && is_array($event['commands'] ?? null)) {
@@ -178,10 +180,29 @@ class StreamEventHandler
     public static function autoModeOffCause(array $event): string
     {
         if (($event['reason'] ?? null) === 'repository_settings') {
-            return 'the repository settings turn it off' . (is_string($event['file'] ?? null) ? ' (' . basename($event['file']) . ')' : '');
+            $setting = self::autoModeOffSetting($event);
+
+            return 'the repository settings turn it off' . ($setting !== null ? " ({$setting})" : '');
         }
 
         return 'the session runs in ' . (is_string($event['permissionMode'] ?? null) ? $event['permissionMode'] : 'another') . ' mode';
+    }
+
+    /**
+     * The repository setting that turns auto mode off, as `.claude/<file>: <setting>`, from an `auto_mode_unavailable`
+     * runner line; null when the line names none.
+     *
+     * @param  array<string, mixed>  $event
+     */
+    public static function autoModeOffSetting(array $event): ?string
+    {
+        if (! is_string($event['file'] ?? null)) {
+            return null;
+        }
+
+        $file = '.claude/' . basename($event['file']);
+
+        return is_string($event['setting'] ?? null) && $event['setting'] !== '' ? "{$file}: {$event['setting']}" : $file;
     }
 
     /**

@@ -585,11 +585,11 @@ test('logs the commands the runner swept after the final answer', function () {
 
 test('logs a session that runs without auto mode', function () {
     $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']);
-    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json']);
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'disableAutoMode', 'blocked' => true]);
 
     expect(TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->pluck('message')->all())->toBe([
         'Auto mode is off for this session: the session runs in default mode.',
-        'Auto mode is off for this session: the repository settings turn it off (settings.json).',
+        'The turn did not run: the repository settings turn it off (.claude/settings.json: disableAutoMode).',
     ]);
 });
 

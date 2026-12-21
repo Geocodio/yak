@@ -221,7 +221,8 @@ export type ThreadEventDataMap = {
     /** A person took an allowance back; the page reloads the list. */
     'allowances.removed': { id: string };
     /** The session runs without auto mode, and why; its steps stay held. */
-    'auto_mode.off': { cause: string };
+    /** `blocked`: the repository setting stopped the turn before it reached the model. Older events carry only the cause. */
+    'auto_mode.off': { cause: string; setting?: string | null; blocked?: boolean };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;

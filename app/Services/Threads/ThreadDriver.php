@@ -358,6 +358,21 @@ class ThreadDriver
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
         $this->applyQuestionLine($thread, $run, $line);
 
+        // A runner whose repository settings turn auto mode off starts no session: the turn ends without reaching the model.
+        if ($run !== null && BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true && $run->getAttribute('finished_at') === null) {
+            if ($run->task !== null) {
+                ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
+            }
+
+            if ($this->finishTurn($thread, $run, TurnState::Failed, $events)) {
+                app(ThreadTurns::class)->cancelMessages($run);
+            }
+
+            $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
+
+            return;
+        }
+
         if ($run !== null && $run->task !== null) {
             ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
         }
@@ -397,9 +412,9 @@ class ThreadDriver
         } elseif ($event === 'held') {
             app(StepHolds::class)->open($thread, $run, $line);
         } elseif ($event === 'auto_mode_unavailable') {
-            // Shown in the thread: its steps stay held, and nothing classifies them.
-            $cause = StreamEventHandler::autoModeOffCause($line);
-            DB::afterCommit(fn () => rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', ['cause' => $cause])));
+            // Shown in the thread: its steps stay held and nothing classifies them, or the turn did not run at all.
+            $payload = ['cause' => StreamEventHandler::autoModeOffCause($line), 'setting' => StreamEventHandler::autoModeOffSetting($line), 'blocked' => ($line['blocked'] ?? false) === true];
+            DB::afterCommit(fn () => rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', $payload)));
         }
     }
 

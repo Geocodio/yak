@@ -312,3 +312,20 @@ test('a session without auto mode shows one line that says so', async ({ yak, pa
     await expect(page.getByTestId('auto-mode-off')).toContainText('Auto mode is off for this session');
     await expect(page.getByTestId('auto-mode-off')).toContainText('· the session runs in default mode');
 });
+
+test('a turn the repository settings stopped shows one line naming the setting', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: disableAutoMode', blocked: true });
+
+    await expect(page.getByTestId('auto-mode-blocked')).toContainText('Turn not run: repository settings turn auto mode off');
+    await expect(page.getByTestId('auto-mode-blocked')).toContainText('.claude/settings.json: disableAutoMode');
+});
+
+test('a step whose answerers are still being read says so and offers no answers', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { canAnswer: false, isCheckingAccess: true, answerers: [] }));
+
+    await expect(page.getByTestId('held-step-checking-access')).toHaveText('Checking access');
+    await expect(page.getByTestId('held-step-answers')).toHaveCount(0);
+});

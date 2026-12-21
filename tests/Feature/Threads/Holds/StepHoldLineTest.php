@@ -2,6 +2,7 @@
 
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
+use App\Enums\TurnState;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\StepHold;
@@ -79,7 +80,20 @@ it('shows a session without auto mode in the thread', function () {
 
     app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']));
 
-    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe(['cause' => 'the session runs in default mode']);
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe(['cause' => 'the session runs in default mode', 'setting' => null, 'blocked' => false]);
+});
+
+it('ends the turn without running it when the repository settings turn auto mode off, and names the setting', function () {
+    [$thread, $run] = runningTurnFor();
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'permissions.disableAutoMode', 'blocked' => true]));
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe([
+            'cause' => 'the repository settings turn it off (.claude/settings.json: permissions.disableAutoMode)',
+            'setting' => '.claude/settings.json: permissions.disableAutoMode',
+            'blocked' => true,
+        ]);
 });
 
 it('stores a repeated tool use once', function () {
