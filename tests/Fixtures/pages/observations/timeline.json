@@ -251,7 +251,7 @@
                     "taskId": null,
                     "title": "The preview of feature/footer-links failed",
                     "reason": "daily-limit-reached",
-                    "why": "Yak investigates at most 3 failed previews per repository each day.",
+                    "why": "Yak investigates a limited number of failed previews per repository each day, as the preview repair automation sets.",
                     "checks": [
                         {
                             "label": "Not a repair branch",
@@ -336,7 +336,7 @@
                     "taskId": null,
                     "title": "The preview of feature/new-header failed",
                     "reason": "daily-limit-reached",
-                    "why": "Yak investigates at most 3 failed previews per repository each day.",
+                    "why": "Yak investigates a limited number of failed previews per repository each day, as the preview repair automation sets.",
                     "checks": [
                         {
                             "label": "Not a repair branch",
