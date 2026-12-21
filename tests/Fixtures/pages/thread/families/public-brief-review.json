@@ -389,8 +389,10 @@
             "activeConnections": [],
             "hasHiddenConnections": false,
             "connectionsOff": {
-                "text": "Started by Yak"
-            }
+                "text": "Started by Yak",
+                "isSentryOn": false
+            },
+            "connectionsSwitch": null
         },
         "isLegacy": false,
         "legacyAnswers": [],
@@ -727,7 +729,7 @@
         "openLog": null
     },
     "url": "/threads/pbr00001",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "f60407f3a0225a481247e1418b8e29c4",
     "sharedProps": [
         "errors",
         "userActionRuns",

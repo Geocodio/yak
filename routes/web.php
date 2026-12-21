@@ -136,6 +136,7 @@ use App\Http\Controllers\Threads\ThreadCiRerunController;
 use App\Http\Controllers\Threads\ThreadCloseController;
 use App\Http\Controllers\Threads\ThreadCommentController;
 use App\Http\Controllers\Threads\ThreadConnectionRequestController;
+use App\Http\Controllers\Threads\ThreadConnectionSwitchController;
 use App\Http\Controllers\Threads\ThreadController;
 use App\Http\Controllers\Threads\ThreadCoOwnerController;
 use App\Http\Controllers\Threads\ThreadDecisionController;
@@ -482,6 +483,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/notes/send', [ThreadNoteController::class, 'send'])->name('threads.notes.send');
         Route::post('threads/{thread}/notes/{noteId}/restore', [ThreadNoteController::class, 'restore'])->whereNumber('noteId')->name('threads.notes.restore');
         Route::post('threads/{thread}/step-limit', ThreadStepLimitController::class)->name('threads.step-limit.store');
+        Route::post('threads/{thread}/connections', [ThreadConnectionSwitchController::class, 'store'])->name('threads.connections.store');
+        Route::delete('threads/{thread}/connections', [ThreadConnectionSwitchController::class, 'destroy'])->name('threads.connections.destroy');
         Route::post('threads/{thread}/agents/stop', [ThreadAgentController::class, 'stopAll'])->name('threads.agents.stop-all');
         Route::scopeBindings()->group(function (): void {
             Route::post('threads/{thread}/connection-requests/{connectionRequest}', [ThreadConnectionRequestController::class, 'decide'])->name('threads.connection-requests.decide');

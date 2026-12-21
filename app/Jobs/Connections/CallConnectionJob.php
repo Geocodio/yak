@@ -67,7 +67,7 @@ class CallConnectionJob implements ShouldQueue
                 return;
             }
 
-            if (app(PublicRepoConnectionGate::class)->offReason($thread->refresh(), mayAskGitHub: true) !== null) {
+            if (app(PublicRepoConnectionGate::class)->offReason($thread->refresh(), mayAskGitHub: true, connection: $connection) !== null) {
                 $answers->answer($thread, $this->callId, new YakToolResult(true, 'This thread works in a public repo, so connection_call is off. Ask the person for what you need with request_details.'));
 
                 return;

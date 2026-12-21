@@ -29,7 +29,7 @@ test.describe('a thread in a public repo', () => {
         });
 
         await expect(page.getByTestId('thread-composer')).toBeVisible();
-        await expect(page.getByTestId('connections-off-line')).toHaveCount(0);
+        await expect(page.getByTestId('connections-line')).toHaveCount(0);
         await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
         const overview = page.getByTestId('public-repo-tooltip');
         await expect(overview.getByTestId('public-limits-connections')).toHaveText('Acme Errors, Acme Tracker');
@@ -45,14 +45,62 @@ test.describe('a thread in a public repo', () => {
         await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Active now');
     });
 
-    test('while connections are off, one line above the message box says why, and the limits say it too', async ({ yak, page }) => {
+    test('while only Sentry is on, one line above the message box says why, and the limits say it too', async ({ yak, page }) => {
         await yak.open('thread/public/connections-off');
 
-        const line = page.getByTestId('thread-composer').getByTestId('connections-off-line');
-        await expect(line).toHaveText(/^Connections off this turn\s*Started by a Sentry alert$/);
-        await expect(line.getByTestId('connections-off-reason')).toHaveAttribute('title', 'Started by a Sentry alert');
+        const line = page.getByTestId('thread-composer').getByTestId('connections-line');
+        await expect(line).toHaveText(/^Only Sentry is on\s*Started by a Sentry alert$/);
+        await expect(line.getByTestId('connections-reason')).toHaveAttribute('title', 'Started by a Sentry alert');
         await page.getByTestId('thread-header-meta').getByTestId('public-repo-badge').hover();
-        await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Off this turn: Started by a Sentry alert');
+        await expect(page.getByTestId('public-repo-tooltip').getByTestId('public-limits-connections')).toHaveText('Off this turn, except Sentry: Started by a Sentry alert');
+    });
+
+    test('a person turns all connections on after a warning, and off again with one press', async ({ yak, page }) => {
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsSwitch!.canPress = true;
+        });
+        const line = page.getByTestId('connections-line');
+        yak.answer('POST', '/threads/thread01/connections', () => {
+            yak.props.publicRepoLimits = { ...yak.props.publicRepoLimits, connectionsOff: null, connectionsSwitch: { turnedOnBy: 'Jane', isFromNextTurn: false, canPress: true } };
+        });
+        yak.answer('DELETE', '/threads/thread01/connections', () => {
+            yak.props.publicRepoLimits.connectionsOff = { text: 'Started by Slack', isSentryOn: false };
+            yak.props.publicRepoLimits.connectionsSwitch.turnedOnBy = null;
+        });
+
+        await line.getByRole('button', { name: 'Turn on all' }).click();
+        await expect(page.getByRole('alertdialog')).toContainText('Yak can use Sentry when a person with write access sends a message.');
+        expect(yak.sentTo('POST', '/threads/thread01/connections')).toHaveLength(0);
+        await page.getByTestId('connections-turn-on').click();
+
+        await expect(line).toHaveText(/^Connections on\s*Turned on by Jane\s*Turn off$/);
+        await line.getByRole('button', { name: 'Turn off' }).click();
+        await expect(line).toHaveText(/^Connections off\s*Started by Slack\s*Turn on$/);
+    });
+
+    test('says that connections wait for the next turn after they were turned on', async ({ yak, page }) => {
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsSwitch = { turnedOnBy: 'Jane', isFromNextTurn: true, canPress: false };
+        });
+
+        await expect(page.getByTestId('connections-line')).toHaveText(/^Connections on from the next turn\s*Turned on by Jane$/);
+        await expect(page.getByTestId('connections-switch')).toHaveCount(0);
+    });
+
+    test('only the top row above the message box has round corners', async ({ yak, page }) => {
+        const radius = (testId: string) => page.getByTestId(testId).evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
+        await yak.open('thread/public/connections-off');
+
+        await expect(page.getByTestId('thread-working-bar')).toBeVisible();
+        expect(await radius('connections-line')).not.toBe('0px');
+        expect(await radius('thread-working-bar')).toBe('0px');
+
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsOff = null;
+        });
+        await expect(page.getByTestId('thread-working-bar')).toBeVisible();
+        await expect(page.getByTestId('connections-line')).toHaveCount(0);
+        expect(await radius('thread-working-bar')).not.toBe('0px');
     });
 
     test('Add details puts the cursor in the message box and keeps what was typed', async ({ yak, page }) => {
@@ -221,10 +269,11 @@ test.describe('a thread in a public repo on a phone', () => {
     test('a long reason for connections being off ends in an ellipsis and keeps its whole text', async ({ yak, page }) => {
         const reason = "Sam's Linear is shared and not scoped to this repo";
         await yak.open('thread/public/connections-off', (props) => {
-            props.publicRepoLimits!.connectionsOff = { text: reason };
+            props.publicRepoLimits!.connectionsOff = { text: reason, isSentryOn: false };
+            props.publicRepoLimits!.connectionsSwitch = null;
         });
 
-        const text = page.getByTestId('connections-off-reason');
+        const text = page.getByTestId('connections-reason');
         await expect(text).toHaveAttribute('title', reason);
         expect(await text.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
