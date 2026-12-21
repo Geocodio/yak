@@ -107,7 +107,7 @@ class ConnectionReadyTurn
     }
 
     /**
-     * The turn that asked for the card of this text, or null when the thread has no such card or nobody knows the turn.
+     * The turn of this thread that asked for the card of this text, or null when there is no such card or turn.
      */
     public static function askedByRunId(ThreadTurnMessage $message, Thread $thread): ?int
     {
@@ -116,7 +116,7 @@ class ConnectionReadyTurn
             ? ThreadGitHubLinkRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::GITHUB_LINK_SEND_KEY))
             : ThreadConnectionRequest::query()->where('thread_id', $thread->id)->find(Str::after($key, self::SEND_KEY));
 
-        return $card?->task_run_id;
+        return $card?->task_run_id === null ? null : $thread->runs()->whereKey($card->task_run_id)->value('id');
     }
 
     /**

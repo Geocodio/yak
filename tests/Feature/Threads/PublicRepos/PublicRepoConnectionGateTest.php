@@ -456,3 +456,10 @@ it('hands a connection call to the job when only the cached access went stale, a
     expect($call()->content)->toContain('connection_call is off');
     Queue::assertPushed(CallConnectionJob::class, 1);
 });
+
+it('does not count a turn of another thread that is stored on a card', function (): void {
+    $thread = publicGateThread();
+    publicGateCardTurn($thread, publicGateThread()->runs()->max('id'));
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+});

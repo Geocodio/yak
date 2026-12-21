@@ -49,7 +49,7 @@ A thread that works in a public repo keeps its connections for a turn when all t
 - only people with write access to the repo take part
 - the turn comes from a person's message, not from an alert or an automation
 
-A turn that goes on after a connection card or a **Connect GitHub** card counts like the turn that asked for the card.
+A turn that goes on after a connection card or a **Connect GitHub** card counts like the turn that asked for the card. When another thread asked for it, the turn runs without connections.
 
 Shared connections count too. When one of these does not hold, the turn runs without connections and the thread shows "Connections off this turn" with the reason. That turn makes no new connection calls. The thread keeps one Claude session, so results an earlier person turn read through a connection stay in it and can shape what the turn writes. Sentry reaches a public-repo thread only when it is set up as a connection in Settings. See [Public repos](public-repos.md).
 

@@ -6,6 +6,7 @@ use App\Enums\ConnectionAccess as Access;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\Connection;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
@@ -67,10 +68,13 @@ class ConnectionSensitivity
                 return 'A person chose that ' . $connection->name . ' is not read in this thread. Do not read it here.';
             }
 
+            // The turn on the card says whose work goes on in this thread, so a turn of another thread never counts.
+            $isOwnTurn = $taskRunId !== null && TaskRun::query()->whereKey($taskRunId)->where('thread_id', $root->id)->exists();
+
             if ($request?->state !== 'open') {
-                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open', 'task_run_id' => $taskRunId]);
+                ThreadConnectionRequest::query()->create(['thread_id' => $root->id, 'connection_id' => $connection->id, 'user_id' => $person?->id, 'kind' => 'sensitive', 'state' => 'open', 'task_run_id' => $isOwnTurn ? $taskRunId : null]);
                 ThreadPageRevision::bump($root->id);
-            } else {
+            } elseif ($isOwnTurn || $taskRunId === null) {
                 $request->forceFill(['task_run_id' => $taskRunId])->save();
             }
 
