@@ -71,6 +71,9 @@ class WebhookController extends Controller
     /** Events whose payload describes a state that a newer event can have replaced. */
     private const array EVENTS_THAT_AGE = ['pull_request', 'pull_request_review', 'push', 'delete'];
 
+    /** Longer than GitHub's list of workflow runs lags behind its events. */
+    private const int SECOND_LOOK_SECONDS = 60;
+
     public function __invoke(Request $request, AppService $github): JsonResponse
     {
         $this->verifyWebhookSignature(
@@ -476,7 +479,7 @@ class WebhookController extends Controller
     /**
      * @param  list<mixed>  $arguments
      */
-    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false, bool $isIdempotent = false): void
+    private function dispatchJob(Request $request, string $method, array $arguments = [], ?string $lockKey = null, bool $withTelemetry = false, bool $isIdempotent = false, ?int $delaySeconds = null): void
     {
         $event = (string) $request->header('X-GitHub-Event', '');
         $action = (string) $request->input('action', '');
@@ -493,7 +496,7 @@ class WebhookController extends Controller
                 'properties' => ['repo' => (string) $request->input('repository.full_name', '')],
             ] : null,
             $isIdempotent,
-        );
+        )->delay($delaySeconds);
     }
 
     private function pullRequestLockKey(Request $request, string $numberKey = 'pull_request.number'): string
@@ -656,11 +659,20 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'not a yak branch']);
         }
 
-        return $this->queue($request, 'continueCheckSuite', [], 'github-check-suite:' . $request->input('repository.full_name', '') . ':' . $branch);
+        return $this->queue($request, 'continueCheckSuite', [], $this->checkSuiteLockKey($request));
     }
 
-    /** The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs. */
-    public function continueCheckSuite(Request $request): JsonResponse
+    private function checkSuiteLockKey(Request $request): string
+    {
+        return 'github-check-suite:' . $request->input('repository.full_name', '') . ':' . $request->input('check_suite.head_branch', '');
+    }
+
+    /**
+     * The part of a completed check suite that asks GitHub for the branch head, the failed output and the re-runs.
+     *
+     * @param  bool  $isSecondLook  a pass that was held before and is looked at once more
+     */
+    public function continueCheckSuite(Request $request, bool $isSecondLook = false): JsonResponse
     {
         $github = app(AppService::class);
 
@@ -694,11 +706,16 @@ class WebhookController extends Controller
                     $routed->row->reopenChecks();
                 }
 
+                // GitHub's list lags behind its events, so two workflows that end together can each hold the other's pass.
+                if (! $isSecondLook) {
+                    $this->dispatchJob($request, 'continueCheckSuite', [true], $this->checkSuiteLockKey($request), delaySeconds: self::SECOND_LOOK_SECONDS);
+                }
+
                 return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
             }
 
-            // A workflow that skipped its work says nothing against the failure of another one.
-            if ($others === 'failed' && $request->input('check_suite.conclusion') !== 'success') {
+            // A workflow that skipped its work says nothing against the failure of another one, and neither does an old pass.
+            if ($others === 'failed' && ($isSecondLook || $request->input('check_suite.conclusion') !== 'success')) {
                 return response()->json(['ok' => true, 'skipped' => 'another workflow of the commit failed']);
             }
         }

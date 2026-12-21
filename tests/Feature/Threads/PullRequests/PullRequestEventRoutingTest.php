@@ -156,6 +156,44 @@ it('waits for the other workflows of a commit before it counts as passed', funct
     expect($this->api->refresh()->ci_status)->toBe('passing');
 })->with([['running', 'running'], ['passing', 'running'], ['failing', 'failing']]);
 
+/** Runs the webhook jobs in the queue, and gives the ones that they queued. @param list<ProcessWebhookJob> $jobs */
+function runWebhookJobs(array $jobs): array
+{
+    Queue::fake();
+    array_walk($jobs, fn (ProcessWebhookJob $job) => $job->handle());
+
+    return Queue::pushed(ProcessWebhookJob::class)->all();
+}
+
+it('looks again at the passes of two workflows that ended together', function (string $conclusion, bool $passes) {
+    $this->api->update(['last_pushed_sha' => 'abc']);
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'in_progress'], ['check_suite_id' => 72, 'status' => 'in_progress']]);
+    Queue::fake();
+    foreach ([71, 72] as $suite) {
+        $payload = checkSuite('acme/api', 'success');
+        $payload['check_suite']['id'] = $suite;
+        sendGitHub('check_suite', $payload)->assertOk();
+    }
+
+    $secondLooks = runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all());
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+    expect($secondLooks)->toHaveCount(2)->and($secondLooks[0]->delay)->toBe(60);
+
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed', 'conclusion' => 'success'], ['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => $conclusion]]);
+
+    expect(runWebhookJobs([$secondLooks[0]]))->toBe([]);
+    Queue::assertPushed(ProcessCIResultJob::class, $passes ? 1 : 0);
+})->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false]]);
+
+it('looks only once more at a held pass, because the workflow that still runs reports itself', function () {
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
+    Queue::fake();
+    sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
+
+    expect(runWebhookJobs(runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all())))->toBe([]);
+});
+
 it('does not take checks that run again for a new commit', function (?int $startedMinutesAgo) {
     $this->task->update(['status' => TaskStatus::Success]);
     $this->api->forceFill(['last_pushed_sha' => 'abc', 'last_commit_sha' => 'abc', 'ci_status' => 'passing'])->save();
