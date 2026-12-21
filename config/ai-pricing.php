@@ -27,7 +27,7 @@ return [
                 'input' => 2.00,
                 'output' => 10.00,
                 'cache_write' => 2.50,
-                'cache_read' => 0.20,
+                'cache_read' => 0.10,
             ],
             'claude-sonnet-5-5' => [
                 'input' => 2.00,
