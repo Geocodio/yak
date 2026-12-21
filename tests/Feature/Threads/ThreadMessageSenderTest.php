@@ -426,3 +426,37 @@ it('neither parks a turn nor refuses a message for a step a deny rule blocked', 
     expect($result->status)->toBe('sent')
         ->and(StepHold::query()->sole()->answer?->value)->toBe('skipped');
 });
+
+it('runs a writer\'s typed reply on an idle thread before a request someone else queued', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$thread, $task] = threadWithTask();
+    $repository = Repository::factory()->create();
+    $dana = User::factory()->create(['github_id' => 801, 'name' => 'Dana Scully']);
+    $thread->forceFill(['repo' => $repository->slug, 'owner_user_id' => $dana->id])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), 'write');
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $reader = User::factory()->create(['github_id' => 803]);
+    $waiting = app(ThreadTurns::class)->steer($thread, 'Also bump the version', $reader, null, source: 'thread', isQueueOnly: true);
+
+    $result = app(ThreadMessageSender::class)->send($thread->refresh(), $dana, senderInput('Yes, go ahead', MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent')
+        ->and(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toContain('Yes, go ahead')
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($waiting->id)->exists())->toBeTrue()
+        ->and(StepHold::query()->sole()->reply_sent_at)->not->toBeNull();
+});
+
+it('keeps a reply that had to wait first in the queue and the step gated until it runs', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    $reader = User::factory()->create(['github_id' => 803]);
+    app(ThreadTurns::class)->steer($thread, 'Also bump the version', $reader, null, source: 'thread', isQueueOnly: true);
+    $reply = app(ThreadTurns::class)->steer($thread, 'Yes, go ahead', $requester, null, source: 'thread', isQueueOnly: true, intent: 'held_step');
+    StepHold::query()->update(['answer' => 'replied', 'answered_at' => now()->subHour(), 'answered_by_user_id' => $requester->id]);
+
+    expect(PendingSteeringMessage::nextRequestFor($thread)->id)->toBe($reply->id)
+        ->and(StepHold::isOpenOrBeingRepliedIn($thread->id))->toBeTrue();
+
+    $reply->delete();
+    expect(StepHold::isOpenOrBeingRepliedIn($thread->id))->toBeFalse();
+});

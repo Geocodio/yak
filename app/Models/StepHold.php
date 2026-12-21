@@ -82,13 +82,34 @@ class StepHold extends Model
      */
     public static function isOpenOrBeingRepliedIn(?int $threadId): bool
     {
-        return $threadId !== null && self::query()
+        if ($threadId === null) {
+            return false;
+        }
+
+        $isWaiting = self::query()
             ->where('thread_id', $threadId)
             ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($replying) => $replying
                 ->where('answer', StepHoldAnswer::Replied->value)
                 ->whereNull('reply_sent_at')
                 ->where('answered_at', '>', now()->subMinutes(5))))
             ->exists();
+
+        if ($isWaiting || ! self::query()->where('thread_id', $threadId)->where('answer', StepHoldAnswer::Replied->value)->whereNull('reply_sent_at')->exists()) {
+            return $isWaiting;
+        }
+
+        // A reply that waits in the queue keeps the steps gated for as long as it waits.
+        $thread = Thread::query()->find($threadId);
+
+        return $thread !== null && PendingSteeringMessage::queuedRequestsFor($thread)->whereIn('intent', ['held_step', 'allowed_list'])->exists();
+    }
+
+    /**
+     * Records that the typed replies of a thread's held steps reached Claude.
+     */
+    public static function markRepliesSent(int $threadId): void
+    {
+        self::query()->where('thread_id', $threadId)->where('answer', StepHoldAnswer::Replied->value)->whereNull('reply_sent_at')->update(['reply_sent_at' => now()]);
     }
 
     /**

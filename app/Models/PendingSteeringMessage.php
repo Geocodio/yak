@@ -402,7 +402,8 @@ class PendingSteeringMessage extends Model
      */
     public static function nextRequestFor(Thread $thread): ?self
     {
-        return self::queuedRequestsFor($thread)->first();
+        // An answer to a held step that had to wait goes before every other request.
+        return self::queuedRequestsFor($thread)->whereIn('intent', ['held_step', 'allowed_list'])->first() ?? self::queuedRequestsFor($thread)->first();
     }
 
     /**
@@ -495,7 +496,7 @@ class PendingSteeringMessage extends Model
     {
         $messages = self::yakNotesFor($task);
 
-        if ($withNote !== null && ! $task->answer_only && ($withNote->isHoldAnswer() || ! StepHold::isOpenIn($task->thread_id))) {
+        if ($withNote !== null && ! $task->answer_only && ($withNote->isHoldAnswer() || ! StepHold::isOpenOrBeingRepliedIn($task->thread_id))) {
             $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
 
             if ($note !== null) {

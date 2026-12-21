@@ -41,7 +41,7 @@ class SteeringDelivery
             }
 
             // While a step is held, only its answer reaches the agent; every other message stays queued until it is answered.
-            if (! $message->isHoldAnswer() && StepHold::isOpenIn($locked->id)) {
+            if (! $message->isHoldAnswer() && StepHold::isOpenOrBeingRepliedIn($locked->id)) {
                 return false;
             }
 
@@ -75,6 +75,10 @@ class SteeringDelivery
             app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
             $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
+
+            if ($message->isHoldAnswer()) {
+                StepHold::markRepliesSent($locked->id);
+            }
 
             ThreadTurnMessage::query()->create([
                 'task_run_id' => $run->id,

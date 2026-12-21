@@ -96,7 +96,8 @@ class ThreadMessageSender
             throw $failure;
         }
 
-        if ($repliedIds !== []) {
+        // A reply that only waits in the queue is not sent yet: the steps stay gated against everyone else until it runs.
+        if ($repliedIds !== [] && $result->status === 'sent') {
             StepHold::query()->whereIn('id', $repliedIds)->update([
                 'reply_sent_at' => now(),
                 'reply_message_id' => $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'),
@@ -302,10 +303,12 @@ class ThreadMessageSender
                         answeredQuestions: $input->answeredQuestions,
                         noteSet: $input->noteSet,
                         queuesAdvance: true,
+                        isHoldAnswer: $input->isHoldAnswer,
                     );
                 } catch (ThreadBusy $busy) {
-                    // Another message won the start a moment ago, or a held step waits: this one waits as its own request. A button's message cannot wait.
-                    if ($input->intent !== null) {
+                    // Another message won the start a moment ago, or a held step waits: this one waits as its own request. A button's
+                    // message cannot wait, and neither can an answer to a held step: it opens the steps again and the person sends it again.
+                    if ($input->intent !== null || $input->isHoldAnswer) {
                         throw $busy;
                     }
 
@@ -343,8 +346,9 @@ class ThreadMessageSender
                 $input->effort,
                 noteSet: $input->noteSet,
                 answeredQuestions: $input->answeredQuestions,
+                // A typed answer to a held step is marked as one, so the gates let it through and no other message before it.
+                intent: $input->intent ?? ($input->isHoldAnswer ? 'held_step' : null),
                 // A message sent while the turn is still being prepared is stored with that turn and joins it once it starts.
-                intent: $input->intent,
                 joinsTaskRunId: ! $waitsForOwnTurn && $input->noteSet === null && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true) ? $activeTurn->id : null,
             );
 
