@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemView, keepFixing, nextOpenStep, pressed, tabBadgeOf } from './reviewTab.ts';
+import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemOf, itemView, keepFixing, nextOpenStep, notFixedItems, notFixedReason, pressed, tabBadgeOf } from './reviewTab.ts';
 
-const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, ...extra });
+const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, question: null, tries: [], earlierKeys: [], foundIn: { kind: 'round', round: 1 }, ...extra });
 const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
 const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items }, review: { isPrimary: true, canReviewOnce: false, reviewOnce: null, ...review } });
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
@@ -77,6 +77,36 @@ test('beside a question, the items Yak stopped at have their own button', () => 
     assert.equal(keepFixing(view(status('needs_you', 'you'), items)), null);
     assert.equal(keepFixing(view(status('needs_you', 'you', { stop }), items, { isPrimary: false })), null);
     assert.equal(actionOf(view(status('needs_you', 'you', { stop }), items), NOW).label, 'Answer');
+});
+
+test('a question in a sub-thread is answered there, and a counted question never leaves two buttons to go on', () => {
+    const stop = { reason: 'rounds', count: 2, rounds: 3 };
+    const question = item('ask', 'decide', { question: { text: 'Which name?', threadId: 'thread02' } });
+
+    assert.deepEqual(actionOf(view(status('needs_you', 'you', { stop }), [question]), NOW), { kind: 'thread', label: 'Answer', threadId: 'thread02' });
+    assert.equal(actionOf(view(status('needs_you', 'you', { stop, counts: { questions: 1 } }), [item('a', 'open')]), NOW), null);
+});
+
+test('an item that is not fixed says what happened to it', () => {
+    const tried = (outcome, extra = {}) => ({ round: 1, outcome, what: null, sha: null, commitUrl: null, review: null, ...extra });
+    const reason = (tries, foundIn = { kind: 'round', round: 1 }) => notFixedReason({ tries, foundIn });
+
+    assert.equal(reason([]), 'Not tried yet.');
+    assert.equal(reason([], { kind: 'round', round: 3 }), 'New in round 3. Not tried yet.');
+    assert.equal(reason([], { kind: 'deep', round: 1 }), 'Found by the deep review. Not tried yet.');
+    assert.equal(reason([tried('fixed'), tried('fixed', { review: 'It also changes the stored name.' })]), 'Fixed twice. It also changes the stored name.');
+    assert.equal(reason([tried('fixed')]), 'Fixed once. The review found it again.');
+    assert.equal(reason([tried('failed', { what: 'The import test failed.' })]), 'The import test failed.');
+    assert.equal(reason([tried('not_pushed')]), 'The fix is not on GitHub.');
+});
+
+test('only a stop has items that are not fixed, and an earlier key finds the item', () => {
+    const items = [item('a', 'open', { earlierKeys: ['old'] }), item('b', 'held'), item('c', 'fixed'), item('d', 'open', { request: { kind: 'fix' } })];
+
+    assert.deepEqual(notFixedItems(view(status('needs_you', 'you', { stop: { reason: 'rounds', count: 2, rounds: 3 } }), items)).map(({ key }) => key), ['a', 'b']);
+    assert.deepEqual(notFixedItems(view(status('fixing', 'work'), items)), []);
+    assert.equal(itemOf(items, 'old').key, 'a');
+    assert.equal(itemOf(items, 'gone'), undefined);
 });
 
 test('a finished review offers what clears the first blocker', () => {

@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { useNow } from '@/components/threads/board/useNow';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { clockTime } from '@/components/threads/reviews/reviewWords';
+import { show } from '@/routes/threads';
 import { once as reviewOnceRoute } from '@/routes/threads/reviews';
 import { chipText, reviewStatusText, type ReviewStatus, type ReviewStatusKey } from '@/threads/reviewStatus';
+import { dockHashFor } from '@/threads/dock/dockState';
 import { AssignReviewer } from './AssignReviewer';
 import { useReviewCodeActions } from './reviewFocus';
 import { actionOf, keepFixing, type ReviewView } from './reviewTab';
@@ -49,6 +51,11 @@ export function ReviewStatusChip({ status, testId, className }: { status: Review
             {status.tone === 'work' && status.hasOpenQuestion && <span role="img" aria-label="A question is open" className="size-2 rounded-pill bg-accent" />}
         </span>
     );
+}
+
+/** Opens the Review tab of another thread. */
+export function visitReviewOf(threadId: string): void {
+    router.visit(`${show.url(threadId)}${dockHashFor('review')}`);
 }
 
 /** Beside an open question: lets Yak go on with the items it stopped at. */
@@ -100,6 +107,8 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
             return <Button {...common} onClick={() => window.open(review.pullRequest.url, '_blank', 'noopener')}>Open on GitHub</Button>;
         case 'select':
             return <Button {...common} onClick={() => onSelect(action.select)}>{action.label}</Button>;
+        case 'thread':
+            return <Button {...common} onClick={() => visitReviewOf(action.threadId)}>{action.label}</Button>;
         case 'loop':
             return (
                 <Button

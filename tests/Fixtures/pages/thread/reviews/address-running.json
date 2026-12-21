@@ -710,7 +710,7 @@
                             "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 1
                         },
                         "at": null,
                         "reason": null,
@@ -1204,7 +1204,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:2",
@@ -1238,7 +1241,13 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": {
+                                "text": "What should the export file be called?",
+                                "threadId": null
+                            },
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:3",
@@ -1272,7 +1281,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:5",
@@ -1306,7 +1318,13 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": {
+                                "text": "Does any team export more than a million rows a month?",
+                                "threadId": null
+                            },
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:4",
@@ -1340,7 +1358,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "thread:1",
@@ -1374,7 +1395,10 @@
                             "proof": null,
                             "rating": null,
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "thread:2",
@@ -1408,7 +1432,10 @@
                             "proof": null,
                             "rating": null,
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         }
                     ],
                     "rounds": [
@@ -1462,7 +1489,7 @@
                             "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 1
                         },
                         "at": null,
                         "reason": null,
@@ -1492,7 +1519,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a702bd137c5460875f225e8e430349ff",
+    "version": "f5280eb752be18e3ee3b48a70b1d37de",
     "sharedProps": [
         "errors",
         "userActionRuns",

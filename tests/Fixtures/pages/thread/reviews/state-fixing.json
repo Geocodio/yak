@@ -381,11 +381,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01MAAGK5CQ836CHB6HVQ661PEG",
+                "id": "01MACZTT42DM2M09H90F3ZGY7M",
                 "name": "totals.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MAAGK5CQ836CHB6HVQ661PEG",
+                "url": "/files/01MACZTT42DM2M09H90F3ZGY7M",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -396,11 +396,11 @@
                 "versions": []
             },
             {
-                "id": "01MAAGK5CRTBRY54DC7S3QG8GH",
+                "id": "01MACZTT42DM2M09H90F3ZGY7N",
                 "name": "with.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MAAGK5CRTBRY54DC7S3QG8GH",
+                "url": "/files/01MACZTT42DM2M09H90F3ZGY7N",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -411,11 +411,11 @@
                 "versions": []
             },
             {
-                "id": "01MAAGK5CRTBRY54DC7S3QG8GJ",
+                "id": "01MACZTT433DNV4Q2319HDRQBG",
                 "name": "without.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MAAGK5CRTBRY54DC7S3QG8GJ",
+                "url": "/files/01MACZTT433DNV4Q2319HDRQBG",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -1074,12 +1074,12 @@
                                     "recommended": true,
                                     "attachments": [
                                         {
-                                            "id": "01MAAGK5CRTBRY54DC7S3QG8GH",
+                                            "id": "01MACZTT42DM2M09H90F3ZGY7N",
                                             "name": "with.png",
                                             "alt": "With archived teams",
                                             "kind": "image",
-                                            "url": "/files/01MAAGK5CRTBRY54DC7S3QG8GH",
-                                            "rawUrl": "/files/01MAAGK5CRTBRY54DC7S3QG8GH/raw"
+                                            "url": "/files/01MACZTT42DM2M09H90F3ZGY7N",
+                                            "rawUrl": "/files/01MACZTT42DM2M09H90F3ZGY7N/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1091,12 +1091,12 @@
                                     "recommended": false,
                                     "attachments": [
                                         {
-                                            "id": "01MAAGK5CRTBRY54DC7S3QG8GJ",
+                                            "id": "01MACZTT433DNV4Q2319HDRQBG",
                                             "name": "without.png",
                                             "alt": "Active teams only",
                                             "kind": "image",
-                                            "url": "/files/01MAAGK5CRTBRY54DC7S3QG8GJ",
-                                            "rawUrl": "/files/01MAAGK5CRTBRY54DC7S3QG8GJ/raw"
+                                            "url": "/files/01MACZTT433DNV4Q2319HDRQBG",
+                                            "rawUrl": "/files/01MACZTT433DNV4Q2319HDRQBG/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1104,12 +1104,12 @@
                             ],
                             "context": [
                                 {
-                                    "id": "01MAAGK5CQ836CHB6HVQ661PEG",
+                                    "id": "01MACZTT42DM2M09H90F3ZGY7M",
                                     "name": "totals.png",
                                     "alt": "Where the totals differ",
                                     "kind": "image",
-                                    "url": "/files/01MAAGK5CQ836CHB6HVQ661PEG",
-                                    "rawUrl": "/files/01MAAGK5CQ836CHB6HVQ661PEG/raw"
+                                    "url": "/files/01MACZTT42DM2M09H90F3ZGY7M",
+                                    "rawUrl": "/files/01MACZTT42DM2M09H90F3ZGY7M/raw"
                                 }
                             ],
                             "isSent": false,
@@ -1172,7 +1172,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:2",
@@ -1206,7 +1209,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:3",
@@ -1240,7 +1246,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:4",
@@ -1274,7 +1283,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:5",
@@ -1308,7 +1320,13 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": {
+                                "text": "Should the export include archived teams?",
+                                "threadId": null
+                            },
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "thread:1",
@@ -1336,7 +1354,10 @@
                             "proof": null,
                             "rating": null,
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         }
                     ],
                     "rounds": [
@@ -1420,7 +1441,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "f5280eb752be18e3ee3b48a70b1d37de",
     "sharedProps": [
         "errors",
         "userActionRuns",

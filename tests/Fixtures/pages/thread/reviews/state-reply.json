@@ -221,7 +221,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "at-quia",
+            "name": "doloribus-necessitatibus-sit",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -551,10 +551,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 106,
+            "stepCount": 50,
             "attempts": null,
-            "durationSeconds": 736,
-            "costUsd": 0.4133,
+            "durationSeconds": 779,
+            "costUsd": 0.7602,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:15:00+00:00",
@@ -714,7 +714,7 @@
                             "replies": 1,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 2
                         },
                         "at": null,
                         "reason": null,
@@ -752,9 +752,9 @@
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787",
                     "totalFindings": 4,
-                    "mustFix": 0,
+                    "mustFix": 2,
                     "findings": [],
                     "added": 0,
                     "withdrawn": 0,
@@ -770,7 +770,7 @@
                         "repo": "acme/app"
                     },
                     "sha": "a41c9e2000000000000000000000000000000000",
-                    "round": 1,
+                    "round": 2,
                     "confirmed": 0,
                     "isFollowUp": true,
                     "verdict": "Looks good",
@@ -967,7 +967,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:2",
@@ -1001,7 +1013,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:3",
@@ -1035,7 +1059,19 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:4",
@@ -1078,7 +1114,19 @@
                                         "description": "Easier to read, harder to sort"
                                     }
                                 ]
-                            }
+                            },
+                            "question": null,
+                            "tries": [
+                                {
+                                    "round": 1,
+                                    "outcome": "fixed",
+                                    "what": null,
+                                    "sha": "b72d4f1",
+                                    "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000",
+                                    "review": null
+                                }
+                            ],
+                            "earlierKeys": []
                         },
                         {
                             "key": "thread:1",
@@ -1112,7 +1160,10 @@
                             "proof": null,
                             "rating": null,
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         }
                     ],
                     "rounds": [
@@ -1136,7 +1187,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787"
                         },
                         {
                             "key": "r2",
@@ -1190,7 +1241,7 @@
                             "replies": 1,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 2
                         },
                         "at": null,
                         "reason": null,
@@ -1222,7 +1273,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "65054c661b364ccad02011342a633e24",
+    "version": "f5280eb752be18e3ee3b48a70b1d37de",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1479,7 +1530,7 @@
                             "$rows = UsageDay::query()->lazy();"
                         ]
                     },
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1502,7 +1553,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1525,7 +1576,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1548,7 +1599,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-9388787",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

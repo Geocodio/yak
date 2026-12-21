@@ -11,6 +11,7 @@ use App\Http\Resources\ThreadReviewsData;
 use App\Jobs\Threads\UpdateReviewCheckJob;
 use App\Models\ClaudeAccount;
 use App\Models\PrReview;
+use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
@@ -168,6 +169,38 @@ it('says needs_you after three rounds, with the open items as stuck', function (
 
     expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
+});
+
+it('counts a finding that raises an asked one again as waiting for the answer', function (): void {
+    $asked = addressFinding($this->review, 'should_fix', ['resolution_status' => 'still_outstanding']);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+    ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$asked->id}")]]);
+    $second = addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $asked->id]);
+    addressFinding($this->review, 'should_fix', ['repeats_finding_id' => $second->id]);
+    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => null])
+        ->and(($this->status)()['counts'])->toMatchArray(['questions' => 1, 'stuck' => 0]);
+});
+
+it('leaves what a running turn has taken up out of the count, and counts a problem once', function (): void {
+    $first = addressFinding($this->review, 'must_fix', ['resolution_status' => 'still_outstanding']);
+    $again = addressFinding($this->review, 'must_fix', ['repeats_finding_id' => $first->id]);
+    $other = addressFinding($this->review, 'must_fix');
+    ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+
+    expect(($this->status)()['stop']['count'])->toBe(2)
+        ->and(($this->status)()['counts']['stuck'])->toBe(2);
+
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
+    $takeUp = fn (PrReviewFinding $finding) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'fixing']);
+    $takeUp($again);
+
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]]);
+
+    $takeUp($other);
+
+    expect(($this->status)()['key'])->toBe('fixing');
 });
 
 it('says blocked when a person stopped the loop', function (): void {
