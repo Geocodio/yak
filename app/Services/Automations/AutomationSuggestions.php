@@ -289,7 +289,12 @@ class AutomationSuggestions
         $last = AutomationMemoryVersion::query()->where('automation_id', $automation->id)->where('repository', $repository)->orderByDesc('number')->first();
 
         $line = "\n\n{$by->name} dismissed the suggestion to change {$suggestion->setting} on " . now()->toDateString() . ". Their reason: {$reason}\n";
-        $content = mb_substr(trim((string) $last?->content), -max(0, self::MEMORY_LIMIT - mb_strlen($line))) . $line;
+        $content = trim((string) $last?->content) . $line;
+
+        // The memory is people's notes as much as the agent's, so a dismissal that does not fit is left out, never cut in.
+        if (mb_strlen($content) > self::MEMORY_LIMIT) {
+            return;
+        }
 
         AutomationMemoryVersion::query()->create([
             'automation_id' => $automation->id,

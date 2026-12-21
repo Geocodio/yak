@@ -177,6 +177,17 @@ it('dismisses with a reason that becomes the next version of the memory', functi
         ->and($memory->sha256)->toBe(hash('sha256', $memory->content))->and($memory->created_by_user_id)->toBe($this->owner->id);
 });
 
+it('leaves a dismissal out of a memory it does not fit in, so no note of a person is cut', function () {
+    $full = '# Start' . str_repeat('x', 7990);
+    AutomationMemoryVersion::factory()->content($full)->create(['automation_id' => $this->automation->id, 'repository' => 'acme/widgets', 'number' => 3]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'setting' => 'runs_per_day']);
+
+    $this->actingAs($this->owner)->post(route('automations.suggestions.dismiss', [$this->automation, $suggestion]), ['reason' => 'Costs too much'])->assertRedirect();
+
+    expect($suggestion->refresh()->state)->toBe(AutomationSuggestionState::Dismissed)
+        ->and(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->orderByDesc('number')->first()->content)->toBe($full);
+});
+
 it('dismisses without a reason and writes nothing to memory', function () {
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'runs_per_day']);
 
