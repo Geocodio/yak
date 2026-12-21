@@ -890,7 +890,7 @@ it('starts the queued answer of a detached question, not an older request, while
 /**
  * A turn asks a question, nobody answers within the wait, the turn ends, and the person answers later. Returns the turn that carries the answer.
  */
-function lateAnswerTurn(?string $intent): array
+function lateAnswerTurn(?string $intent, bool $cancel = false): array
 {
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
@@ -904,7 +904,11 @@ function lateAnswerTurn(?string $intent): array
     $thread->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     app(ThreadLiveQuestions::class)->settleAtTurnEnd($run->refresh(), TurnState::Failed);
 
-    test()->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+    if ($cancel) {
+        app(ThreadLiveQuestions::class)->cancel($task->refresh(), $user->name, $user);
+    } else {
+        test()->actingAs($user)->post(route('threads.clarification-answers.store', $thread), ['answers' => ['q1' => ['choices' => ['Laptop'], 'other' => null]]])->assertRedirect();
+    }
 
     return [$thread, TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first(), $run];
 }
@@ -927,10 +931,19 @@ it('carries a recording on when the person answers its question late', function 
         ->and($thread->refresh()->steps)->toBeNull();
 });
 
-it('keeps the intent of a person-started recording on its late answer', function () {
+it('carries no recording on when its question is cancelled late', function () {
+    [$thread, $started, $asking] = lateAnswerTurn('record_walkthrough_and_open_pr', cancel: true);
+
+    $carried = PendingSteeringMessage::query()->where('root_task_id', $asking->task_id)->whereNotNull('intent')->exists();
+
+    expect($carried)->toBeFalse()
+        ->and($started->id === $asking->id || ! app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeTrue();
+});
+
+it('carries a recording that would open a pull request on without its pull request step', function () {
     [, $started] = lateAnswerTurn('record_walkthrough_and_open_pr');
 
-    expect(ThreadTurnMessage::query()->where('task_run_id', $started->id)->where('kind', TurnMessageKind::Prompt)->value('intent'))->toBe('record_walkthrough_and_open_pr');
+    expect(ThreadTurnMessage::query()->where('task_run_id', $started->id)->where('kind', TurnMessageKind::Prompt)->value('intent'))->toBe('record_walkthrough');
 });
 
 it('starts a plain turn for a late answer to a question a normal turn asked', function () {

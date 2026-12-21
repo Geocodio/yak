@@ -327,7 +327,10 @@ class ThreadLiveQuestions
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
         $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         // A late answer to a recording's question carries the recording on, so that turn counts as a recording.
-        $row->update(['intent' => $answered['recording_intent'] ?? null]);
+        // The answer carries the recording on, never its pull request step: the recording that asked has already
+        // opened it or left it, and the person answering may not be allowed to publish. A cancel carries nothing.
+        $carriesRecording = ($answered['cancelled'] ?? false) !== true && in_array($answered['recording_intent'] ?? null, WalkthroughTurn::INTENTS, true);
+        $row->update(['intent' => $carriesRecording ? 'record_walkthrough' : null]);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
 
