@@ -104,6 +104,11 @@ final class AppEmbedRoutes
         'threads.checklist.update',
         'automations.toggle',
         'threads.connection-requests.decide',
+        // The cards of a held step, of a settings change and of what Claude may do: each checks who may answer.
+        'threads.holds.answer',
+        'threads.settings.accept',
+        'threads.settings.reset',
+        'threads.allowances.destroy',
     ];
 
     /** The one allowed route without a name: the framework's channel authorization endpoint. */

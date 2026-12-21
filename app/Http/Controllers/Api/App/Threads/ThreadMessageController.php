@@ -30,7 +30,6 @@ class ThreadMessageController extends Controller
             $request->acknowledgedPrivatePublish(),
             $request->validated('effort'),
             hasAttachments: $request->hasFile('attachments'),
-            isTypedReply: true,
         );
 
         return response()->json($sender->send($thread, $request->user() ?? abort(401), $input)->toArray());
