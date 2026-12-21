@@ -117,3 +117,16 @@ it('makes no outside call to draw the page', function () {
 
     $this->actingAs($this->person)->get(route('automations.index'))->assertOk();
 });
+
+it('keeps the drafts and suggestions of a run in a private thread out of the needs-you group of people who may not open it', function () {
+    $owner = User::factory()->create();
+    $team = Automation::factory()->active()->time()->create(['name' => 'Team watch', 'created_by_user_id' => $owner->id]);
+    $privateThread = Thread::factory()->private($owner)->create();
+    $run = AutomationRun::factory()->create(['automation_id' => $team->id, 'thread_id' => $privateThread->id, 'state' => AutomationRunState::Result]);
+    AutomationDraft::factory()->create(['automation_id' => $team->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key']);
+    AutomationSuggestion::factory()->create(['automation_id' => $team->id, 'automation_run_id' => $run->id, 'why' => 'The logs held a secret.']);
+
+    $this->actingAs($this->person)->get(route('automations.index'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('needsYou', fn ($items) => collect($items)->pluck('text')->implode('|') === 'drafted a thread for you to start: A draft from a private thread|suggests a change, from a private thread you cannot open'));
+});

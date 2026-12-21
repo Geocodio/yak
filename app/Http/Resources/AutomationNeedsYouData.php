@@ -56,10 +56,12 @@ final class AutomationNeedsYouData
             $items[] = self::item('drafts', $readable->firstOrFail('id', $automationId), $group->count() === 1 ? "drafted a thread for you to start: {$titles}" : "drafted {$group->count()} threads for you to start: {$titles}" . ($group->count() > 2 ? ' and more' : ''), $group->count(), $group->firstOrFail()->created_at?->toIso8601String() ?? '');
         }
 
-        $suggestions = AutomationSuggestion::query()->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->orderByDesc('id')->get()->groupBy('automation_id');
+        $suggestions = AutomationSuggestion::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->orderByDesc('id')->get()->groupBy('automation_id');
 
         foreach ($suggestions as $automationId => $group) {
-            $items[] = self::item('suggestions', $readable->firstOrFail('id', $automationId), $group->count() === 1 ? "suggests a change: {$group->firstOrFail()->why}" : "suggests {$group->count()} changes to how it works", $group->count(), $group->firstOrFail()->created_at?->toIso8601String() ?? '');
+            $first = $group->firstOrFail();
+            $why = BoardRunsData::mayRead($first->run, $viewer) ? "suggests a change: {$first->why}" : 'suggests a change, from a private thread you cannot open';
+            $items[] = self::item('suggestions', $readable->firstOrFail('id', $automationId), $group->count() === 1 ? $why : "suggests {$group->count()} changes to how it works", $group->count(), $group->firstOrFail()->created_at?->toIso8601String() ?? '');
         }
 
         foreach ($readable->filter(fn (Automation $automation): bool => ! $automation->is_active && $automation->paused_reason !== null) as $automation) {
