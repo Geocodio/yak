@@ -278,7 +278,7 @@ it('puts plugins in the one-shot run start only when there are some', function (
     $method = new ReflectionMethod(OneShotRuns::class, 'startRunner');
     $line = $method->invoke(app(OneShotRuns::class), $request, 'yakph-test');
 
-    expect($line['start']['permissionMode'])->toBe('auto');
+    expect($line['start']['permissionMode'])->toBe('bypassPermissions');
     expect(array_key_exists('plugins', $line['start']))->toBe($withPlugin);
     $withPlugin && expect($line['start']['plugins'])->toBe([['type' => 'local', 'path' => '/opt/yak-plugins/a']]);
 })->with([true, false]);

@@ -15,7 +15,8 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
     env: buildChildEnvironment(start, environment),
     includePartialMessages: !!start.partial,
     settingSources: start.settingSources || ['user', 'project', 'local'],
-    disallowedTools: [...new Set([...DEFAULT_DISALLOWED_TOOLS, ...(start.disallowedTools ?? [])])],
+    // Without live questions the tool is not offered at all, rather than offered and refused.
+    disallowedTools: [...new Set([...DEFAULT_DISALLOWED_TOOLS, ...(start.disallowedTools ?? []), ...(start.askUserQuestion ? [] : ['AskUserQuestion'])])],
     settings: buildSettings(start),
   };
   if (start.effort) options.effort = start.effort;

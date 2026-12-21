@@ -53,7 +53,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['claudeConfigDir'])->toBe($thread->claude_config_dir)
         ->and($command['start']['placeholder'])->toBe('yakph-test')
         ->and($command['start']['anthropicBaseUrl'])->toBe(config('yak.threads.auth_proxy_url'))
-        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'])
+        ->and($command['start']['disallowedTools'])->toBe(['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'])
         ->and(collect($command['start']['yakTools'])->pluck('name')->all())->toContain('find_threads', 'propose_plan')->not->toContain('finish_run', 'request_details')
         ->and(array_keys($command['start']['yakTools'][0]))->toBe(['name', 'description', 'inputSchema', 'alwaysLoad'])
         ->and(json_encode($command))->not->toContain('supersecret');

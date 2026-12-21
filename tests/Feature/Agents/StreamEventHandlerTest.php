@@ -583,6 +583,14 @@ test('logs the commands the runner swept after the final answer', function () {
         ->and($log->message)->toBe('Stopped leftover processes after the final answer: node playwright run-server, tail -8');
 });
 
+test('logs a session that runs without auto mode', function () {
+    $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default']);
+
+    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
+    expect($log->level)->toBe('warning')
+        ->and($log->message)->toBe('Auto mode is not available in this session (mode default); its steps run without the safety check.');
+});
+
 test('ignores runner events that are not errors', function () {
     $this->handler->handle(['type' => 'runner', 'event' => 'started', 'pid' => 12]);
 

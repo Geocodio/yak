@@ -160,6 +160,11 @@ class StreamEventHandler
             $this->logMemoryPressure($event);
         }
 
+        if (($event['event'] ?? null) === 'auto_mode_unavailable') {
+            $mode = is_string($event['permissionMode'] ?? null) ? $event['permissionMode'] : 'unknown';
+            TaskLogger::warning($this->task, "Auto mode is not available in this session (mode {$mode}); its steps run without the safety check.");
+        }
+
         if (($event['event'] ?? null) === 'swept' && is_array($event['commands'] ?? null)) {
             $commands = implode(', ', array_filter($event['commands'], 'is_string'));
             TaskLogger::info($this->task, 'Stopped leftover processes after the final answer: ' . SecretRedactor::redact($commands));

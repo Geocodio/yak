@@ -7,8 +7,13 @@ import { buildOptions } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
-  assert.deepEqual(buildOptions(start(), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']);
-  assert.deepEqual(buildOptions(start({ disallowedTools: ['CronList', 'WebSearch'] }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'WebSearch']);
+  assert.deepEqual(buildOptions(start({ askUserQuestion: true }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList']);
+  assert.deepEqual(buildOptions(start({ askUserQuestion: true, disallowedTools: ['CronList', 'WebSearch'] }), {}).disallowedTools, ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'WebSearch']);
+});
+
+test('it disallows AskUserQuestion when the start takes no live questions', () => {
+  assert.ok(buildOptions(start(), {}).disallowedTools.includes('AskUserQuestion'));
+  assert.ok(!buildOptions(start({ askUserQuestion: true }), {}).disallowedTools.includes('AskUserQuestion'));
 });
 
 test('it passes effort only when start names one', () => {

@@ -1,14 +1,23 @@
 // Bridges Claude's AskUserQuestion tool to Yak. The SDK offers the tool only when canUseTool is set. In auto mode
 // it calls canUseTool only for a step the classifier escalated, so every other tool is denied here and reported
-// as held; it is never allowed implicitly. A question becomes a runner line and
+// as held. A session that is not in auto mode (bypass, or a model or account without auto mode) reaches canUseTool
+// for every call that needs approval, and allows it as bypass mode would. A question becomes a runner line and
 // waits for answer_question or decline_question; every way a wait can end settles the promise.
 export const QUESTION_TOOL = 'AskUserQuestion';
 
-export const HELD_MESSAGE = 'Held for the person. Tell them in one or two sentences what you wanted to do and why it was held, call describe_held_step, then end your turn.';
+export const HELD_MESSAGE = 'Held for the person. Tell them in one or two sentences what you wanted to do and why it was held, call describe_held_step with the held step id, then end your turn.';
+export const SUBAGENT_HELD_MESSAGE = 'Held for the person. Stop here: end your work and report to the main agent that a step is held, what you wanted to do and why, with the held step id. The main agent calls describe_held_step with that id and ends its turn.';
+
+// The id names the hold for describe_held_step: Claude never sees the ids of its own tool calls.
+export function heldMessage({ toolUseID, agentID } = {}) {
+  const text = agentID ? SUBAGENT_HELD_MESSAGE : HELD_MESSAGE;
+  return toolUseID ? `${text} (held step id ${toolUseID})` : text;
+}
 export const NO_QUESTIONS_MESSAGE = 'Ask your question in your reply instead.';
 
 export function createQuestionBridge({ write, onHeld = () => {}, randomUuid = () => crypto.randomUUID() }) {
   const pending = new Map();
+  let isAllowingSteps = false;
 
   const settle = (id, result, reason) => {
     const entry = pending.get(id);
@@ -33,13 +42,17 @@ export function createQuestionBridge({ write, onHeld = () => {}, randomUuid = ()
 
   return {
     canUseTool(toolName, input, options) {
-      if (toolName !== QUESTION_TOOL) {
-        onHeld(toolName, input, options);
-        return Promise.resolve(deny(HELD_MESSAGE));
-      }
-      return ask(input, options);
+      if (toolName === QUESTION_TOOL) return ask(input, options);
+      if (isAllowingSteps) return Promise.resolve({ behavior: 'allow', updatedInput: input });
+      onHeld(toolName, input, options);
+      return Promise.resolve(deny(heldMessage(options)));
+    },
+    // True while the session is not in auto mode: no classifier judges a call, so the callback allows it.
+    allowSteps(isAllowed) {
+      isAllowingSteps = isAllowed;
     },
     // A thread that takes no live questions still passes canUseTool, so escalated steps are never allowed implicitly.
+    // AskUserQuestion is in its disallowedTools; the refusal here only covers a CLI that offers it anyway.
     canUseToolWithoutQuestions(toolName, input, options) {
       if (toolName === QUESTION_TOOL) return Promise.resolve(deny(NO_QUESTIONS_MESSAGE));
       return this.canUseTool(toolName, input, options);

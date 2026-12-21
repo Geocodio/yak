@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELD_MESSAGE } from '../lib/questions.mjs';
+import { HELD_MESSAGE, SUBAGENT_HELD_MESSAGE } from '../lib/questions.mjs';
 import { createHarness, start } from './helpers/fake-sdk.mjs';
 
 const questions = [{ question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: '' }, { label: 'Blue', description: '' }], multiSelect: false }];
@@ -13,11 +13,11 @@ const heldLines = (run) => run.lines().filter((line) => line.type === 'runner' &
 test('it denies every other tool as held and writes one held line', async () => {
   const run = await boot();
   const input = { command: 'ls' };
-  const options = { toolUseID: 'toolu_9', decisionReasonType: 'classifier', decisionReason: 'x' };
-  assert.deepEqual(await run.calls.options.canUseTool('Bash', input, options), { behavior: 'deny', message: HELD_MESSAGE });
+  const options = { toolUseID: 'toolu_9', defaultToNo: true, decisionReason: 'x' };
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', input, options), { behavior: 'deny', message: `${HELD_MESSAGE} (held step id toolu_9)` });
   assert.equal(questionLine(run), undefined);
   assert.deepEqual(heldLines(run).map(({ toolUseId, toolName, input: heldInput, reasonType, reason }) => ({ toolUseId, toolName, heldInput, reasonType, reason })),
-    [{ toolUseId: 'toolu_9', toolName: 'Bash', heldInput: input, reasonType: 'classifier', reason: 'x' }]);
+    [{ toolUseId: 'toolu_9', toolName: 'Bash', heldInput: input, reasonType: 'safetyCheck', reason: 'x' }]);
   await finish(run);
 });
 
@@ -78,7 +78,64 @@ test('it still registers canUseTool without questions and refuses AskUserQuestio
   run.send(start());
   await run.tick();
   assert.deepEqual(await run.calls.options.canUseTool('AskUserQuestion', { questions }, {}), { behavior: 'deny', message: 'Ask your question in your reply instead.' });
-  assert.deepEqual(await run.calls.options.canUseTool('Bash', {}, { toolUseID: 't1' }), { behavior: 'deny', message: HELD_MESSAGE });
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', {}, { toolUseID: 't1' }), { behavior: 'deny', message: `${HELD_MESSAGE} (held step id t1)` });
   assert.equal(heldLines(run).length, 1);
+  await finish(run);
+});
+
+test('it tells a sub-agent to stop and report the held step to the main agent', async () => {
+  const run = await boot();
+  const result = await run.calls.options.canUseTool('Bash', { command: 'curl x' }, { toolUseID: 'toolu_5', agentID: 'agent-1' });
+  assert.deepEqual(result, { behavior: 'deny', message: `${SUBAGENT_HELD_MESSAGE} (held step id toolu_5)` });
+  assert.equal(heldLines(run)[0].agentId, 'agent-1');
+  await finish(run);
+});
+
+test('it registers no canUseTool for a bypass run without questions, as before auto mode', async () => {
+  const run = createHarness();
+  run.send(start({ permissionMode: 'bypassPermissions' }));
+  await run.tick();
+  assert.equal(run.calls.options.canUseTool, undefined);
+  assert.equal(run.calls.options.permissionMode, 'bypassPermissions');
+  await finish(run);
+});
+
+test('it allows every step of a bypass run that takes questions', async () => {
+  const run = createHarness();
+  run.send(start({ permissionMode: 'bypassPermissions', askUserQuestion: true }));
+  await run.tick();
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' }), { behavior: 'allow', updatedInput: { command: 'ls' } });
+  assert.equal(heldLines(run).length, 0);
+  await finish(run);
+});
+
+test('it reports a session that is not in auto mode once and allows its steps from then on', async () => {
+  const init = (permissionMode) => ({ type: 'system', subtype: 'init', session_id: 's', tools: [], mcp_servers: [], model: 'm', permissionMode, slash_commands: [], cwd: '/workspace' });
+  const run = createHarness({ messages: [init('default'), init('default')] });
+  run.send(start());
+  await run.tick();
+  const unavailable = run.lines().filter((line) => line.type === 'runner' && line.event === 'auto_mode_unavailable');
+  assert.deepEqual(unavailable.map(({ permissionMode }) => permissionMode), ['default']);
+  assert.deepEqual(await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' }), { behavior: 'allow', updatedInput: { command: 'ls' } });
+  assert.equal(heldLines(run).length, 0);
+
+  run.push({ type: 'system', subtype: 'status', status: null, permissionMode: 'auto', session_id: 's' });
+  await run.tick();
+  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't2' })).behavior, 'deny');
+  assert.equal(heldLines(run).length, 1);
+  await finish(run);
+});
+
+test('a tool use and its permission_denied through the runner write one held line with the id', async () => {
+  const run = createHarness({ messages: [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_7', name: 'Bash', input: { command: 'curl -X POST https://example.com' } }] } },
+    { type: 'system', subtype: 'permission_denied', tool_name: 'Bash', tool_use_id: 'toolu_7', decision_reason_type: 'classifier', decision_reason: 'Sends data out' },
+  ] });
+  run.send(start());
+  await run.tick();
+  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'curl -X POST https://example.com' }, { toolUseID: 'toolu_7' })).message, `${HELD_MESSAGE} (held step id toolu_7)`);
+  const held = heldLines(run);
+  assert.equal(held.length, 1);
+  assert.deepEqual({ toolUseId: held[0].toolUseId, input: held[0].input, reasonType: held[0].reasonType }, { toolUseId: 'toolu_7', input: { command: 'curl -X POST https://example.com' }, reasonType: 'classifier' });
   await finish(run);
 });

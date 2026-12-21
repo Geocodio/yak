@@ -27,8 +27,12 @@ class ThreadCommands
 
     private const WORKING_DIRECTORY = '/workspace';
 
-    /** Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of `update_steps`. */
-    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList'];
+    /**
+     * Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of
+     * `update_steps`. The plan mode tools always reach the permission callback, which no classifier re-judges, so in auto
+     * mode they could only be held; Yak plans through its own tools.
+     */
+    private const DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'];
 
     public function __construct(
         private readonly BrokerStreams $streams,

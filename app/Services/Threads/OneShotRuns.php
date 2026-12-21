@@ -258,7 +258,7 @@ class OneShotRuns
                 'model' => $this->models->resolve($request->model),
                 'effort' => $this->models->clampEffort($request->model, $request->effort),
                 'appendSystemPrompt' => $request->systemPrompt,
-                'permissionMode' => 'auto',
+                'permissionMode' => 'bypassPermissions',
                 'cwd' => self::WORKING_DIRECTORY,
                 'additionalDirectories' => [],
                 'mcpServers' => (object) [],
