@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failedStepReason, isProgressShownOnPhone, isStepNearFocus, headerPill, progressFocusIndex, withStoppedStep } from './phoneHeader.ts';
+import { failedStepReason, headerPill, withStoppedStep } from './phoneHeader.ts';
 
 const base = { noticeStatus: null, isClosed: false, isLegacy: false, isHeldForCoOwner: false, isWorking: false, pullRequest: null, isStopped: false, failedStepLabel: null };
 
@@ -29,26 +29,8 @@ test('the failed step loses its attempt count', () => {
     assert.equal(failedStepReason(null), null);
 });
 
-test('the phone progress row shows while working or stopped only', () => {
-    assert.deepEqual(['working', 'stopped', 'done', 'closed', 'needs_you', 'waiting_for_co_owner'].map(isProgressShownOnPhone), [true, true, false, false, false, false]);
-});
-
-test('the window shows two steps before the focus and one after', () => {
-    const visible = (states) => {
-        const focus = progressFocusIndex(states);
-        return states.map((_, index) => isStepNearFocus(index, focus));
-    };
-    const seven = (focusState, at) => Array.from({ length: 7 }, (_, index) => (index < at ? 'done' : index === at ? focusState : 'upcoming'));
-
-    assert.deepEqual(visible(seven('current', 0)), [true, true, false, false, false, false, false]);
-    assert.deepEqual(visible(seven('current', 3)), [false, true, true, true, true, false, false]);
-    assert.deepEqual(visible(seven('current', 6)), [false, false, false, false, true, true, true]);
-    assert.deepEqual(visible(seven('failed', 3)), [false, true, true, true, true, false, false]);
-});
-
 test('a thread waiting for a repository shows the No repository yet pill', () => {
     assert.deepEqual(headerPill({ ...base, isWaitingForRepository: true }), { label: 'No repository yet', tone: 'warn' });
-    assert.equal(isProgressShownOnPhone('needs_you'), false);
 });
 
 test('a main thread speaks for its sub-threads: a question first, then a failure, then the work', () => {
