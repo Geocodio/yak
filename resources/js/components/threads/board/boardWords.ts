@@ -110,9 +110,15 @@ function workLine(row: BoardRow, isOpen: boolean): string {
 
 const asksYou = (row: Pick<BoardRow, 'stateText'>): boolean => row.stateText === 'Asks you';
 
+/** The checks passed, but Yak still works on the review. */
+const REVIEW_WORDS = ['Fixing review feedback', 'Yak reviewing'];
+
 /** The state in one or two words, for the pill of a row and for the screen reader. Only the person who is asked reads "Asks you". */
 export function stateWord(row: Pick<BoardRow, 'state' | 'stateText'>): string {
     if (row.state === 'waiting' && row.stateText.startsWith('Asks ')) {
+        return row.stateText;
+    }
+    if (row.state === 'checks' && REVIEW_WORDS.includes(row.stateText)) {
         return row.stateText;
     }
 

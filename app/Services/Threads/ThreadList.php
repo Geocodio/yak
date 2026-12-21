@@ -8,8 +8,6 @@ use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
 use App\Enums\ReviewState;
-use App\Enums\TaskMode;
-use App\Enums\TaskStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadListFilter;
@@ -21,7 +19,6 @@ use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
-use App\Http\Resources\ReviewStatusData;
 use App\Http\Resources\ThreadOriginData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Models\ActionRun;
@@ -44,7 +41,7 @@ use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
-use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -466,13 +463,16 @@ class ThreadList
         $waits = ThreadWaits::for($all, $user);
         ThreadRepository::loadChecksSettings($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $accessRequests = self::accessRequestLabels($roots, $user);
-        $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits);
+        $openReviews = ReviewWork::openReviews($all->flatMap(fn (Thread $thread) => $thread->repositories));
+        $reviewWork = ReviewWork::for($all
+            // A main thread that works says so itself; a sub-thread's work must also reach the row of its main thread.
+            ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
+            ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
+        $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits, $reviewWork);
         $reviewKinds = self::reviewKinds($all->filter(fn (Thread $thread): bool => $thread->isChild())->pluck('id'));
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
         $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
-        $openReviews = self::openReviews($all);
-        $reviewWork = self::reviewWork($all, $runs, $openReviews);
         $now = now();
         $rows = [];
 
@@ -534,98 +534,6 @@ class ThreadList
         }
 
         return $withSidebarExtras ? self::withReviewGlyphs($rows, $openReviews) : $rows;
-    }
-
-    /**
-     * The review of each open pull request the threads hold, by its URL, read for all of them at once from the database.
-     *
-     * @param  Collection<int, Thread>  $threads
-     * @return array<string, array{row: ThreadRepository, review: ReviewRow}>
-     */
-    private static function openReviews(Collection $threads): array
-    {
-        $urls = $threads->flatMap(fn (Thread $thread) => $thread->repositories)
-            ->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_url !== null && in_array(PullRequestLinkData::fromRow($repository)['state'], ['open', 'draft'], true))
-            ->pluck('pull_request_url')->unique();
-
-        if ($urls->isEmpty()) {
-            return [];
-        }
-
-        $held = ThreadRepository::query()
-            ->whereIn('pull_request_url', $urls->all())
-            ->where('role', '!=', RepositoryRole::Context->value)
-            ->orderBy('id')
-            ->get()
-            ->unique('pull_request_url');
-        $reviews = [];
-
-        foreach (app(ThreadReviews::class)->forPullRequestRows($held) as $review) {
-            $reviews[$review['pullRequest']['url']] = $review;
-        }
-
-        $open = [];
-
-        foreach ($held as $row) {
-            $open[(string) $row->pull_request_url] = ['row' => $row, 'review' => $reviews[(string) $row->pull_request_url]];
-        }
-
-        return $open;
-    }
-
-    /**
-     * What Yak still does for the review of each open pull request, by id of its row: the same answer as the thread's
-     * header. {@see ReviewStatusData} reads one pull request at a time, so it is asked only about those where something
-     * is left to do and that a running turn or review does not already hold back.
-     *
-     * @param  Collection<int, Thread>  $threads
-     * @param  Collection<int, TaskRun>  $runs
-     * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>  $openReviews
-     * @return array<int, 'fixing'|'reviewing'>
-     */
-    private static function reviewWork(Collection $threads, Collection $runs, array $openReviews): array
-    {
-        $repositories = $threads
-            // A main thread that works says so itself; a sub-thread's work must also reach the row of its main thread.
-            ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
-            ->flatMap(fn (Thread $thread) => $thread->repositories);
-        $work = array_map(fn (): string => 'reviewing', self::yakReviewingRows($repositories));
-        $statuses = [];
-
-        foreach ($repositories as $repository) {
-            $url = (string) $repository->pull_request_url;
-            $open = $openReviews[$url] ?? null;
-
-            if (isset($work[$repository->id]) || $open === null || ! self::hasReviewWorkLeft($open['row'], $open['review'])) {
-                continue;
-            }
-
-            $status = $statuses[$url] ??= ReviewStatusData::for($open['row'], $open['review']);
-
-            if ($status['tone'] === 'work') {
-                $work[$repository->id] = $status['key'] === 'fixing' ? 'fixing' : 'reviewing';
-            }
-        }
-
-        return $work;
-    }
-
-    /**
-     * Whether the review loop can have a next step on the pull request, told from what the list holds already.
-     *
-     * @param  ReviewRow  $review
-     */
-    private static function hasReviewWorkLeft(ThreadRepository $row, array $review): bool
-    {
-        if ($row->review_stopped_for !== null || ReviewLoop::isHeldBacklog($row)) {
-            return false;
-        }
-
-        return $row->review_fix_run_id !== null
-            || $review['isBehindHead']
-            || $review['findings']['open'] > 0
-            || in_array($review['state'], ['queued', 'reviewing', 'deep_running', 'deep_held'], true)
-            || array_any($review['teammates'], fn (array $teammate): bool => $teammate['openThreads'] > 0 || in_array($teammate['state'], ['changes_requested', 'commented'], true));
     }
 
     /**
@@ -1278,33 +1186,6 @@ class ThreadList
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
             'requestedReviewers' => $requested,
         ];
-    }
-
-    /**
-     * Pull request rows whose current head Yak's review still works on, keyed by row id.
-     *
-     * @param  Collection<int, ThreadRepository>  $repositories
-     * @return array<int, bool>
-     */
-    public static function yakReviewingRows(Collection $repositories): array
-    {
-        $open = $repositories->filter(fn (ThreadRepository $repository): bool => $repository->pull_request_state === 'open' && $repository->pull_request_url !== null && $repository->pull_request_head_sha !== null);
-
-        if ($open->isEmpty()) {
-            return [];
-        }
-
-        $heads = YakTask::query()
-            ->where('mode', TaskMode::Review)
-            ->whereIn('status', [TaskStatus::Pending, TaskStatus::Running, TaskStatus::Retrying])
-            ->whereIn('pr_url', $open->pluck('pull_request_url')->unique()->all())
-            ->get(['pr_url', 'context'])
-            ->map(fn (YakTask $task): string => $task->pr_url . '@' . (json_decode((string) $task->getRawOriginal('context'), true)['head_sha'] ?? ''))
-            ->flip();
-
-        return $open->filter(fn (ThreadRepository $repository): bool => $heads->has($repository->pull_request_url . '@' . $repository->pull_request_head_sha))
-            ->mapWithKeys(fn (ThreadRepository $repository): array => [$repository->id => true])
-            ->all();
     }
 
     /**

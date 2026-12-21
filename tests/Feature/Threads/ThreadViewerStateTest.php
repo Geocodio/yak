@@ -7,8 +7,10 @@ use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Http\Resources\Redesign\ThreadBoardData;
 use App\Models\Artifact;
 use App\Models\PrReview;
+use App\Models\PrReviewFinding;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -98,6 +100,32 @@ it('holds the main thread back while Yak fixes the pull request of a sub-thread'
 
     expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
         ->and($row['children'][0]['viewerState'])->toBe('working');
+});
+
+it('does not call a sub-thread ready, in the sidebar or on the board, while Yak still works on its review', function () {
+    ['thread' => $child, 'jane' => $jane, 'review' => $review] = addressScenario();
+    $repository = $child->repositories()->whereNotNull('pull_request_url')->sole();
+    $repository->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean']);
+    $child->tasks()->update(['status' => TaskStatus::Success]);
+    $main = Thread::factory()->create(['created_by_user_id' => $jane->id]);
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'result_summary' => 'Added the export.']);
+    $states = function () use ($jane, $main): array {
+        $board = ThreadBoardData::for($main->fresh(), $jane);
+        $listed = rowOf($jane, $main)['children'][0];
+
+        return [[$listed['state'], $listed['stateText']], [$board['rows'][0]['state'], $board['rows'][0]['stateText']], $board['readyCount']];
+    };
+
+    expect($states())->toBe([['ready', 'Ready to merge'], ['ready', 'Ready to merge'], 1]);
+
+    $finding = addressFinding($review);
+
+    expect($states())->toBe([['checks', 'Fixing review feedback'], ['checks', 'Fixing review feedback'], 0]);
+
+    $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
+    $repository->update(['review_fix_run_id' => 1]);
+
+    expect($states())->toBe([['checks', 'Yak reviewing'], ['checks', 'Yak reviewing'], 0]);
 });
 
 it('is ready to merge when Yak stopped fixing and leaves the open findings to a person', function () {

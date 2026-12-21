@@ -49,6 +49,8 @@ test('only the person who is asked reads that a row asks them', () => {
     assert.equal(stateWord(row('a', { state: 'needs_you', stateText: 'Pick a page' })), 'Needs you');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Asks Jane' })), 'Asks Jane');
     assert.equal(stateWord(row('a', { state: 'waiting', stateText: 'Waits for a co-owner: Priya' })), 'Waiting');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Fixing review feedback' })), 'Fixing review feedback');
+    assert.equal(stateWord(row('a', { state: 'checks', stateText: 'Checks are running' })), 'Checks running');
 });
 
 test('a row says who took it over, until the work ended', () => {

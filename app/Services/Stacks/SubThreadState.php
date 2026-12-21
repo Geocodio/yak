@@ -16,6 +16,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadWaits;
@@ -52,9 +53,10 @@ final class SubThreadState
     /**
      * @param  Collection<int, Thread>  $children
      * @param  array<int, Wait|null>|null  $waits  what `ThreadWaits::for` answered for them, when the caller has it
+     * @param  array<int, 'fixing'|'reviewing'>|null  $reviewWork  what `ReviewWork::for` answered for their pull requests, when the caller has it
      * @return array<int, SubThread> by thread id
      */
-    public static function for(Collection $children, User $viewer, ?array $waits = null): array
+    public static function for(Collection $children, User $viewer, ?array $waits = null, ?array $reviewWork = null): array
     {
         if ($children->isEmpty()) {
             return [];
@@ -66,6 +68,7 @@ final class SubThreadState
         ThreadRepository::loadChecksSettings($children->flatMap(fn (Thread $child) => $child->repositories));
         $stackStates = StackListing::states($children);
         $failedStarts = self::failedStarts($children, $stackStates);
+        $reviewWork ??= ReviewWork::for($children->filter(fn (Thread $child): bool => ! in_array($stackStates[$child->id], ['closed', 'working'], true))->flatMap(fn (Thread $child) => $child->repositories));
         $states = [];
 
         foreach ($children as $child) {
@@ -74,7 +77,7 @@ final class SubThreadState
             /** @var Collection<int, PullRequestLink> $pullRequests */
             $pullRequests = $rows->map(fn (ThreadRepository $row): array => PullRequestLinkData::fromRow($row));
             $takenOver = self::takenOver($child, $viewer);
-            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver, isset($failedStarts[$child->id]));
+            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver, isset($failedStarts[$child->id]), array_values(array_intersect_key($reviewWork, $rows->keyBy('id')->all())));
             $states[$child->id] = ['state' => $state, 'text' => $text, 'stackState' => $stackStates[$child->id], 'question' => $wait['question'] ?? null, 'pullRequest' => $pullRequests->first(), 'takenOver' => $takenOver];
         }
 
@@ -136,9 +139,10 @@ final class SubThreadState
     /**
      * @param  ?Wait  $wait
      * @param  Collection<int, PullRequestLink>  $pullRequests
+     * @param  list<'fixing'|'reviewing'>  $reviewWork
      * @return array{0: BoardRowState, 1: string}
      */
-    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart): array
+    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart, array $reviewWork): array
     {
         $headTask = $child->tasks->sortByDesc('id')->first();
         $head = $headTask?->status;
@@ -174,6 +178,9 @@ final class SubThreadState
             $live->contains('ciStatus', 'failing') => ['failed', 'Checks failed'],
             $hasNoAnswer => ['failed', self::NO_ANSWER],
             $live->contains('ciStatus', 'pending') => ['checks', 'Checks are running'],
+            // No turn runs, so this is no `working`, which offers to stop one.
+            in_array('fixing', $reviewWork, true) => ['checks', 'Fixing review feedback'],
+            $reviewWork !== [] => ['checks', 'Yak reviewing'],
             $live->isNotEmpty() => ['ready', 'Ready to merge'],
             $hasEnded => ['closed', 'Pull request closed'],
             $isHeld => ['waiting', 'Waits for the owner to publish'],
