@@ -4,6 +4,7 @@ use App\DataTransferObjects\StepGateResult;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Jobs\Automations\ProceedAutomationRunJob;
+use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
@@ -12,6 +13,8 @@ use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
 use App\Support\UntrustedFence;
+use Illuminate\Pipeline\Pipeline;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -155,4 +158,16 @@ it('counts the events of an event run as dropped when the job refuses it', funct
     app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
 
     expect($run->fresh()->state)->toBe(AutomationRunState::Skipped)->and($this->automation->fresh()->events_dropped)->toBe(2);
+});
+
+it('holds the job back while a deploy drains, so a script is never killed half-way', function (): void {
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $job = (new ProceedAutomationRunJob($run->id))->withFakeQueueInteractions();
+    Cache::put(PausesDuringDrain::CACHE_KEY, PausesDuringDrain::ALL);
+
+    (new Pipeline(app()))->send($job)->through($job->middleware())->then(fn () => throw new LogicException('The job ran during a drain.'));
+
+    $job->assertReleased(PausesDuringDrain::RELEASE_DELAY_SECONDS);
+    expect($run->fresh()->state)->toBe(AutomationRunState::Waiting)
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(30)->getTimestamp());
 });

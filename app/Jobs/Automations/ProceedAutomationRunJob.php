@@ -4,6 +4,7 @@ namespace App\Jobs\Automations;
 
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Thread;
@@ -37,6 +38,22 @@ class ProceedAutomationRunJob implements ShouldQueue
     {
         $this->wasActive = $wasActive;
         $this->checkText = $checkText;
+    }
+
+    /**
+     * A deploy that is draining holds the job back instead of killing it half-way through a script, which would end
+     * the run as failed. Releases count as attempts, so the job may wait for an hour instead of one try.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [new PausesDuringDrain];
+    }
+
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addHour();
     }
 
     public function handle(AutomationRunner $runner): void
