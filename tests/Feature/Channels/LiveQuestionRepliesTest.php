@@ -119,6 +119,29 @@ it('keeps a Slack reply to a live question in the queue while a step is held', f
         ->and(PendingSteeringMessage::query()->sole())->text->toBe('2')->source->toBe('slack');
 });
 
+it('keeps a Slack button answer in the queue while a step is held, once, and acknowledges it', function () {
+    $secret = enableSlackForInteractive();
+    [$thread, , $task] = threadWithRunningTurn();
+    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
+    questionLineFor($thread, [widthQuestion()]);
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $body = 'payload=' . urlencode((string) json_encode([
+        'type' => 'block_actions',
+        'user' => ['id' => 'U_REPLY_USER'],
+        'response_url' => 'https://hooks.slack.com/actions/T1/1/abc',
+        'actions' => [['action_id' => 'yak_clarify_1', 'value' => json_encode(['task' => $task->id, 'question' => 'q1', 'label' => 'Laptop'])]],
+    ]));
+
+    foreach (range(1, 2) as $click) {
+        $this->call('POST', '/webhooks/slack/interactive', content: $body, server: signSlackInteractivePayload($body, $secret))->assertOk();
+    }
+
+    expect(liveRunnerCommands($thread, 'answer_question'))->toBe([])
+        ->and($task->refresh()->liveClarificationRound())->not->toBeNull()
+        ->and(PendingSteeringMessage::query()->sole())->text->toBe('Laptop')->source->toBe('slack');
+    Http::assertSent(fn ($request): bool => str_contains($request->url(), 'hooks.slack.com') && str_contains((string) $request['text'], 'Laptop'));
+});
+
 it('keeps a Linear reply to a live question in the queue while a step is held', function () {
     $secret = enableLinearChannel();
     LinearOauthConnection::factory()->create(['workspace_id' => TEST_WORKSPACE_ID, 'installer_user_id' => TEST_YAK_ACTOR_ID]);
