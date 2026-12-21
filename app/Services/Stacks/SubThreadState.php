@@ -6,16 +6,20 @@ use App\Enums\NeedsYouReason;
 use App\Enums\PublicTextCheckKind;
 use App\Enums\PublicTextCheckState;
 use App\Enums\RepositoryRole;
+use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Models\PublicTextCheck;
+use App\Models\StackThreadMessage;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadWaits;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -39,6 +43,9 @@ final class SubThreadState
     /** The checks of a pull request never answered, so nobody can say that it is ready. */
     private const string NO_ANSWER = 'No answer from CI';
 
+    /** Its first turn never began, because its sandbox could not be built. */
+    public const string COULD_NOT_START = 'Could not start';
+
     /** The thread waits for its turn and goes on by itself. */
     private const array QUEUED_REASONS = [ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::WaitingForAccount];
 
@@ -58,6 +65,7 @@ final class SubThreadState
         $waits = self::withoutTextWaits($children, $waits);
         ThreadRepository::loadChecksSettings($children->flatMap(fn (Thread $child) => $child->repositories));
         $stackStates = StackListing::states($children);
+        $failedStarts = self::failedStarts($children, $stackStates);
         $states = [];
 
         foreach ($children as $child) {
@@ -66,11 +74,38 @@ final class SubThreadState
             /** @var Collection<int, PullRequestLink> $pullRequests */
             $pullRequests = $rows->map(fn (ThreadRepository $row): array => PullRequestLinkData::fromRow($row));
             $takenOver = self::takenOver($child, $viewer);
-            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver);
+            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver, isset($failedStarts[$child->id]));
             $states[$child->id] = ['state' => $state, 'text' => $text, 'stackState' => $stackStates[$child->id], 'question' => $wait['question'] ?? null, 'pullRequest' => $pullRequests->first(), 'takenOver' => $takenOver];
         }
 
         return $states;
+    }
+
+    /**
+     * The open sub-threads whose first start failed, with the time of it. One that starts again, that a person took over, or
+     * that another reason holds is none of them: a new try would not help it.
+     *
+     * @param  Collection<int, Thread>  $children
+     * @param  array<int, string>  $stackStates  what `StackListing::states` answered for them
+     * @return array<int, CarbonInterface|null> by thread id
+     */
+    public static function failedStarts(Collection $children, array $stackStates): array
+    {
+        $candidates = $children->filter(fn (Thread $child): bool => $child->isOpen() && $child->start_requested_at === null && $child->taken_over_at === null
+            && ($child->blocked_reason === ThreadBlockReason::RestoreFailed || ($child->blocked_reason === null && $stackStates[$child->id] === 'failed')));
+
+        if ($candidates->isEmpty()) {
+            return [];
+        }
+
+        $hasRuns = TaskRun::query()->whereIn('thread_id', $candidates->pluck('id'))->distinct()->pluck('thread_id')->flip();
+        $failedStarts = $candidates->reject(fn (Thread $child): bool => $hasRuns->has($child->id));
+        $failures = $failedStarts->isEmpty() ? collect() : StackThreadMessage::query()->whereIn('from_thread_id', $failedStarts->pluck('id'))->where('kind', StackThreadMessageKind::Failure)->orderBy('id')->get(['from_thread_id', 'created_at'])->keyBy('from_thread_id');
+
+        /** @var array<int, CarbonInterface|null> $times */
+        $times = $failedStarts->mapWithKeys(fn (Thread $child): array => [$child->id => $child->blocked_at ?? $failures->get($child->id)?->created_at])->all();
+
+        return $times;
     }
 
     /**
@@ -103,7 +138,7 @@ final class SubThreadState
      * @param  Collection<int, PullRequestLink>  $pullRequests
      * @return array{0: BoardRowState, 1: string}
      */
-    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver): array
+    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart): array
     {
         $headTask = $child->tasks->sortByDesc('id')->first();
         $head = $headTask?->status;
@@ -123,6 +158,9 @@ final class SubThreadState
             // The turn stands still until somebody answers the question that it holds open.
             $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
             $isWorking => ['working', $child->current_step ?: 'Working'],
+            $couldNotStart => ['failed', self::COULD_NOT_START],
+            // A try that failed marks the thread, and the next one follows by itself.
+            $stackState === 'starting' && $child->start_requested_at !== null => ['starting', 'Starting'],
             ! $isHeld && ThreadRequestStatus::isFailedTask($child, $headTask) => ['failed', 'Failed'],
             $stackState === 'failed' => ['failed', match (true) {
                 $hasNoAnswer => self::NO_ANSWER,

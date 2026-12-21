@@ -14,6 +14,9 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Stacks\StackActions;
+use App\Services\Stacks\StackListing;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 
@@ -82,8 +85,13 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    public function retryRestore(Thread $thread): bool
+    public function retryRestore(Thread $thread, ?User $actor = null): bool
     {
+        // A sub-thread whose first start failed has a brief nobody has worked on, so the retry is the start itself.
+        if ($thread->isChild() && SubThreadState::failedStarts(collect([$thread]), StackListing::states(collect([$thread]))) !== []) {
+            return app(StackActions::class)->rerun($thread, $actor, isPersonRequest: $actor !== null);
+        }
+
         $job = ShortLockWait::threadTransaction(function () use ($thread): RetryThreadRestoreJob|bool {
             $locked = Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id);
 

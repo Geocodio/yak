@@ -224,7 +224,7 @@
                     },
                     "state": "failed",
                     "stateLine": null,
-                    "stateText": "Failed",
+                    "stateText": "Could not start",
                     "status": "stopped",
                     "step": null,
                     "takenOver": false,

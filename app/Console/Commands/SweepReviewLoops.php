@@ -56,7 +56,7 @@ class SweepReviewLoops extends Command
             ->get()
             ->groupBy('pull_request_url')
             ->map(fn (Collection $holders, string $url): ?ThreadRepository => $holders->count() === 1 ? $holders->first() : $loop->rowOf($url))
-            ->filter(fn (?ThreadRepository $row): bool => $row !== null && $row->review_stopped_for === null)
+            ->filter(fn (?ThreadRepository $row): bool => $row !== null && ! in_array($row->review_stopped_for, ReviewLoop::STOPS_THAT_HOLD_REVIEWS, true))
             ->values();
 
         $this->finishLostTurns();
@@ -67,7 +67,7 @@ class SweepReviewLoops extends Command
             $idleKey = "review-loops:idle:{$row->id}:" . $row->updated_at?->getTimestamp();
             $steps[$row->id] = Cache::has($idleKey) ? ['step' => 'none', 'reason' => null, 'at' => null] : $loop->nextStep($row);
 
-            if ($steps[$row->id]['step'] === 'none') {
+            if ($steps[$row->id]['step'] === 'none' || ($steps[$row->id]['step'] === 'stop' && $row->review_stopped_for !== null)) {
                 Cache::add($idleKey, true, now()->addMinutes(self::IDLE_MINUTES));
             }
         }

@@ -4,7 +4,7 @@ import { chipText, reviewStatusText } from './reviewStatus.ts';
 
 const counts = { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 0 };
 const people = { approvedBy: [], isAsked: false, askedAt: null, approvalsNeeded: null, canAssign: false, replyTo: [], isDecline: false };
-const full = (status) => ({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, ...status, counts: { ...counts, ...status.counts }, people: { ...people, ...status.people } });
+const full = (status) => ({ tone: 'idle', at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...status, counts: { ...counts, ...status.counts }, people: { ...people, ...status.people } });
 const words = (status) => Object.values(reviewStatusText(full(status), () => '14:00'));
 
 test('names the item Yak is on, never one past the last', () => {
@@ -18,16 +18,26 @@ test('an open question shows while Yak works', () => {
 
 test('questions and stuck fixes read alone or together', () => {
     assert.equal(words({ key: 'needs_you', counts: { questions: 3 } })[0], '3 questions for you');
-    assert.equal(words({ key: 'needs_you', counts: { stuck: 1 } })[0], '1 fix needs you');
+    assert.equal(words({ key: 'needs_you', counts: { stuck: 1 } })[0], '1 fix did not work');
     assert.equal(words({ key: 'needs_you', counts: { questions: 1, stuck: 2 } })[0], '3 need you');
 });
 
 test('says what is behind a question, a stuck fix, a pause and a clean review', () => {
     assert.equal(words({ key: 'needs_you', counts: { questions: 1, done: 5, total: 5 } })[1], 'Everything else is fixed and checked');
     assert.equal(words({ key: 'needs_you', counts: { questions: 1, done: 4, total: 5 } })[1], null);
-    assert.equal(words({ key: 'needs_you', counts: { stuck: 1, round: 3, done: 5, total: 5 } })[1], 'Failed in 3 rounds');
+    assert.equal(words({ key: 'needs_you', counts: { stuck: 1, round: 3, done: 5, total: 5 } })[1], 'Yak tried twice');
     assert.equal(words({ key: 'paused', at: '2026-12-19T14:00:00Z', counts: { done: 2, total: 5 } })[1], '2 of 5 fixed · resets at 14:00');
     assert.equal(words({ key: 'ready', counts: { total: 5, round: 1 } })[1], '5 items settled in 1 round');
+});
+
+test('a stop with open items says what happened to them', () => {
+    const stopped = (reason, count, round = 1) => words({ key: 'needs_you', stop: { reason, count }, counts: { stuck: count, toFix: count, round } });
+
+    assert.deepEqual(stopped('returned', 2), ['2 fixes did not work', 'The review found the same problems again']);
+    assert.deepEqual(stopped('rounds', 2, 3), ['2 left to fix', 'Yak stopped after 3 rounds']);
+    assert.deepEqual(stopped('no_push', 2), ['2 fixes are not on GitHub', 'Yak could not push them']);
+    assert.deepEqual(stopped('no_push', 1), ['1 fix is not on GitHub', 'Yak could not push it']);
+    assert.deepEqual(stopped('failed', 3), ['Yak stopped while fixing', '3 left to fix']);
 });
 
 test('times come in the words of the reader', () => {

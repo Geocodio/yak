@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemView, nextOpenStep, pressed, tabBadgeOf } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, ...extra });
-const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
+const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
 const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items }, review: { isPrimary: true, canReviewOnce: false, reviewOnce: null, ...review } });
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
 const NOW = Date.parse('2026-03-02T09:30:00Z');
@@ -57,6 +57,9 @@ test('each status has at most one action', () => {
     assert.equal(label(status('fixing', 'work', { hasOpenQuestion: true }), [question]), 'Answer');
     assert.equal(label(status('needs_you', 'you'), [question]), 'Answer');
     assert.equal(label(status('needs_you', 'you'), [item('failed', 'held')]), 'Open');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'returned', count: 2 } }), [item('a', 'open')]), 'Try again');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'rounds', count: 2 } }), [item('a', 'open')]), 'Keep fixing');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'rounds', count: 2 } }), [question]), 'Answer');
     assert.equal(label(status('blocked', 'you', { counts: { toFix: 4 } })), 'Fix all 4');
     assert.equal(label(status('blocked', 'you', { reason: 'Yak cannot push', counts: { toFix: 4 } })), null);
     assert.equal(label(status('failed', 'you')), 'Retry');

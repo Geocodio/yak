@@ -7,6 +7,7 @@ use App\Enums\ConnectionAuth;
 use App\Enums\ConnectionKind;
 use App\Exceptions\ConnectionRefused;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\EnsureNotDesktopSession;
 use App\Jobs\Settings\CheckConnectionToolsJob;
 use App\Models\ActionRun;
 use App\Models\Connection;
@@ -20,15 +21,21 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Mcp\Client\Exceptions\OAuthException;
 use Throwable;
 
 /**
- * OAuth sign-in and sign-out of a connection. The pending sign-in is bound to the session and the person who started it.
+ * OAuth sign-in and sign-out of a connection. The pending sign-in is bound to the session and the person who started it;
+ * one started in the Mac app moves to the browser the service sends the person back to.
  */
 class ConnectionSignInController extends Controller
 {
     private const SESSION_KEY = 'connections.sign-in';
+
+    private const HANDOFF_PREFIX = 'connections.sign-in-handoff:';
+
+    private const HANDOFF_MINUTES = 15;
 
     public function __construct(private readonly ConnectionOAuth $oauth) {}
 
@@ -51,12 +58,17 @@ class ConnectionSignInController extends Controller
 
         $request->session()->put(self::SESSION_KEY, ['connection' => $connection->id, 'user' => $viewer->id]);
 
+        if (EnsureNotDesktopSession::isDesktopSession($request)) {
+            $this->handOffToBrowser($request, $response);
+        }
+
         return $response;
     }
 
     public function callback(Request $request): RedirectResponse
     {
         $viewer = $request->user() ?? abort(401);
+        $this->takeOverFromMacApp($request, $viewer);
         $pending = $request->session()->pull(self::SESSION_KEY);
         $connection = is_array($pending) && ($pending['user'] ?? null) === $viewer->id ? Connection::query()->find((int) $pending['connection']) : null;
 
@@ -95,6 +107,56 @@ class ConnectionSignInController extends Controller
         $connection->credentials()->where('user_id', $isPersonal ? $viewer->id : null)->delete();
 
         return back()->with('success', 'Signed out of ' . $connection->name . '.');
+    }
+
+    /**
+     * The Mac app opens the service's sign-in page in the browser, so the service sends the person back to the browser's
+     * session. The pending sign-in waits under its `state`, which only the service and this person's browser see.
+     */
+    private function handOffToBrowser(Request $request, RedirectResponse $response): void
+    {
+        parse_str((string) parse_url($response->getTargetUrl(), PHP_URL_QUERY), $query);
+        $state = $query['state'] ?? null;
+
+        if (! is_string($state) || $state === '') {
+            return;
+        }
+
+        foreach ((array) $request->session()->get('mcp.oauth', []) as $key => $authorization) {
+            if (is_array($authorization) && ($authorization['state'] ?? null) === $state) {
+                Cache::put(self::HANDOFF_PREFIX . hash('sha256', $state), [
+                    'pending' => $request->session()->get(self::SESSION_KEY),
+                    'authorizationKey' => 'mcp.oauth.' . $key,
+                    'authorization' => $authorization,
+                ], now()->addMinutes(self::HANDOFF_MINUTES));
+
+                return;
+            }
+        }
+    }
+
+    /**
+     * Puts a sign-in the Mac app started into this session, for the same person only.
+     */
+    private function takeOverFromMacApp(Request $request, User $viewer): void
+    {
+        $state = $request->query('state');
+
+        if (! is_string($state) || $state === '') {
+            return;
+        }
+
+        $key = self::HANDOFF_PREFIX . hash('sha256', $state);
+        $handoff = Cache::get($key);
+
+        if (! is_array($handoff) || ($handoff['pending']['user'] ?? null) !== $viewer->id) {
+            return;
+        }
+
+        Cache::forget($key);
+
+        $request->session()->put(self::SESSION_KEY, $handoff['pending']);
+        $request->session()->put($handoff['authorizationKey'], $handoff['authorization']);
     }
 
     private function maySignIn(User $viewer, Connection $connection): bool
