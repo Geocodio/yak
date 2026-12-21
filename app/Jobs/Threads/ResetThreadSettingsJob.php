@@ -7,12 +7,14 @@ use App\Exceptions\ThreadActionRefused;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Holds\SettingsStopInspector;
 use App\Services\Threads\Holds\StepHolds;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadSandbox;
@@ -27,6 +29,29 @@ use Throwable;
  */
 class ResetThreadSettingsJob extends ThreadActionJob
 {
+    /**
+     * Arguments: `write` (the content on stdin) or `remove`, the checkouts, `--`, the user settings files. A worktree of a
+     * sub-thread is read-only and may be gone.
+     */
+    public const RESTORE_SCRIPT = <<<'SH'
+        set -e
+        mode="$1"; shift
+        content="$(mktemp)"
+        if [ "$mode" = write ]; then cat > "$content"; fi
+        while [ "$1" != -- ]; do
+          checkout="$1"; shift
+          if [ ! -d "$checkout" ]; then continue; fi
+          chmod u+w "$checkout"
+          mkdir -p "$checkout/.claude"
+          chmod -R u+w "$checkout/.claude"
+          rm -f "$checkout/.claude/settings.json" "$checkout/.claude/settings.local.json"
+          if [ "$mode" = write ]; then cat "$content" > "$checkout/.claude/settings.json"; fi
+        done
+        shift
+        for file in "$@"; do rm -f "$file"; done
+        rm -f "$content"
+        SH;
+
     /** The heartbeat of each of the three steps the stop card ticks off, in order. */
     public const STEP_RESTORE = 'Restoring the settings file';
 
@@ -107,6 +132,11 @@ class ResetThreadSettingsJob extends ThreadActionJob
             app(ThreadActions::class)->record($member, 'settings.reset', $user, ['isAlwaysShown' => true]);
         }
 
+        // The held steps ended without an answer, so what waited behind them goes on now.
+        foreach ($threads as $member) {
+            app(QueuedMessageRunner::class)->startNext($member);
+        }
+
         $head = ThreadTasks::head($thread);
 
         if ($head !== null) {
@@ -132,12 +162,17 @@ class ResetThreadSettingsJob extends ThreadActionJob
             }
         }
 
-        $directory = ThreadCommands::WORKING_DIRECTORY . '/.claude';
+        // A research sub-thread on the same repository reads the file of its own read-only worktree.
+        $checkouts = $threads->map(fn (Thread $member): ?string => match (true) {
+            $member->id === $owner->id => ThreadCommands::WORKING_DIRECTORY,
+            $member->repo === $owner->repo => ResearchChildRunner::worktreePath($member),
+            default => null,
+        })->filter()->values()->all();
         $configFiles = array_values(array_unique($threads->map(fn (Thread $member): string => rtrim($member->claude_config_dir, '/') . '/settings.json')->all()));
         // Yak writes no user settings file, so any copy goes; the local file is never committed, so it goes too. The
         // managed settings belong to root.
-        $script = 'set -e; mkdir -p "$1"; if [ "$2" = write ]; then cat > "$1/settings.json"; else rm -f "$1/settings.json"; fi; rm -f "$1/settings.local.json"; shift 2; for f in "$@"; do rm -f "$f"; done; sudo -n rm -rf ' . implode(' ', SettingsBaseline::MANAGED_FILES);
-        $result = app(SandboxManager::class)->exec($owner, ['sh', '-c', $script, 'sh', $directory, $content === null ? 'remove' : 'write', ...$configFiles], $content, timeout: 30);
+        $script = self::RESTORE_SCRIPT . '; sudo -n rm -rf ' . implode(' ', SettingsBaseline::MANAGED_FILES);
+        $result = app(SandboxManager::class)->exec($owner, ['sh', '-c', $script, 'sh', $content === null ? 'remove' : 'write', ...$checkouts, '--', ...$configFiles], $content, timeout: 30);
 
         if ($result->failed()) {
             throw new ThreadActionRefused('settings_restore_failed', 'The settings files could not be put back. Try again.', [], 422);

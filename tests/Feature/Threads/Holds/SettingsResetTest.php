@@ -9,7 +9,9 @@ use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Threads\InspectSettingsStopJob;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Jobs\Threads\ResetThreadSettingsJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Models\ActionRun;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskLog;
@@ -20,13 +22,16 @@ use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
+use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsStopInspector;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -113,8 +118,8 @@ it('puts an edited working tree back to the default branch and lets the thread r
     $thread = $this->thread->fresh();
 
     expect($run->status)->toBe('done')
-        ->and($restore['command'][4])->toBe('/workspace/.claude')
-        ->and($restore['command'][5])->toBe('write')
+        ->and($restore['command'][4])->toBe('write')
+        ->and($restore['command'][5])->toBe('/workspace')
         ->and($restore['stdin'])->toBe('{"permissions":{}}')
         ->and($thread->settings_changed_at)->toBeNull()
         ->and($thread->settings_baseline)->toBe(['project' => hash('sha256', '{"permissions":{}}')])
@@ -133,7 +138,7 @@ it('removes the settings file when the default branch has none', function () {
 
     runSettingsReset($this->thread, $this->dana);
 
-    expect(collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['command'][5])->toBe('remove')
+    expect(collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['command'][4])->toBe('remove')
         ->and($this->thread->fresh()->settings_changed_at)->toBeNull();
 });
 
@@ -351,4 +356,50 @@ it('keeps the access of stopped threads fresh on the schedule', function () {
 
     Queue::assertPushed(RefreshHoldAnswerersJob::class, 1);
     Queue::assertPushed(RefreshHoldAnswerersJob::class, fn (RefreshHoldAnswerersJob $job): bool => $job->threadId === $this->thread->id);
+});
+
+it('puts back the file of a research sub-thread on the same repository too, in its own worktree', function () {
+    settingsResetGitHub('{}', '{}');
+    $child = Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'name' => 'scout', 'sandbox_container' => 'yak-thread-1']);
+    Thread::factory()->child($this->thread)->create(['kind' => ThreadKind::Research, 'repo' => 'acme/other', 'name' => 'elsewhere', 'sandbox_container' => 'yak-thread-1']);
+
+    runSettingsReset($this->thread, $this->dana);
+
+    $command = collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['command'];
+    expect(array_slice($command, 4, 4))->toBe(['write', '/workspace', ResearchChildRunner::worktreePath($child), '--']);
+});
+
+it('restores every checkout in the shell, a read-only one included, and skips one that is gone', function (string $mode) {
+    $directory = sys_get_temp_dir() . '/yak-restore-' . uniqid();
+    mkdir("{$directory}/main/.claude", recursive: true);
+    mkdir("{$directory}/worktree/.claude", recursive: true);
+    foreach (['main', 'worktree'] as $checkout) {
+        file_put_contents("{$directory}/{$checkout}/.claude/settings.json", 'changed');
+        file_put_contents("{$directory}/{$checkout}/.claude/settings.local.json", 'changed');
+    }
+    file_put_contents("{$directory}/user.json", 'changed');
+    Process::run(['chmod', '-R', 'a-w', "{$directory}/worktree"]);
+
+    $result = Process::input('{"a":1}')->run(['sh', '-c', ResetThreadSettingsJob::RESTORE_SCRIPT, 'sh', $mode, "{$directory}/main", "{$directory}/gone", "{$directory}/worktree", '--', "{$directory}/user.json"]);
+
+    expect($result->successful())->toBeTrue($result->errorOutput());
+    foreach (['main', 'worktree'] as $checkout) {
+        expect(@file_get_contents("{$directory}/{$checkout}/.claude/settings.json"))->toBe($mode === 'write' ? '{"a":1}' : false)
+            ->and(file_exists("{$directory}/{$checkout}/.claude/settings.local.json"))->toBeFalse();
+    }
+    expect(file_exists("{$directory}/user.json"))->toBeFalse()->and(file_exists("{$directory}/gone"))->toBeFalse();
+    Process::run(['rm', '-rf', $directory]);
+})->with(['write', 'remove']);
+
+it('goes on with what waited behind the held steps once the settings are reset', function () {
+    Queue::fake([StartRepositoryTurnJob::class]);
+    settingsResetGitHub('{}', '{}');
+    YakTask::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/storefront']);
+    StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    $parked = app(ThreadTurns::class)->queueHeldStart($this->thread, new StartRepositoryTurnJob(1, 'Rename the field.'), 'Comment on acme/storefront#12');
+
+    runSettingsReset($this->thread, $this->dana);
+
+    expect(PendingSteeringMessage::query()->whereKey($parked->id)->exists())->toBeFalse();
+    Queue::assertPushed(StartRepositoryTurnJob::class, 1);
 });
