@@ -545,9 +545,9 @@ class ReviewApprovalPolicy
         $comments = PrReviewComment::query()
             ->whereHas('review', fn ($query) => $query->where('pr_url', $prUrl))
             ->get(['github_comment_id', 'resolution_status', 'severity', 'file_path']);
-        // A review of the whole pull request reads that code again, so only what a review called open counts there.
+        // A review of the whole pull request reads that code again, so only what still stands after it counts there.
         $withoutThread = PrReviewFinding::query()->withoutThread($prUrl)
-            ->when(($metadata['review_scope'] ?? '') === 'full', fn ($query) => $query->whereIn('resolution_status', PrReviewFinding::JUDGED_OPEN_STATUSES))
+            ->when(($metadata['review_scope'] ?? '') === 'full', fn ($query) => $query->whereIn('resolution_status', PrReviewFinding::STANDING_STATUSES))
             ->where('pr_review_id', '!=', $metadata['review_id'] ?? 0)
             ->get();
 

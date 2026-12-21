@@ -830,7 +830,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             foreach ($priorFindings as $pf) {
                 // A finding without a comment has no thread to reply on.
                 if ($pf->commentId < 0) {
-                    PrReviewFinding::query()->withoutThread((string) $this->task->pr_url)->whereKey(-$pf->commentId)->update(['resolution_status' => $pf->status]);
+                    PrReviewFinding::query()->withoutThread((string) $this->task->pr_url)->whereKey(-$pf->commentId)
+                        // Untouched says nothing new about a finding a person will not fix.
+                        ->when($pf->status === ParsedPriorFinding::STATUS_UNTOUCHED, fn ($query) => $query->where(fn ($open) => $open->whereNull('resolution_status')->orWhere('resolution_status', '!=', PrReviewFinding::STATUS_WONT_FIX)))
+                        ->update(['resolution_status' => $pf->status]);
                 }
 
                 $row = $existingComments->get($pf->commentId);

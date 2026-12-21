@@ -485,7 +485,8 @@
             "reason": "Nobody used it for a while.",
             "closedAt": "2026-03-02T09:30:00+00:00",
             "canReopen": true,
-            "openPullRequests": 0
+            "openPullRequests": 0,
+            "replyUntil": null
         },
         "connectionRequests": [],
         "automationCard": null,

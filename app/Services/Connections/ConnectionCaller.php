@@ -87,7 +87,6 @@ class ConnectionCaller
             str_contains($message, 'did not answer'), str_contains($message, 'timed out') => $name . ' did not answer in time.',
             str_contains($message, 'could not be reached') => 'Yak could not reach ' . $name . '.',
             str_contains($message, 'did not permit') => $name . ' did not permit this call. Your account may lack the right for it.',
-            str_contains($message, 'more data') => $name . ' answered with more data than Yak reads.',
             default => $name . ' answered with something that is not a tool answer.',
         };
     }

@@ -11,12 +11,13 @@ use App\Services\Threads\ThreadReopener;
 /**
  * Why and when a thread closed. The array shape is the source of truth for `ClosedInfo` in `resources/js/types/redesign.ts`.
  *
- * @phpstan-type ClosedInfo array{reason: string, closedAt: string, canReopen: bool, openPullRequests: int}
+ * @phpstan-type ClosedInfo array{reason: string, closedAt: string, canReopen: bool, openPullRequests: int, replyUntil: string|null}
  */
 final class ThreadClosedData
 {
     /**
-     * Null while the thread is open. `reason` is a sentence that is shown as it is.
+     * Null while the thread is open. `reason` is a sentence that is shown as it is. `replyUntil` is set while a reply
+     * from the viewer opens the thread again, so the page keeps the message box.
      *
      * @return ClosedInfo|null
      */
@@ -31,6 +32,7 @@ final class ThreadClosedData
             'closedAt' => ($thread->closed_at ?? $thread->updated_at ?? now())->toIso8601String(),
             'canReopen' => app(ThreadReopener::class)->refusal($thread) === null && app(ThreadAccess::class)->canDrive($viewer, $thread),
             'openPullRequests' => app(ThreadFamilyWork::class)->openPullRequestCount($thread),
+            'replyUntil' => app(ThreadAccess::class)->canDrive($viewer, $thread) ? app(ThreadReopener::class)->replyUntil($thread)?->toIso8601String() : null,
         ];
     }
 
