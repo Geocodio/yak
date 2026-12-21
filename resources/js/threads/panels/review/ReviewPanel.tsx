@@ -10,10 +10,11 @@ import type { ReviewTabItem, ReviewTeammate } from '@/types/reviews';
 import { ItemMeta, ReviewItemDetail } from './ReviewItemDetail';
 import { ErrorLine, Sentence, StatusMark } from './ReviewParts';
 import { ReviewQuestion } from './ReviewQuestion';
+import { AssignReviewer } from './AssignReviewer';
 import { STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
-import { focusOf, groupsOf, itemView, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
+import { focusOf, groupsOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
 import { useItemActions, useLoopAction } from './useReviewActions';
 import { useReviewFindings } from './useReviewCode';
 
@@ -91,6 +92,7 @@ function QuietActions({ threadId, view, onRefusal }: { threadId: string; view: R
                 </Button>
             )}
             {canMergeEarly && (menuId === null ? <a href={url} target="_blank" rel="noreferrer" className={QUIET} data-testid="review-merge-early">Merge…</a> : <button type="button" onClick={() => flow.setOpenMenu(menuId)} className={QUIET} data-testid="review-merge-early">Merge…</button>)}
+            {status.key === 'ready' && status.people.canAssign && <AssignReviewer view={view} place="review-status-assign" label="Assign reviewer" variant="tertiary" className="max-sm:h-11" />}
             {canReviewAgain && (
                 <button
                     type="button"
@@ -135,7 +137,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
             {canAct && (
                 <div className="ml-auto flex flex-wrap items-center justify-end gap-1 empty:hidden @max-[640px]:[&>*]:flex-1 @max-[640px]:[&>*]:justify-center">
                     <QuietActions threadId={threadId} view={view} onRefusal={setRefusal} />
-                    {!isQuestionShown && <StatusButton threadId={threadId} view={view} isPrimary onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />}
+                    {!isQuestionShown && <StatusButton threadId={threadId} view={view} isPrimary={view.status.key !== 'reply'} onSelect={onSelect} onRefusal={setRefusal} testId="review-status-action" className="max-sm:h-11" />}
                 </div>
             )}
         </header>
@@ -145,7 +147,7 @@ function Hero({ threadId, view, canAct, canDrive, isQuestionShown, onSelect }: {
 type Voice = { key: string; name: string; words: string; mark: Mark; tone: ReviewView['status']['tone'] };
 
 function teammateVoice(teammate: ReviewTeammate, isWorking: boolean): Voice {
-    const voice = { key: `teammate-${teammate.login}`, name: teammate.login };
+    const voice = { key: `teammate-${teammate.login}`, name: teammate.name };
 
     if (teammate.state === 'approved') {
         return { ...voice, words: 'Approved', mark: 'check', tone: 'good' };
@@ -157,12 +159,13 @@ function teammateVoice(teammate: ReviewTeammate, isWorking: boolean): Voice {
         return { ...voice, words: isWorking ? `${comments}, being fixed` : comments, mark: isWorking ? 'spin' : 'ring', tone: isWorking ? 'work' : 'idle' };
     }
 
-    return { ...voice, words: { requested: 'Asked to look', changes_requested: 'Asked for changes', commented: 'Commented' }[teammate.state], mark: 'ring', tone: 'idle' };
+    return { ...voice, words: { requested: 'Assigned', changes_requested: 'Asked for changes', commented: 'Commented' }[teammate.state], mark: 'ring', tone: 'idle' };
 }
 
 function yakVoice({ status }: ReviewView): Voice {
     const { counts, key, tone } = status;
     const needed = counts.questions + counts.stuck + counts.replies;
+    const isDone = key === 'ready' || key === 'reviewed';
     const words = (() => {
         switch (key) {
             case 'reviewing': return 'Reviewing';
@@ -176,13 +179,13 @@ function yakVoice({ status }: ReviewView): Voice {
             case 'reply': return counts.questions > 0 ? `${counts.questions} ${counts.questions === 1 ? 'question' : 'questions'}` : counts.stuck > 0 ? `${counts.stuck} ${counts.stuck === 1 ? 'fix' : 'fixes'} failed` : `${needed} ${needed === 1 ? 'reply' : 'replies'} ready`;
             case 'blocked': return `${counts.toFix} to fix`;
             case 'ready':
-            case 'reviewed': return 'Reviewed';
+            case 'reviewed': return status.blockers.some(({ kind }) => kind === 'findings') ? 'Reviewed' : 'Looks good';
             case 'unreviewed_commits': return 'New commits';
             default: return 'Not reviewed';
         }
     })();
 
-    return { key: 'yak', name: 'Yak', words, mark: tone === 'good' ? 'check' : tone === 'work' ? (key === 'deep_waiting' ? 'ring' : 'spin') : tone === 'you' ? 'dot' : 'ring', tone };
+    return { key: 'yak', name: 'Yak', words, mark: isDone ? 'check' : tone === 'work' ? (key === 'deep_waiting' ? 'ring' : 'spin') : tone === 'you' ? 'dot' : 'ring', tone: isDone ? 'good' : tone };
 }
 
 function checksVoice({ tab: { checks } }: ReviewView): Voice | null {
@@ -230,7 +233,7 @@ function ItemRow({ item, view, isSelected, onSelect }: { item: ReviewTabItem; vi
             <span className="min-w-0">
                 <span className={cn('block text-[13.5px] leading-5', group === 'needs_you' ? 'line-clamp-2' : 'truncate')}><Sentence text={item.sentence} /></span>
                 <span className="block truncate text-[11.5px] leading-4 text-muted">
-                    {group === 'choices' && item.choice !== null ? item.choice.label : item.source === 'teammate' ? item.authorLogin : <span className="font-mono text-[11px]">{place}</span>}
+                    {group === 'choices' && item.choice !== null ? item.choice.label : item.source === 'teammate' && item.authorLogin !== null ? nameOf(view.review, item.authorLogin) : <span className="font-mono text-[11px]">{place}</span>}
                 </span>
             </span>
             {word !== '' && <span className="text-[12px] leading-5 whitespace-nowrap text-muted" data-testid={`review-item-word-${item.key}`}>{word}</span>}
@@ -344,7 +347,7 @@ export function ReviewPanel(props: PanelProps) {
         const [, from, to] = selected.split(':');
         detail = <CompareView view={view} from={from} to={to} findings={findings} onSelect={select} />;
     } else if (questions !== null && step !== undefined) {
-        detail = <ReviewQuestion key={questions.id} threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} stepId={step.id} onSelectStep={(id) => select(items.find((candidate) => candidate.stepId === id && candidate.state === 'decide')?.key ?? stepKey(id))} diff={diff} onOpenFile={onOpenFile} isWaking={thread.sandboxState === 'starting'} isNarrow={isStacked} meta={asked === null ? null : <ItemMeta item={asked} />} />;
+        detail = <ReviewQuestion key={questions.id} threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} stepId={step.id} onSelectStep={(id) => select(items.find((candidate) => candidate.stepId === id && candidate.state === 'decide')?.key ?? stepKey(id))} diff={diff} onOpenFile={onOpenFile} isWaking={thread.sandboxState === 'starting'} isNarrow={isStacked} meta={asked === null ? null : <ItemMeta item={asked} review={view.review} />} />;
     } else if (item !== null) {
         // The item itself comes with the page; only its change, evidence and discussion wait for the tab's own read.
         const loadError = findings === null && findingsError !== null && item.findingId !== null ? (

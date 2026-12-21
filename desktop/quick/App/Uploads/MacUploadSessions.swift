@@ -2,10 +2,10 @@ import Foundation
 import OSLog
 import YakKit
 
-/// The background upload session of every installation, so files go out while the app is closed or the Mac sleeps.
+/// The upload session of every installation. It is a normal session: macOS may hold a background one for minutes before
+/// it opens a connection, and reports nothing meanwhile. An upload that a quit or sleep stops starts again after it.
 /// One link per installation: the ledger that the outbox and the progress summaries share, and the session that
-/// reports to it. The session is created when the installation's outbox first asks, which is also what lets the system
-/// hand over the answers of uploads that finished while the app was not running.
+/// reports to it.
 final class MacUploadSessions: @unchecked Sendable {
     private let appBundleID: String
     private let files: DiskFileStore
@@ -32,7 +32,10 @@ final class MacUploadSessions: @unchecked Sendable {
             if let existing = links[instance] { return existing }
             let ledger = UploadLedger(instance: instance, files: files, clock: clock)
             let identifier = UploadSessionID.app(instance: instance).identifier(appBundleID: appBundleID)
-            let session = BackgroundUploadSession(identifier: identifier, appGroup: nil, files: files) { description in
+            let session = BackgroundUploadSession(
+                identifier: identifier, appGroup: nil, files: files, isBackground: false
+            ) {
+                description in
                 await ledger.owns(description) ? ledger : nil
             }
             let link = UploadLink(ledger: ledger, session: session)

@@ -10,6 +10,7 @@ use App\Mcp\Tools\AskReviewQuestions;
 use App\Mcp\Tools\AutomationInventory;
 use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
+use App\Mcp\Tools\CreateThread;
 use App\Mcp\Tools\FindThreads;
 use App\Mcp\Tools\FinishRun;
 use App\Mcp\Tools\FixCi;
@@ -76,7 +77,7 @@ class YakToolCatalog
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
         SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
-        StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class,
+        StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
     ];
 
     /**

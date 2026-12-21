@@ -51,7 +51,7 @@ private struct MessageCard: View {
             .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let action = message.action {
+            ForEach([message.secondaryAction, message.action].compactMap(\.self), id: \.title) { action in
                 Button(action.title) { perform(action) }
                     .buttonStyle(PanelChipStyle())
                     .accessibilityLabel(action.title)
@@ -78,7 +78,7 @@ private struct MessageCard: View {
         case .savedNeedsUpdate:
             badge(fill: Color(nsColor: Theme.quickWarningFill)) { symbol("arrow.down.circle", Theme.warning) }
         case .savedSignedOut: badge(fill: Color(nsColor: Theme.quickWarningFill)) { symbol("key", Theme.warning) }
-        case .refused:
+        case .refused, .uploadFailed:
             badge(fill: Color(nsColor: Theme.quickFailureFill)) { symbol("exclamationmark.triangle", Theme.failure) }
         case .started, .waitingForSetup, .backOnline:
             Image("mascot").resizable().frame(width: 42, height: 42).padding(.horizontal, -5).padding(.vertical, -2)

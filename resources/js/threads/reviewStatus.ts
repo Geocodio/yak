@@ -3,18 +3,64 @@ export type ReviewStatusKey = 'merged' | 'closed' | 'off' | 'skipped' | 'reviewi
 /** Where the review of one pull request stands. Mirrors `ReviewStatusData`, which decides it; this file only words it. */
 export type ReviewStatus = {
     key: ReviewStatusKey;
-    /** idle: not reviewed. work: Yak works. you: a person's turn. good: reviewed. */
+    /** idle: nothing to do now. work: Yak works. you: a person's turn. good: it can merge. */
     tone: 'idle' | 'work' | 'you' | 'good';
     counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
     at: string | null;
     reason: string | null;
-    blockers: { kind: 'checks' | 'conflict' | 'teammate' | 'approval' | 'checks_running'; name: string | null }[];
+    /** What stands before the merge, the one to act on first. */
+    blockers: { kind: 'checks' | 'conflict' | 'draft' | 'teammate' | 'approval' | 'behind' | 'github' | 'findings' | 'checks_running'; name: string | null }[];
+    /** Filled once Yak is done; names are first names of people who use Yak. */
+    people: { approvedBy: string[]; isAsked: boolean; askedAt: string | null; approvalsNeeded: number | null; canAssign: boolean; replyTo: string[]; isDecline: boolean };
     hasOpenQuestion: boolean;
+    /** Why Yak gave up on open items, and on how many. */
+    stop: { reason: 'returned' | 'rounds' | 'no_push' | 'failed'; count: number } | null;
 };
 
 const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`;
 
-function title({ key, counts }: ReviewStatus): string {
+/** Priya. Priya and Sam. Priya, Sam and Ana. */
+export function namesOf(names: string[]): string {
+    return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Who still has to review, by name. */
+export function waitingFor({ blockers }: Pick<ReviewStatus, 'blockers'>): string[] {
+    return blockers.flatMap(({ kind, name }) => (kind === 'teammate' && name !== null ? [name] : []));
+}
+
+/** What stands between a person and the merge when Yak is done. */
+function blockedTitle(status: ReviewStatus): string {
+    switch (status.blockers[0]?.kind) {
+        case 'checks': return 'Checks failed';
+        case 'conflict': return 'Merge conflict';
+        case 'draft': return 'Still a draft';
+        case 'teammate': return `Waiting for ${namesOf(waitingFor(status))} to review`;
+        case 'approval': return status.people.canAssign ? 'Assign a reviewer' : 'Approval needed';
+        case 'behind': return 'Branch is behind';
+        case 'github': return 'GitHub blocks the merge';
+        case 'checks_running': return 'Waiting for checks';
+        default: return 'Reviewed';
+    }
+}
+
+/** What a stop with open items is about; `didNotWork` counts fixes that Yak tried and gave up on. */
+function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string } {
+    const left = `${stop?.count ?? 0} left to fix`;
+    const didNotWork = (count: number): string => `${plural(count, 'fix', 'fixes')} did not work`;
+
+    switch (stop?.reason) {
+        case 'returned': return { title: didNotWork(stop.count), detail: 'The review found the same problems again' };
+        case 'rounds': return { title: left, detail: `Yak stopped after ${plural(counts.round, 'round')}` };
+        case 'no_push': return { title: `${plural(stop.count, 'fix is', 'fixes are')} not on GitHub`, detail: `Yak could not push ${stop.count === 1 ? 'it' : 'them'}` };
+        case 'failed': return { title: 'Yak stopped while fixing', detail: left };
+        default: return { title: didNotWork(counts.stuck), detail: 'Yak tried twice' };
+    }
+}
+
+function title(status: ReviewStatus): string {
+    const { key, counts, people } = status;
+
     switch (key) {
         case 'merged': return 'Merged';
         case 'closed': return 'Closed';
@@ -30,25 +76,43 @@ function title({ key, counts }: ReviewStatus): string {
                 return `${counts.questions + counts.stuck} need you`;
             }
 
-            return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : plural(counts.stuck, 'fix needs you', 'fixes need you');
-        case 'reply': return `${plural(counts.replies, 'reply', 'replies')} for you`;
+            return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : stopWords(status).title;
+        case 'reply': {
+            const to = people.replyTo.length === 1 ? ` to ${people.replyTo[0]}` : '';
+
+            return counts.replies === 1 ? `Check Yak's reply${to}` : `Check ${counts.replies} replies${to}`;
+        }
         case 'blocked': return `${counts.toFix} to fix`;
         case 'unreviewed_commits': return 'New commits not reviewed';
         case 'ready': return 'Ready to merge';
-        case 'reviewed': return 'Reviewed';
+        case 'reviewed': return blockedTitle(status);
         default: return 'Not reviewed';
     }
 }
-
-const BLOCKERS = { checks: 'Checks failed', conflict: 'Merge conflict', approval: 'Approval missing', checks_running: 'Waiting for CI' };
 
 /** Whether another thread works on the pull request, so nothing about it can be answered here. `ReviewStatusData` gives this reason. */
 export function isElsewhere(status: ReviewStatus): boolean {
     return status.reason === 'In another thread';
 }
 
+/** When a reviewer was assigned: just now, the time of today, or the day. */
+function assigned(at: string, time: (iso: string) => string): string {
+    const age = Date.now() - Date.parse(at);
+
+    return `Assigned ${age < 60_000 ? 'just now' : age < 12 * 3_600_000 ? time(at) : new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+}
+
+function blockedDetail({ blockers, people }: ReviewStatus, time: (iso: string) => string): string | null {
+    switch (blockers[0]?.kind) {
+        case 'teammate': return people.askedAt === null ? null : assigned(people.askedAt, time);
+        case 'approval': return people.approvalsNeeded === null ? 'GitHub needs an approval' : `GitHub needs ${plural(people.approvalsNeeded, 'approval')}`;
+        case 'findings': return 'Findings are still open';
+        default: return null;
+    }
+}
+
 function detail(status: ReviewStatus, time: (iso: string) => string): string | null {
-    const { key, counts, at, reason, blockers } = status;
+    const { key, counts, at, reason, people } = status;
 
     if (isElsewhere(status)) {
         return reason;
@@ -68,19 +132,34 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
         }
         case 'needs_you':
             if (counts.stuck > 0) {
-                return counts.questions === 0 && counts.round > 1 ? `Failed in ${counts.round} rounds` : reason;
+                return counts.questions === 0 ? stopWords(status).detail : reason;
             }
 
             return counts.total > 0 && counts.done === counts.total ? 'Everything else is fixed and checked' : reason;
-        case 'ready': return counts.total > 0 && counts.round > 0 ? `${plural(counts.total, 'item')} settled in ${plural(counts.round, 'round')}` : null;
-        case 'unreviewed_commits': return at === null ? null : `Next review at ${time(at)}`;
-        case 'reviewed': {
-            const first = blockers[0];
+        case 'reply': return counts.replies === 1 && people.isDecline && people.replyTo.length === 1 ? `Yak does not want to make a change ${people.replyTo[0]} asked for` : null;
+        case 'ready':
+            if (people.approvedBy.length > 0) {
+                return `Approved by ${namesOf(people.approvedBy)}`;
+            }
 
-            return first === undefined ? null : first.kind === 'teammate' ? `Waiting for ${first.name}` : BLOCKERS[first.kind];
-        }
+            if (people.canAssign) {
+                return 'No reviewer assigned';
+            }
+
+            return counts.total > 0 && counts.round > 0 ? `${plural(counts.total, 'item')} settled in ${plural(counts.round, 'round')}` : null;
+        case 'unreviewed_commits': return at === null ? null : `Next review at ${time(at)}`;
+        case 'reviewed': return blockedDetail(status, time);
         default: return reason;
     }
+}
+
+/** The title where there is little room: the pill in the header. */
+export function chipText(status: ReviewStatus): string {
+    if (status.key === 'reviewed' && status.blockers[0]?.kind === 'teammate') {
+        return `Waiting for ${namesOf(waitingFor(status))}`;
+    }
+
+    return status.key === 'reply' && status.counts.replies === 1 && status.people.replyTo.length === 1 ? `Check a reply to ${status.people.replyTo[0]}` : title(status);
 }
 
 /** The words of a review status, the same on the header, the bar above the message box and the Review tab. */

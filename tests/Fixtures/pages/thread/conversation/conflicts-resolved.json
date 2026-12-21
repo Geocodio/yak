@@ -493,7 +493,7 @@
                 "tone": "ok",
                 "url": null,
                 "runId": "2",
-                "afterSequence": 27
+                "afterSequence": 28
             },
             {
                 "key": "pushed",
@@ -501,7 +501,7 @@
                 "tone": "ok",
                 "url": null,
                 "runId": "2",
-                "afterSequence": 27
+                "afterSequence": 28
             },
             {
                 "key": "checks_running",
@@ -509,7 +509,7 @@
                 "tone": "running",
                 "url": null,
                 "runId": "2",
-                "afterSequence": 27
+                "afterSequence": 28
             }
         ],
         "researchReport": null,
@@ -588,7 +588,7 @@
             },
             {
                 "runId": "2",
-                "afterSequence": 27,
+                "afterSequence": 28,
                 "durationSeconds": 896,
                 "stepCount": 75,
                 "isRetry": false,
@@ -686,6 +686,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": "/repos/acme/app/settings/review",
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -711,7 +713,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -760,7 +772,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -775,7 +797,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1160,7 +1182,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "512308083861"
+                        "showKey": "f44555885237"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1174,12 +1196,26 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c11f2ef2c18f"
+                        "showKey": "f44555885237"
+                    },
+                    "createdAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "sequence": 28,
+                    "type": "thread",
+                    "data": {
+                        "status": "open",
+                        "sandboxState": "none",
+                        "runnerState": "none",
+                        "blockedReason": null,
+                        "pullRequestOpening": null,
+                        "ownerSide": "yak",
+                        "showKey": "ee191f340451"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 27,
+            "latestSequence": 28,
             "source": "database"
         },
         "/threads/thread01/environment": {

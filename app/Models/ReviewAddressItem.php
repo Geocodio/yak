@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\ReviewAddressItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * One item of an address turn's plan: a Yak finding (`finding:<id>`), a teammate's review thread (`thread:<id>`) or
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
  *
  * @property int $id
  * @property int $thread_id
+ * @property-read Thread|null $thread
  * @property int|null $task_run_id
  * @property string $repo
  * @property int $pr_number
@@ -73,6 +75,12 @@ class ReviewAddressItem extends Model
             'choice' => 'array',
             'comment_authors' => 'array',
         ];
+    }
+
+    /** @return BelongsTo<Thread, $this> */
+    public function thread(): BelongsTo
+    {
+        return $this->belongsTo(Thread::class)->withoutGlobalScopes();
     }
 
     public function isFromTeammate(): bool

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemView, nextOpenStep, pressed, tabBadgeOf } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, ...extra });
-const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
+const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
 const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items }, review: { isPrimary: true, canReviewOnce: false, reviewOnce: null, ...review } });
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
 const NOW = Date.parse('2026-03-02T09:30:00Z');
@@ -45,7 +45,7 @@ test('a press shows at once, and undo takes it back', () => {
 });
 
 test('a reply that waits for a person needs the person', () => {
-    assert.equal(itemView(item('a', 'wont_fix', { reply: { body: 'No', status: 'ready' } }), status('reply', 'you')).group, 'needs_you');
+    assert.equal(itemView(item('a', 'wont_fix', { source: 'teammate', reply: { body: 'No', status: 'ready' } }), status('reply', 'you')).group, 'needs_you');
     assert.equal(itemView(item('a', 'wont_fix', { reply: { body: 'No', status: 'posted' } }), status('reviewed', 'good')).group, 'done');
 });
 
@@ -57,12 +57,36 @@ test('each status has at most one action', () => {
     assert.equal(label(status('fixing', 'work', { hasOpenQuestion: true }), [question]), 'Answer');
     assert.equal(label(status('needs_you', 'you'), [question]), 'Answer');
     assert.equal(label(status('needs_you', 'you'), [item('failed', 'held')]), 'Open');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'returned', count: 2 } }), [item('a', 'open')]), 'Try again');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'rounds', count: 2 } }), [item('a', 'open')]), 'Keep fixing');
+    assert.equal(label(status('needs_you', 'you', { stop: { reason: 'rounds', count: 2 } }), [question]), 'Answer');
     assert.equal(label(status('blocked', 'you', { counts: { toFix: 4 } })), 'Fix all 4');
     assert.equal(label(status('blocked', 'you', { reason: 'Yak cannot push', counts: { toFix: 4 } })), null);
     assert.equal(label(status('failed', 'you')), 'Retry');
     assert.equal(label(status('unreviewed_commits', 'idle')), 'Review now');
     assert.equal(label(status('reviewed', 'good')), null);
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
+});
+
+test('a finished review offers what clears the first blocker', () => {
+    const action = (kind, { people = {}, ...review } = {}) => actionOf(view(status('reviewed', 'you', { blockers: [{ kind, name: 'Priya' }, { kind: 'approval', name: null }], people: { canAssign: true, isAsked: true, ...people } }), [], review), NOW);
+
+    assert.deepEqual(action('approval'), { kind: 'assign', label: 'Assign' });
+    assert.equal(action('approval', { people: { canAssign: false } }).kind, 'github');
+    assert.deepEqual(action('teammate'), { kind: 'assign', label: 'Change' });
+    assert.equal(action('checks', { canAskToFix: true }).kind, 'ask_to_fix');
+    assert.equal(action('conflict', { canAskToFix: false }), null);
+    assert.equal(action('draft').action, 'ready');
+    assert.equal(action('behind').action, 'update-branch');
+    assert.equal(action('github').kind, 'github');
+    assert.equal(action('checks_running'), null);
+});
+
+test('a pull request that a person can unblock leads before one that Yak works on', () => {
+    const blocked = view(status('reviewed', 'you', { blockers: [{ kind: 'approval', name: null }] }));
+    const working = view(status('fixing', 'work'));
+
+    assert.equal(focusOf([working, blocked]), blocked);
 });
 
 test('a thread that does not own the pull request can merge it, but not steer its review', () => {

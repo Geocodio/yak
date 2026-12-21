@@ -66,6 +66,29 @@ test.describe('a thread with two walkthrough versions', () => {
     });
 });
 
+test('shows the checks of a recording with a ticking timer and not as a second list', async ({ yak, page }) => {
+    const savedAt = Date.parse(savedPage('thread/conversation/walkthrough-recording').savedAt);
+    await yak.open('thread/conversation/walkthrough-recording', (props) => {
+        props.walkthrough!.recordingStartedAt = new Date(savedAt - 90_000).toISOString();
+    });
+    // The installed clock runs in real time; holding it makes each reading exact.
+    await page.clock.pauseAt(savedAt + 60_000);
+
+    const steps = page.getByTestId('walkthrough-recording-steps').locator('li');
+    await expect(page.getByTestId('walkthrough-recording')).toContainText('Recording walkthrough');
+    await expect(steps).toHaveText([/The note shows when you hover an earlier option/, /Archived options show the note too/, /Film the walkthrough/]);
+    await expect(steps.nth(0)).toHaveAttribute('data-state', 'done');
+    await expect(steps.nth(1)).toHaveAttribute('data-state', 'active');
+    await expect(steps.nth(2)).toHaveAttribute('data-state', 'pending');
+    await expect(page.getByTestId('walkthrough-recording-fixed')).toHaveCount(1);
+    await expect(page.getByTestId('steps-card')).toHaveCount(0);
+    await expect(page.getByTestId('walkthrough-recording-timer')).toHaveText('2:30');
+
+    await page.clock.fastForward(5000);
+
+    await expect(page.getByTestId('walkthrough-recording-timer')).toHaveText('2:35');
+});
+
 test('leaves a finished video alone once the recording it watched is done', async ({ yak, page }) => {
     await yak.open('thread/conversation/walkthrough-recording');
     await expect(page.getByTestId('walkthrough-recording')).toBeVisible();

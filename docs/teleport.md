@@ -70,6 +70,8 @@ The shortest way up and back:
 
 Run this from the Claude Code session you want to move, in a git checkout of a repo that is on Yak. Use the slash command, or run `yak teleport` in a terminal.
 
+A session from a folder that is not a git checkout, or from a checkout with no remote yet, also moves. It lands in a workspace thread: only the session travels, nothing is committed or pushed, and the folder's files stay on your computer. This suits research or brainstorming that has no repo yet.
+
 ```
 /yak:yak teleport
 /yak:yak teleport "Fix the lint failure on the PR"

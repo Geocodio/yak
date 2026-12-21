@@ -55,16 +55,17 @@ class StackListing
     /**
      * The one mapping from a sub-thread's facts to its state among the agents; {@see SubThreadState} adds what people see. A
      * running turn wins over the result and the failure of an earlier one. `queued` means waiting for a free spot and only
-     * applies to a child with its own sandbox; a child that has not run yet is `starting`.
+     * applies to a child with its own sandbox; a child that has not run yet is `starting`. A first start that is asked for
+     * again wins over the failure of the last one.
      *
      * @return 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'
      */
-    public static function resolveState(bool $isOpen, bool $hasFailed, bool $hasResult, bool $isQueuedForSlot, bool $isResearch, bool $hasRuns, bool $isActive): string
+    public static function resolveState(bool $isOpen, bool $hasFailed, bool $hasResult, bool $isQueuedForSlot, bool $isResearch, bool $hasRuns, bool $isActive, bool $isStartRequested = false): string
     {
         return match (true) {
             ! $isOpen => 'closed',
             $isActive => 'working',
-            $hasFailed => 'failed',
+            $hasFailed && ($hasRuns || ! ($isStartRequested || $isQueuedForSlot)) => 'failed',
             $hasResult => 'done',
             $isQueuedForSlot && ! $isResearch => 'queued',
             ! $hasRuns => 'starting',
@@ -78,7 +79,7 @@ class StackListing
         $hasFailed = $isOpen && self::hasFailed($thread);
         $hasRuns = $isOpen && $thread->runs()->exists();
 
-        return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && self::workingThreadIds([$thread->id])->isNotEmpty());
+        return self::resolveState($isOpen, $hasFailed, $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns, $hasRuns && self::workingThreadIds([$thread->id])->isNotEmpty(), $thread->start_requested_at !== null);
     }
 
     /**
@@ -135,7 +136,7 @@ class StackListing
         }
 
         /** @var array<int, 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'> $states */
-        $states = $threads->mapWithKeys(fn (Thread $thread): array => [$thread->id => self::resolveState($thread->isOpen(), $failed->has($thread->id), $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns->has($thread->id), $active->has($thread->id))])->all();
+        $states = $threads->mapWithKeys(fn (Thread $thread): array => [$thread->id => self::resolveState($thread->isOpen(), $failed->has($thread->id), $thread->result_summary !== null, $thread->queued_for_slot_at !== null, $thread->kind === ThreadKind::Research, $hasRuns->has($thread->id), $active->has($thread->id), $thread->start_requested_at !== null)])->all();
 
         return $states;
     }

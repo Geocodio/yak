@@ -684,6 +684,8 @@
                         ]
                     },
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -698,14 +700,14 @@
                         "activity": null
                     },
                     "status": {
-                        "key": "needs_you",
-                        "tone": "you",
+                        "key": "fixing",
+                        "tone": "work",
                         "counts": {
                             "done": 4,
                             "total": 5,
                             "questions": 2,
                             "stuck": 0,
-                            "replies": 1,
+                            "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
                             "round": 0
@@ -713,7 +715,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": true
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": true,
+                        "stop": null
                     }
                 }
             ],
@@ -1308,7 +1320,7 @@
                                 "kind": "round",
                                 "round": 1
                             },
-                            "state": "left",
+                            "state": "already_fine",
                             "reason": "Left as is: the shared list has no usage columns yet.",
                             "sha": null,
                             "commitUrl": null,
@@ -1349,8 +1361,11 @@
                             "confirmedInRound": null,
                             "answer": null,
                             "reply": {
+                                "id": 6,
+                                "threadId": "thread01",
                                 "body": "Added `can:view,team` to the route in c81d2e4.",
-                                "status": "ready"
+                                "status": "ready",
+                                "error": null
                             },
                             "proof": null,
                             "rating": null,
@@ -1380,8 +1395,11 @@
                             "confirmedInRound": null,
                             "answer": null,
                             "reply": {
+                                "id": 7,
+                                "threadId": "thread01",
                                 "body": "The old columns went away in #201, so there is nothing left to keep.",
-                                "status": "failed"
+                                "status": "failed",
+                                "error": "The review thread is resolved."
                             },
                             "proof": null,
                             "rating": null,
@@ -1430,14 +1448,14 @@
                         "total": 0
                     },
                     "status": {
-                        "key": "needs_you",
-                        "tone": "you",
+                        "key": "fixing",
+                        "tone": "work",
                         "counts": {
                             "done": 4,
                             "total": 5,
                             "questions": 2,
                             "stuck": 0,
-                            "replies": 1,
+                            "replies": 2,
                             "toFix": 2,
                             "newCommits": 0,
                             "round": 0
@@ -1445,7 +1463,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": true
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": true,
+                        "stop": null
                     }
                 }
             ]
@@ -1460,7 +1488,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "a702bd137c5460875f225e8e430349ff",
     "sharedProps": [
         "errors",
         "userActionRuns",

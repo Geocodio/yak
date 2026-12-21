@@ -565,6 +565,36 @@ class AppService
     }
 
     /**
+     * Whether GitHub asks for an approval before a pull request may merge, and how many the base branch wants. The
+     * count is null where GitHub does not show the rule to the app.
+     *
+     * @return array{decision: 'review_required'|'approved'|'changes_requested'|'none', requiredApprovals: ?int}|null null when GitHub gives no answer
+     */
+    public function reviewDecision(int $installationId, string $repoFullName, int $number): ?array
+    {
+        [$owner, $name] = explode('/', $repoFullName, 2) + [1 => ''];
+        $response = $this->installationClient($installationId)->post('https://api.github.com/graphql', [
+            'query' => 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewDecision baseRef { branchProtectionRule { requiredApprovingReviewCount } } } } }',
+            'variables' => ['owner' => $owner, 'name' => $name, 'number' => $number],
+        ]);
+        $pullRequest = $response->json('data.repository.pullRequest');
+
+        if (! $response->successful() || ! is_array($pullRequest) || ! array_key_exists('reviewDecision', $pullRequest)) {
+            return null;
+        }
+
+        return [
+            'decision' => match ($pullRequest['reviewDecision']) {
+                'REVIEW_REQUIRED' => 'review_required',
+                'APPROVED' => 'approved',
+                'CHANGES_REQUESTED' => 'changes_requested',
+                default => 'none',
+            },
+            'requiredApprovals' => data_get($pullRequest, 'baseRef.branchProtectionRule.requiredApprovingReviewCount'),
+        ];
+    }
+
+    /**
      * Resolve a review thread by its GraphQL node id. Returns whether GitHub accepted it; a failure never throws.
      */
     public function resolveReviewThread(int $installationId, string $threadId): bool

@@ -37,10 +37,13 @@ use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Walkthroughs\WalkthroughExport;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -224,6 +227,7 @@ class ThreadTurns
                 $speaker = TurnSpeaker::forRequest($request);
                 $model = $request->model;
                 $effort = $request->effort;
+                $intent ??= $request->intent;
                 $shownText = '';
             }
 
@@ -277,10 +281,11 @@ class ThreadTurns
                 $thread->standing_instructions_delivered_at = now();
             }
 
-            // The steps belong to one request. A retry, the checks, a recording, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
+            // The steps belong to one request. A retry, the checks, a connection that is ready, a repository that is connected and "Continue." carry on the same one.
             $isConnectionReady = $request !== null && (ConnectionReadyTurn::isFor($request) || RepositoryConnection::isFor($request));
 
-            if ($thread->steps !== null && ! $isConnectionReady && ($answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
+            // A recording keeps its own list of checks, so it starts from an empty list.
+            if ($thread->steps !== null && ! $isConnectionReady && (in_array($intent, WalkthroughTurn::INTENTS, true) || $answersQuestion || $noteSet !== null || $shownText === '' || ! TaskRun::query()->where('yak_task_id', $task->id)->exists())) {
                 $thread->steps = null;
                 $thread->page_revision++;
                 ThreadShowChanged::publish($thread->id);
@@ -941,6 +946,13 @@ class ThreadTurns
             $this->wait($thread, $run, TurnState::WaitingForSandbox, $reason);
 
             return;
+        }
+
+        // A recording turn needs the recorder and the export of the thread's requests in the sandbox, which is awake
+        // only from here: a late answer that carries a recording on finds it paused, and a rebuilt one lost both.
+        if (app(WalkthroughTurn::class)->isRecordingTurn($run)) {
+            app(SandboxManager::class)->pushRecorder($thread);
+            app(WalkthroughExport::class)->write($thread);
         }
 
         $this->dispatchTurn($thread, $run);

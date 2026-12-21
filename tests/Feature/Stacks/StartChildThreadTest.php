@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Http\Resources\StackData;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
 use App\Models\StackThreadMessage;
@@ -10,13 +12,19 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackListing;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\ThreadList;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeSessionFileSync;
 
 beforeEach(function () {
@@ -153,3 +161,66 @@ it('shows a child whose start failed for good as failed, with the reason', funct
     expect(StackListing::state($child->fresh()))->toBe('failed')
         ->and(StackThreadMessage::query()->where('from_thread_id', $child->id)->value('text'))->toContain('could not start')->toContain('Permission denied');
 });
+
+it('says that a sub-thread could not start, lets a person start it again, and says so everywhere', function () {
+    $owner = User::factory()->create();
+    $this->parent->update(['owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+    $child = spawnedChild($this->parent, ThreadKind::Implement);
+    $child->forceFill(['owner_user_id' => $owner->id, 'queued_for_slot_at' => now()])->save();
+    $stackChild = fn (): array => collect(StackData::for($this->parent, $owner)['children'])->firstWhere('id', $child->public_id);
+    $board = fn (): array => SubThreadState::for(Thread::query()->whereKey($child->id)->get(), $owner)[$child->id];
+    $mainRow = fn (): array => collect([...($list = ThreadList::for($owner))['needsYou'], ...$list['threads']])->firstWhere('id', $this->parent->public_id);
+
+    expect($stackChild()['startFailedAt'])->toBeNull();
+
+    (new StartChildThreadJob($child->id))->failed(new RuntimeException('git checkout failed (exit 1)'));
+
+    expect($child->fresh())->queued_for_slot_at->toBeNull()->blocked_reason->toBe(ThreadBlockReason::RestoreFailed)
+        ->and($stackChild())->state->toBe('failed')->startFailedAt->not->toBeNull()
+        ->and($board())->toMatchArray(['state' => 'failed', 'text' => 'Could not start'])
+        ->and($mainRow()['needsYouLabel'])->toBe('Could not start: Helper');
+
+    Queue::fake();
+    $this->actingAs($owner)->post(route('threads.restore.retry', $child))->assertSessionHasNoErrors();
+
+    Queue::assertPushed(StartChildThreadJob::class, fn (StartChildThreadJob $job): bool => $job->childThreadId === $child->id);
+    expect($stackChild())->state->toBe('starting')->startFailedAt->toBeNull()
+        ->and($board())->toMatchArray(['state' => 'starting', 'text' => 'Starting'])
+        ->and($mainRow()['needsYouLabel'])->toBeNull();
+
+    (new StartChildThreadJob($child->id))->handle(app(ChildSpawner::class));
+
+    expect(TaskRun::query()->where('thread_id', $child->id)->count())->toBe(1);
+});
+
+it('starts a sub-thread again whose failed start left no block', function () {
+    $owner = User::factory()->create();
+    $this->parent->update(['owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+    $child = spawnedChild($this->parent, ThreadKind::Implement);
+    $child->forceFill(['owner_user_id' => $owner->id])->save();
+    app(ChildOutcomeRecorder::class)->recordStartFailed($child, 'Instance already exists');
+    Queue::fake();
+
+    $this->actingAs($owner)->post(route('threads.restore.retry', $child))->assertSessionHasNoErrors();
+
+    Queue::assertPushed(StartChildThreadJob::class);
+});
+
+it('tells the person that the sub-thread could not start, not that it could not be restored', function () {
+    $push = $this->mock(ThreadPush::class);
+    $push->shouldReceive('send')->once()->withArgs(fn (PushEvent $event, Thread $thread, array $people, string $body): bool => $body === 'The sub-thread could not start. Open it to try again.');
+    $push->shouldReceive('send')->andReturnNull();
+
+    spawnedChild($this->parent, ThreadKind::Implement)->update(['blocked_reason' => ThreadBlockReason::RestoreFailed]);
+});
+
+it('offers no new start for a sub-thread that another reason holds, or that had a turn', function (ThreadBlockReason $reason, bool $hasRun) {
+    $child = spawnedChild($this->parent, ThreadKind::Implement);
+    $child->forceFill(['blocked_reason' => $reason, 'blocked_at' => now()])->save();
+    $hasRun && TaskRun::factory()->create(['thread_id' => $child->id]);
+
+    expect(SubThreadState::failedStarts(collect([$child]), StackListing::states(collect([$child]))))->toBe([]);
+})->with([
+    'the repository became public' => [ThreadBlockReason::RepositoryBecamePublic, false],
+    'its restore failed after a turn' => [ThreadBlockReason::RestoreFailed, true],
+]);

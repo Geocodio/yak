@@ -13,7 +13,7 @@ use Throwable;
 
 /**
  * Fills the review queue's pull request facts (draft flag, head commit, opened
- * time, mergeable state and each reviewer's verdict) for every open pull
+ * time, mergeable state, required approval and each reviewer's verdict) for every open pull
  * request, replacing whatever the rows held before.
  */
 #[Signature('yak:refresh-pull-request-facts')]
@@ -62,6 +62,7 @@ class RefreshPullRequestFactsCommand extends Command
                         $facts->recordReview($review, 'submitted', $fullName, $number);
                     }
 
+                    $facts->refreshReviewDecision($fullName, $number);
                     $refreshed++;
                     $this->line("{$fullName}#{$number}: refreshed");
                 }

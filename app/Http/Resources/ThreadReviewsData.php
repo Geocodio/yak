@@ -64,10 +64,12 @@ use Illuminate\Support\Str;
  *     deep: ?array{state: string, heldUntil: ?string, percent: ?int, done: ?int, total: ?int},
  *     failure: ?array{kind: string, resetsAt: ?string, message: ?string},
  *     tier: ?array{level: string, reasons: list<array{code: string, text: string}>},
- *     teammates: list<array{login: string, state: string, openThreads: int}>,
+ *     teammates: list<array{login: string, name: string, state: string, openThreads: int}>,
  *     startedAt: ?string,
  *     settingsUrl: ?string,
  *     runLogUrl: string,
+ *     rowId: ?int,
+ *     canAskToFix: bool,
  *     canRequestReview: bool,
  *     canReviewOnce: bool,
  *     reviewOnce: ?ActionRunShape,
@@ -147,6 +149,7 @@ final class ThreadReviewsData
             $status['canResumeDeep'] = $status['canResumeDeep'] && $viewer !== null && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $status['canReviewOnce'] = $status['canReviewOnce'] && $viewer !== null && $repository !== null && app(ThreadAccess::class)->canDrive($viewer, $thread)
                 && app(GitHubWriteAccess::class)->forPage($repository, $viewer, RemoteAudience::forThread($thread)) === 'write';
+            $status['canAskToFix'] = $viewer !== null && $thread->isOpen() && $pullRequestRow->thread_id === $thread->id && ($pullRequestRow->ci_status === 'failing' || $pullRequestRow->pull_request_mergeable_state === 'dirty') && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $statuses[$url] = $status['status'];
             $pullRequests[] = $status;
             array_push($events, ...self::events($row, $urlReviews, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
@@ -254,6 +257,7 @@ final class ThreadReviewsData
             $deep = [...$deep, 'done' => null, 'total' => null];
         }
 
+        $names = ReviewStatusData::names(array_column($row['teammates'], 'login'));
         $startedAt = $row['state'] === 'reviewing' && $latestTask !== null ? ($latestTask->started_at ?? $latestTask->created_at)?->toIso8601String() : null;
 
         return [
@@ -271,7 +275,9 @@ final class ThreadReviewsData
             'deep' => $deep,
             'failure' => $row['failure'],
             'tier' => $row['tier'],
-            'teammates' => $row['teammates'],
+            'teammates' => array_map(fn (array $teammate): array => [...$teammate, 'name' => $names[$teammate['login']]], $row['teammates']),
+            'rowId' => $pullRequestRow?->id,
+            'canAskToFix' => false,
             'startedAt' => $startedAt,
             'settingsUrl' => match (true) {
                 $row['state'] === 'off' && $repository !== null => route('repos.settings.show', ['repository' => $repository, 'section' => 'review']),

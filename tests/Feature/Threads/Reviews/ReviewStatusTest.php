@@ -19,7 +19,9 @@ use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\PullRequests\PullRequestFacts;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Support\ReviewWording;
 use Illuminate\Support\Facades\Http;
@@ -117,6 +119,14 @@ it('says in another thread when a stopped review waits in the thread that owns t
         ->and(ReviewStatusData::for($child))->toMatchArray(['key' => $key, 'reason' => null]);
 })->with([[ReviewFailureKind::UsageLimit, 'paused'], [ReviewFailureKind::Timeout, 'failed']]);
 
+it('names what blocks a reviewed pull request in every thread that holds it', function (): void {
+    YakTask::query()->where('mode', '!=', TaskMode::Review)->update(['pr_url' => null]);
+    $other = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
+    ($this->row)()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required', 'pull_request_required_approvals' => 1]);
+
+    expect(ReviewStatusData::for($other->fresh()))->toMatchArray(['key' => 'reviewed', 'tone' => 'you', 'reason' => null, 'blockers' => [['kind' => 'approval', 'name' => null]]]);
+});
+
 it('says resolving while Yak fixes a merge conflict', function (): void {
     ($this->row)()->update(['conflict_fix_state' => ConflictFixState::Noticed]);
 
@@ -145,7 +155,7 @@ it('says needs_you after three rounds, with the open items as stuck', function (
     addressFinding($this->review, 'must_fix');
     ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you'])
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
 });
 
@@ -361,4 +371,99 @@ it('offers the start on a pull request from before the loop that Yak did not ope
 
     ($this->row)()->update(['review_acted_at' => now()]);
     expect(($this->status)()['key'])->toBe('fixing');
+});
+
+it('counts only a reply that a person can post, and names who it is to', function (): void {
+    $attributes = ['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'reply_status' => 'ready', 'reply_body' => 'Fixed in b9dcb8d.'];
+    User::factory()->create(['name' => 'Priya Shah', 'github_login' => 'Priya-Shah']);
+    $finding = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    ReviewAddressItem::factory()->create([...$attributes, 'item_key' => "finding:{$finding->id}", 'status' => 'handled']);
+    ($this->row)()->update(['ci_status' => 'passing']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready'])
+        ->and(($this->status)()['counts']['replies'])->toBe(0);
+
+    $teammate = [...$attributes, 'item_key' => 'thread:9', 'kind' => 'teammate_thread', 'source' => 'teammate', 'author_login' => 'priya-shah'];
+    ReviewAddressItem::factory()->create([...$teammate, 'status' => 'wont_fix']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'reply', 'tone' => 'you'])
+        ->and(($this->status)()['people'])->toMatchArray(['replyTo' => ['Priya'], 'isDecline' => true]);
+
+    ReviewAddressItem::factory()->create([...$teammate, 'status' => 'fixed', 'reply_status' => 'posted']);
+    expect(($this->status)()['key'])->toBe('ready');
+});
+
+it('is ready when Yak settled a finding that a later review still lists as open', function (): void {
+    $finding = addressFinding($this->review, 'should_fix', ['resolution_status' => 'still_outstanding']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$finding->id}", 'status' => 'handled']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready', 'blockers' => []]);
+});
+
+it('is not ready when no thread of Yak\'s works on the open findings', function (): void {
+    addressFinding($this->review, 'must_fix');
+    YakTask::query()->where('thread_id', $this->thread->id)->update(['targets_external_pr' => true]);
+
+    expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'blockers' => [['kind' => 'findings', 'name' => null]]]);
+});
+
+it('asks for a reviewer when GitHub wants an approval, also while CI runs', function (): void {
+    ($this->row)()->update(['ci_status' => 'running', 'pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required', 'pull_request_required_approvals' => 1]);
+
+    expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'tone' => 'you'])
+        ->and(array_column(($this->status)()['blockers'], 'kind'))->toBe(['approval', 'checks_running'])
+        ->and(($this->status)()['people'])->toMatchArray(['canAssign' => false, 'approvalsNeeded' => 1]);
+
+    $priya = User::factory()->create(['name' => 'Priya Shah', 'github_login' => 'Priya-Shah']);
+    expect(($this->status)()['people']['canAssign'])->toBeTrue();
+
+    ($this->row)()->update(['pull_request_author_login' => 'priya-shah']);
+    expect(($this->status)()['people']['canAssign'])->toBeFalse();
+});
+
+it('waits for the person who was asked, by first name, until they approve', function (): void {
+    User::factory()->create(['name' => 'Priya Shah', 'github_login' => 'Priya-Shah']);
+    ($this->row)()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required']);
+    app(PullRequestFacts::class)->recordReviewRequest('acme/app', 214, 'Priya-Shah', true);
+
+    expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'tone' => 'idle', 'blockers' => [['kind' => 'teammate', 'name' => 'Priya']]])
+        ->and(($this->status)()['people'])->toMatchArray(['isAsked' => true])
+        ->and(($this->status)()['people']['askedAt'])->not->toBeNull();
+
+    app(PullRequestFacts::class)->recordReview(['user' => ['login' => 'Priya-Shah'], 'state' => 'approved', 'commit_id' => 'a41c9e2'], 'submitted', 'acme/app', 214);
+    ($this->row)()->update(['pull_request_mergeable_state' => 'clean', 'pull_request_review_decision' => 'approved']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready', 'tone' => 'good'])
+        ->and(($this->status)()['people'])->toMatchArray(['approvedBy' => ['Priya'], 'isAsked' => false, 'canAssign' => false]);
+});
+
+it('offers a reviewer on a ready pull request that nobody looked at', function (): void {
+    User::factory()->create(['github_login' => 'priya-shah']);
+    ($this->row)()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_review_decision' => 'none']);
+
+    expect(($this->status)())->toMatchArray(['key' => 'ready'])
+        ->and(($this->status)()['people'])->toMatchArray(['canAssign' => true]);
+});
+
+it('names what else stands before the merge', function (array $facts, string $kind, string $tone): void {
+    ($this->row)()->update(['ci_status' => 'passing', 'pull_request_review_decision' => 'none', ...$facts]);
+
+    expect(($this->status)())->toMatchArray(['key' => 'reviewed', 'tone' => $tone])
+        ->and(($this->status)()['blockers'][0]['kind'])->toBe($kind);
+})->with([
+    'a rule Yak does not know' => [['pull_request_mergeable_state' => 'blocked'], 'github', 'you'],
+    'a required check that has not started' => [['pull_request_mergeable_state' => 'blocked', 'ci_status' => null, 'base_has_required_checks' => true], 'checks_running', 'idle'],
+    'a branch behind its base' => [['pull_request_mergeable_state' => 'behind'], 'behind', 'you'],
+    'a draft' => [['pull_request_is_draft' => true, 'pull_request_review_decision' => 'review_required'], 'draft', 'you'],
+]);
+
+it('keeps what an earlier round found in the Review tab, with the right round', function (): void {
+    $this->review->update(['dismissed_at' => now()]);
+    $fixed = addressFinding($this->review, 'should_fix', ['resolution_status' => 'fixed']);
+    addressReview(214, ['verdict' => 'Approve', 'summary' => 'All good.']);
+    $tab = ThreadReviewsData::for($this->thread, $this->jane)['tabs'][0];
+
+    expect(array_column($tab['items'], 'key'))->toBe(["finding:{$fixed->id}"])
+        ->and($tab['items'][0])->toMatchArray(['state' => 'confirmed', 'foundIn' => ['kind' => 'round', 'round' => 1]])
+        ->and(array_column($tab['rounds'], 'number'))->toBe([1, 2]);
 });

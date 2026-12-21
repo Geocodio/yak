@@ -10,7 +10,7 @@ import { pressed, type ItemAction, type LoopAction } from './reviewTab';
 type Visit = { url: string; data: Record<string, string | number | null> };
 
 /** Sends one press beside whatever else the page loads; a refusal comes back as its reason, null means it was taken. */
-function send({ url, data }: Visit): Promise<string | null> {
+export function sendPress({ url, data }: Visit): Promise<string | null> {
     return new Promise((resolve) => {
         let reason: string | null = null;
         router.post(url, data, {
@@ -46,7 +46,7 @@ export function useItemActions(threadId: string) {
 
         queue.current = queue.current.then(async () => {
             // There is nothing to undo when the press before it was refused.
-            const reason = action === 'undo' && refused.current.has(item.key) ? null : await send({ url: reviewItems.url(threadId), data: { ...pullRequest, key: item.key, action, ...(option === null ? {} : { option }) } });
+            const reason = action === 'undo' && refused.current.has(item.key) ? null : await sendPress({ url: reviewItems.url(threadId), data: { ...pullRequest, key: item.key, action, ...(option === null ? {} : { option }) } });
 
             if (reason === null) {
                 refused.current.delete(item.key);
@@ -71,7 +71,7 @@ export function useLoopAction(threadId: string) {
     const [isPending, setIsPending] = useState(false);
     const start = async (pullRequest: ReviewPullRequestRef, action: LoopAction): Promise<string | null> => {
         setIsPending(true);
-        const refusal = await send({ url: reviewLoop.url(threadId), data: { ...pullRequest, action } });
+        const refusal = await sendPress({ url: reviewLoop.url(threadId), data: { ...pullRequest, action } });
         setIsPending(false);
 
         return refusal;

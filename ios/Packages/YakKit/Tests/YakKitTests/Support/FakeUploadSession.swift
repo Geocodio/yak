@@ -15,6 +15,7 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
     }
 
     let identifier: String
+    let reportsEveryByte: Bool
     private let lock = NSLock()
     private var startedTasks: [Started] = []
     private var live: Set<UploadTaskDescription> = []
@@ -23,7 +24,10 @@ final class FakeUploadSession: UploadSession, @unchecked Sendable {
     private var cancelledItems: [UUID] = []
     private var cancelHook: (@Sendable (UUID) async -> Void)?
 
-    init(identifier: String) { self.identifier = identifier }
+    init(identifier: String, reportsEveryByte: Bool = false) {
+        self.identifier = identifier
+        self.reportsEveryByte = reportsEveryByte
+    }
 
     var started: [Started] { lock.withLock { startedTasks } }
 

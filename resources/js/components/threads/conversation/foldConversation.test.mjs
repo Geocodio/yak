@@ -48,6 +48,13 @@ test('the steps of two turns never share a line', () => {
     assert.deepEqual(shape(folded), ['steps(a)', 'steps(b)']);
 });
 
+test('the words right before a question stay shown while the person watches, and after the turn is read', () => {
+    const entries = [tools('a', 1, [step(1)]), text('t1', 2), tools('b', 3, [step(2)]), text('note', 4, 'I propose this.', { isQuestionNote: true }), tools('q', 5, [step(3)]), text('t2', 6, 'Done.')];
+
+    assert.deepEqual(shape(fold(entries, { runs: [run('1', 6)] })), ['steps(a t1 b)', 'note', 'steps(q)', 't2']);
+    assert.deepEqual(shape(fold(entries.slice(0, 5), { lastReadSequence: null, watched: [{ after: 0, until: Infinity }], isWorking: true })), ['steps(a t1 b)', 'note', 'steps(q)']);
+});
+
 test('a turn with words only has no steps line', () => {
     assert.deepEqual(shape(fold([text('t1', 1), text('t2', 2)])), ['t1', 't2']);
 });
