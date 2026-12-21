@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->automation = Automation::factory()->active()->time()->create([
         'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'claude_account_id' => $this->shared->id, 'start_mode' => StartMode::Draft,
     ]);
-    $this->run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $this->run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id, 'thread_id' => Thread::factory()->create(['repo' => 'acme/app'])->id]);
     $this->draft = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'key' => 'flaky-1', 'title' => 'Fix the flaky test', 'payload' => ['what' => 'Make it stable.', 'repo' => 'acme/app']]);
 });
 
@@ -98,6 +98,14 @@ it('notes a skipped draft of a private run without its title, key or reason, sin
 
     expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)
         ->toBe('- A person saw a draft from a private thread and it was skipped');
+});
+
+it('notes a skipped draft whose thread is gone without its details, since it may have been private', function () {
+    $this->run->forceFill(['thread_id' => null])->save();
+
+    $this->actingAs($this->person)->post(route('automations.drafts.skip', [$this->automation, $this->draft]), ['reason' => 'Customer asked'])->assertRedirect();
+
+    expect(AutomationMemoryVersion::query()->where('automation_id', $this->automation->id)->sole()->content)->not->toContain('Fix the flaky test')->not->toContain('Customer asked');
 });
 
 it('leaves drafts of other automations and people who may not change it alone', function () {

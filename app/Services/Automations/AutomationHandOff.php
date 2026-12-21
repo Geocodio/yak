@@ -183,7 +183,10 @@ class AutomationHandOff
         $automation = $draft->automation;
         $repository = $this->memoryRepositoryOf($draft);
 
-        if ($draft->run?->thread?->isPrivate() === true) {
+        $thread = $draft->run?->thread;
+
+        // A draft whose thread is gone may have been private, so it is noted the same way.
+        if ($thread === null || $thread->isPrivate()) {
             $line = "- A person saw a draft from a private thread and it {$what}";
         } else {
             $title = Str::limit(preg_replace('/\s+/', ' ', $draft->title) ?? '', 100);
