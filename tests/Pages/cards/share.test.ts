@@ -48,12 +48,16 @@ test.describe('a private thread of its owner', () => {
         await expect(page.getByTestId('share-api-responses')).toContainText('This thread has API responses.');
     });
 
-    test('shares with the people picked, and the badge says so', async ({ yak, page }) => {
+    test('shares with the people picked, and the badge and the sidebar say so', async ({ yak, page }) => {
         const saved = await yak.open('thread/cards/private-owner');
         const teammates = saved.answers!['/threads/thread01/share'].people.filter((person: { role: string | null }) => person.role === null);
+        const list = structuredClone(yak.props.threadList);
         yak.answer('PUT', '/threads/thread01/share', () => {
             yak.props.thread.sharedWithCount = 2;
+            list.threads[0].isShared = true;
+            yak.answer('GET', '/threads/list', { json: list });
         });
+        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Private');
 
         await page.getByTestId('share-button').click();
         await page.getByTestId('share-mode-people').check();
@@ -65,6 +69,7 @@ test.describe('a private thread of its owner', () => {
         expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'people', user_ids: teammates.slice(0, 2).map((teammate: { id: number }) => teammate.id) });
         await expect(page.getByTestId('share-dialog')).toBeHidden();
         await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with 2 people');
+        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Shared');
     });
 
     test('Everyone on the team turns the thread into a team thread', async ({ yak, page }) => {
@@ -134,8 +139,11 @@ test.describe('a thread that is shared with people', () => {
         await expect(page.getByTestId('visibility-badge')).toHaveText('Shared with 2 people');
         await expect(page.getByTestId('visibility-row-state')).toHaveText('Shared with 2 people');
 
+        const list = structuredClone(yak.props.threadList);
         yak.answer('PUT', '/threads/thread01/share', ({ body }) => {
             yak.props.thread.sharedWithCount = body.user_ids.length;
+            list.threads[0].isShared = body.user_ids.length > 0;
+            yak.answer('GET', '/threads/list', { json: list });
             state.mode = body.mode;
             state.userIds = body.user_ids;
         });
@@ -149,6 +157,7 @@ test.describe('a thread that is shared with people', () => {
 
         await expect.poll(() => yak.sentTo('PUT', '/threads/thread01/share').at(-1)?.body).toEqual({ mode: 'only_me', user_ids: [] });
         await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
+        await expect(page.getByTestId('thread-visibility-thread01')).toHaveText('Private');
         await expect(page.getByTestId('shared-people')).toHaveCount(0);
     });
 
