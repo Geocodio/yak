@@ -43,7 +43,13 @@ The thread shows the line "A connection is ready", never the text itself.
 
 **Everyone** means all people in Yak and all automations. **Chosen people** limits it to the people you pick. An automation uses the connections of the person who turned it on.
 
-A thread that works in a public repo uses no connections, whoever the connection is for. See [Public repos](public-repos.md).
+A thread that works in a public repo keeps its connections for a turn when all three hold:
+
+- a person started the thread
+- only people with write access to the repo take part
+- the turn comes from a person's message, not from an alert or an automation
+
+Shared connections count too. When one of these does not hold, the turn runs without connections and the thread shows "Connections off this turn" with the reason. Sentry reaches a public-repo thread only when it is set up as a connection in Settings. See [Public repos](public-repos.md).
 
 ## Sensitive data
 
