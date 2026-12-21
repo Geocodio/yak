@@ -115,6 +115,18 @@ it('applies an accepted suggestion through the versions service as the person wh
     $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertSessionHas('error');
 });
 
+it('puts an accepted batch on the When box of an event automation, where the drain reads it', function () {
+    $this->automation->update(['trigger' => 'event', 'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'each']]);
+    $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'setting' => 'event_batch', 'from' => 'each', 'to' => 'hour']);
+
+    expect(app(AutomationSuggestions::class)->current($this->automation->refresh(), 'event_batch'))->toBe('each');
+
+    $this->actingAs($this->owner)->post(route('automations.suggestions.accept', [$this->automation, $suggestion]))->assertSessionHasNoErrors();
+
+    expect($this->automation->refresh()->event_trigger)->toBe(['kinds' => ['pull_request.merged'], 'batch' => 'hour'])
+        ->and($this->automation->guardrails['event_batch'] ?? null)->toBeNull();
+});
+
 it('lets only an admin accept a limit above the team ceiling and raises the ceiling', function () {
     app(Guardrails::class)->saveTeam([], ['runs_per_day' => 6]);
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'runs_per_day', 'to' => 9]);

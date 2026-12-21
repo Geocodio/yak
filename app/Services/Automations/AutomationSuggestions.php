@@ -51,6 +51,7 @@ class AutomationSuggestions
     {
         return match (true) {
             $this->isDailyLimit($automation, $setting) => $automation->daily_limit,
+            $this->isCardBatch($automation, $setting) => $automation->event_trigger['batch'] ?? $this->guardrails->for($automation)['event_batch'],
             array_key_exists($setting, Guardrails::DEFAULTS) => $this->guardrails->for($automation)[$setting] ?? Guardrails::DEFAULTS[$setting],
             $setting === 'start_mode' => $automation->start_mode->value,
             $setting === 'repositories' => $automation->repositories ?? [],
@@ -241,6 +242,10 @@ class AutomationSuggestions
             return ['daily_limit' => (int) $suggestion->to];
         }
 
+        if ($this->isCardBatch($automation, $setting)) {
+            return ['event_trigger' => [...($automation->event_trigger ?? []), 'batch' => $suggestion->to]];
+        }
+
         if (array_key_exists($setting, Guardrails::DEFAULTS)) {
             return ['guardrails' => [...($automation->guardrails ?? []), $setting => $suggestion->to]];
         }
@@ -260,6 +265,14 @@ class AutomationSuggestions
     private function isDailyLimit(Automation $automation, string $setting): bool
     {
         return $setting === 'runs_per_day' && $automation->built_in === null;
+    }
+
+    /**
+     * The batch an event automation waits for is on its When box, which wins over the team default the drain falls back to.
+     */
+    private function isCardBatch(Automation $automation, string $setting): bool
+    {
+        return $setting === 'event_batch' && $automation->event_trigger !== null;
     }
 
     private function isPastCeiling(AutomationSuggestion $suggestion): bool
