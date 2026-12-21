@@ -165,7 +165,7 @@ class AutomationRunner
             'run' => $run,
         ])->render();
 
-        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository ?? $automation->repository, $automation->check !== null);
+        $refusal = app(RepositoryMix::class)->automationCheckRefusal($repository ?? $automation->repository, $this->readsConnection($automation));
 
         if ($refusal !== null) {
             return $this->outcomes->failed($run, $refusal);
@@ -315,7 +315,7 @@ class AutomationRunner
         // A run goes on only in a thread that works in the repository of the automation as it is now, and what a check
         // read never reaches a thread with limits or one that lost its private access.
         if ($thread !== null && ($thread->repo !== ($run->repository ?? $automation->repository ?? Repository::workspace()->slug)
-            || ($automation->check !== null && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
+            || ($this->readsConnection($automation) && ($thread->hasPublicRepoLimits() || $thread->lostPrivateAccess())))) {
             return null;
         }
 
@@ -335,13 +335,38 @@ class AutomationRunner
     }
 
     /**
-     * The connection a check reads when it holds sensitive data: the number it reads must not reach people who may not use it.
+     * The connection a check or a `connection_check` step reads when it holds sensitive data: the number it reads must
+     * not reach people who may not use it.
      */
     private function sensitiveConnectionOfCheck(Automation $automation): ?Connection
     {
-        $connection = $automation->check === null ? null : Connection::query()->whereKey($automation->check['connectionId'] ?? 0)->first();
+        $ids = $this->connectionIdsRead($automation);
 
-        return $connection?->is_sensitive ? $connection : null;
+        return $ids === [] ? null : Connection::query()->whereIn('id', $ids)->where('is_sensitive', true)->orderBy('id')->first();
+    }
+
+    /**
+     * Whether a run reads a connection before its thread starts, from its check or a `connection_check` step.
+     */
+    private function readsConnection(Automation $automation): bool
+    {
+        return $automation->check !== null || $this->connectionIdsRead($automation) !== [];
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function connectionIdsRead(Automation $automation): array
+    {
+        $ids = [$automation->check['connectionId'] ?? null];
+
+        foreach ($automation->steps ?? [] as $step) {
+            if ($step['step'] === 'connection_check') {
+                $ids[] = $step['settings']['connection_id'] ?? null;
+            }
+        }
+
+        return array_values(array_map(intval(...), array_filter($ids, is_numeric(...))));
     }
 
     /**
