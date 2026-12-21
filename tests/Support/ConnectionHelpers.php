@@ -35,16 +35,17 @@ function actAs(?User $person): void
  * A fake MCP server: answers the handshake and tools/list, and every tools/call with the given text.
  *
  * @param  (callable(Request): mixed)|string  $toolAnswer  text, or a callback that returns a response for the tools/call request
+ * @param  string|null  $protocolVersion  the version the server settles on, whatever the client asks for
  */
-function fakeMcpServer(callable|string $toolAnswer = 'Revenue: 42', bool $isError = false): void
+function fakeMcpServer(callable|string $toolAnswer = 'Revenue: 42', bool $isError = false, ?string $protocolVersion = null): void
 {
-    Http::fake(function (Request $request) use ($toolAnswer, $isError) {
+    Http::fake(function (Request $request) use ($toolAnswer, $isError, $protocolVersion) {
         $body = json_decode($request->body(), true);
         $method = $body['method'] ?? null;
         $id = $body['id'] ?? null;
 
         $result = match ($method) {
-            'initialize' => ['protocolVersion' => $body['params']['protocolVersion'] ?? '2025-06-18', 'capabilities' => ['tools' => (object) []], 'serverInfo' => ['name' => 'fake', 'version' => '1']],
+            'initialize' => ['protocolVersion' => $protocolVersion ?? $body['params']['protocolVersion'] ?? '2025-06-18', 'capabilities' => ['tools' => (object) []], 'serverInfo' => ['name' => 'fake', 'version' => '1']],
             'tools/list' => ['tools' => [['name' => 'read_report', 'description' => 'Reads a report.', 'inputSchema' => ['type' => 'object', 'properties' => ['report' => ['type' => 'string']]], 'annotations' => ['readOnlyHint' => true]], ['name' => 'delete_report', 'description' => 'Deletes.', 'inputSchema' => ['type' => 'object']]]],
             'tools/call' => is_callable($toolAnswer) ? null : ['content' => [['type' => 'text', 'text' => $toolAnswer]], 'isError' => $isError],
             default => null,

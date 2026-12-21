@@ -6,12 +6,11 @@ use App\Exceptions\ConnectionNeedsSignIn;
 use App\Exceptions\ConnectionRefused;
 use App\Models\Connection;
 use App\Models\User;
-use Laravel\Mcp\Client\Exceptions\AuthorizationRequiredException;
 use Throwable;
 
 /**
  * Asks the server of a connection which tools it has and keeps the answer on the row. A failure keeps the old list
- * and leaves one sentence in `last_error`.
+ * and leaves the error in `last_error`.
  */
 class ConnectionToolsChecker
 {
@@ -52,16 +51,13 @@ class ConnectionToolsChecker
         ))])->save();
     }
 
+    /**
+     * The settings page shows the server's own words, so a failed check can be debugged from there.
+     */
     private function sentence(Connection $connection, Throwable $exception): string
     {
-        $message = strtolower($exception->getMessage());
-
-        return match (true) {
-            $exception instanceof ConnectionNeedsSignIn, $exception instanceof ConnectionRefused => $exception->getMessage(),
-            $exception instanceof AuthorizationRequiredException => $connection->name . ' refused the sign-in.',
-            str_contains($message, 'did not answer'), str_contains($message, 'timed out') => $connection->name . ' did not answer in time.',
-            str_contains($message, 'could not be reached') => 'Yak could not reach ' . $connection->name . '.',
-            default => $connection->name . ' answered with something that is not a tool list.',
-        };
+        return $exception instanceof ConnectionNeedsSignIn || $exception instanceof ConnectionRefused
+            ? $exception->getMessage()
+            : mb_substr($connection->name . ': ' . trim(class_basename($exception) . ' ' . $exception->getMessage()), 0, 2000);
     }
 }

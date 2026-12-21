@@ -121,9 +121,9 @@ export function ConnectionItem({ connection: saved, people, isOpen, onToggle, on
             <div className={`${COLLAPSE} ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
                 <div id={bodyId} className="min-h-0 overflow-hidden" inert={!isOpen}>
                     <div className="px-4 pb-4 text-[13.5px] sm:pl-[60px]">
-                        {hasFailedCheck && <div className="mb-3"><JobFailure title={`${connection.name} did not answer`} message={checkRun?.message ?? null} onRetry={isAdmin ? retryCheck : undefined} /></div>}
+                        {hasFailedCheck && <div className="my-3"><JobFailure title={`${connection.name} did not answer`} message={checkRun?.message ?? null} onRetry={isAdmin ? retryCheck : undefined} /></div>}
                         {!hasFailedCheck && connection.lastError !== null && connection.status !== 'works' && (
-                            <div role="status" className="mb-3 flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-[12.5px] leading-normal">
+                            <div role="status" className="my-3 flex items-start gap-2 rounded-control bg-warn-soft px-3 py-2 text-[12.5px] leading-normal">
                                 <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warn" aria-hidden />
                                 <span className="min-w-0 break-words">{connection.lastError}</span>
                             </div>
