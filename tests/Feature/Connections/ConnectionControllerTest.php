@@ -201,14 +201,14 @@ it('replaces the tools after a good check and clears the sentence', function () 
     expect($connection->fresh()->last_error)->toBeNull()->and(array_column($connection->fresh()->tools, 'name'))->toBe(['read_report', 'delete_report']);
 });
 
-it('leaves the query string of the connection URL out of the stored error', function () {
-    $connection = Connection::factory()->create(['url' => 'https://mcp.example.com/mcp?key=secret-key-123']);
+it('names only the scheme and host of the connection URL in the stored error', function () {
+    $connection = Connection::factory()->create(['url' => 'https://mcp.example.com/mcp/path-key-456?key=secret-key-123']);
     ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null, 'secret' => ['token' => 'tok-abcdef']]);
-    $this->mock(ConnectionClientFactory::class)->shouldReceive('for')->andThrow(new RuntimeException('The endpoint [https://mcp.example.com/mcp?key=secret-key-123] refused.'));
+    $this->mock(ConnectionClientFactory::class)->shouldReceive('for')->andThrow(new RuntimeException('The endpoint [https://mcp.example.com/mcp/path-key-456?key=secret-key-123] refused.'));
 
     $this->actingAs($this->admin)->post(route('connections.check', $connection))->assertRedirect();
 
-    expect($connection->fresh()->last_error)->toContain('The endpoint [https://mcp.example.com/mcp] refused.')->not->toContain('secret-key-123');
+    expect($connection->fresh()->last_error)->toContain('The endpoint [https://mcp.example.com] refused.')->not->toContain('secret-key-123')->not->toContain('path-key-456');
 });
 
 it('lists the tools of a server that only speaks protocol 2025-03-26', function () {

@@ -60,9 +60,12 @@ class ConnectionToolsChecker
             return $exception->getMessage();
         }
 
-        // The page hides the URL from members, and its query string can carry a key: the message names only the address.
+        // The page hides the URL from members, and its path or query string can carry a key: the message names only
+        // the scheme and host.
         $url = (string) $connection->url;
-        $message = $url === '' ? $exception->getMessage() : str_replace($url, strtok($url, '?#') ?: $url, $exception->getMessage());
+        $parts = parse_url($url);
+        $origin = is_array($parts) && isset($parts['scheme'], $parts['host']) ? $parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '') : '';
+        $message = $url === '' || $origin === '' ? $exception->getMessage() : str_replace([$url, rawurldecode($url)], $origin, $exception->getMessage());
 
         return mb_substr($connection->name . ': ' . trim(class_basename($exception) . ' ' . $message), 0, 2000);
     }
