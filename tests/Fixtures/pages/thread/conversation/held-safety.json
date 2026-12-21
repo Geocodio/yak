@@ -456,6 +456,8 @@
         },
         "stackParent": null,
         "question": null,
+        "allowances": [],
+        "endedAllowances": [],
         "holds": [
             {
                 "id": "01maaxx46mdwbwmn9bkcqdcwyf",

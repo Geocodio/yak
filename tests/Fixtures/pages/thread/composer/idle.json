@@ -435,6 +435,8 @@
             "sonnet": "Sonnet 5.5"
         },
         "stackParent": null,
+        "allowances": [],
+        "endedAllowances": [],
         "holds": [],
         "question": null,
         "milestones": [],

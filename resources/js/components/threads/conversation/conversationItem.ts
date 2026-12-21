@@ -5,7 +5,7 @@ import type { StepHold } from '@/types/threads';
 import type { ThreadEventDataMap, ChildCardData, CutReason, ChildResultData, RepositoryCardData, ApiRequestsCardData, RunSummary, WorkSummary } from '@/types/thread-events';
 
 export type ConversationItem = {
-    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold';
+    kind: 'text' | 'thinking' | 'tools' | 'edits' | 'result' | 'child' | 'childResult' | 'repository' | 'apiRequests' | 'agent' | 'action' | 'comment' | 'decision' | 'decisionVariants' | 'decisionOutcome' | 'stackMessage' | 'publicLimit' | 'steps' | 'armedMerge' | 'compacting' | 'compaction' | 'hold' | 'allowancesEnded';
     key: string;
     sequence: number;
     role: 'assistant';
@@ -73,6 +73,8 @@ export type ConversationItem = {
     hold?: StepHold;
     /** The other open steps, older first, that the answer to the open `hold` item answers too. */
     otherHolds?: StepHold[];
+    /** The allowances a new session ended, for an `allowancesEnded` item. */
+    allowancesEnded?: ThreadEventDataMap['allowances.ended'];
     /** True when the person opened a folded item. */
     isOpen?: boolean;
 };

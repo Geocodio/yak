@@ -1,5 +1,6 @@
 import { Skeleton } from '@geocodio/console-ui';
 import { useEffect } from 'react';
+import { AllowedGroup } from '@/components/threads/holds/AllowedInThread';
 import type { PanelProps } from '@/threads/panels';
 import { SharedFilesGroup } from '../shared-files/SharedFilesGroup';
 import { FoldGroup } from './FoldGroup';
@@ -50,6 +51,7 @@ export function EnvironmentPanel(props: PanelProps) {
                 <ReviewsGroup thread={thread} reviews={props.reviews} />
                 <VideoGroup {...props} />
                 {thread.hasRepository && <SharedFilesGroup {...props} />}
+                <AllowedGroup />
                 <FoldGroup {...props} environment={null} />
             </div>
         );
@@ -64,6 +66,7 @@ export function EnvironmentPanel(props: PanelProps) {
             <VideoGroup {...props} />
             {thread.hasRepository && <SharedFilesGroup {...props} />}
             <PeopleGroup {...props} />
+            <AllowedGroup />
             <FoldGroup {...props} environment={environment} />
         </div>
     );

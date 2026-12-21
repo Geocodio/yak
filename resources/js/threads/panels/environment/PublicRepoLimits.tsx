@@ -20,10 +20,14 @@ function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: s
 
 /**
  * What a thread in a public repo may use and what is off, with the reason. The repo settings and the Public repo badge of a thread header
- * show this same list. The connection names are the ones active now.
+ * show this same list. A thread says whether its connections are on this turn: on, they are listed with what Yak can use; off, why.
+ * The repo settings, with no thread, keep the connections that are active now under what is off.
  */
 export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: PublicLimits; hasWhyLabel?: boolean }) {
     const connections = limits.activeConnections.length > 0 ? `Active now: ${limits.activeConnections.join(', ')}` : limits.hasHiddenConnections ? 'All connections are off' : 'None are active';
+    const isThread = limits.connectionsOff !== undefined;
+    const off = limits.connectionsOff ?? null;
+    const areOn = isThread && off === null && limits.activeConnections.length > 0;
 
     return (
         <div data-testid="public-repo-limits-list">
@@ -32,15 +36,27 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
                 <ul className="flex flex-col gap-2.5">
                     <LimitRow isAllowed title={limits.repo}>Read code, push branches, open pull requests</LimitRow>
                     <LimitRow isAllowed title="The internet">Docs and public packages</LimitRow>
+                    {areOn && (
+                        <LimitRow isAllowed title="Connections">
+                            <span data-testid="public-limits-connections">{limits.activeConnections.join(', ')}</span>
+                        </LimitRow>
+                    )}
                 </ul>
             </div>
             <div className="mt-4 flex flex-col gap-2">
                 <h4 className="text-[12.5px] font-semibold">Off for public repos</h4>
                 <ul className="flex flex-col gap-2.5">
+                    {off !== null && (
+                        <LimitRow isAllowed={false} title="Connections">
+                            <span data-testid="public-limits-connections">Off this turn: {off.text}</span>
+                        </LimitRow>
+                    )}
                     <LimitRow isAllowed={false} title="Private repos">Yak cannot read them here</LimitRow>
-                    <LimitRow isAllowed={false} title="All connections">
-                        <span data-testid="public-limits-connections">{connections}</span>
-                    </LimitRow>
+                    {!isThread && (
+                        <LimitRow isAllowed={false} title="All connections">
+                            <span data-testid="public-limits-connections">{connections}</span>
+                        </LimitRow>
+                    )}
                     <LimitRow isAllowed={false} title="Other Yak threads">Yak cannot look them up</LimitRow>
                 </ul>
             </div>

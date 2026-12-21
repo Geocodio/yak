@@ -614,6 +614,8 @@
             "name": "doloremque-impedit-esse-consequatur",
             "title": "Launch the widget"
         },
+        "allowances": [],
+        "endedAllowances": [],
         "holds": [],
         "question": null,
         "milestones": [],

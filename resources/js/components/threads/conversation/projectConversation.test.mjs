@@ -540,3 +540,10 @@ test('a held step stops at the result of its turn when no message of a person fo
 
     assert.equal(items.find((item) => item.kind === 'hold').sequence, 2);
 });
+
+test('a new session that ended allowed statements shows at its place', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'Pushed.' }]), { sequence: 2, type: 'allowances.ended', createdAt: at, data: { count: 2, ids: ['a1', 'a2'] } }));
+
+    assert.deepEqual(items.map((item) => [item.kind, item.sequence]), [['text', 1], ['allowancesEnded', 2]]);
+    assert.deepEqual(items[1].allowancesEnded, { count: 2, ids: ['a1', 'a2'] });
+});

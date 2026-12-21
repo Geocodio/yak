@@ -59,7 +59,7 @@ it('ends the active allowances when a runner starts without a resume id and appe
     [$thread, $task] = threadWithTask();
     ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'old-session']);
     $thread->forceFill(['fresh_session_pending' => true])->save();
-    ThreadAllowance::factory()->count(2)->create(['thread_id' => $thread->id]);
+    $active = ThreadAllowance::factory()->count(2)->create(['thread_id' => $thread->id]);
     ThreadAllowance::factory()->create(['thread_id' => $thread->id, 'removed_at' => now()]);
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner')->once();
@@ -69,7 +69,7 @@ it('ends the active allowances when a runner starts without a resume id and appe
 
     expect(ThreadAllowance::query()->where('thread_id', $thread->id)->active()->count())->toBe(0)
         ->and(ThreadAllowance::query()->where('thread_id', $thread->id)->whereNotNull('ended_at')->count())->toBe(2)
-        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'allowances.ended')->get()->map->payload->all())->toBe([['count' => 2]]);
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'allowances.ended')->get()->map->payload->all())->toBe([['count' => 2, 'ids' => $active->pluck('public_id')->all()]]);
 });
 
 it('keeps the allowances when the session resumes', function () {

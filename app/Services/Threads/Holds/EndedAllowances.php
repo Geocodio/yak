@@ -17,12 +17,15 @@ class EndedAllowances
 
     public function endFor(Thread $thread): int
     {
-        $count = ThreadAllowance::query()->where('thread_id', $thread->id)->active()->update(['ended_at' => now()]);
+        $ids = ThreadAllowance::query()->where('thread_id', $thread->id)->active()->pluck('public_id', 'id');
+        $count = $ids->isEmpty() ? 0 : ThreadAllowance::query()->whereKey($ids->keys()->all())->active()->update(['ended_at' => now()]);
 
         if ($count > 0) {
-            DB::afterCommit(function () use ($thread, $count): void {
+            // The ids name the statements this session ended, which the conversation lists under it.
+            $publicIds = array_values($ids->all());
+            DB::afterCommit(function () use ($thread, $count, $publicIds): void {
                 try {
-                    $this->publisher->append($thread->id, 'allowances.ended', ['count' => $count]);
+                    $this->publisher->append($thread->id, 'allowances.ended', ['count' => $count, 'ids' => $publicIds]);
                 } catch (Throwable $exception) {
                     report($exception);
                 }

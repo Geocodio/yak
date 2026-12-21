@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Models\ThreadAllowance;
+use App\Models\ThreadEvent;
 use App\Services\Threads\ThreadMessageSender;
 
 require_once __DIR__ . '/AnswerStepHoldTest.php';
@@ -22,7 +23,8 @@ it('removes an allowance, tells Claude once and says nothing the second time', f
     $this->actingAs($dana)->deleteJson($url)->assertNoContent();
 
     expect($sent)->toBe([['You may no longer push to branches that start with yak/.', 'allowed_list']])
-        ->and($allowance->refresh()->removed_at)->not->toBeNull()->and($allowance->removed_by_user_id)->toBe($dana->id);
+        ->and($allowance->refresh()->removed_at)->not->toBeNull()->and($allowance->removed_by_user_id)->toBe($dana->id)
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'allowances.removed')->get()->map->payload->all())->toBe([['id' => $allowance->public_id]]);
 });
 
 it('refuses a person without write access', function () {

@@ -22,6 +22,7 @@ use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
+use App\Models\ThreadAllowance;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSession;
@@ -35,6 +36,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\PullRequests\AskToFix;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
@@ -676,4 +678,44 @@ it('saves a thread whose held step Dana allowed once', function (): void {
     conversationTurn($run, 'completed');
 
     SavedPage::thread('thread/conversation/held-answered', $this->thread);
+});
+
+/**
+ * Dana's held push that Sam allowed for the rest of the thread, and a comment rule Dana allowed later. Dana looks.
+ */
+function conversationAllowances(): void
+{
+    $hold = conversationHeldStep();
+    $dana = User::query()->where('email', 'dana@example.com')->firstOrFail();
+    $sam = test()->sam;
+    $run = conversationRun(author: $sam, text: 'For the rest of this thread you may push to yak/fix-ci.');
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'held_step', 'source' => 'thread']);
+    $hold->forceFill(['answer' => StepHoldAnswer::AllowSimilar, 'answered_by_user_id' => $sam->id, 'answered_at' => now(), 'reply_sent_at' => now()])->save();
+    ThreadAllowance::factory()->create(['thread_id' => test()->thread->id, 'scope' => 'push to yak/fix-ci', 'user_id' => $sam->id, 'step_hold_id' => $hold->id, 'created_at' => now()->subMinutes(30)]);
+    ThreadAllowance::factory()->create(['thread_id' => test()->thread->id, 'scope' => 'comment on pull requests in acme/storefront', 'user_id' => $dana->id, 'created_at' => now()->subMinutes(5)]);
+    conversationTurn($run, 'running');
+    conversationReply('m3', [['type' => 'text', 'text' => 'Pushed. Adding the extra test next.', 'html' => '<p>Pushed. Adding the extra test next.</p>']]);
+    conversationTurn($run, 'completed');
+}
+
+it('saves a thread with two allowed statements', function (): void {
+    conversationAllowances();
+
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
+        ->where('allowances.0.scope', 'push to yak/fix-ci')->where('allowances.0.by.firstName', 'Sam')->where('allowances.0.canRemove', true)
+        ->where('allowances.1.scope', 'comment on pull requests in acme/storefront')->where('allowances.1.by.firstName', 'Dana')
+        ->where('endedAllowances', []));
+    SavedPage::thread('thread/conversation/allowances', $this->thread);
+});
+
+it('saves a thread whose new session ended the allowed statements', function (): void {
+    conversationAllowances();
+    app(EndedAllowances::class)->endFor($this->thread);
+    $run = conversationRun(author: $this->sam, text: 'Also cover the empty cart case.');
+    conversationTurn($run, 'running');
+    conversationReply('m4', [['type' => 'text', 'text' => 'Added the empty cart test and pushed.', 'html' => '<p>Added the empty cart test and pushed.</p>']]);
+    conversationTurn($run, 'completed');
+
+    $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('allowances', [])->has('endedAllowances', 2)->where('endedAllowances.0.scope', 'push to yak/fix-ci'));
+    SavedPage::thread('thread/conversation/allowances-ended', $this->thread);
 });

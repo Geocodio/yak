@@ -178,7 +178,7 @@ export type ApiRequestsCardData = {
     isRedraw?: boolean;
 };
 
-export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge' | 'hold';
+export type ThreadEventType = 'entry' | 'delta' | 'block.cut' | 'stream.reset' | 'turn' | 'thread' | 'message.state' | 'diff.updated' | 'child' | 'child.result' | 'stack.message' | 'repository' | 'question' | 'agent.started' | 'agent.progress' | 'agent.finished' | 'action' | 'comment' | 'notes.changed' | 'api_requests.changed' | 'api_requests.card' | 'decision' | 'public_limit' | 'setup' | 'armed_merge' | 'hold' | 'allowances.ended' | 'allowances.removed';
 
 /** One brief, message, question, answer, result or failure between this thread and a sub-thread. */
 export type StackMessageData = {
@@ -216,6 +216,10 @@ export type ThreadEventDataMap = {
     question: { open: boolean };
     /** A held step opened or was answered; the page reloads its held steps. */
     hold: { open: boolean };
+    /** A new Claude session ended the allowances of these ids; absent from an older event. */
+    'allowances.ended': { count: number; ids?: string[] };
+    /** A person took an allowance back; the page reloads the list. */
+    'allowances.removed': { id: string };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;
@@ -273,6 +277,8 @@ export type ThreadEventState = {
     armedMerges: { sequence: number; at: string; data: ArmedMerge }[];
     /** Every limit card of a public repo thread, in the order it arrived. */
     limitCards: { sequence: number; at: string; data: ThreadEventDataMap['public_limit'] }[];
+    /** Every new session that ended allowances, in order. */
+    endedAllowances: { sequence: number; at: string; data: ThreadEventDataMap['allowances.ended'] }[];
     /** Every step of the first setup that began, in order, with the time it began. */
     setup: { at: string; data: ThreadEventDataMap['setup'] }[];
     /** Latest event per added repository, keyed by slug, with the sequence of its first event. */
@@ -285,7 +291,7 @@ export type ThreadEventState = {
     notesVersion: number;
     /** How many `api_requests.changed` events arrived; the API requests list reads again when it changes. */
     apiRequestsVersion: number;
-    /** How many `hold` events arrived; the held steps read again when it changes. */
+    /** How many `hold` and `allowances.*` events arrived; the held steps and allowances read again when it changes. */
     holdVersion: number;
     /** How many `diff.updated` events arrived; the diff and the change totals read again when it changes. */
     diffVersion: number;

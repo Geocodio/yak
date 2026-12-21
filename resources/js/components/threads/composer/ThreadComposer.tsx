@@ -32,6 +32,7 @@ import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
 import { WorkingBar } from './WorkingBar';
 import { composerBar } from './composerBar';
+import { ConnectionsOffLine } from '../conversation/ConnectionsOffLine';
 import { ConflictBar } from './ConflictBar';
 import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
@@ -411,6 +412,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     <AttachmentDropOverlay draft={draft} />
                     {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
+                    <ConnectionsOffLine />
                     {bar?.kind === 'working' && !isCollapsed && <WorkingBar label={bar.label} since={bar.since} next={bar.next} />}
                     {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     <AgentsBar />

@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Thread;
 use App\Models\ThreadAllowance;
 use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,7 +19,7 @@ class ThreadAllowanceController extends Controller
     /**
      * Ends an allowance and tells Claude. Removing one that is already gone says nothing more.
      */
-    public function destroy(Request $request, Thread $thread, ThreadAllowance $allowance, ThreadMessageSender $sender): Response
+    public function destroy(Request $request, Thread $thread, ThreadAllowance $allowance, ThreadMessageSender $sender, ThreadEventPublisher $events): Response
     {
         $user = $request->user() ?? abort(401);
 
@@ -35,6 +36,9 @@ class ThreadAllowanceController extends Controller
 
                 throw $failure;
             }
+
+            // Everyone on the page reloads the list.
+            $events->append($thread->id, 'allowances.removed', ['id' => $allowance->public_id]);
         }
 
         return response()->noContent();

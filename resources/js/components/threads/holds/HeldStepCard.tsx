@@ -18,9 +18,9 @@ type Sent = { kind: 'sent' | 'taken' | 'forbidden' | 'failed' } | { kind: 'inval
 /** Why the card is still open: a send that failed, which Retry repeats, or an answer the server refused, with its reason. */
 type Problem = { kind: 'failed' } | { kind: 'invalid'; message: string };
 
-const EASE_OUT_QUART = 'cubic-bezier(0.165, 0.84, 0.44, 1)';
+export const EASE_OUT_QUART = 'cubic-bezier(0.165, 0.84, 0.44, 1)';
 
-const isMotionReduced = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const isMotionReduced = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Moves the box from its height before `state` changed to its new height while it fades up, so one view folds into

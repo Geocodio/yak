@@ -30,6 +30,8 @@ export function HeldCommand({ command, className }: { command: string; className
             <code
                 ref={code}
                 tabIndex={isOpen ? 0 : undefined}
+                role={isOpen ? 'region' : undefined}
+                aria-label={isOpen ? 'Full command' : undefined}
                 className={cn('block min-w-0 flex-1 font-mono text-[12px] leading-[18px] text-body', isOpen ? 'max-h-80 overflow-auto wrap-anywhere whitespace-pre-wrap' : 'max-h-[72px] overflow-hidden text-ellipsis whitespace-pre')}
                 data-testid="held-step-command-text"
             >

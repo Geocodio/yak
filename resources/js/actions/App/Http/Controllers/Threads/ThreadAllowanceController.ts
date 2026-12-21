@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadAllowanceController::destroy
-* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:21
+* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:22
 * @route '/threads/{thread}/allowances/{allowance}'
 */
 export const destroy = (args: { thread: string | { public_id: string }, allowance: string | { public_id: string } } | [thread: string | { public_id: string }, allowance: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -16,7 +16,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAllowanceController::destroy
-* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:21
+* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:22
 * @route '/threads/{thread}/allowances/{allowance}'
 */
 destroy.url = (args: { thread: string | { public_id: string }, allowance: string | { public_id: string } } | [thread: string | { public_id: string }, allowance: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ destroy.url = (args: { thread: string | { public_id: string }, allowance: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadAllowanceController::destroy
-* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:21
+* @see app/Http/Controllers/Threads/ThreadAllowanceController.php:22
 * @route '/threads/{thread}/allowances/{allowance}'
 */
 destroy.delete = (args: { thread: string | { public_id: string }, allowance: string | { public_id: string } } | [thread: string | { public_id: string }, allowance: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({

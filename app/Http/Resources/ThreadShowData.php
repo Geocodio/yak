@@ -31,6 +31,8 @@ use App\Support\TaskPageUrl;
  * @phpstan-import-type ThreadMilestone from ThreadMilestonesData
  * @phpstan-import-type ThreadResearchReport from ThreadResearchReportData
  * @phpstan-import-type StepHoldProp from StepHoldData
+ * @phpstan-import-type AllowanceProp from ThreadAllowanceData
+ * @phpstan-import-type EndedAllowanceProp from ThreadAllowanceData
  *
  * @phpstan-type ThreadShow array{
  *     thread: array{
@@ -85,6 +87,8 @@ use App\Support\TaskPageUrl;
  *     milestones: list<ThreadMilestone>,
  *     researchReport: ThreadResearchReport|null,
  *     holds: list<StepHoldProp>,
+ *     allowances: list<AllowanceProp>,
+ *     endedAllowances: list<EndedAllowanceProp>,
  *     question: ?array{taskId: string, expiresAt: ?string, questions: list<array{id: string, header: string, question: string, options: list<array{label: string, description: string}>, multiSelect: bool}>},
  *     repositoryQuestion: array{prompt: string, options: list<string>, selected: ?string, canAnswer: bool}|null,
  *     earlyWarning: Notice|null,
@@ -122,7 +126,8 @@ final class ThreadShowData
             'modelLabels' => app(ClaudeModelCatalog::class)->labels(),
             'stackParent' => self::stackParent($thread),
             'question' => ThreadQuestionData::for($thread),
-            'holds' => StepHoldData::for($thread, $viewer),
+            'holds' => $holds = StepHoldData::for($thread, $viewer),
+            ...ThreadAllowanceData::for($thread, $viewer, $holds !== []),
             'milestones' => $milestones,
             'researchReport' => ThreadResearchReportData::for($thread, $milestones),
             ...ThreadRequestData::for($thread, $viewer),

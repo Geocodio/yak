@@ -217,6 +217,7 @@ test('a long step is cut, and Show all opens the whole of it', async ({ yak, pag
 
     await expect(card(page).getByTestId('held-step-command-toggle')).toHaveAttribute('aria-expanded', 'true');
     await expect(text).toHaveCSS('white-space', 'pre-wrap');
+    await expect(card(page).getByRole('region', { name: 'Full command' })).toBeVisible();
     expect(await text.textContent()).toBe(command);
     await text.evaluate((element) => element.scrollTo(0, element.scrollHeight));
     await expect(text.getByText('# tail-end', { exact: false })).toBeInViewport();

@@ -5,7 +5,7 @@ import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMar
 import type { ConversationItem } from './conversationItem';
 
 type ToolUse = Extract<AssistantBlock, { type: 'tool_use' }>;
-type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges'>>;
+type Source = Pick<ThreadEventState, 'entries' | 'streamingBlocks' | 'lastSequence'> & Partial<Pick<ThreadEventState, 'children' | 'repositories' | 'apiRequestCards' | 'childResults' | 'stackMessages' | 'actions' | 'comments' | 'decisions' | 'limitCards' | 'armedMerges' | 'endedAllowances'>>;
 
 const knownActionKinds = new Set(['turn.stopped', 'queue.removed', 'queue.steered', 'queue.queued', 'queue.resumed', 'queue.reordered', 'queue.started', 'queue.run_next', 'stack.stopped', 'stack.limit', 'stack.taken_over', 'stack.split', 'stack.dropped', 'stack.rerun']);
 
@@ -369,6 +369,10 @@ export function projectConversation(state: Source, entrySequences: number[], ent
 
     (state.limitCards ?? []).forEach(({ sequence, at, data }, index, cards) => {
         items.push({ kind: 'publicLimit', key: `public-limit:${sequence}`, sequence, role: 'assistant', at, publicLimit: data, isLatest: index === cards.length - 1 });
+    });
+
+    (state.endedAllowances ?? []).forEach(({ sequence, at, data }) => {
+        items.push({ kind: 'allowancesEnded', key: `allowances-ended:${sequence}`, sequence, role: 'assistant', at, allowancesEnded: data });
     });
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {

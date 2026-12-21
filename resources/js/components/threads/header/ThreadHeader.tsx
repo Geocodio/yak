@@ -33,6 +33,7 @@ import { usePublicRepoLimits } from '@/threads/usePublicRepoLimits';
 import { HeldPullRequestButton, OpenPullRequestButton, PullRequestPill, ViewPullRequestButton, requestWalkthrough } from '@/threads/panels/changes/OpenPullRequestButton';
 import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
 import type { Panel, PanelProps } from '@/threads/panels';
+import { ALLOWED_GROUP_ID, AllowedSheet, allowedMenuItem, useAllowedInThread } from '@/components/threads/holds/AllowedInThread';
 import type { PersonRef } from '@/types/people';
 import type { ThreadPageData } from '@/types/threads';
 
@@ -95,6 +96,26 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const hasPullRequestFamily = parent === null && familyPullRequests.length > 0 && familyPullRequests.length + withoutPullRequest.length > 1;
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
+    const allowed = useAllowedInThread();
+    const [isAllowedOpen, setIsAllowedOpen] = useState(false);
+    // On a wide screen the list sits in the Overview rail, which opens if it is shut; a narrower one opens it as a sheet.
+    const showAllowed = () => {
+        if (!isDesktop) {
+            setIsAllowedOpen(true);
+
+            return;
+        }
+
+        if (!isRailOpen) {
+            onToggleRail();
+        }
+
+        window.setTimeout(() => {
+            const heading = document.getElementById(ALLOWED_GROUP_ID);
+            heading?.scrollIntoView({ block: 'nearest', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+            heading?.focus({ preventScroll: true });
+        }, 60);
+    };
     const [confirming, setConfirming] = useState<'close' | 'delete' | 'cancel' | 'requestReview' | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const reviewRun = useThreadRun(RUN_KIND.requestReview);
@@ -221,6 +242,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         { key: 'copy-link', label: 'Copy thread link', icon: <Link2 size={14} />, onSelect: () => copyThreadLink(thread.id), testId: 'thread-menu-copy-link' },
         ...(thread.branch !== null ? [{ key: 'copy-branch', label: 'Copy branch name', icon: <Copy size={14} />, onSelect: () => copyBranchName(thread.branch as string), testId: 'thread-menu-copy-branch' }] : []),
         ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+        ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
         ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
         ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, dividerAbove: true, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
         ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
@@ -410,6 +432,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 confirmTestId="thread-request-review-confirm"
                 onConfirm={() => runConfirmed(requestReview.url(thread.id))}
             />
+            {!isDesktop && allowed.isShown && <AllowedSheet open={isAllowedOpen} onOpenChange={setIsAllowedOpen} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

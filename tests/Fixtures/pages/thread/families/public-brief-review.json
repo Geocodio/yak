@@ -545,6 +545,8 @@
             "name": "non-enim-enim-cumque",
             "title": "Retry failed list uploads"
         },
+        "allowances": [],
+        "endedAllowances": [],
         "holds": [],
         "question": null,
         "milestones": [],

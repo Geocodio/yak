@@ -50,6 +50,7 @@ import { EditsBlock } from './EditsBlock';
 import type { ConversationEntry } from './mergeConversation';
 import { useConversation } from './useConversation';
 import { PersonMessage } from './PersonMessage';
+import { AllowancesEndedRow } from '../holds/AllowancesEndedRow';
 import { HeldStep } from '../holds/HeldStepCard';
 import { ReviewTurnMessage } from './ReviewTurnMessage';
 import { reviewTurnsOf } from './reviewTurns';
@@ -141,6 +142,10 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
 
     if (item.kind === 'armedMerge') {
         return item.armedMerge ? <ArmedMergeCard armed={item.armedMerge} threadId={threadId} canAct={canDrive} /> : null;
+    }
+
+    if (item.kind === 'allowancesEnded') {
+        return item.allowancesEnded ? <AllowancesEndedRow ended={item.allowancesEnded} at={item.at ?? null} /> : null;
     }
 
     if (item.kind === 'hold') {

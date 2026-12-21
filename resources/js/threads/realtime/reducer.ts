@@ -26,6 +26,7 @@ export function initialEventState(): ThreadEventState {
         decisions: [],
         armedMerges: [],
         limitCards: [],
+        endedAllowances: [],
         setup: [],
         repositories: {},
         apiRequestCards: {},
@@ -170,7 +171,10 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
         case 'diff.updated':
             return { ...next, diffVersion: state.diffVersion + 1 };
         case 'hold':
+        case 'allowances.removed':
             return { ...next, holdVersion: state.holdVersion + 1 };
+        case 'allowances.ended':
+            return { ...next, holdVersion: state.holdVersion + 1, endedAllowances: [...state.endedAllowances, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'allowances.ended'>['data'] }] };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         case 'comment': {

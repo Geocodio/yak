@@ -290,6 +290,19 @@ export type StepHold = {
     notified: { originLabel: string; ownerName: string | null } | null;
 };
 
+/** A kind of step a person allowed for the rest of the thread, in their words. Mirrors `App\Http\Resources\ThreadAllowanceData`. */
+export type ThreadAllowance = {
+    id: string;
+    scope: string;
+    by: PersonRef | null;
+    at: string | null;
+    /** The viewer may take it back: they may answer held steps. */
+    canRemove: boolean;
+};
+
+/** An allowance that a new Claude session ended. */
+export type EndedAllowance = Pick<ThreadAllowance, 'id' | 'scope' | 'by'>;
+
 export type ThreadMilestone = {
     key: 'pushed' | 'ci_passed' | 'ci_failed' | 'pull_request_opened' | 'pull_request_held' | 'walkthrough_ready' | 'research_report' | 'conflicts_resolved' | 'pushing' | 'checks_running' | 'conflicts';
     label: string;
@@ -373,6 +386,9 @@ export type ThreadPageData = {
     stackParent: { id: string; name: string; title: string } | null;
     /** The thread's held steps, oldest first. */
     holds: StepHold[];
+    /** The allowances that count now, oldest first. */
+    allowances: ThreadAllowance[];
+    endedAllowances: EndedAllowance[];
     /** The open clarification of the head task, or null when nothing waits for answers. */
     question: { taskId: string; expiresAt: string | null; questions: QuestionData[] } | null;
     /** Catalog label of each model id and family alias. */
