@@ -267,7 +267,7 @@ class ThreadEventProjector
             }
 
             $text = $this->resultText($block['content'] ?? '');
-            $limit = preg_match('/^(?:<data boundary="[^"]*">\s*)?\{"query_handle":/', $text) === 1 ? self::MAX_QUERY_RESULT_CHARACTERS : self::MAX_TOOL_RESULT_CHARACTERS;
+            $limit = preg_match('/^(?:<data boundary="[^"]*">\s*)?\{"(?:query_handle|returned)":/', $text) === 1 ? self::MAX_QUERY_RESULT_CHARACTERS : self::MAX_TOOL_RESULT_CHARACTERS;
             $isTruncated = mb_strlen($text) > $limit;
 
             $entries[] = $this->entry([
