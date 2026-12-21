@@ -129,9 +129,9 @@ class ThreadLiveQuestions
     /**
      * Whether a person's answer to the question may reach Claude now. While a step is held, or its answer is on its way,
      * an answer could read as consent to it, so only a person who may answer the step gives one; anyone else's waits
-     * until the gate opens. Cancelling is no consent and is never held back.
+     * until the gate opens, and so does one that Claude gives for a person. Cancelling is no consent and is never held back.
      */
-    public static function mayReachClaude(YakTask $task, ?User $person): bool
+    public static function mayReachClaude(YakTask $task, ?User $person, string $via = 'thread'): bool
     {
         $thread = $task->thread;
 
@@ -139,7 +139,7 @@ class ThreadLiveQuestions
             return true;
         }
 
-        return $person !== null && HoldAnswerers::canAnswer($thread, $person);
+        return $person !== null && $via !== PendingSteeringMessage::AGENT_SOURCE && HoldAnswerers::canAnswer($thread, $person);
     }
 
     /**
@@ -149,7 +149,7 @@ class ThreadLiveQuestions
      */
     public function answer(YakTask $task, array $answers, ?string $note, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        if (! self::mayReachClaude($task, $answeredByUser)) {
+        if (! self::mayReachClaude($task, $answeredByUser, $via)) {
             return false;
         }
 
@@ -161,7 +161,7 @@ class ThreadLiveQuestions
         }
 
         $round ??= $task->clarificationRounds()[$task->clarificationRoundCount() - 1];
-        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id, $via);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -187,7 +187,7 @@ class ThreadLiveQuestions
      */
     public function decide(YakTask $task, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        if (! self::mayReachClaude($task, $answeredByUser)) {
+        if (! self::mayReachClaude($task, $answeredByUser, $via)) {
             return false;
         }
 
@@ -215,7 +215,7 @@ class ThreadLiveQuestions
      */
     public function reply(YakTask $task, string $text, string $answeredBy, ?User $answeredByUser = null, string $via = 'thread'): bool
     {
-        if (trim($text) === '' || ! self::isOpen($task) || ! self::mayReachClaude($task, $answeredByUser)) {
+        if (trim($text) === '' || ! self::isOpen($task) || ! self::mayReachClaude($task, $answeredByUser, $via)) {
             return false;
         }
 
@@ -351,7 +351,7 @@ class ThreadLiveQuestions
     {
         $answered = (array) $task->clarificationAnswersAwaitingResume();
         $hasCard = (array) $answered['answers'] !== [] || ($answered['cancelled'] ?? false) === true;
-        $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
+        $row = PendingSteeringMessage::queueFor($task, (array) $answered['answers'] !== [] ? self::shownAnswers($task) : (string) $answered['note'], $answered['answered_via'] ?? 'thread', authorName: (string) $answered['answered_by'], authorUserId: ($answered['answered_by_user_id'] ?? null) === null ? null : (int) $answered['answered_by_user_id'], answeredQuestions: $hasCard ? ThreadBuilder::answeredQuestions($answered) : null);
         // A late answer to a recording's question carries the recording on, so that turn counts as a recording.
         // The answer carries the recording on, never its pull request step: the recording that asked has already
         // opened it or left it, and the person answering may not be allowed to publish. A cancel carries nothing.
@@ -444,7 +444,7 @@ class ThreadLiveQuestions
             return false;
         }
 
-        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id);
+        $task->recordClarificationAnswers($answers, $note, $answeredBy, $answeredByUser?->id, $via);
 
         if ($isGap && self::isDetached($task)) {
             $this->sendAsThreadMessage($task, $thread);
@@ -511,8 +511,8 @@ class ThreadLiveQuestions
             'text' => $text,
             'author_name' => $answeredBy,
             'author_user_id' => $answeredByUser?->id,
-            // The Yak web UI and the apps are the person typing in Yak; any other channel keeps its own name.
-            'source' => $answeredByUser === null ? null : (in_array($via, ['dashboard', 'app'], true) ? 'thread' : $via),
+            // The Yak web UI, the apps and the person's own local session are the person; any other channel keeps its own name.
+            'source' => $answeredByUser === null ? null : (in_array($via, ['dashboard', 'app', 'mcp'], true) ? 'thread' : $via),
             'answered_questions' => $answeredQuestions,
         ]);
         $threadId = (int) $run->thread_id;

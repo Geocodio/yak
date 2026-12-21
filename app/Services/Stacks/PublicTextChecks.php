@@ -15,6 +15,7 @@ use App\Jobs\DeliverPublicTextsJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\StackThreadMessage;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadTurnMessage;
@@ -547,7 +548,7 @@ class PublicTextChecks
     }
 
     /**
-     * The approved text is the person's own words: it replaces the free text of the answer (the first one that had
+     * The person approved the text, but Claude gave the answer, so it goes as Claude's. The text replaces the free text of the answer (the first one that had
      * any, else the note), and the chosen options go as they were. Questions that were answered or expired since
      * leave the text out, with the reason on the check.
      *
@@ -555,6 +556,12 @@ class PublicTextChecks
      */
     private function deliverAnswer(PublicTextCheck $check, Thread $child, ?User $person): void
     {
+        if (StepHold::gateClosedFor($child->id)) {
+            $this->putBack($check, $child, 'A held step waits for an answer in the sub-thread. Answer it, then send this again.', 'A held step waited for an answer. Send it again.');
+
+            return;
+        }
+
         $held = $check->answers ?? ['answers' => [], 'note' => null];
         $text = (string) $check->sent_text;
         $isPlaced = false;
@@ -572,7 +579,7 @@ class PublicTextChecks
         }
 
         $task = $child->headTask();
-        $isSubmitted = $task !== null && $person !== null && app(ClarificationAnswerSubmitter::class)->submit($task, $answers, $isPlaced ? null : $text, $person->name, 'mcp', $person);
+        $isSubmitted = $task !== null && $person !== null && app(ClarificationAnswerSubmitter::class)->submit($task, $answers, $isPlaced ? null : $text, $person->name, PendingSteeringMessage::AGENT_SOURCE, $person);
 
         if (! $isSubmitted) {
             $this->undelivered($check)->update(['state' => PublicTextCheckState::LeftOut, 'reason' => 'The questions were answered or expired before this answer was sent.']);
@@ -608,7 +615,7 @@ class PublicTextChecks
     }
 
     /**
-     * Puts a rerun text back to waiting, keeps the text the person sent as the waiting text with a short reason for the
+     * Puts a text back to waiting, keeps the text the person sent as the waiting text with a short reason for the
      * card, and refuses with the refusal, unless its request exists after all. It holds
      * the lock of a rerun, so no rerun that is going on can still write the request.
      *

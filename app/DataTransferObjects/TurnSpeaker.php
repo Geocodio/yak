@@ -7,6 +7,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\TurnOrigin;
 
 /**
  * Who Claude is told is speaking in the prompt of a turn. A Yak user is verified; a name from outside Yak (a Slack
@@ -24,6 +25,9 @@ final readonly class TurnSpeaker
     /** Sources whose text Yak writes itself: they never carry a name from outside Yak. */
     private const array YAK_SOURCES = ['system', 'ci', 'sentry', 'cli', 'ci-failure', 'flaky-test', 'preview-repair', 'steering'];
 
+    /** The other sources of text that a Yak user stands behind. One that is on no list is kept, so it never reads as typed. */
+    private const array STANDS_BEHIND_SOURCES = [...TurnOrigin::PERSON_SOURCES, ...self::YAK_SOURCES, PendingSteeringMessage::STACK_SOURCE, 'manual'];
+
     private function __construct(
         public ?User $user,
         public ?string $name,
@@ -31,12 +35,12 @@ final readonly class TurnSpeaker
     ) {}
 
     /**
-     * `$source` is where the text came from. The turn keeps it when it is a channel or an automation, which writes in the
-     * person's name; every other text of a Yak user counts as typed in Yak.
+     * `$source` is where the text came from. Text that the person typed, or that Yak wrote for work they started, counts as
+     * typed in Yak. The turn keeps every other source: a channel, an automation, Claude in another thread, or an unknown one.
      */
     public static function person(User $user, ?string $source = null): self
     {
-        return new self($user, $user->name, in_array($source, [...self::OUTSIDE_SOURCES, PendingSteeringMessage::AUTOMATION_SOURCE], true) ? $source : 'thread');
+        return new self($user, $user->name, $source === null || in_array($source, self::STANDS_BEHIND_SOURCES, true) ? 'thread' : $source);
     }
 
     public static function outside(?string $name, string $source): self
@@ -139,6 +143,6 @@ final readonly class TurnSpeaker
     {
         $answerer = ($round['answered_by_user_id'] ?? null) === null ? null : User::query()->whereKey($round['answered_by_user_id'])->first();
 
-        return $answerer === null ? self::outside(is_string($round['answered_by'] ?? null) ? $round['answered_by'] : null, 'thread') : self::person($answerer);
+        return $answerer === null ? self::outside(is_string($round['answered_by'] ?? null) ? $round['answered_by'] : null, 'thread') : self::person($answerer, $round['answered_via'] ?? null);
     }
 }

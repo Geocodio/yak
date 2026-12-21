@@ -299,7 +299,7 @@ class QueuedMessageRunner
      */
     private function handOver(Thread $thread, PendingSteeringMessage $request, ?string $resumedBecause): void
     {
-        if (in_array($request->source, [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AUTOMATION_SOURCE], true)) {
+        if (in_array($request->source, [...PendingSteeringMessage::NAMED_SOURCES, PendingSteeringMessage::AGENT_SOURCE], true)) {
             return;
         }
 

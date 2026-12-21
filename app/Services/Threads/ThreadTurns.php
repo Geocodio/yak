@@ -288,11 +288,13 @@ class ThreadTurns
             }
 
             $queued = $drained->isEmpty() ? null : PendingSteeringMessage::renderForTurn($drained, $thread);
-            $spoken = $noteSet !== null
-                ? SpeakerLine::wrap('note set', $speaker->name, NoteSetText::forClaude($noteSet))
-                : ($speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
+            $spoken = match (true) {
+                $noteSet !== null => SpeakerLine::wrap('note set', $speaker->name, NoteSetText::forClaude($noteSet)),
+                $speaker->source === PendingSteeringMessage::AGENT_SOURCE && $prompt !== '' => SpeakerLine::fromAgent($speaker->name, $prompt),
+                default => ($speaker->isNobody() || $prompt === '' || app(SlashCommands::class)->startsWithKnownCommand($thread, $prompt)
                 ? SpeakerLine::neutralise($prompt)
-                : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null));
+                : SpeakerLine::wrap('request', $speaker->name, $prompt, $speaker->user === null ? $speaker->source : null)),
+            };
             $text = $queued === null ? $spoken : ($spoken === '' ? $queued : $queued . "\n\n" . $spoken);
 
             $comments = $isNarrowingOnly ? new Collection : $this->commentsFor($thread, $text, $prompt === '' ? (string) $request?->text : $prompt);
@@ -792,7 +794,7 @@ class ThreadTurns
      * Otherwise it stays queued for the next prompt. Every source except
      * `system` and `ci` reaches the runner under the line naming its sender:
      * `$source` is `thread` for a person's message, whose Yak user is named as
-     * verified; any other source carries the sender's name marked as
+     * verified, and `agent` for one that Claude wrote for that person in another thread; any other source carries the sender's name marked as
      * unverified. `system` and `ci` text is Yak's own and goes without that
      * line, cleaned so it cannot forge one, as does a message that starts with
      * one of the thread's slash commands. `$storeAttachments` runs before delivery
@@ -823,7 +825,7 @@ class ThreadTurns
             'source' => $source,
             'mode' => $isQueueOnly ? SteeringMode::Queue : SteeringMode::Steer,
             'author_name' => $author !== null ? $author->name : $sender?->name,
-            'author_user_id' => $author !== null ? $author->user?->id : ($source === 'thread' ? $sender?->id : null),
+            'author_user_id' => $author !== null ? $author->user?->id : (in_array($source, ['thread', PendingSteeringMessage::AGENT_SOURCE], true) ? $sender?->id : null),
             'uuid' => $uuid ?? (string) Str::uuid(),
             // An answer to held steps names them, so its withdrawal opens them again.
             'answers_hold_ids' => $uuid === null ? null : (StepHold::query()->where('reply_message_uuid', $uuid)->pluck('id')->map(intval(...))->values()->all() ?: null),
@@ -845,12 +847,12 @@ class ThreadTurns
             Thread::query()->whereKey($thread->id)->whereNull('owner_user_id')->update(['owner_user_id' => $sender->id]);
         }
 
-        // Only a person's thread message starts a turn on its own; every other source keeps waiting for the next prompt.
-        $isPersonMessage = $source === 'thread' && $sender !== null;
+        // Only a message sent for a person, by them or by Claude in another thread, starts a turn on its own; every other source keeps waiting for the next prompt.
+        $startsTurn = in_array($source, ['thread', PendingSteeringMessage::AGENT_SOURCE], true) && $sender !== null;
 
         if ($isQueueOnly) {
             // A person who queues a message has acted in the thread: the queue names them from here on.
-            if ($isPersonMessage) {
+            if ($startsTurn) {
                 app(ThreadParticipants::class)->recordQuietly($thread, $sender);
                 $this->startQueuedAfterCompletedTurn($thread);
             }
@@ -869,7 +871,7 @@ class ThreadTurns
         if (! $isDelivered) {
             $message->forceFill(['mode' => SteeringMode::Queue])->save();
 
-            if ($isPersonMessage) {
+            if ($startsTurn) {
                 $this->startQueuedAfterCompletedTurn($thread);
 
                 // The turn that started drained this message into its prompt, so it was sent, not queued.
@@ -902,15 +904,16 @@ class ThreadTurns
     /**
      * Interrupts a running turn or cancels a waiting one. Does nothing when
      * the thread is idle. A turn the call ends is recorded as stopped by `$actor`, who joins the thread's people once the stop has committed.
-     * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not.
+     * A person's stop pauses the queue; Yak giving way to a request (`$pausesQueue` false) does not. Claude's stop for a
+     * person (`$isByPerson` false) leaves held steps waiting.
      */
-    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true): void
+    public function stop(Thread $thread, ?User $actor = null, bool $pausesQueue = true, bool $isByPerson = true): void
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
 
         // Decided before the turn's unread answers open their steps again.
-        $endsHolds = $actor !== null && HoldAnswerers::canAnswer($thread, $actor);
+        $endsHolds = $isByPerson && $actor !== null && HoldAnswerers::canAnswer($thread, $actor);
 
         ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);

@@ -35,8 +35,8 @@ class ClarificationAnswerSubmitter
      */
     public function submit(YakTask $task, array $answers, ?string $note, string $answeredBy, string $via, ?User $user = null): bool
     {
-        $claimed = $this->claim($task, function (YakTask $locked) use ($answers, $note, $answeredBy, $user): bool {
-            $locked->recordClarificationAnswers($answers, $note, $answeredBy, $user?->id);
+        $claimed = $this->claim($task, function (YakTask $locked) use ($answers, $note, $answeredBy, $user, $via): bool {
+            $locked->recordClarificationAnswers($answers, $note, $answeredBy, $user?->id, $via);
             $locked->update([
                 'status' => TaskStatus::Pending,
                 'clarification_expires_at' => null,

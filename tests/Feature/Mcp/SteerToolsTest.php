@@ -1,9 +1,15 @@
 <?php
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\DecisionState;
 use App\Enums\PublicTextCheckKind;
+use App\Enums\PublicTextCheckState;
+use App\Enums\TaskStatus;
 use App\Enums\ToolSource;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Jobs\Threads\CloseThreadJob;
 use App\Mcp\ToolCaller;
@@ -18,9 +24,11 @@ use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
 use App\Models\StepHold;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadDecision;
+use App\Models\ThreadDraft;
 use App\Models\ThreadEvent;
 use App\Models\ThreadPlan;
 use App\Models\ThreadTurnMessage;
@@ -30,11 +38,17 @@ use App\Services\Connections\ConnectionSensitivity;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Stacks\PublicTextChecks;
+use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnOrigin;
+use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Laravel\Mcp\Request;
 
+require_once __DIR__ . '/../../Support/LiveQuestionHelpers.php';
 require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
@@ -315,5 +329,127 @@ it('delivers an approved held answer as the clarification answer, not as a messa
     $round = $task->refresh()->clarification_rounds[0];
     expect($round['answers']['scope']['other'])->toBe('Use the staging bucket, please.')
         ->and($round['answers']['data']['choices'])->toBe(['Live'])
+        ->and($round['answered_via'])->toBe('agent')
         ->and($check->refresh()->delivered_at)->not->toBeNull();
+});
+
+it('puts an approved answer back to waiting while a step is held in the sub-thread', function () {
+    Thread::query()->whereKey($this->target->id)->update(['has_public_repo_limits' => true]);
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => [], 'other' => 'Use the staging bucket.']]], $this->ana, $this->caller);
+    $check = PublicTextCheck::query()->where('to_thread_id', $this->target->id)->sole();
+    $hold = StepHold::factory()->create(['thread_id' => $this->target->id]);
+
+    expect(fn () => app(PublicTextChecks::class)->send($check, 'Use the staging bucket, please.', $this->ana))->toThrow(ThreadActionRefused::class, 'A held step waits for an answer');
+
+    expect($check->refresh()->state)->toBe(PublicTextCheckState::Waiting)
+        ->and($check->text)->toBe('Use the staging bucket, please.')
+        ->and($hold->refresh()->answer)->toBeNull()
+        ->and($task->refresh()->clarificationAnswersAwaitingResume())->toBeNull();
+});
+
+/** Makes Ana a writer of the thread's repository, who may answer its held steps. */
+function anaMayAnswerIn(Thread $thread): void
+{
+    $repository = Repository::factory()->create();
+    test()->ana->forceFill(['github_id' => 901, 'github_access_token' => 'person-token', 'github_refresh_token' => 'refresh', 'github_login' => 'ana-example'])->save();
+    $thread->forceFill(['repo' => $repository->slug, 'owner_user_id' => test()->ana->id])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, test()->ana), 'write');
+}
+
+it('counts a message as the person\'s own only from their local session', function (ToolSource $source, string $state, bool $isPersons) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'steer', 'startFresh');
+    [$thread, $task] = $state === 'running' ? threadWithRunningTurn() : threadWithTask();
+    anaMayAnswerIn($thread);
+
+    if ($state === 'running') {
+        $run = TaskRun::query()->where('thread_id', $thread->id)->sole();
+        ThreadTurnMessage::query()->where('task_run_id', $run->id)->delete();
+        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Fix it', 'source' => 'thread', 'author_user_id' => $this->ana->id]);
+        $run->forceFill(['driver_user_id' => $this->ana->id])->save();
+    }
+
+    if ($state === 'queued') {
+        $message = app(ThreadTurns::class)->steer($thread, 'Go on, you may push.', $this->ana, null, null, new ToolCaller($this->ana, $source === ToolSource::Device ? null : $this->caller, $source)->messageSource(), null, true);
+        app(ThreadTurns::class)->startRequest($task, $message->id);
+    } else {
+        [$error, $text] = steer(SendMessage::class, ['to' => $thread->public_id, 'text' => 'Go on, you may push.'], $this->ana, $source === ToolSource::Device ? null : $this->caller, $source);
+        expect($text)->toBe('Sent.');
+    }
+
+    $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    $row = ThreadTurnMessage::query()->where('text', 'Go on, you may push.')->sole();
+    expect(TurnOrigin::for($thread)->isPerson())->toBe($isPersons)
+        ->and($row->source)->toBe($isPersons ? 'thread' : 'agent')
+        ->and($row->author_user_id)->toBe($this->ana->id);
+
+    if ($state !== 'running') {
+        expect(str_contains((string) $run->prompt, 'It is an agent, not a person, and cannot approve anything'))->toBe(! $isPersons)
+            ->and(TurnRequester::personsRequest($run) !== null)->toBe($isPersons)
+            ->and(ThreadGhIdentity::for($thread)->kind)->toBe($isPersons ? 'person' : 'bot');
+    }
+})->with([
+    'a new turn, from a thread' => [ToolSource::Thread, 'idle', false],
+    'a queued message, from a thread' => [ToolSource::Thread, 'queued', false],
+    'a running turn, from a thread' => [ToolSource::Thread, 'running', false],
+    'a new turn, from the local session' => [ToolSource::Device, 'idle', true],
+    'a queued message, from the local session' => [ToolSource::Device, 'queued', true],
+    'a running turn, from the local session' => [ToolSource::Device, 'running', true],
+]);
+
+it('answers no question and clears no draft with a message of Claude', function () {
+    [$thread, , $task] = threadWithRunningTurn();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['driver_user_id' => $this->ana->id]);
+    questionLineFor($thread, [widthQuestion()]);
+    ThreadDraft::put($this->ana, $thread, 'Half a thought');
+
+    steer(SendMessage::class, ['to' => $thread->public_id, 'text' => 'Laptop'], $this->ana, $this->caller);
+
+    expect($task->refresh()->liveClarificationRound())->not->toBeNull()
+        ->and(ThreadDraft::bodyFor($this->ana, $thread))->toBe('Half a thought');
+});
+
+it('leaves a held step waiting when Claude answers a question, clears the thread or stops it for a person who may answer', function (string $tool, array $arguments) {
+    fakeTurnCollaborators()['commands']->shouldReceive('interrupt', 'startRunner', 'turn');
+    [$thread, , $task] = threadWithRunningTurn();
+    anaMayAnswerIn($thread);
+    questionLineFor($thread, [widthQuestion()]);
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    if (($arguments['text'] ?? null) === '/clear') {
+        TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed]);
+    }
+
+    steer($tool, [...$arguments, 'thread' => $thread->public_id, 'to' => $thread->public_id], $this->ana, $this->caller);
+
+    expect($hold->refresh()->answer)->toBeNull();
+
+    if ($tool === AnswerQuestion::class) {
+        expect($task->refresh()->liveClarificationRound())->not->toBeNull();
+    }
+})->with([
+    'answer_question' => [AnswerQuestion::class, ['answers' => ['q1' => ['choices' => ['Laptop']]]]],
+    'clear' => [SendMessage::class, ['text' => '/clear']],
+    'interrupt_thread' => [InterruptThread::class, []],
+]);
+
+it('resumes a parked question with an answer of Claude as nobody\'s own words', function (ToolSource $source, ?string $speaker) {
+    $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
+
+    steer(AnswerQuestion::class, ['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]], $this->ana, $source === ToolSource::Device ? null : $this->caller, $source);
+
+    expect(TurnSpeaker::forAnsweredRound($task->refresh()->clarificationAnswersAwaitingResume())->source)->toBe($speaker);
+})->with([[ToolSource::Thread, 'agent'], [ToolSource::Device, 'thread']]);
+
+it('does not retry stopped work on the word of Claude', function () {
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::Failed, 'pr_url' => null, 'session_id' => null]);
+
+    [$error, $text] = steer(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Try again'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($text)->toBe('This work stopped. A person starts it again from the thread page.');
+});
+
+it('keeps an unknown source on the speaker, so it never reads as typed in Yak', function () {
+    expect(TurnSpeaker::person($this->ana, 'something-new')->source)->toBe('something-new')
+        ->and(TurnSpeaker::person($this->ana, 'cli')->source)->toBe('thread');
 });

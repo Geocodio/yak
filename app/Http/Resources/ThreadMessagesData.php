@@ -231,7 +231,7 @@ final class ThreadMessagesData
         $delivered = array_filter(array_column($messages, 'uuid'));
         $undelivered = $root === null ? collect() : PendingSteeringMessage::query()
             ->where('root_task_id', $root->id)
-            ->where('source', 'thread')
+            ->whereIn('source', ['thread', PendingSteeringMessage::AGENT_SOURCE])
             ->with('attachments')
             ->orderBy('id')
             ->get()

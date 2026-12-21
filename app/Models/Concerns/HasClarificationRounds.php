@@ -9,6 +9,7 @@ use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
+use App\Models\PendingSteeringMessage;
 
 /**
  * Each time a run stops to ask, a round is appended to `clarification_rounds`:
@@ -123,7 +124,7 @@ trait HasClarificationRounds
     /**
      * @param  array<string, array{choices: list<string>, other: string|null}>  $answers
      */
-    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy, ?int $answeredByUserId = null): void
+    public function recordClarificationAnswers(array $answers, ?string $note, string $answeredBy, ?int $answeredByUserId = null, ?string $via = null): void
     {
         $rounds = $this->clarificationRounds();
         $last = count($rounds) - 1;
@@ -137,6 +138,11 @@ trait HasClarificationRounds
         $rounds[$last]['answered_by'] = $answeredBy;
         $rounds[$last]['answered_by_user_id'] = $answeredByUserId;
         $rounds[$last]['answered_at'] = now()->toIso8601String();
+
+        // An answer that Claude gave for the person stays Claude's in the turn that resumes with it.
+        if ($via === PendingSteeringMessage::AGENT_SOURCE) {
+            $rounds[$last]['answered_via'] = $via;
+        }
 
         $this->update(['clarification_rounds' => $rounds]);
     }

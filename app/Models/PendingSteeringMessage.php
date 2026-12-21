@@ -63,11 +63,14 @@ class PendingSteeringMessage extends Model
     /** The request of an automation run: it carries the person the automation acts for, who did not write it. */
     public const string AUTOMATION_SOURCE = 'automation';
 
+    /** A message or answer that Claude wrote in one thread for another. It is for a person, who did not write it, so it never counts as theirs. */
+    public const string AGENT_SOURCE = 'agent';
+
     /** Text that Yak writes and that runs in the name of a person. A page shows the line that says what it is. */
     public const array NAMED_SOURCES = [self::STACK_SOURCE, self::AUTOMATION_SOURCE];
 
     /** Every source whose text Yak writes: it is never shown as the words of a person. */
-    public const array INTERNAL_SOURCES = [...self::YAK_SOURCES, ...self::NAMED_SOURCES];
+    public const array INTERNAL_SOURCES = [...self::YAK_SOURCES, ...self::NAMED_SOURCES, self::AGENT_SOURCE];
 
     /** Sources whose queued messages run as their own follow-up task. */
     public const array FOLLOW_UP_TASK_SOURCES = ['slack', 'linear', 'github_review'];
@@ -737,6 +740,10 @@ class PendingSteeringMessage extends Model
         }
 
         $text = (string) $this->text;
+
+        if ($this->source === self::AGENT_SOURCE) {
+            return SpeakerLine::fromAgent($verifiedName ?? $this->author_name, $text);
+        }
 
         if ($this->isFromYak() || $this->isWrittenInAPersonsName() || ($thread !== null && app(SlashCommands::class)->startsWithKnownCommand($thread, $text))) {
             return SpeakerLine::neutralise($text);

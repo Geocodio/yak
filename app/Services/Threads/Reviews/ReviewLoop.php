@@ -381,7 +381,9 @@ class ReviewLoop
             return;
         }
 
-        $isPersonsTurn = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->whereNotNull('author_user_id')->exists();
+        $isPersonsTurn = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->whereNotNull('author_user_id')->exists()
+            // Text that Claude wrote carries the person it is for, who did not act.
+            && ! ThreadTurnMessage::query()->where('task_run_id', $run->id)->whereIn('source', [PendingSteeringMessage::STACK_SOURCE, PendingSteeringMessage::AGENT_SOURCE])->exists();
 
         // A message that the thread resumes after a usage limit is no Continue either.
         $limited = ThreadRepository::query()->where('thread_id', $thread->id)->where('review_stopped_for', 'usage_limit')->pluck('pull_request_url')->all();

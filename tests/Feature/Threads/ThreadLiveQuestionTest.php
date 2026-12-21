@@ -907,7 +907,7 @@ it('records a live answer from a Yak user as a message typed in Yak', function (
         ->and(TurnOrigin::for($thread)->isPerson())->toBeTrue();
 });
 
-it('keeps the channel a live answer came from, so only a web or app answer is a person turn', function (string $via, string $source, bool $isPerson) {
+it('keeps the channel a live answer came from, so only an answer the person gave in Yak is a person turn', function (string $via, string $source, bool $isPerson) {
     [$thread, , $task, $user] = threadWithRunningTurn();
     questionLineFor($thread, [widthQuestion()]);
 
@@ -919,7 +919,8 @@ it('keeps the channel a live answer came from, so only a web or app answer is a 
     'dashboard' => ['dashboard', 'thread', true],
     'app' => ['app', 'thread', true],
     'slack' => ['slack', 'slack', false],
-    'mcp' => ['mcp', 'mcp', false],
+    "the person's local session" => ['mcp', 'thread', true],
+    'Claude in another thread' => ['agent', 'agent', false],
 ]);
 
 it('lets only a person who may answer a held step answer a live question while the step waits', function () {

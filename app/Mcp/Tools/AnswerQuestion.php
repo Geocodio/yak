@@ -3,12 +3,14 @@
 namespace App\Mcp\Tools;
 
 use App\Enums\PublicTextCheckKind;
+use App\Enums\ToolSource;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Http\Requests\Tasks\StoreClarificationAnswersRequest;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\PendingSteeringMessage;
 use App\Services\ClarificationAnswerSubmitter;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\ThreadLiveQuestions;
@@ -76,8 +78,10 @@ class AnswerQuestion extends YakTool
             return Response::text($waiting);
         }
 
-        if (! app(ClarificationAnswerSubmitter::class)->submit($head, $answers, $note, $person->name, 'mcp', $person)) {
-            throw new ToolRefused(ThreadLiveQuestions::mayReachClaude($head, $person) ? StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE : HoldAnswerers::refusal($target, $person)->getMessage());
+        $via = $caller->source === ToolSource::Device ? 'mcp' : PendingSteeringMessage::AGENT_SOURCE;
+
+        if (! app(ClarificationAnswerSubmitter::class)->submit($head, $answers, $note, $person->name, $via, $person)) {
+            throw new ToolRefused(ThreadLiveQuestions::mayReachClaude($head, $person, $via) ? StoreThreadClarificationAnswersRequest::CLOSED_SENTENCE : HoldAnswerers::refusal($target, $person)->getMessage());
         }
 
         ToolAttribution::record($caller, $target, 'question.answered');
