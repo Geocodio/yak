@@ -9,7 +9,6 @@ use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
-use App\Models\PendingSteeringMessage;
 
 /**
  * Each time a run stops to ask, a round is appended to `clarification_rounds`:
@@ -139,8 +138,9 @@ trait HasClarificationRounds
         $rounds[$last]['answered_by_user_id'] = $answeredByUserId;
         $rounds[$last]['answered_at'] = now()->toIso8601String();
 
-        // An answer that Claude gave for the person stays Claude's in the turn that resumes with it.
-        if ($via === PendingSteeringMessage::AGENT_SOURCE) {
+        // An answer from Slack or Linear, or one that Claude gave for the person, keeps where it came from in the turn that
+        // resumes with it. The web page, the apps and the person's own local session are the person typing in Yak.
+        if (! in_array($via, [null, 'thread', 'dashboard', 'app', 'mcp'], true)) {
             $rounds[$last]['answered_via'] = $via;
         }
 

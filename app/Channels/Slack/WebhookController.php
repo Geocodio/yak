@@ -29,6 +29,7 @@ use App\Services\ResponsiblePersonResolver;
 use App\Services\TaskLogger;
 use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PublicRepos\PublicRepoSentence;
+use App\Services\Threads\ThreadLiveQuestions;
 use App\Support\ChannelCard;
 use App\Support\Docs;
 use Illuminate\Database\Eloquent\Collection;
@@ -587,7 +588,13 @@ class WebhookController extends Controller
             if (RepoClarificationResolver::awaitingRepoChoice($task)) {
                 RepoClarificationResolver::resolve($task, $replyText);
             } elseif (ClarificationMessage::acceptsReply($task)) {
-                app(ClarificationAnswerSubmitter::class)->submitReply($task, $replyText, $authorName ?? 'Slack user', 'slack', $replier);
+                $isAnswered = app(ClarificationAnswerSubmitter::class)->submitReply($task, $replyText, $authorName ?? 'Slack user', 'slack', $replier);
+
+                // A held step keeps the reply from Claude for now, so it waits in the queue like any other message.
+                if (! $isAnswered && ! ThreadLiveQuestions::mayReachClaude($task, $replier, 'slack')) {
+                    PendingSteeringMessage::queueFor($task, $text, 'slack', authorName: $authorName, authorUserId: $replier?->id, channelCard: $card);
+                    $this->reactToReply((string) ($event['channel'] ?? ''), (string) ($event['ts'] ?? ''));
+                }
             } else {
                 SendNotificationJob::dispatch($task, NotificationType::Clarification, ClarificationMessage::pointToForm($task), personalize: false);
             }

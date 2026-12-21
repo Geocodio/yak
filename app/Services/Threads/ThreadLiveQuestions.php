@@ -376,7 +376,8 @@ class ThreadLiveQuestions
         // The answer carries the recording on, never its pull request step: the recording that asked has already
         // opened it or left it, and the person answering may not be allowed to publish. A cancel carries nothing.
         $carriesRecording = ($answered['cancelled'] ?? false) !== true && in_array($answered['recording_intent'] ?? null, WalkthroughTurn::INTENTS, true);
-        $row->update(['intent' => $carriesRecording ? 'record_walkthrough' : null]);
+        // The answer belongs to this conversation, also one from Slack or Linear, so it runs as a turn and never as its own task.
+        $row->update(['intent' => $carriesRecording ? 'record_walkthrough' : null, 'starts_as' => null]);
         $task->markClarificationAnswersConsumed();
         self::clearParkPending($task);
 

@@ -143,6 +143,6 @@ final readonly class TurnSpeaker
     {
         $answerer = ($round['answered_by_user_id'] ?? null) === null ? null : User::query()->whereKey($round['answered_by_user_id'])->first();
 
-        return $answerer === null ? self::outside(is_string($round['answered_by'] ?? null) ? $round['answered_by'] : null, 'thread') : self::person($answerer, $round['answered_via'] ?? null);
+        return $answerer === null ? self::outside(is_string($round['answered_by'] ?? null) ? $round['answered_by'] : null, is_string($round['answered_via'] ?? null) ? $round['answered_via'] : 'thread') : self::person($answerer, $round['answered_via'] ?? null);
     }
 }
