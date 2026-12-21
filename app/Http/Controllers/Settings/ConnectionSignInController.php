@@ -142,7 +142,7 @@ class ConnectionSignInController extends Controller
     {
         $state = $request->query('state');
 
-        if ($request->session()->has(self::SESSION_KEY) || ! is_string($state) || $state === '') {
+        if (! is_string($state) || $state === '') {
             return;
         }
 

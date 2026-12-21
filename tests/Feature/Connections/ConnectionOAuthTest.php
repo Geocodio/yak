@@ -158,7 +158,9 @@ describe('sign-in routes', function () {
 
         $this->actingAs(User::factory()->create())->get(route('connections.callback', ['state' => 'state-from-mac']))->assertSessionHas('error');
         $this->flushSession();
-        $this->actingAs($person)->get(route('connections.callback', ['state' => 'state-from-mac']))->assertSessionHas('success');
+        // The browser still holds an unfinished sign-in of its own; the Mac app's sign-in takes its place.
+        $this->actingAs($person)->withSession(['connections.sign-in' => ['connection' => $this->connection->id, 'user' => $person->id], 'mcp.oauth.' . sha1('resource') => ['state' => 'stale']])
+            ->get(route('connections.callback', ['state' => 'state-from-mac']))->assertSessionHas('success');
 
         expect($this->connection->credentials()->where('user_id', $person->id)->exists())->toBeTrue();
     });
