@@ -24,6 +24,7 @@ use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\TurnRequester;
 use App\Services\Threads\WaitingPlace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
@@ -88,6 +89,19 @@ describe('account turns', function () {
 
         expect(app(AccountConcurrency::class)->position($reply->fresh()))->toBe(1)
             ->and(app(AccountConcurrency::class)->position($automationTurn->fresh()))->toBe(2);
+    });
+
+    it('keeps a turn Yak wrote itself in a thread an automation started among the automation turns', function () {
+        $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 1]);
+        $older = capacityWaitingTurn($account, 'automation');
+        $followUp = capacityWaitingTurn($account, 'automation');
+        ThreadTurnMessage::query()->create(['task_run_id' => $followUp->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'source' => 'system', 'text' => 'CI failed, look again.']);
+        $person = capacityWaitingTurn($account, 'slack');
+
+        expect(app(AccountConcurrency::class)->position($followUp->fresh()))->toBe(3)
+            ->and(app(AccountConcurrency::class)->position($older->fresh()))->toBe(2)
+            ->and(app(AccountConcurrency::class)->position($person->fresh()))->toBe(1)
+            ->and(TurnRequester::isAutomationTurn($followUp->fresh()))->toBeTrue();
     });
 
     it('gives an automation turn the slot when no person waits', function () {

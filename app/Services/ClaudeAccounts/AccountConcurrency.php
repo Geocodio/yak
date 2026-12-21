@@ -2,6 +2,7 @@
 
 namespace App\Services\ClaudeAccounts;
 
+use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
@@ -114,9 +115,15 @@ class AccountConcurrency
     private function waitersAhead(int $claudeAccountId, TaskRun $run): Builder
     {
         $messages = fn (QueryBuilder $query): QueryBuilder => $query->select(DB::raw(1))->from('thread_turn_messages')->whereColumn('thread_turn_messages.task_run_id', 'task_runs.id');
+        // The same test as TurnRequester::personsRequest(): a message up to the prompt from an outside source, or one a person wrote in the thread.
+        $personsRequest = fn (QueryBuilder $query): QueryBuilder => $messages($query)
+            ->whereRaw('thread_turn_messages.id <= (select min(prompts.id) from thread_turn_messages as prompts where prompts.task_run_id = task_runs.id and prompts.kind = ?)', [TurnMessageKind::Prompt->value])
+            ->where(fn (QueryBuilder $source) => $source->whereIn('thread_turn_messages.source', TurnSpeaker::OUTSIDE_SOURCES)
+                ->orWhere(fn (QueryBuilder $thread) => $thread->where('thread_turn_messages.source', 'thread')
+                    ->where(fn (QueryBuilder $written) => $written->where('thread_turn_messages.text', '!=', '')->orWhereNotNull('thread_turn_messages.note_set'))));
         $isAutomation = fn (Builder $query): Builder => $query->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->where(
             fn (Builder $inner) => $inner->whereExists(fn (QueryBuilder $sub) => $messages($sub)->where('thread_turn_messages.source', PendingSteeringMessage::AUTOMATION_SOURCE))
-                ->orWhereNotExists(fn (QueryBuilder $sub) => $messages($sub)->where('thread_turn_messages.kind', TurnMessageKind::Prompt->value)),
+                ->orWhereNotExists($personsRequest),
         );
         $isPerson = fn (Builder $query): Builder => $query->whereNot($isAutomation);
 
