@@ -232,3 +232,15 @@ it('does not lose a commit that was pushed in the moment before Yak heard of the
     expect($this->row->refresh())->pull_request_number->toBeNull()->last_pushed_sha->toBe('bbb');
     Queue::assertNotPushed(OpenRepositoryPullRequestJob::class);
 });
+
+it('knows the suite that just reported from the others in the list of GitHub', function () {
+    configureFakeGitHubApp();
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'bbb']]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => [['id' => 1, 'check_suite_id' => 71, 'head_sha' => 'bbb', 'status' => 'in_progress']]]),
+    ]);
+    $repository = Repository::query()->where('slug', 'acme/web')->firstOrFail();
+
+    expect(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 71))->toBe('passed')
+        ->and(app(CommitChecks::class)->otherWorkflows($repository, 'yak/report', 'bbb', 72))->toBe('running');
+});
