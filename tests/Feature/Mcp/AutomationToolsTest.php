@@ -144,6 +144,16 @@ it('answers a skipped run as an error', function () {
     expect($isError)->toBeTrue()->and($text)->toBe('It changed a moment ago.');
 });
 
+it('answers a run whose steps go first as started', function () {
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
+    $this->mock(AutomationRunner::class, fn ($mock) => $mock->shouldReceive('tryRepository')->andReturnNull())->shouldReceive('start')->once()
+        ->andReturn($run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'state' => AutomationRunState::Waiting]));
+
+    [$isError, $text] = automationTool(RunAutomation::class, ['automation' => $automation->public_id, 'revision' => $automation->fresh()->revision()], $this->ana);
+
+    expect($isError)->toBeFalse()->and($text)->toBe("Started run {$run->id} of {$automation->name}. Its steps run first, then its thread opens.");
+});
+
 it('gives the dashboard link to the thread of a run only to a person who may open it', function () {
     $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->ana->id, 'is_private' => true]);
     $closed = Thread::factory()->private($this->ben)->create();

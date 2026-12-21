@@ -64,6 +64,10 @@ class RunAutomation extends YakTool
             throw $invalid;
         }
 
+        if ($run->state === AutomationRunState::Waiting) {
+            return Response::text("Started run {$run->id} of {$automation->name}. Its steps run first, then its thread opens.");
+        }
+
         $thread = $run->state === AutomationRunState::Running ? $run->thread : null;
 
         if ($thread === null) {
