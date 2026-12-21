@@ -156,6 +156,18 @@ it('waits for the other workflows of a commit before it counts as passed', funct
     expect($this->api->refresh()->ci_status)->toBe('passing');
 })->with([['running', 'running'], ['passing', 'running'], ['failing', 'failing']]);
 
+it('does not take checks that run again for a new commit', function (?int $startedMinutesAgo) {
+    $this->task->update(['status' => TaskStatus::Success]);
+    $this->api->forceFill(['last_pushed_sha' => 'abc', 'last_commit_sha' => 'abc', 'ci_status' => 'passing'])->save();
+    $this->api->forceFill(['ci_started_at' => $startedMinutesAgo === null ? null : now()->subMinutes($startedMinutesAgo)])->save();
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
+
+    sendGitHub('check_suite', checkSuite('acme/api', 'success'))->assertOk();
+
+    expect($this->api->refresh())->ci_status->toBe('running')->ci_finished_at->toBeNull()
+        ->and($this->api->receivedCommitSince('abc', now()->subMinutes(5)))->toBeFalse();
+})->with(['checks with a start' => 60, 'checks of a linked pull request' => null]);
+
 it('does not pass a task while another workflow runs or GitHub cannot say', function (array|Throwable $runs) {
     $this->api->update(['last_pushed_sha' => 'abc']);
     workflowRunsOfSuites($runs);

@@ -691,7 +691,7 @@ class WebhookController extends Controller
             if ($others === 'running') {
                 // Workflows that start with the pull request run on a commit that passed before it opened.
                 if ($routed?->row->ci_status === 'passing') {
-                    $routed->row->recordChecks('running');
+                    $routed->row->reopenChecks();
                 }
 
                 return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
