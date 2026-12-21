@@ -610,3 +610,15 @@ func TestUpFromCheckoutWithoutRemoteNeverCommits(t *testing.T) {
 		t.Fatal("asked Yak to resolve a checkout without remotes")
 	}
 }
+
+func TestUpStopsWhenGitCannotRunInsteadOfUsingTheWorkspace(t *testing.T) {
+	h := newHarness(t)
+	h.writeTranscript(firstLine)
+	t.Setenv("PATH", t.TempDir())
+	if _, err := h.up(PrepareOptions{}); err == nil || !strings.Contains(err.Error(), "Could not read this folder with git") {
+		t.Fatalf("got %v", err)
+	}
+	if len(h.requests("POST /api/cli/v1/teleports")) != 0 {
+		t.Fatal("began a teleport")
+	}
+}

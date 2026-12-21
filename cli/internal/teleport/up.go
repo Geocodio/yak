@@ -64,6 +64,10 @@ const maxPolls = 900
 func Up(ctx context.Context, d Deps, in UpInput) (UpResult, error) {
 	primaryRepo := gitx.Repo{Dir: in.Cwd}
 	top, err := primaryRepo.Toplevel()
+	if err != nil && !strings.Contains(err.Error(), "not a git repository") {
+		// git is missing or refuses the folder (for example safe.directory): a real checkout must not turn into a workspace.
+		return UpResult{}, userErrorf(err, "Could not read this folder with git: %v", err)
+	}
 	var remotes []string
 	if err == nil {
 		primaryRepo.Dir = top
