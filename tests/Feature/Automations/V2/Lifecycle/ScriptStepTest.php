@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Queue;
 /**
  * Fakes the sandbox: the copy of the template starts, and the script ends with the given exit code and output.
  */
-function fakeScriptSandbox(int $exitCode, string $output = ''): void
+function fakeScriptStepSandbox(int $exitCode, string $output = ''): void
 {
     Process::fake(function (PendingProcess $process) use ($exitCode, $output) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
@@ -41,7 +41,7 @@ function fakeScriptSandbox(int $exitCode, string $output = ''): void
 /**
  * @return list<string>
  */
-function sandboxCommands(): array
+function scriptStepSandboxCommands(): array
 {
     $factory = Process::getFacadeRoot();
     $recorded = (new ReflectionProperty($factory, 'recorded'))->getValue($factory);
@@ -64,7 +64,7 @@ beforeEach(function (): void {
 });
 
 it('goes on when the script exits 0, with what it printed fenced into the payload', function (): void {
-    fakeScriptSandbox(0, "Two issues are older than a week.\n");
+    fakeScriptStepSandbox(0, "Two issues are older than a week.\n");
     $run = ($this->run)();
 
     app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
@@ -75,7 +75,7 @@ it('goes on when the script exits 0, with what it printed fenced into the payloa
         ->and($run->script_exit_code)->toBe(0)
         ->and($run->script_output)->toBe("Two issues are older than a week.\n");
 
-    $commands = sandboxCommands();
+    $commands = scriptStepSandboxCommands();
     expect(collect($commands)->first(fn (string $command): bool => str_contains($command, 'cat > /tmp/yak-step.sh')))->toContain('sudo -u yak')
         ->and(collect($commands)->contains(fn (string $command): bool => (bool) preg_match('/^incus delete script-\d+-[a-z0-9]{8} --force/', $command)))->toBeTrue();
 
@@ -83,7 +83,7 @@ it('goes on when the script exits 0, with what it printed fenced into the payloa
 });
 
 it('skips the run when the script exits 78, with its last line as the headline', function (): void {
-    fakeScriptSandbox(ScriptStep::NOTHING_TO_DO, "Checked 14 issues.\nNothing is older than a week.\n\n");
+    fakeScriptStepSandbox(ScriptStep::NOTHING_TO_DO, "Checked 14 issues.\nNothing is older than a week.\n\n");
     $run = ($this->run)();
 
     app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
@@ -96,7 +96,7 @@ it('skips the run when the script exits 78, with its last line as the headline',
 });
 
 it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
-    fakeScriptSandbox($exitCode, "gh: command failed\n");
+    fakeScriptStepSandbox($exitCode, "gh: command failed\n");
     $run = ($this->run)();
 
     app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
@@ -112,7 +112,7 @@ it('fails the run with a short reason when the script exits otherwise or runs to
 ]);
 
 it('cuts what the script printed at 16 KB', function (): void {
-    fakeScriptSandbox(0, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES + 1));
+    fakeScriptStepSandbox(0, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES + 1));
 
     $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
 
@@ -121,8 +121,8 @@ it('cuts what the script printed at 16 KB', function (): void {
 });
 
 it('runs in a limited sandbox for a public repository', function (): void {
-    fakeScriptSandbox(0, 'ok');
-    $isLimited = fn (): bool => collect(sandboxCommands())->contains(fn (string $command): bool => str_contains($command, 'file delete script-') && str_contains($command, 'mcp-config.json'));
+    fakeScriptStepSandbox(0, 'ok');
+    $isLimited = fn (): bool => collect(scriptStepSandboxCommands())->contains(fn (string $command): bool => str_contains($command, 'file delete script-') && str_contains($command, 'mcp-config.json'));
 
     app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
     expect($isLimited())->toBeFalse();
