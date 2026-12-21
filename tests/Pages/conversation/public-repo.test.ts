@@ -78,6 +78,17 @@ test.describe('a thread in a public repo', () => {
         await expect(line).toHaveText(/^Connections off\s*Started by Slack\s*Turn on$/);
     });
 
+    test('the warning also names connections that only other people may use', async ({ yak, page }) => {
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsSwitch!.canPress = true;
+            props.publicRepoLimits!.hasHiddenConnections = true;
+        });
+
+        await page.getByTestId('connections-switch').click();
+
+        await expect(page.getByRole('alertdialog')).toContainText('Yak can use Sentry and connections that only other people may use when a person');
+    });
+
     test('says that connections wait for the next turn after they were turned on', async ({ yak, page }) => {
         await yak.open('thread/public/connections-off', (props) => {
             props.publicRepoLimits!.connectionsSwitch = { turnedOnBy: 'Jane', isFromNextTurn: true, canPress: false };
