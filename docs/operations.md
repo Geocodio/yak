@@ -134,6 +134,7 @@ Set any of these in `yak_extra_env` in the vault (see [Setup](setup.md#other-set
 |---|---|---|---|
 | Sandboxes awake at once, all threads | 8 | `YAK_THREADS_AWAKE_CAP` | `threads.awake_cap` |
 | Sandboxes awake at once, per person | 4 | `YAK_THREADS_PERSON_AWAKE_CAP` | `threads.person_awake_cap` |
+| Sandboxes awake at once, automation work | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` | `threads.awake_cap_automation` |
 | Free host memory below which idle sandboxes are stopped | 8 GB | `YAK_THREADS_MEMORY_FLOOR_GB` | `threads.memory_floor_gb` |
 | Storage pool use above which stopped sandboxes are destroyed | 80% | `YAK_THREADS_POOL_WATERMARK_PERCENT` | `threads.pool_watermark_percent` |
 | Minutes a paused sandbox must be idle before it can be evicted for capacity | 10 | `YAK_THREADS_EVICTION_GRACE_MINUTES` | `threads.eviction_grace_minutes` |

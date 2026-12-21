@@ -508,6 +508,7 @@ Yak runs a limited number of awake sandboxes. A thread that cannot get a slot wa
 | --- | --- | --- |
 | Awake sandboxes, all people | 8 | `YAK_THREADS_AWAKE_CAP` |
 | Awake sandboxes, one person (their threads and sub-threads) | 4 | `YAK_THREADS_PERSON_AWAKE_CAP` |
+| Awake sandboxes, automation work (kept below the cap for all people) | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` |
 | Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
 
