@@ -123,6 +123,19 @@ test('Cmd+Shift+O opens the new thread dialog while focus is in the composer, an
     await expect(composer).toHaveValue('half a reply');
 });
 
+test('Cmd+Shift+O works while the card with the newest feature shows in the corner', async ({ yak, page }) => {
+    await yak.open('home/start', (props) => {
+        dialogData(props);
+        props.changelogPopout = { title: 'Example feature gamma', lineHtml: '<p>One point.</p>', imageUrl: null, link: null, moreCount: 0, releasedAt: '2026-12-12T00:00:00+00:00' };
+    });
+    await page.clock.fastForward(2100);
+    await expect(page.getByTestId('whats-new')).toBeVisible();
+
+    await page.keyboard.press('Meta+Shift+o');
+
+    await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
+});
+
 test('the New thread button names its shortcut', async ({ yak, page }) => {
     await yak.open('home/start');
 
