@@ -365,7 +365,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "voluptatum occaecati",
+            "accountName": "Maude's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -389,7 +389,7 @@
             "activeConnections": [],
             "hasHiddenConnections": false,
             "connectionsOff": {
-                "text": "Turn started by Yak"
+                "text": "Started by Yak"
             }
         },
         "isLegacy": false,
@@ -510,7 +510,7 @@
                     "older": []
                 }
             ],
-            "accountName": "voluptatum occaecati",
+            "accountName": "Maude's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -545,10 +545,10 @@
             "name": "non-enim-enim-cumque",
             "title": "Retry failed list uploads"
         },
+        "question": null,
+        "holds": [],
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -712,6 +712,10 @@
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
         "familyLinearIssues": {
             "canEdit": true,
             "canCreate": false,
@@ -719,14 +723,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviews": {
-            "pullRequests": [],
-            "events": []
-        }
+        "openLog": null
     },
     "url": "/threads/pbr00001",
-    "version": "5fb413740a866f654ca5be4f8e61db61",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -759,7 +759,7 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "voluptatum occaecati",
+                "name": "Maude's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
@@ -896,7 +896,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "voluptatum occaecati",
+            "parentAccountName": "Maude's account",
             "usage": {
                 "turnCount": 0,
                 "costUsd": 0,

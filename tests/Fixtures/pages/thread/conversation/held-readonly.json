@@ -395,11 +395,9 @@
         },
         "stackParent": null,
         "question": null,
-        "allowances": [],
-        "endedAllowances": [],
         "holds": [
             {
-                "id": "01maaxx4cjg4ay03s46wj36a15",
+                "id": "01mabnptkyh9n0bsr1kq6w6k71",
                 "toolUseId": "toolu_held",
                 "kind": "held",
                 "title": "Push branch yak/fix-ci",
@@ -434,6 +432,8 @@
                 "notified": null
             }
         ],
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -596,7 +596,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1136e57413387f6cfc64be6aeaa0e56e",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",

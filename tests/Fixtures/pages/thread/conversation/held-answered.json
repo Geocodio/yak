@@ -355,7 +355,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "25b9a711-9b04-3a29-9ebd-18143afcdd0a",
+                "uuid": "b4ed326a-8d27-32ac-bf1c-fc791868a379",
                 "text": "Go on",
                 "authorName": "Yak",
                 "authorInitials": "Y",
@@ -492,11 +492,9 @@
         },
         "stackParent": null,
         "question": null,
-        "allowances": [],
-        "endedAllowances": [],
         "holds": [
             {
-                "id": "01maaxx4fva482yb3yfr5n39qf",
+                "id": "01mabnptqt28np13kx8c7p8ayj",
                 "toolUseId": "toolu_held",
                 "kind": "held",
                 "title": "Push branch yak/fix-ci",
@@ -521,6 +519,8 @@
                 "notified": null
             }
         ],
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -562,10 +562,10 @@
         "progress": null,
         "runDetails": {
             "runCount": 2,
-            "stepCount": 55,
+            "stepCount": 122,
             "attempts": null,
-            "durationSeconds": 1025,
-            "costUsd": 3.1548,
+            "durationSeconds": 1383,
+            "costUsd": 1.8121,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:25:00+00:00",
@@ -623,8 +623,8 @@
             {
                 "runId": "2",
                 "afterSequence": 9,
-                "durationSeconds": 345,
-                "stepCount": 9,
+                "durationSeconds": 703,
+                "stepCount": 76,
                 "isRetry": false,
                 "model": "opus",
                 "isActive": false,
@@ -727,7 +727,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1136e57413387f6cfc64be6aeaa0e56e",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",

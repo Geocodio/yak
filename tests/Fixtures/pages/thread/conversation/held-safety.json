@@ -456,11 +456,9 @@
         },
         "stackParent": null,
         "question": null,
-        "allowances": [],
-        "endedAllowances": [],
         "holds": [
             {
-                "id": "01maaxx46mdwbwmn9bkcqdcwyf",
+                "id": "01mabnptd5ybz879v9ezgpaqht",
                 "toolUseId": "toolu_held",
                 "kind": "safety_check",
                 "title": "Force push main",
@@ -495,6 +493,8 @@
                 "notified": null
             }
         ],
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -657,7 +657,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1136e57413387f6cfc64be6aeaa0e56e",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",

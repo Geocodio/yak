@@ -23,7 +23,8 @@
         "embed": null,
         "threadList": {
             "starred": [],
-            "needsYou": [
+            "needsYou": [],
+            "threads": [
                 {
                     "id": "thread01",
                     "title": "Fix flaky checkout test",
@@ -31,8 +32,8 @@
                     "step": null,
                     "status": "stopped",
                     "isQueued": false,
-                    "needsYouReason": "held_step",
-                    "needsYouLabel": "Step held · Send a credentials file to an outside address",
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
                     "needsYouDetail": null,
                     "isFailed": false,
                     "isPausedForUpdate": false,
@@ -60,14 +61,13 @@
                     "lastActivityAt": null,
                     "group": "today",
                     "children": [],
-                    "viewerState": "needs_you",
+                    "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Step held · Send a credentials file to an outside address"
+                    "stateLine": null
                 }
             ],
-            "threads": [],
-            "needsYouCount": 1,
+            "needsYouCount": 0,
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
@@ -94,7 +94,7 @@
                     }
                 ]
             },
-            "attentionCount": 1,
+            "attentionCount": 0,
             "grouping": "state",
             "collapsedGroups": [
                 "state:merged"
@@ -108,7 +108,7 @@
         },
         "nav": {
             "activeTaskCount": 0,
-            "needsYouCount": 1
+            "needsYouCount": 0
         },
         "operationsPanel": null,
         "setup": {
@@ -456,11 +456,9 @@
         },
         "stackParent": null,
         "question": null,
-        "allowances": [],
-        "endedAllowances": [],
         "holds": [
             {
-                "id": "01maaxx49kcv8q16e7ap2qm5nc",
+                "id": "01mabnptggbj1vbcznq2w8m6ny",
                 "toolUseId": "toolu_held",
                 "kind": "blocked",
                 "title": "Send a credentials file to an outside address",
@@ -469,32 +467,17 @@
                 "resultSaid": null,
                 "source": null,
                 "similarScope": null,
-                "answer": null,
+                "answer": "skipped",
                 "answeredBy": null,
-                "answeredAt": null,
+                "answeredAt": "2026-03-02T09:30:00+00:00",
                 "createdAt": "2026-03-02T09:30:00+00:00",
                 "canAnswer": false,
-                "answerers": [
-                    {
-                        "id": 4,
-                        "name": "Dana Park",
-                        "firstName": "Dana",
-                        "initials": "DP",
-                        "avatarUrl": null,
-                        "colour": 1
-                    },
-                    {
-                        "id": 3,
-                        "name": "Sam Lee",
-                        "firstName": "Sam",
-                        "initials": "SL",
-                        "avatarUrl": null,
-                        "colour": 2
-                    }
-                ],
+                "answerers": [],
                 "notified": null
             }
         ],
+        "allowances": [],
+        "endedAllowances": [],
         "milestones": [
             {
                 "key": "pushed",
@@ -657,7 +640,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "1136e57413387f6cfc64be6aeaa0e56e",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -470,10 +470,10 @@
             "haiku": "Haiku 5.5"
         },
         "stackParent": null,
+        "question": null,
+        "holds": [],
         "allowances": [],
         "endedAllowances": [],
-        "holds": [],
-        "question": null,
         "milestones": [],
         "researchReport": null,
         "request": {
@@ -573,7 +573,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "sxa9kyve": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
+            "16j5szdx": "message-68d1cbb4-1e58-3dbf-b2de-2565ccd5d588"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -629,7 +629,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "a3d9b467555dce1aa233776ff4d6b860",
+    "version": "48b62fdef02ff4f44c15353485be4bb1",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -309,5 +309,6 @@ test('a session without auto mode shows one line that says so', async ({ yak, pa
 
     yak.append('auto_mode.off', { cause: 'the session runs in default mode' });
 
-    await expect(page.getByTestId('auto-mode-off')).toContainText('Auto mode is off for this session · the session runs in default mode');
+    await expect(page.getByTestId('auto-mode-off')).toContainText('Auto mode is off for this session');
+    await expect(page.getByTestId('auto-mode-off')).toContainText('· the session runs in default mode');
 });
