@@ -3,11 +3,10 @@ import { expect, test } from '../support/yak.ts';
 const secretPath = '/repo/.env';
 
 test.describe('a private thread of its owner', () => {
-    test('shows the Private badge, the banner and the Share button, and a team thread shows none', async ({ yak, page }) => {
+    test('shows the Private badge and the Share button, and a team thread shows no badge', async ({ yak, page }) => {
         await yak.open('thread/cards/private-owner');
 
         await expect(page.getByTestId('visibility-badge')).toHaveText('Private');
-        await expect(page.getByTestId('private-banner')).toContainText('Only you can read this thread');
         await expect(page.getByTestId('share-button')).toBeVisible();
         await expect(page.getByTestId('visibility-row-state')).toHaveText('Private');
         await expect(page.getByTestId('visibility-row-share')).toHaveText('Share');
@@ -17,7 +16,6 @@ test.describe('a private thread of its owner', () => {
 
         await expect(page.getByTestId('thread-header')).toBeVisible();
         await expect(page.getByTestId('visibility-badge')).toHaveCount(0);
-        await expect(page.getByTestId('private-banner')).toHaveCount(0);
     });
 
     test('lists the people and the secret warning from the transcript in the share dialog', async ({ yak, page }) => {
@@ -81,7 +79,6 @@ test.describe('a private thread of its owner', () => {
 
         expect((await yak.waitForSent('PUT', '/threads/thread01/share')).body).toEqual({ mode: 'everyone', user_ids: [] });
         await expect(page.getByTestId('share-dialog')).toBeHidden();
-        await expect(page.getByTestId('private-banner')).toHaveCount(0);
         await expect(page.getByTestId('environment-visibility')).toContainText('Shared with the team');
     });
 

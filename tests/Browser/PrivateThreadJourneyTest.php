@@ -11,7 +11,7 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
 
     $this->actingAs($owner);
     visit($threadUrl)
-        ->assertVisible('[data-testid="private-banner"]')
+        ->assertSeeIn('[data-testid="visibility-badge"]', 'Private')
         ->click('[data-testid="share-button"]')
         ->click('[data-testid="share-mode-people"]')
         ->click('[data-testid="share-person-' . $teammate->id . '"]')
@@ -35,7 +35,7 @@ test('journey 8: share a private thread, the teammate reads it, the owner takes 
         ->click('[data-testid="share-mode-only_me"]')
         ->click('[data-testid="share-submit"]')
         ->assertMissing('[data-testid="share-dialog"]')
-        ->assertVisible('[data-testid="private-banner"]');
+        ->assertSeeIn('[data-testid="visibility-badge"]', 'Private');
 
     $this->actingAs($teammate);
     $this->get($threadUrl)->assertForbidden()->assertDontSee('Quarterly pricing notes');

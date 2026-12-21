@@ -32,7 +32,6 @@ import { ThreadHeader } from '@/components/threads/header/ThreadHeader';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { SiblingTabs } from '@/components/threads/stack/SiblingTabs';
 import { AccessRequestCard } from '@/components/threads/share/AccessRequestCard';
-import { PrivateThreadBanner } from '@/components/threads/share/PrivateThreadBanner';
 import { ChildParentBanner } from '@/components/threads/stack/ChildParentBanner';
 import { canTeleportThread, teleportLabel as teleportLabelFor } from '@/components/threads/teleport/canTeleportThread';
 import { TeleportConversationNotices } from '@/components/threads/teleport/TeleportConversationNotices';
@@ -734,7 +733,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 onFollow={followPerson}
             />}
             <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />
-            <PrivateThreadBanner thread={thread} />
             <AccessRequestCard threadId={thread.id} accessRequests={accessRequests} />
             {isEmbed && <ChildParentBanner thread={thread} parent={stackParent} />}
             {showsChrome && thread.parentThreadId !== null && <SiblingTabs stack={stack} currentId={thread.id} />}
