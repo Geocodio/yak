@@ -13,6 +13,14 @@ if ($path === '/big') {
     return;
 }
 
+if ($path === '/big-declared') {
+    header('Content-Type: application/json');
+    header('Content-Length: 50000');
+    echo str_repeat('x', 50000);
+
+    return;
+}
+
 if ($path === '/forbidden') {
     http_response_code(403);
 

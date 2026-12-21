@@ -55,8 +55,15 @@ class SafeHttpTransport extends HttpTransport
                 ->timeout($this->timeoutSeconds)
                 ->withOptions($this->requestOptions())
                 ->post($this->url);
-        } catch (ConnectionException) {
-            $this->failWith('The server did not answer.');
+        } catch (ConnectionException $exception) {
+            // Guzzle wraps an exception of the on_headers check, so a declared length over the limit arrives here too.
+            if ($exception->getPrevious()?->getPrevious() instanceof TransportException) {
+                $this->reset();
+
+                throw $exception->getPrevious()->getPrevious();
+            }
+
+            $this->failWith(str_contains($exception->getMessage(), 'cURL error 28') ? 'The server did not answer in time.' : 'The server could not be reached.');
         }
 
         $this->captureSessionId($response);
