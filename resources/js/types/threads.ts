@@ -790,17 +790,22 @@ export type SettingsStop = {
     file: string;
     defaultBranch: string;
     at: string | null;
-    changedByStep: { toolUseId: string; isInOtherThread: boolean } | null;
+    /** False for a checkout that already differed from the default branch when the session started. */
+    isChangedInSession: boolean;
+    /** `label` names a step of another thread; a step of this thread is named from its entries. */
+    changedByStep: { toolUseId: string; isInOtherThread: boolean; label: string | null } | null;
     changedInCommit: { sha: string; message: string; branch: string; url: string } | null;
     mainChangedIn: { prNumber: number | null; title: string; mergedAt: string | null } | null;
-    diff: { type: 'add' | 'remove'; text: string }[] | null;
+    diff: { type: 'add' | 'remove' | 'context' | 'gap'; text: string }[] | null;
     addedAllowRules: string[];
     /** The change holds more than allow rules, such as a hook. */
     changesMoreThanAllowRules: boolean;
     contentHash: string | null;
     canAccept: boolean;
-    acceptBlockedReason: 'turns_auto_mode_off' | 'too_large' | 'other_file' | 'unreadable' | 'baseline_unknown' | 'branch_commit' | 'main_changed' | null;
+    acceptBlockedReason: 'put_back' | 'turns_auto_mode_off' | 'turns_hooks_off' | 'too_large' | 'other_file' | 'unreadable' | 'baseline_unknown' | 'branch_commit' | 'main_changed' | null;
     canReset: boolean;
+    /** This person's own right to answer is still being read. */
+    isCheckingAccess: boolean;
     resetBlockedReason: 'branch_commit' | 'shared_sandbox' | null;
     ownerThread: { id: string; title: string; url: string } | null;
     answerers: PersonRef[];

@@ -13,7 +13,8 @@ const stop = (change: Partial<SettingsStop> = {}): SettingsStop => ({
     file: '.claude/settings.json',
     defaultBranch: 'main',
     at,
-    changedByStep: { toolUseId: 'toolu_settings', isInOtherThread: false },
+    isChangedInSession: true,
+    changedByStep: { toolUseId: 'toolu_settings', isInOtherThread: false, label: null },
     changedInCommit: null,
     mainChangedIn: null,
     diff: [{ type: 'remove', text: '  "allow": ["Read"]' }, { type: 'add', text: '  "allow": ["Read", "Bash(curl:*)"]' }],
@@ -23,6 +24,7 @@ const stop = (change: Partial<SettingsStop> = {}): SettingsStop => ({
     canAccept: true,
     acceptBlockedReason: null,
     canReset: true,
+    isCheckingAccess: false,
     resetBlockedReason: null,
     ownerThread: null,
     answerers: [dana, sam],
@@ -169,6 +171,36 @@ test('a failed reset says why and offers to try again', async ({ yak, page }) =>
     await expect.poll(() => yak.sentTo('POST', '/threads/thread01/settings/reset').length).toBe(1);
 });
 
+test('a failed accept keeps the change on the card, and trying again asks first', async ({ yak, page }) => {
+    await openStopped(yak, page, {}, (props) => { props.actionRuns = { 'settings.accept': run('settings.accept', 'failed', 'Couldn’t check the branch on GitHub. Nothing was changed.') }; });
+
+    await expect(page.getByTestId('settings-stop-failure')).toHaveAttribute('role', 'alert');
+    await expect(page.getByTestId('settings-stop-diff')).toBeVisible();
+    await page.getByTestId('settings-stop-retry').click();
+
+    const panel = page.getByTestId('settings-accept-panel');
+    await expect(panel).toBeFocused();
+    await expect(panel).toContainText('Claude may run Bash(curl:*) without asking.');
+    expect(yak.sentTo('POST', '/threads/thread01/settings/accept')).toHaveLength(0);
+
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.getByTestId('settings-stop-retry')).toBeFocused();
+});
+
+test('the change shows the lines around it and where lines are left out', async ({ yak, page }) => {
+    await openStopped(yak, page, { diff: [{ type: 'context', text: '  "deny": [' }, { type: 'remove', text: '    "Bash(curl:*)"' }, { type: 'gap', text: '' }, { type: 'context', text: '  "allow": [' }, { type: 'add', text: '    "Bash(curl:*)"' }] });
+
+    await expect.poll(async () => page.getByTestId('settings-stop-diff').locator('[data-type]').evaluateAll((lines) => lines.map((line) => line.getAttribute('data-type')))).toEqual(['context', 'remove', 'gap', 'context', 'add']);
+    await expect(page.getByTestId('settings-stop-diff')).toContainText('"deny": [');
+});
+
+test('a reset of another file says that it removes it', async ({ yak, page }) => {
+    await openStopped(yak, page, { file: 'managed-settings.json', canAccept: false, acceptBlockedReason: 'other_file', diff: null });
+
+    await page.getByTestId('settings-reset').click();
+    await expect(page.getByTestId('settings-reset-steps')).toContainText('Remove managed-settings.json');
+});
+
 test('a failure of an action the person can no longer take hides behind the state of the stop', async ({ yak, page }) => {
     await openStopped(yak, page, { variant: 'branch', canAccept: false, canReset: false }, (props) => { props.actionRuns = { 'settings.accept': run('settings.accept', 'failed', 'No.') }; });
 
@@ -195,14 +227,39 @@ const states: Record<string, { change: Partial<SettingsStop>; texts: string[]; b
         buttons: ['Reset settings…'],
     },
     shared: {
-        change: { changedByStep: { toolUseId: 'toolu_parent', isInOtherThread: true }, canAccept: false, canReset: false, resetBlockedReason: 'shared_sandbox', ownerThread: { id: 'thread00', title: 'Fix flaky checkout test', url: '/threads/thread00' } },
-        texts: ['A step in the parent thread · 9:41 AM', 'This thread shares its sandbox with “Fix flaky checkout test”.', 'Open “Fix flaky checkout test”', 'Reset it there. This thread resumes too.'],
+        change: { changedByStep: { toolUseId: 'toolu_parent', isInOtherThread: true, label: 'Edit .claude/settings.json' }, canAccept: false, canReset: false, resetBlockedReason: 'shared_sandbox', ownerThread: { id: 'thread00', title: 'Fix flaky checkout test', url: '/threads/thread00' } },
+        texts: ['Step “Edit .claude/settings.json” in the parent thread · 9:41 AM', 'This thread shares its sandbox with “Fix flaky checkout test”.', 'Open “Fix flaky checkout test”', 'Reset it there. This thread resumes too.'],
         buttons: [],
     },
     viewer: {
         change: { canAccept: false, canReset: false },
         texts: ['Dana, Sam can reset'],
         buttons: [],
+    },
+    checking: {
+        change: { canAccept: false, canReset: false, isCheckingAccess: true, answerers: [] },
+        texts: ['Checking access'],
+        buttons: [],
+    },
+    'no-answerer': {
+        change: { canAccept: false, canReset: false, answerers: [] },
+        texts: ['Someone with write access can reset'],
+        buttons: [],
+    },
+    'put-back': {
+        change: { canAccept: false, acceptBlockedReason: 'put_back', diff: [], addedAllowRules: [] },
+        texts: ['Turn stopped: Claude changed its own settings', 'The file was changed and put back. Claude may still use the changed version until a fresh session starts.'],
+        buttons: ['Reset settings…'],
+    },
+    'hooks-off': {
+        change: { canAccept: false, acceptBlockedReason: 'turns_hooks_off', diff: [{ type: 'add', text: '  "disableAllHooks": true' }], addedAllowRules: [] },
+        texts: ['This change turns hooks off, so it can’t be accepted.'],
+        buttons: ['Reset settings…'],
+    },
+    'differs-at-start': {
+        change: { isChangedInSession: false, changedByStep: null },
+        texts: ['Turn stopped: Claude’s settings differ from main', 'Yak only runs with the settings on main.'],
+        buttons: ['Accept change…', 'Reset settings…'],
     },
     'auto-mode-off': {
         change: { canAccept: false, acceptBlockedReason: 'turns_auto_mode_off', diff: [{ type: 'add', text: '  "disableAutoMode": "disable"' }], addedAllowRules: [] },

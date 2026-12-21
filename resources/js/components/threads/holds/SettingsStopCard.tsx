@@ -16,8 +16,8 @@ import { resetStepsDone, stepLabel } from './settingsStop';
 
 const linkButton = 'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-control border border-hair-strong bg-panel px-3 text-[13px] font-medium text-body transition-colors hover:bg-panel-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
-const titles: Record<SettingsStop['variant'], (branch: string) => string> = {
-    self: () => 'Turn stopped: Claude changed its own settings',
+const titles: Record<SettingsStop['variant'], (branch: string, isChangedInSession: boolean) => string> = {
+    self: (branch, isChangedInSession) => (isChangedInSession ? 'Turn stopped: Claude changed its own settings' : `Turn stopped: Claude’s settings differ from ${branch}`),
     branch: () => 'Turn stopped: this branch changes Claude’s settings',
     main: (branch) => `Turn stopped: Claude’s settings changed on ${branch}`,
 };
@@ -40,12 +40,19 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     );
 }
 
+const lineStyles = {
+    add: { sign: '+', className: 'bg-ok-soft text-ok' },
+    remove: { sign: '-', className: 'bg-fail-soft text-fail' },
+    context: { sign: ' ', className: 'text-muted' },
+    gap: { sign: '⋯', className: 'border-y border-hair text-faint' },
+} as const;
+
 function Diff({ lines }: { lines: NonNullable<SettingsStop['diff']> }) {
     return (
         <div className="max-h-64 overflow-auto rounded-control border border-hair font-mono text-[12.5px] leading-5" tabIndex={0} role="region" aria-label="Change" data-testid="settings-stop-diff">
             {lines.map((line, index) => (
-                <div key={index} className={cn('px-2.5 whitespace-pre', index === 0 && 'pt-1', index === lines.length - 1 && 'pb-1', line.type === 'add' ? 'bg-ok-soft text-ok' : 'bg-fail-soft text-fail')} data-type={line.type}>
-                    {line.type === 'add' ? '+' : '-'} {line.text}
+                <div key={index} className={cn('px-2.5 whitespace-pre', index === 0 && 'pt-1', index === lines.length - 1 && 'pb-1', lineStyles[line.type].className)} data-type={line.type}>
+                    {lineStyles[line.type].sign} {line.text}
                 </div>
             ))}
         </div>
@@ -67,6 +74,14 @@ function why(stop: SettingsStop): ReactNode {
 
     if (stop.variant === 'main') {
         return 'This session started with the old settings.';
+    }
+
+    if (stop.acceptBlockedReason === 'put_back') {
+        return 'The file was changed and put back. Claude may still use the changed version until a fresh session starts.';
+    }
+
+    if (stop.acceptBlockedReason === 'turns_hooks_off') {
+        return 'This change turns hooks off, so it can’t be accepted.';
     }
 
     if (stop.acceptBlockedReason === 'turns_auto_mode_off') {
@@ -93,6 +108,14 @@ function why(stop: SettingsStop): ReactNode {
         );
     }
 
+    if (!stop.isChangedInSession) {
+        return (
+            <>
+                Yak only runs with the settings on <Mono>{stop.defaultBranch}</Mono>.
+            </>
+        );
+    }
+
     return (
         <>
             Claude may not widen its own permissions. Until the settings match <Mono>{stop.defaultBranch}</Mono>, Yak runs nothing in this thread.
@@ -100,12 +123,12 @@ function why(stop: SettingsStop): ReactNode {
     );
 }
 
-function Facts({ stop, entries, onShowStep, failure }: { stop: SettingsStop; entries: TranscriptEntry[]; onShowStep: (toolUseId: string) => void; failure: { label: string; message: string } | null }) {
+function Facts({ stop, entries, onShowStep, failure }: { stop: SettingsStop; entries: TranscriptEntry[]; onShowStep: (toolUseId: string) => void; failure: { label: 'Reset' | 'Accept'; message: string } | null }) {
     const step = stop.changedByStep;
     const label = step === null || step.isInOtherThread ? null : stepLabel(entries, step.toolUseId);
     const isPlain = stop.variant === 'self' && failure === null;
     // A person who cannot decide here reads who can, not the change.
-    const showsDiff = isPlain && stop.canReset && stop.diff !== null && stop.diff.length > 0;
+    const showsDiff = (isPlain || failure?.label === 'Accept') && stop.canReset && stop.diff !== null && stop.diff.length > 0;
     const at = stop.at !== null && (
         <>
             {' · '}
@@ -121,7 +144,7 @@ function Facts({ stop, entries, onShowStep, failure }: { stop: SettingsStop; ent
             {isPlain && step !== null && stop.acceptBlockedReason !== 'turns_auto_mode_off' && (
                 <Row label="Changed by">
                     {step.isInOtherThread ? (
-                        <>A step in {stop.ownerThread === null ? 'a sub-thread' : 'the parent thread'}{at}</>
+                        <>{step.label === null ? 'A step' : `Step “${step.label}”`} in {stop.ownerThread === null ? 'a sub-thread' : 'the parent thread'}{at}</>
                     ) : label === null ? (
                         <>A step{at}</>
                     ) : (
@@ -158,7 +181,7 @@ function Facts({ stop, entries, onShowStep, failure }: { stop: SettingsStop; ent
             )}
             {failure !== null ? (
                 <Row label={failure.label}>
-                    <span className="text-fail" data-testid="settings-stop-failure">
+                    <span className="text-fail" role="alert" data-testid="settings-stop-failure">
                         {failure.message}
                     </span>
                 </Row>
@@ -206,7 +229,7 @@ function ResetPanel({ id, stop, openHolds, allowanceCount, run, isSending, onRes
     const isPending = run?.status === 'pending' || isSending;
     const done = run?.status === 'done' ? 3 : isPending ? resetStepsDone(run?.message ?? null) : 0;
     const steps: { title: ReactNode; detail: string }[] = [
-        { title: <>Restore <Mono>{stop.file}</Mono> from <Mono>{stop.defaultBranch}</Mono></>, detail: 'Claude’s edit is discarded. Nothing is committed or pushed.' },
+        { title: stop.file === '.claude/settings.json' ? <>Restore <Mono>{stop.file}</Mono> from <Mono>{stop.defaultBranch}</Mono></> : <>Remove <Mono>{stop.file}</Mono></>, detail: `${stop.isChangedInSession ? 'Claude’s edit' : 'The file in the sandbox'} is discarded. Nothing is committed or pushed.` },
         { title: openHolds.length === 0 ? 'End held steps' : <>End {holdsSentence(openHolds)}</>, detail: openHolds.length === 0 ? 'None is open.' : openHolds.length === 1 ? 'It is not allowed. Yak asks again if it still needs it.' : 'They are not allowed. Yak asks again if it still needs them.' },
         { title: 'Start a fresh Claude session', detail: `The thread, its messages and commits stay. Claude’s working memory${allowanceCount === 0 ? '' : ` and ${allowanceCount} allowed ${allowanceCount === 1 ? 'statement' : 'statements'}`} end.` },
     ];
@@ -297,6 +320,7 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
     const baseId = useId();
     const acceptButton = useRef<HTMLButtonElement>(null);
     const resetButton = useRef<HTMLButtonElement>(null);
+    const retryButton = useRef<HTMLButtonElement>(null);
     const lastPanel = useRef<'accept' | 'reset' | null>(null);
     const openHolds = holds.filter((hold) => hold.answer === null);
     const isResetPending = resetRun?.status === 'pending';
@@ -308,7 +332,8 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
 
     useEffect(() => {
         if (shown === null && lastPanel.current !== null) {
-            (lastPanel.current === 'accept' ? acceptButton : resetButton).current?.focus();
+            // After a failure the button of its panel is Try again.
+            ((lastPanel.current === 'accept' ? acceptButton : resetButton).current ?? retryButton.current)?.focus();
         }
 
         lastPanel.current = shown;
@@ -355,15 +380,15 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
     const failedReset = stop.canReset && !isResetPending && resetRun?.status === 'failed' ? resetRun : null;
     const failedAccept = stop.canAccept && !isAcceptPending && acceptRun?.status === 'failed' ? acceptRun : null;
     const isResetNewest = failedReset !== null && (failedAccept === null || failedReset.startedAt >= failedAccept.startedAt);
-    const failure = shown !== null ? null : isResetNewest ? { label: 'Reset', message: failedReset.message ?? 'Not reset.' } : failedAccept !== null ? { label: 'Accept', message: failedAccept.message ?? 'Not accepted.' } : null;
+    const failure: { label: 'Reset' | 'Accept'; message: string } | null = shown !== null ? null : isResetNewest ? { label: 'Reset', message: failedReset.message ?? 'Not reset.' } : failedAccept !== null ? { label: 'Accept', message: failedAccept.message ?? 'Not accepted.' } : null;
 
     const acceptAction = (
-        <Button ref={acceptButton} variant="secondary" icon={<Check size={14} />} aria-expanded={false} aria-controls={`${baseId}-accept`} onClick={() => setPanel('accept')} data-testid="settings-accept">
+        <Button ref={acceptButton} variant="secondary" icon={<Check size={14} />} onClick={() => setPanel('accept')} data-testid="settings-accept">
             Accept change…
         </Button>
     );
     const resetAction = (
-        <Button ref={resetButton} variant="secondary" icon={<RotateCcw size={14} />} aria-expanded={false} aria-controls={`${baseId}-reset`} onClick={() => setPanel('reset')} data-testid="settings-reset">
+        <Button ref={resetButton} variant="secondary" icon={<RotateCcw size={14} />} onClick={() => setPanel('reset')} data-testid="settings-reset">
             Reset settings…
         </Button>
     );
@@ -373,7 +398,7 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
             <div className="flex items-center gap-2 bg-fail-soft px-4 py-3">
                 <ShieldAlert size={16} className="shrink-0 text-fail" aria-hidden />
                 <h3 id={`${baseId}-title`} className="m-0 min-w-0 flex-1 text-[14px] leading-5 font-semibold text-body">
-                    {titles[stop.variant](stop.defaultBranch)}
+                    {titles[stop.variant](stop.defaultBranch, stop.isChangedInSession)}
                 </h3>
                 {stop.at !== null && <Timestamp at={stop.at} className="shrink-0 text-[12px] text-muted" />}
             </div>
@@ -387,7 +412,7 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
                 <div className="flex flex-wrap items-center gap-2 px-4 pb-3.5 text-[12px] text-muted">
                     {failure !== null ? (
                         <>
-                            <Button variant="secondary" icon={<RotateCcw size={14} />} pending={action.isPending('reset') || isAccepting} pendingLabel="Trying again…" onClick={isResetNewest ? sendReset : () => { setPanel('accept'); void accept(); }} data-testid="settings-stop-retry">
+                            <Button ref={retryButton} variant="secondary" icon={<RotateCcw size={14} />} onClick={isResetNewest ? sendReset : () => setPanel('accept')} data-testid="settings-stop-retry">
                                 Try again
                             </Button>
                             {isResetNewest ? stop.canAccept && acceptAction : resetAction}
@@ -421,8 +446,9 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
                                 </span>
                             )}
                         </>
+                    ) : stop.answerers.length === 0 ? (
+                        <span data-testid="settings-stop-answerers">{stop.isCheckingAccess ? 'Checking access' : 'Someone with write access can reset'}</span>
                     ) : (
-                        stop.answerers.length > 0 && (
                             <span className="inline-flex items-center gap-2" data-testid="settings-stop-answerers">
                                 <span className="inline-flex gap-1">
                                     {stop.answerers.map((person) => (
@@ -431,7 +457,6 @@ export function SettingsStopCard({ stop, threadId, holds, entries, onShowStep }:
                                 </span>
                                 {stop.answerers.map((person) => person.firstName).join(', ')} can reset
                             </span>
-                        )
                     )}
                 </div>
             )}
