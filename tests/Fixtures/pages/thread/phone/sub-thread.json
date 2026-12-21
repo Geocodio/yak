@@ -121,7 +121,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Occaecati nihil quam quaerat",
+                            "name": "Enim est architecto",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -324,7 +324,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "occaecati-nihil-quam-quaerat",
+            "name": "enim-est-architecto",
             "title": "Mention team invites on the pricing page",
             "repo": "acme/widgets",
             "kind": "research",
@@ -543,7 +543,7 @@
         },
         "stackParent": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "quia-dolores-possimus-ut",
             "title": "Add team invites"
         },
         "question": null,
@@ -689,6 +689,8 @@
                     "failure": null,
                     "tier": null,
                     "teammates": [],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/widgets/77",
@@ -714,7 +716,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -763,7 +775,17 @@
                         "at": null,
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -778,7 +800,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -862,13 +884,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "quibusdam-itaque-ut-quia",
+                "name": "quia-dolores-possimus-ut",
                 "title": "Add team invites"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "occaecati-nihil-quam-quaerat",
+                    "name": "enim-est-architecto",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "model": "sonnet",
@@ -884,11 +906,12 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "thread03",
-                    "name": "ad-eius-tempore-error",
+                    "name": "sint-provident-consectetur",
                     "title": "Second part",
                     "kind": "implement",
                     "model": "sonnet",
@@ -904,7 +927,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 }
             ],
             "limit": {

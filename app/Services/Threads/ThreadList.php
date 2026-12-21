@@ -18,13 +18,12 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadState;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ThreadOriginData;
 use App\Http\Resources\ThreadReviewsData;
-use App\Jobs\RenderWalkthroughJob;
 use App\Models\ActionRun;
-use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\PublicTextCheck;
 use App\Models\Repository;
@@ -36,14 +35,15 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
 use App\Models\ThreadStar;
+use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
-use App\Models\VideoMetric;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
 use App\Services\Stacks\SubThreadState;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
@@ -82,9 +82,6 @@ class ThreadList
 
     /** The label of a thread whose latest task failed; a new task in the thread clears it. */
     private const FAILED_LABEL = 'Failed';
-
-    /** How long a walkthrough recording may wait for its video before the thread goes to review without it. A render takes two tries of up to 15 minutes. */
-    public const RENDER_GRACE_MINUTES = 60;
 
     private const REVIEW_COLUMNS = 'id,thread_id,repo,role,pull_request_state,pull_request_number,pull_request_url,pull_request_is_draft,pull_request_reviews,pull_request_mergeable_state,pull_request_opened_at,pull_request_head_sha,ci_status,ci_finished_at,merge_position,additions,deletions,changed_files,conflict_fix_state,conflict_fix_run_id';
 
@@ -399,13 +396,15 @@ class ThreadList
     {
         $runs = TaskRun::query()
             ->whereIn('id', $threads->map(fn (Thread $thread): mixed => $thread->getAttribute('latest_run_id'))->filter()->all())
-            ->get(['id', 'thread_id', 'turn_state', 'finished_at', 'updated_at', 'last_result_event->is_error as is_error_result'])
+            ->get(['id', 'thread_id', 'turn_state', 'finished_at', 'updated_at', 'last_result_event->is_error as is_error_result', 'last_result_event->walkthrough_checks_failed as checks_failed_result'])
             // Of the result only whether it is an error: the rest holds the whole reply.
-            ->each(fn (TaskRun $run) => $run->setAttribute('last_result_event', ['is_error' => in_array((string) $run->getAttribute('is_error_result'), ['true', '1'], true)]))
+            ->each(fn (TaskRun $run) => $run->setAttribute('last_result_event', ['is_error' => in_array((string) $run->getAttribute('is_error_result'), ['true', '1'], true), 'walkthrough_checks_failed' => in_array((string) $run->getAttribute('checks_failed_result'), ['true', '1'], true)]))
             ->keyBy('id');
         // Agents run on after Claude's reply: a thread with one still working shows as running.
         $withAgents = ! ThreadAgent::isEnabled() ? collect() : ThreadAgent::query()->running()->whereIn('thread_id', $threads->pluck('id')->all())->distinct()->pluck('thread_id')->flip();
         $threads->each(fn (Thread $thread) => $thread->setAttribute('has_running_agents', $withAgents->has($thread->id)));
+        $recordingRunIds = ThreadTurnMessage::query()->whereIn('task_run_id', $runs->keys()->all())->where('kind', TurnMessageKind::Prompt)->whereIn('intent', WalkthroughTurn::INTENTS)->pluck('task_run_id')->flip();
+        $threads->each(fn (Thread $thread) => $thread->setAttribute('is_recording_walkthrough', $recordingRunIds->has($thread->getAttribute('latest_run_id'))));
 
         return $runs;
     }
@@ -470,7 +469,6 @@ class ThreadList
         $ownedIds = $all->isEmpty() ? [] : array_flip(Thread::query()->withoutGlobalScopes()->whereIn('id', $all->pluck('id')->all())->where(fn (Builder $query) => self::mine($query, $user))->pluck('id')->all());
         $yakReviewing = self::yakReviewingRows($all->flatMap(fn (Thread $thread) => $thread->repositories));
         $now = now();
-        $rendering = self::renderingWalkthroughThreads($all, $now);
         $rows = [];
 
         foreach ($roots as $root) {
@@ -484,7 +482,7 @@ class ThreadList
                 ...(isset($reviewKinds[$child->id]) ? ['reviewKind' => $reviewKinds[$child->id]] : []),
                 'canClose' => $child->isOpen(),
             ])->all());
-            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $yakReviewing, $rendering, [], $now))->all());
+            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $yakReviewing, [], $now))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
@@ -515,12 +513,13 @@ class ThreadList
                     count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
+                    $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),
                 };
             }
 
             $row['isUnread'] = $row['isUnread'] || in_array(true, array_column($children, 'isUnread'), true);
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $yakReviewing, $rendering, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]), $waits, $yakReviewing, array_map(fn (array $child): ThreadState => ThreadState::from($child['viewerState']), $children), $now);
             $rows[] = $row;
         }
 
@@ -1088,7 +1087,7 @@ class ThreadList
             'isQueued' => $thread->isOpen() && self::isQueued($thread),
             'needsYouReason' => $reason?->value,
             'needsYouLabel' => $label,
-            'needsYouDetail' => $label === self::FAILED_LABEL ? Str::limit((string) $thread->tasks->last()?->error_log, 200) : null,
+            'needsYouDetail' => $label === self::FAILED_LABEL ? (WalkthroughTurn::hasFailedChecks($run) ? WalkthroughTurn::CHECKS_FAILED_DETAIL : Str::limit((string) $thread->tasks->last()?->error_log, 200)) : null,
             'isFailed' => $thread->isOpen() && self::hasFailed($thread, $run),
             'isPausedForUpdate' => $status === ThreadListStatus::Running->value && DeployDrain::holdsEverything(),
             'failureCount' => 1,
@@ -1122,11 +1121,10 @@ class ThreadList
      * @param  array<string, mixed>  $row
      * @param  array<int, ?Wait>  $waits
      * @param  array<int, bool>  $yakReviewing  ids of pull request rows whose head Yak still reviews
-     * @param  array<int, bool>  $rendering  ids of threads whose walkthrough video still renders
      * @param  list<ThreadState>  $childStates
      * @return array<string, mixed>
      */
-    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $yakReviewing, array $rendering, array $childStates, CarbonInterface $now): array
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $yakReviewing, array $childStates, CarbonInterface $now): array
     {
         $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
         $wait = $waits[$thread->id] ?? null;
@@ -1152,8 +1150,8 @@ class ThreadList
             'needsYouLabel' => $row['needsYouReason'] === null ? null : (is_string($row['needsYouLabel']) ? $row['needsYouLabel'] : 'Needs you'),
             'isWorking' => $row['status'] === ThreadListStatus::Running->value,
             'isQueued' => (bool) ($row['isQueued'] ?? false),
+            'isRecordingWalkthrough' => $thread->getAttribute('is_recording_walkthrough') === true,
             'isFixingConflicts' => $pullRequestRows->contains(fn (ThreadRepository $repository): bool => ConflictFixes::isActive($repository)),
-            'isWalkthroughRendering' => isset($rendering[$thread->id]),
             'isOwner' => $isOwner,
             'ownerName' => $thread->creator?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
@@ -1197,76 +1195,6 @@ class ThreadList
             'hasChangesRequested' => collect($reviews)->contains(fn (array $review): bool => $review['state'] === 'changes_requested'),
             'requestedReviewers' => $requested,
         ];
-    }
-
-    /**
-     * Open threads with a pull request whose newest walkthrough recording has no video yet, keyed by thread id.
-     * A script newer than the cut whose render has not yet failed on every try of RenderWalkthroughJob. A recording
-     * older than RENDER_GRACE_MINUTES no longer counts, so a render that died without a word never keeps a thread
-     * out of review. Three queries however many threads.
-     *
-     * @param  Collection<int, Thread>  $threads
-     * @return array<int, bool>
-     */
-    public static function renderingWalkthroughThreads(Collection $threads, CarbonInterface $now): array
-    {
-        $threadIds = $threads
-            ->filter(fn (Thread $thread): bool => $thread->isOpen() && $thread->repositories->contains(fn (ThreadRepository $repository): bool => $repository->pull_request_url !== null))
-            ->pluck('id')
-            ->all();
-
-        if ($threadIds === []) {
-            return [];
-        }
-
-        // The task the pull request belongs to, as Thread::pullRequestTask() picks it.
-        $taskIds = YakTask::query()->withoutGlobalScopes()
-            ->whereIn('thread_id', $threadIds)
-            ->whereNotNull('branch_name')
-            ->groupBy('thread_id')
-            ->selectRaw('thread_id, max(id) as task_id')
-            ->pluck('task_id', 'thread_id');
-
-        if ($taskIds->isEmpty()) {
-            return [];
-        }
-
-        $artifacts = Artifact::query()->withoutGlobalScopes()
-            ->whereIn('yak_task_id', $taskIds->values()->all())
-            ->whereIn('role', ['script', 'cut'])
-            ->get(['id', 'yak_task_id', 'role', 'created_at'])
-            ->sortBy('id')
-            ->keyBy(fn (Artifact $artifact): string => $artifact->yak_task_id . ':' . $artifact->role);
-
-        $failures = VideoMetric::query()->withoutGlobalScopes()
-            ->whereIn('yak_task_id', $taskIds->values()->all())
-            ->where('status', VideoMetric::STATUS_FAILED)
-            ->get(['yak_task_id', 'created_at'])
-            ->groupBy('yak_task_id');
-
-        $since = $now->copy()->subMinutes(self::RENDER_GRACE_MINUTES);
-        $rendering = [];
-
-        foreach ($taskIds as $threadId => $taskId) {
-            $script = $artifacts->get($taskId . ':script');
-            $cut = $artifacts->get($taskId . ':cut');
-            // A failed try is retried, so only as many failures as the job has tries end the wait.
-            $failedTries = $script?->created_at === null ? 0 : $failures->get($taskId, collect())
-                ->filter(fn (VideoMetric $metric): bool => $metric->created_at !== null && $metric->created_at->greaterThanOrEqualTo($script->created_at))
-                ->count();
-
-            $isRendering = $script !== null
-                && $script->created_at !== null
-                && $script->created_at->greaterThan($since)
-                && ($cut === null || $cut->id < $script->id)
-                && $failedTries < RenderWalkthroughJob::TRIES;
-
-            if ($isRendering) {
-                $rendering[(int) $threadId] = true;
-            }
-        }
-
-        return $rendering;
     }
 
     /**
@@ -1333,8 +1261,8 @@ class ThreadList
             return $ownWait;
         }
 
-        // A thread that waits for its turn goes on by itself, so nobody has to act.
-        if ($thread->blocked_reason === ThreadBlockReason::WaitingForRepository || self::isQueued($thread)) {
+        // A thread that waits for its turn or starts again goes on by itself, so nobody has to act.
+        if (($thread->blocked_reason === ThreadBlockReason::RestoreFailed && $thread->start_requested_at !== null) || $thread->blocked_reason === ThreadBlockReason::WaitingForRepository || self::isQueued($thread)) {
             return [null, null];
         }
 
@@ -1358,7 +1286,13 @@ class ThreadList
 
             $isTokenProblem = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired], true);
 
-            return [NeedsYouReason::Blocked, $isTokenProblem ? 'Your token stopped working' : 'Blocked'];
+            $couldNotStart = $thread->blocked_reason === ThreadBlockReason::RestoreFailed && $thread->parent_thread_id !== null && $run === null;
+
+            return [NeedsYouReason::Blocked, match (true) {
+                $isTokenProblem => 'Your token stopped working',
+                $couldNotStart => SubThreadState::COULD_NOT_START,
+                default => 'Blocked',
+            }];
         }
 
         return $ownWait;

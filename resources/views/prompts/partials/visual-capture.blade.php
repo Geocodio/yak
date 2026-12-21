@@ -90,12 +90,13 @@
    Confirm `script.json`, `manifest.json`, one `shots/<id>.webm` per shot, and your `screenshots/*.png` are present.
 
    **Rules that apply to both phases:**
-   - If something blocks a *full* capture (dev server won't start, auth genuinely can't be bypassed, an external dependency truly can't be reached), capture what you CAN reach. Never silently skip. Never fall back to a standalone demo page without first trying: (1) stub external calls (`Http::fake`, service bindings, canned responses); (2) seed test data or add a dev-only auth bypass. Keep scaffolding in place for the shoot, and revert it after the shoot: this turn commits nothing.
-   - Run `git status` at the end: the working tree must be clean. `.yak-artifacts/` is ignored by git, so do NOT `git add` capture files; Yak collects them and attaches them automatically.
+   - If something blocks a *full* capture (dev server won't start, auth genuinely can't be bypassed, an external dependency truly can't be reached), capture what you CAN reach. Never silently skip. Never fall back to a standalone demo page without first trying: (1) stub external calls (`Http::fake`, service bindings, canned responses); (2) seed test data or add a dev-only auth bypass. Keep scaffolding in place for the shoot, and revert it after the shoot. Never commit scaffolding.
+   - Run `git status` at the end: the working tree must be clean: no uncommitted changes and no scaffolding. `.yak-artifacts/` is ignored by git, so do NOT `git add` capture files; Yak collects them and attaches them automatically.
    - Stop the dev server when done.
    - REQUIRED STATUS LINE: End the result summary with exactly one of these lines — no exceptions:
       - `Visual capture: done (real flow)` — shot on the actual feature surface, including when external calls were stubbed.
       - `Visual capture: done (isolated harness) — <why the real surface was not capturable>`
       - `Visual capture: partial — <what was captured and what wasn't>`
       - `Visual capture: skipped — <specific reason>`
+      - `Visual capture: failed — <what still fails>` (only in a turn whose rules allow fixes, when a check still fails after the fix rounds; nothing was filmed)
       A missing line is a task violation. Silent skipping is not allowed.

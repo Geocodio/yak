@@ -341,7 +341,8 @@ it('never destroys a container that another thread uses when the copy of a sub-t
     $sandboxes = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
     $sandboxes->shouldReceive('copyFrom')->once();
     $sandboxes->shouldReceive('start')->andThrow(new SandboxCommandFailed('removing shared credentials failed'));
-    $sandboxes->shouldReceive('destroy')->times($sharesParentContainer ? 0 : 1);
+    // Its own container goes before the copy, which needs the name, and again when the copy cannot start.
+    $sandboxes->shouldReceive('destroy')->times($sharesParentContainer ? 0 : 2);
     app()->instance(SandboxManager::class, $sandboxes);
 
     expect(fn () => app(ChildSandboxProvisioner::class)->provision($child))->toThrow(SandboxCommandFailed::class);

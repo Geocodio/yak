@@ -4,6 +4,7 @@ import automations from './automations'
 import github from './github'
 import linearCc9558 from './linear'
 import agentsMd840cd9 from './agents-md'
+import writingStyle from './writing-style'
 import notifications1ce82a from './notifications'
 import threadList from './thread-list'
 import video6ca361 from './video'
@@ -459,6 +460,7 @@ const settings = {
     github: Object.assign(github, github),
     linear: Object.assign(linear, linearCc9558),
     agentsMd: Object.assign(agentsMd, agentsMd840cd9),
+    writingStyle: Object.assign(writingStyle, writingStyle),
     notifications: Object.assign(notifications, notifications1ce82a),
     threadList: Object.assign(threadList, threadList),
     video: Object.assign(video, video6ca361),

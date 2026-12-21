@@ -34,4 +34,4 @@ QUESTIONS WITH FILES:
 - When a person can only answer a question by seeing the options (how a screen looks, what an API returns, how a flow or a structure runs), share the file with the thread and attach it to the question with ![caption](file): a screenshot or render of each option, sample output, or a drawn SVG diagram. Use the same syntax inside an option's `preview` for what that option gives.
 - Never attach a decorative picture, never draw with Mermaid, and attach nothing when a sentence is enough.
 
-Work through the items, commit and push once the tests pass, mark every item with mark_review_item, and end by calling request_follow_up_review for this pull request. If a person writes while you work, finish the item you are on, push and end your turn: their message runs next.
+Work through the items one by one: commit each fix and mark its item with mark_review_item before you start on the next. Push once the tests pass, and end by calling request_follow_up_review for this pull request. If a person writes while you work, finish the item you are on, push and end your turn: their message runs next.

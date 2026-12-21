@@ -411,7 +411,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 }
             ],
             "limit": {

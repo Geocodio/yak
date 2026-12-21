@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PUBLIC_TEXT_LIMIT, openForNewChecks, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
+import { PUBLIC_TEXT_LIMIT, openForNewChecks, boardTitle, checkLabel, checkWords, publicTextProblem, inMergeOrder, isLive, lastMessage, mergeFirstKey, messageTitle, openPullRequestsOf, orderSentence, rowLine, splitFixedStep, stateWord, stepsWords, toneOf, visibleSteps } from './boardWords.ts';
 
 const pullRequest = (extra = {}) => ({ number: 12, url: 'https://github.com/acme/app/pull/12', state: 'open', ciStatus: 'passing', repo: 'acme/app', additions: 30, deletions: 4, changedFiles: 3, ...extra });
 const row = (key, extra = {}) => ({ key, threadId: key, position: null, name: key, title: `Build ${key}`, repo: 'acme/app', why: null, state: 'working', stateText: 'Working', steps: [], pullRequest: null, resultSummary: null, messages: [], question: null, takenOver: null, repoIsPublic: false, publicTextChecks: [], publicTextIsSentAndWaits: false, publicTextDecider: null, ...extra });
@@ -159,4 +159,11 @@ test('a row opens for a text it has not met, and a row the person closed stays c
     assert.deepEqual([...first.known], ['a']);
     assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), row('api')], first.known).keys, []);
     assert.deepEqual(openForNewChecks([withCheck('cli', 'a'), withCheck('api', 'b')], first.known).keys, ['api']);
+});
+
+test('a fixed step loses its marker in any case and with trailing punctuation', () => {
+    assert.deepEqual(splitFixedStep('The note shows (fixed)'), { title: 'The note shows', isFixed: true });
+    assert.deepEqual(splitFixedStep('The note shows (Fixed).  '), { title: 'The note shows', isFixed: true });
+    assert.deepEqual(splitFixedStep('The note shows'), { title: 'The note shows', isFixed: false });
+    assert.deepEqual(splitFixedStep('Fixed rows (fixed) stay'), { title: 'Fixed rows (fixed) stay', isFixed: false });
 });

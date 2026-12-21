@@ -253,6 +253,7 @@ final class QuickAppDelegate: NSObject, NSApplicationDelegate {
         case .openThread(let path): threadOpening.open(path: path, in: installation)
         case .show: threadOpening.open(path: "/", in: installation)
         case .signIn: showConnect(for: installation)
+        case .tryAgain: Task { await taskMessages?.tryAgain(action) }
         case .edit, .fixAndRetry, .cancel:
             makePanelIfNeeded()
             Task {

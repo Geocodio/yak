@@ -154,11 +154,17 @@
                 "editedAt": "2026-03-02T09:30:00+00:00"
             },
             "canEditTeam": true,
-            "maxLength": 20000
+            "maxLength": 20000,
+            "writingStyle": {
+                "style": "default",
+                "name": "",
+                "text": "",
+                "editedAt": null
+            }
         }
     },
     "url": "/settings/agents-md",
-    "version": "406fafbbd0d41b84a7641cd5b1cdc3d1",
+    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
     "sharedProps": [
         "errors",
         "userActionRuns",

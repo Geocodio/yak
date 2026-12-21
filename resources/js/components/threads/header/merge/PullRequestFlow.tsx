@@ -30,6 +30,12 @@ type Started =
 
 type MergeOptions = { method: MergeMethod | null; bypass?: boolean; force?: boolean; trigger?: Element | null; chain?: number[]; isResumed?: boolean };
 
+/** The people picker that is open, by the button it hangs on; at most one is. */
+export type Assigning = { place: string; isSending: boolean; problem: string | null };
+
+/** What an action on GitHub needs to know of a pull request, also before the menu's data is there. */
+export type PullRequestTarget = Pick<PullRequestRow, 'rowId' | 'number' | 'headSha'>;
+
 export type PullRequestFlow = {
     thread: ThreadData;
     data: ThreadPullRequestsData | null;
@@ -43,17 +49,21 @@ export type PullRequestFlow = {
     closeDialog: () => void;
     /** A merge that has been sent or is running for this pull request, by anyone. */
     isMerging: (row: PullRequestRow) => boolean;
-    isChanging: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>) => boolean;
+    isChanging: (row: Pick<PullRequestRow, 'rowId' | 'actionRuns'>, action: Exclude<PullRequestActionKind, 'merge'>) => boolean;
     isMergingAll: boolean;
     /** Click on Merge: asks for a token or the order first when it must, then sends the merge. */
     requestMerge: (row: PullRequestRow, options: MergeOptions) => void;
     /** Skips the order question: the person said merge it anyway. */
     startMerge: (row: PullRequestRow, options: MergeOptions) => void;
     requestMergeAll: (rows: PullRequestRow[], method: MergeMethod | null, trigger: Element | null) => void;
-    change: (row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>, body?: Record<string, unknown>) => void;
-    askToFix: (row: PullRequestRow) => void;
+    assigning: Assigning | null;
+    openAssign: (place: string | null) => void;
+    /** Asks people for a review and takes other requests back; the picker stays open until GitHub has answered. */
+    assign: (row: PullRequestTarget, reviewers: string[], removed: string[]) => void;
+    change: (row: PullRequestTarget, action: Exclude<PullRequestActionKind, 'merge'>, body?: Record<string, unknown>) => void;
+    askToFix: (row: PullRequestTarget) => void;
     markReviewed: (row: PullRequestRow) => void;
-    isAsked: (row: PullRequestRow) => boolean;
+    isAsked: (row: PullRequestTarget) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
     /** "Merge when ready": arms a merge of the commit the menu shows, or asks for a token first. */
     armMerge: (row: PullRequestRow, method: MergeMethod | null, tellsOnly?: boolean) => void;
@@ -71,6 +81,9 @@ export function usePullRequestFlow(): PullRequestFlow {
 
     return flow;
 }
+
+/** A fix is asked for one commit: after a push the button is there again. */
+const askedKey = (row: PullRequestTarget): string => `${row.rowId}@${row.headSha}`;
 
 /** The run of one kind that the pull request has, read by key: the server sends `[]` when none ran lately. */
 export function runOf<Key extends PullRequestActionKind>(row: Pick<PullRequestRow, 'actionRuns'>, key: Key) {
@@ -118,11 +131,12 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     const [openMenu, setOpenMenu] = useState<string | null>(null);
     const [started, setStarted] = useState<Started[]>([]);
     const [dialog, setDialog] = useState<OpenDialog | null>(null);
-    const [asked, setAsked] = useState<number[]>([]);
+    const [asked, setAsked] = useState<string[]>([]);
+    const [assigning, setAssigning] = useState<Assigning | null>(null);
     const [arming, setArming] = useState<number[]>([]);
     const [resume, setResume] = useState(() => (typeof window === 'undefined' ? null : readIntent(thread.id)));
     const hasPending = started.some((entry) => !entry.isHandled);
-    const isEnabled = openMenu !== null || dialog !== null || hasPending || resume !== null;
+    const isEnabled = openMenu !== null || assigning !== null || dialog !== null || hasPending || resume !== null;
     const { data, isLoading, error, reload } = useJson<ThreadPullRequestsData>(show.url(thread.id), isEnabled);
     const hasPendingRun = hasPending || (data?.pullRequests.some((row) => Object.values(Array.isArray(row.actionRuns) ? {} : row.actionRuns).some((run) => run?.status === 'pending')) ?? false) || data?.mergeAllRun?.status === 'pending';
     const rowsRef = useRef<PullRequestRow[]>([]);
@@ -208,7 +222,14 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             .catch(fail('Could not start the merge'));
     }, [data, thread.id, track]);
 
-    const change = useCallback((row: PullRequestRow, action: Exclude<PullRequestActionKind, 'merge'>, body: Record<string, unknown> = {}) => {
+    const assign = useCallback((row: PullRequestTarget, reviewers: string[], removed: string[]) => {
+        setAssigning((previous) => previous && { ...previous, isSending: true, problem: null });
+        post(requestReview.url({ thread: thread.id, row: row.rowId }), { ...(reviewers.length > 0 ? { reviewers } : {}), ...(removed.length > 0 ? { removed } : {}) })
+            .then((run) => track({ runId: run.id, type: 'change', rowId: row.rowId, action: 'request-review', isHandled: false }))
+            .catch((caught: unknown) => setAssigning((previous) => previous && { ...previous, isSending: false, problem: caught instanceof Error ? caught.message : 'Try again in a moment.' }));
+    }, [thread.id, track]);
+
+    const change = useCallback((row: PullRequestTarget, action: Exclude<PullRequestActionKind, 'merge'>, body: Record<string, unknown> = {}) => {
         const route = { draft, ready, 'update-branch': updateBranch, 'request-review': requestReview }[action];
         const headSha = action === 'update-branch' ? { head_sha: row.headSha } : {};
         post(route.url({ thread: thread.id, row: row.rowId }), { ...headSha, ...body })
@@ -217,12 +238,12 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
     }, [thread.id, track]);
 
     // The fix runs as a turn of the thread, which takes minutes: the dialog closes so the person is not left waiting on it.
-    const askToFix = useCallback((row: PullRequestRow) => {
-        setAsked((previous) => [...previous, row.rowId]);
+    const askToFix = useCallback((row: PullRequestTarget) => {
+        setAsked((previous) => [...previous, askedKey(row)]);
         setDialog(null);
         toast.info(`Yak is fixing #${row.number}`, { description: 'Follow it in the thread. Merge again once it lands.' });
         post(fix.url({ thread: thread.id, repository: row.rowId }), {}).then(() => reload()).catch((caught: unknown) => {
-            setAsked((previous) => previous.filter((id) => id !== row.rowId));
+            setAsked((previous) => previous.filter((key) => key !== askedKey(row)));
             fail('Could not ask Yak to fix it')(caught);
         });
     }, [thread.id, reload]);
@@ -359,7 +380,15 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
                 ended.push(entry);
                 const failedMessage = run.message ?? 'Try again in a moment.';
 
-                if (run.status === 'failed') {
+                if (entry.type === 'change' && entry.action === 'request-review' && assigning?.isSending === true) {
+                    const result = run.result as { outcome?: string; reason?: string | null } | null;
+                    const problem = run.status === 'failed' ? failedMessage : result?.outcome === 'refused' ? (result.reason ?? 'GitHub refused it.') : null;
+                    setAssigning(problem === null ? null : { ...assigning, isSending: false, problem });
+
+                    if (result?.outcome === 'needs_token') {
+                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null, action: entry.action });
+                    }
+                } else if (run.status === 'failed') {
                     toast.error(entry.type === 'change' ? 'Could not do that' : 'Could not merge', { description: failedMessage });
                 } else if (entry.type === 'merge') {
                     const result = run.result as MergeResult;
@@ -404,7 +433,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         if (ended.length > 0) {
             setStarted((previous) => previous.map((entry) => (ended.some((done) => done.runId === entry.runId) ? { ...entry, isHandled: true } : entry)));
         }
-    }, [data, started, startMerge, celebrate]);
+    }, [data, started, assigning, startMerge, celebrate]);
 
     const value = useMemo<PullRequestFlow>(
         () => ({
@@ -423,15 +452,18 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             requestMerge,
             startMerge,
             requestMergeAll,
+            assigning,
+            openAssign: (place) => setAssigning(place === null ? null : { place, isSending: false, problem: null }),
+            assign,
             change,
             askToFix,
             markReviewed: markRowReviewed,
-            isAsked: (row) => asked.includes(row.rowId),
+            isAsked: (row) => asked.includes(askedKey(row)),
             continueWithGitHub,
             armMerge: arm,
             isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, arming, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
+        [thread, data, isLoading, error, reload, openMenu, dialog, started, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
     );
 
     return (

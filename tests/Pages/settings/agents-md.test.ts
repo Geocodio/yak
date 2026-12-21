@@ -133,3 +133,43 @@ test.describe('the AGENTS.md settings', () => {
         await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
     });
 });
+
+test.describe('the writing style', () => {
+    const SAVE_STYLE = '/settings/writing-style';
+
+    test('imports an output style from Claude Code, saves it, and names it on the tile', async ({ yak, page }) => {
+        await yak.open('settings/agents-md');
+        yak.answer('PUT', SAVE_STYLE, (sent) => {
+            yak.props.agentsMd.writingStyle = { style: sent.body.style, name: sent.body.name, text: sent.body.text, editedAt: '2026-03-02T09:31:00+00:00' };
+        });
+        const card = page.getByTestId('writing-style');
+        await expect(card.getByRole('radio', { name: 'Default' })).toBeChecked();
+        await expect(card.getByRole('textbox', { name: 'Your own writing style' })).toHaveCount(0);
+
+        const file = '---\nname: Simple Technical\nkeep-coding-instructions: true\n---\n\n# Simple Technical\n- Start with the result.\n';
+        await page.getByLabel('Import output style').setInputFiles({ name: 'simple-technical.md', mimeType: 'text/markdown', buffer: Buffer.from(file) });
+
+        await expect(card.getByRole('radio', { name: 'Your own' })).toBeChecked();
+        await expect(card.getByTestId('writing-style-name')).toHaveValue('Simple Technical');
+        await expect(card.getByRole('textbox', { name: 'Your own writing style' })).toContainText('- Start with the result.');
+        await card.getByRole('button', { name: 'Save' }).click();
+
+        const sent = await yak.waitForSent('PUT', SAVE_STYLE);
+        expect(sent.body).toEqual({ style: 'custom', name: 'Simple Technical', text: '# Simple Technical\n- Start with the result.', editedAt: null });
+        await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+        await expect(page.getByTestId('agents-md-tile-personal')).toContainText('writing style: Simple Technical');
+    });
+
+    test('switches to a built-in style, and discards the change', async ({ yak, page }) => {
+        await yak.open('settings/agents-md');
+        const card = page.getByTestId('writing-style');
+
+        await card.getByRole('radio', { name: 'Concise' }).check();
+        await card.getByRole('button', { name: 'Discard' }).click();
+        await expect(card.getByRole('radio', { name: 'Default' })).toBeChecked();
+
+        await page.getByTestId('agents-md-tile-team').click();
+        await expect(card).toBeHidden();
+        expect(yak.sentTo('PUT', SAVE_STYLE)).toEqual([]);
+    });
+});

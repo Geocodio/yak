@@ -121,7 +121,7 @@ class ThreadReviewAddressController extends Controller
 
         /** @var 'fix_all'|'continue'|'review' $action */
         $action = $request->validated('action');
-        $actions->run($holder, $held, $action);
+        $actions->run($holder, $held, $action, $this->person());
 
         return back()->with('success', 'Done.');
     }

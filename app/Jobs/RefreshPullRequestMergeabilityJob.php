@@ -12,7 +12,7 @@ use Throwable;
 
 /**
  * Copies GitHub's mergeable_state for one pull request onto its thread
- * repository rows, with whether the base branch requires status checks. GitHub computes the state lazily, so a null
+ * repository rows, with whether the base branch requires status checks and an approval. GitHub computes the state lazily, so a null
  * answer is retried, and a conflict with the base branch has Yak fix it. A burst of check events for one pull request collapses into one run.
  */
 class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
@@ -48,6 +48,7 @@ class RefreshPullRequestMergeabilityJob implements ShouldBeUniqueUntilProcessing
         $facts->recordPullRequest($pullRequest + ['number' => $this->prNumber], $this->repoFullName);
 
         $this->recordRequiredChecks($github, $facts, (string) data_get($pullRequest, 'base.ref', ''));
+        $facts->refreshReviewDecision($this->repoFullName, $this->prNumber);
 
         if (($pullRequest['mergeable'] ?? null) === null) {
             if ($this->attempts() < $this->tries) {

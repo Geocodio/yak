@@ -306,6 +306,37 @@ it('updates the branch with the expected head and asks for a review', function (
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/requested_reviewers') && $request['reviewers'] === ['ana', 'bob']);
 });
 
+it('asks the new reviewer before it takes the old request back, and stores both at once', function () {
+    $world = mergeWorld();
+    Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api']);
+    $world['row']->update(['pull_request_requested_reviewers' => ['ana']]);
+    Http::fake(['api.github.com/repos/acme/api/pulls/7/requested_reviewers' => Http::response([], 200)]);
+    Queue::fake();
+
+    $this->actingAs($world['user'])->postJson(route('threads.pull-requests.request-review', [$world['thread'], $world['row']->id]), ['reviewers' => ['Bob'], 'removed' => ['ana']])->assertAccepted();
+    Queue::assertPushed(ChangePullRequestJob::class, function (ChangePullRequestJob $job): bool {
+        $job->handle();
+
+        return true;
+    });
+
+    expect(collect(Http::recorded())->map(fn (array $pair): array => [$pair[0]->method(), $pair[0]['reviewers']])->all())->toBe([['POST', ['Bob']], ['DELETE', ['ana']]])
+        ->and($world['row']->refresh()->pull_request_requested_reviewers)->toBe(['bob'])
+        ->and($world['row']->pull_request_review_requested_at)->not->toBeNull();
+});
+
+it('keeps the reviewers when GitHub refuses the new one', function () {
+    $world = mergeWorld();
+    $world['row']->update(['pull_request_requested_reviewers' => ['ana']]);
+    Http::fake(['api.github.com/repos/*' => Http::response(['message' => 'Reviews may only be requested from collaborators.'], 422)]);
+
+    $run = ActionRuns::start($world['thread'], ChangePullRequestJob::kindFor('request-review', $world['row']->id), $world['user']);
+    (new ChangePullRequestJob($run->id, 'request-review', $world['user']->id, $world['row']->id, null, ['bob'], ['ana']))->handle();
+
+    expect($run->refresh()->result)->toBe(['outcome' => 'refused', 'reason' => 'Reviews may only be requested from collaborators.'])
+        ->and($world['row']->refresh()->pull_request_requested_reviewers)->toBe(['ana']);
+});
+
 it('reports GitHub\'s refusal of a small action and a missing token', function () {
     $world = mergeWorld();
     Http::fake(['api.github.com/repos/*' => Http::response(['message' => 'merge conflict between base and head'], 422)]);

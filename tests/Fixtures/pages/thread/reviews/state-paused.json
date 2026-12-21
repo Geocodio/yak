@@ -551,10 +551,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 75,
+            "stepCount": 106,
             "attempts": null,
-            "durationSeconds": 896,
-            "costUsd": 4.0519,
+            "durationSeconds": 736,
+            "costUsd": 0.4133,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:15:00+00:00",
@@ -688,9 +688,12 @@
                         {
                             "login": "priya-shah",
                             "state": "changes_requested",
-                            "openThreads": 1
+                            "openThreads": 1,
+                            "name": "Priya"
                         }
                     ],
+                    "rowId": 1,
+                    "canAskToFix": false,
                     "startedAt": null,
                     "settingsUrl": null,
                     "runLogUrl": "/pr-reviews/for/acme/app/214",
@@ -720,7 +723,17 @@
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -739,7 +752,7 @@
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "totalFindings": 4,
                     "findings": [
                         {
@@ -1168,7 +1181,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
                         }
                     ],
                     "commits": [
@@ -1203,7 +1216,17 @@
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,
                         "blockers": [],
-                        "hasOpenQuestion": false
+                        "people": {
+                            "approvedBy": [],
+                            "isAsked": false,
+                            "askedAt": null,
+                            "approvalsNeeded": null,
+                            "canAssign": false,
+                            "replyTo": [],
+                            "isDecline": false
+                        },
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -1218,7 +1241,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1461,7 +1484,7 @@
                             "$rows = UsageDay::query()->lazy();"
                         ]
                     },
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1484,7 +1507,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1507,7 +1530,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -1530,7 +1553,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8840848",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

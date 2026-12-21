@@ -94,16 +94,17 @@ test('names the pull request and where it stands', () => {
 });
 
 test('lists what a merge needs, and how far each is', () => {
-    const view = (key, blockers = [], ci = 'passed', teammates = []) => ({ status: status(key, blockers), tab: { checks: { state: ci, passed: 0, total: 0 } }, review: { teammates } });
+    const view = (key, blockers = [], ci = 'passed', approvedBy = []) => ({ status: { ...status(key, blockers), people: { approvedBy } }, tab: { checks: { state: ci, passed: 0, total: 0 } } });
     const marks = (...parts) => cardChecks(view(...parts)).map(({ word, state }) => `${word}:${state}`);
-    const approved = [{ login: 'priya-shah', state: 'approved', openThreads: 0 }];
+    const approved = ['Priya'];
 
-    assert.deepEqual(marks('ready', [], 'passed', approved), ['Review:done', 'CI:done', 'Approval:done']);
-    assert.deepEqual(marks('reviewed', [{ kind: 'checks_running', name: null }], 'running'), ['Review:done', 'CI:running']);
-    assert.deepEqual(marks('reviewed', [{ kind: 'checks', name: null }, { kind: 'conflict', name: null }], 'failed'), ['Review:done', 'CI:failed', 'Conflict:failed']);
-    assert.deepEqual(marks('reviewed', [{ kind: 'approval', name: null }]), ['Review:done', 'CI:done', 'Approval:waiting']);
-    assert.deepEqual(marks('reviewed', [{ kind: 'teammate', name: 'sam' }], 'passed', approved), ['Review:done', 'CI:done', 'Approval:waiting']);
+    assert.deepEqual(marks('ready', [], 'passed', approved), ['Yak:done', 'CI:done', 'Priya:done']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'checks_running', name: null }], 'running'), ['Yak:done', 'CI:running']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'checks', name: null }, { kind: 'conflict', name: null }], 'failed'), ['Yak:done', 'CI:failed', 'Conflict:failed']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'approval', name: null }]), ['Yak:done', 'CI:done', 'Approval:waiting']);
+    assert.deepEqual(marks('reviewed', [{ kind: 'teammate', name: 'Sam' }], 'passed', approved), ['Yak:done', 'CI:done', 'Priya:done', 'Sam:waiting']);
+    assert.deepEqual(marks('reviewed', ['Sam', 'Ana', 'Ben'].map((name) => ({ kind: 'teammate', name }))), ['Yak:done', 'CI:done', '3 people:waiting']);
     // Nothing to show for a repository without CI, or a pull request nobody has to approve.
-    assert.deepEqual(marks('ready', [], 'none'), ['Review:done']);
+    assert.deepEqual(marks('ready', [], 'none'), ['Yak:done']);
     assert.deepEqual(marks('merged', [], 'passed', approved), []);
 });

@@ -1,4 +1,4 @@
-import type { ReviewAddress, ReviewEvent } from '@/types/reviews';
+import type { ReviewAddress, ReviewEvent, ReviewTeammate } from '@/types/reviews';
 import type { ReviewStatus } from '../../../threads/reviewStatus.ts';
 import type { ThreadMessage } from '@/types/threads';
 
@@ -20,7 +20,7 @@ function numberOf(message: Message): number | null {
 }
 
 /** The turns Yak started by itself to fix what a review found, by message id: the round, and what the turn did so far. */
-export function reviewTurnsOf(messages: Message[], events: Pick<ReviewEvent, 'kind' | 'at' | 'pullRequest'>[], address: ReviewAddress | undefined, statuses: { number: number; status: ReviewStatus }[]): Map<string, ReviewTurn> {
+export function reviewTurnsOf(messages: Message[], events: Pick<ReviewEvent, 'kind' | 'at' | 'pullRequest'>[], address: ReviewAddress | undefined, statuses: { number: number; status: ReviewStatus; teammates?: ReviewTeammate[] }[]): Map<string, ReviewTurn> {
     const addressing = messages.filter((message) => message.intent === 'address_review');
     const turns = new Map<string, ReviewTurn>();
 
@@ -42,12 +42,17 @@ export function reviewTurnsOf(messages: Message[], events: Pick<ReviewEvent, 'ki
 
         if (plan !== null) {
             const logins = [...new Set(plan.items.map((item) => item.authorLogin).filter((login) => login !== null))];
+            const teammates = statuses.find((entry) => entry.number === number)?.teammates ?? [];
             const asked = plan.items.filter((item) => item.authorLogin !== null).length;
-            steps.push({ text: `${plan.items.length} ${plan.items.length === 1 ? 'item' : 'items'}${asked === 0 ? '' : `, ${asked} from ${logins.length === 1 ? logins[0] : 'teammates'}`}`, isRunning: false });
+            steps.push({ text: `${plan.items.length} ${plan.items.length === 1 ? 'item' : 'items'}${asked === 0 ? '' : `, ${asked} from ${logins.length === 1 ? (teammates.find(({ login }) => login.toLowerCase() === logins[0].toLowerCase())?.name ?? logins[0]) : 'teammates'}`}`, isRunning: false });
         }
 
-        if (plan !== null || done !== null) {
-            steps.push({ text: `Fixed ${plan === null ? (done?.fixed ?? 0) : plan.items.filter((item) => item.status === 'fixed').length}`, isRunning: plan?.isRunning ?? false });
+        if (plan?.isRunning === true) {
+            const settled = plan.items.filter((item) => !['queued', 'fixing', 'asking'].includes(item.status)).length;
+            steps.push({ text: `Fixing ${Math.min(settled + 1, plan.items.length)} of ${plan.items.length}`, isRunning: true });
+        } else if (plan !== null || done !== null) {
+            const fixed = plan === null ? (done?.fixed ?? 0) : plan.items.filter((item) => item.status === 'fixed').length;
+            steps.push({ text: fixed === 0 ? 'No changes' : `Fixed ${fixed}`, isRunning: false });
         }
 
         if (reviewedAt.some((at) => at > startedAt && at < endedAt)) {

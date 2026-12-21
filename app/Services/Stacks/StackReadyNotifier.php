@@ -6,6 +6,7 @@ use App\Channels\Slack\SlackText;
 use App\Enums\JointTestState;
 use App\Enums\ThreadStatus;
 use App\Mail\ThreadNoticeMail;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
@@ -15,6 +16,7 @@ use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -107,6 +109,10 @@ class StackReadyNotifier
 
         if ($family->contains(fn (Thread $member): bool => $member->unpushed_commits_error === ThreadPublishGuard::HELD_MESSAGE || $member->walkthrough_requested_at !== null || $member->queued_for_slot_at !== null || $member->start_requested_at !== null)
             || $family->contains(fn (Thread $member): bool => $member->isChild() && ThreadTurns::activeTurn($member) !== null)) {
+            return false;
+        }
+
+        if ($family->contains(fn (Thread $member): bool => WalkthroughTurn::hasFailedChecks(TaskRun::query()->where('thread_id', $member->id)->latest('id')->first()))) {
             return false;
         }
 

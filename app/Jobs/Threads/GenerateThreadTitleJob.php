@@ -11,8 +11,8 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Str;
 
 /**
- * Writes a short title for a thread: once when work starts (`start`) and again when a plan is
- * proposed (`plan`). A typed title never changes, a failed call keeps the first line, and a
+ * Writes a short title for a thread: once when work starts (`start`) and again when its first plan
+ * is proposed (`plan`). A typed title never changes, a failed call keeps the first line, and a
  * repeated `start` leaves a generated title alone.
  */
 class GenerateThreadTitleJob implements ShouldQueue

@@ -42,7 +42,7 @@ final class AgentsMdRules
     }
 
     /** An automation for the team works for everyone, so only the team file applies to its threads. */
-    private static function personOf(Thread $thread): ?User
+    public static function personOf(Thread $thread): ?User
     {
         $root = $thread->rootThread();
 

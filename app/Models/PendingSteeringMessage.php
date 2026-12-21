@@ -26,6 +26,7 @@ use Illuminate\Support\Str;
  * @property SteeringMode $mode
  * @property string|null $send_key
  * @property string|null $effort
+ * @property string|null $intent The intent of the turn this request starts, so an answer to a recording's question continues the recording.
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
  * @property array<string, mixed>|null $channel_card
@@ -61,7 +62,7 @@ class PendingSteeringMessage extends Model
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
