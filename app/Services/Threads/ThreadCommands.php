@@ -112,6 +112,8 @@ class ThreadCommands
                 // The settings files as Yak knows them from outside the sandbox; a file that differs, now or once before, stops the session.
                 'settingsBaseline' => $settingsBaseline === null ? null : (object) $settingsBaseline,
                 'settingsChanged' => SettingsBaseline::changedOnce($thread),
+                // The skills, commands and agents of the default branch: any other one may not start with tools or hooks it grants itself.
+                'trustedSkills' => SettingsBaseline::trustedSkills($thread),
                 // The writing style of the person who started the thread, like their AGENTS.md.
                 'outputStyle' => app(WritingStyles::class)->forThread($thread),
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),

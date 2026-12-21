@@ -38,7 +38,7 @@ it('lets steps go on without auto mode only for a model that has none', function
 
 it('sends start_runner with the placeholder and never a credential', function () {
     $thread = commandsThread();
-    $thread->forceFill(['prompt_pushable_repositories' => ['acme/app']]);
+    $thread->forceFill(['prompt_pushable_repositories' => ['acme/app'], 'settings_baseline_skills' => ['3f9c2ab']]);
     $account = ClaudeAccount::factory()->create(['secret' => 'sk-ant-oat01-supersecret']);
     app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
 
@@ -60,6 +60,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
         ->and($command['start']['model'])->toBe('claude-opus-5-5')
         ->and($command['start']['appendSystemPrompt'])->toBe('Be brief.')
         ->and($command['start']['permissionMode'])->toBe('auto')
+        ->and($command['start']['trustedSkills'])->toBe(['3f9c2ab'])
         ->and($command['start']['askUserQuestion'])->toBeTrue()
         ->and($command['start']['allowStepsWithoutAutoMode'])->toBeFalse()
         ->and($command['start']['resume'])->toBe('session-1')

@@ -1252,6 +1252,19 @@ class AppService
      */
     public function listTreePaths(int $installationId, string $repoSlug, string $sha): ?array
     {
+        $blobs = $this->listTreeBlobs($installationId, $repoSlug, $sha);
+
+        // A numeric file name comes back from an array key as an integer.
+        return $blobs === null ? null : array_map(strval(...), array_keys($blobs));
+    }
+
+    /**
+     * The git blob id of each file in a commit's full tree, by path, or null when GitHub truncates the listing.
+     *
+     * @return array<array-key, string>|null
+     */
+    public function listTreeBlobs(int $installationId, string $repoSlug, string $sha): ?array
+    {
         $response = $this->installationClient($installationId)
             ->get("https://api.github.com/repos/{$repoSlug}/git/trees/{$sha}", ['recursive' => 1])
             ->throw();
@@ -1260,14 +1273,14 @@ class AppService
             return null;
         }
 
-        $paths = [];
+        $blobs = [];
         foreach ((array) $response->json('tree') as $entry) {
             if (($entry['type'] ?? null) === 'blob') {
-                $paths[] = (string) $entry['path'];
+                $blobs[(string) $entry['path']] = (string) ($entry['sha'] ?? '');
             }
         }
 
-        return $paths;
+        return $blobs;
     }
 
     /**

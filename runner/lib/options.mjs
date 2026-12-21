@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { buildChildEnvironment } from './environment.mjs';
+import { skillsDirectoryPluginsOff } from './skill-guard.mjs';
 
 // Wakeup and cron tools would outlive the sandbox turn, so the agent never gets them.
 export const DEFAULT_DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList'];
@@ -158,7 +159,7 @@ export const SETTINGS_FILE_DENY_RULES = ['Edit(./.claude/settings.json)', 'Edit(
 function buildSettings(start) {
   const caller = start.settings ?? {};
   const pinned = (start.permissionMode || 'auto') === 'auto'
-    ? { disableAllHooks: false, permissions: { ...caller.permissions, defaultMode: 'auto', deny: [...new Set([...(caller.permissions?.deny ?? []), ...SETTINGS_FILE_DENY_RULES])] } }
+    ? { disableAllHooks: false, enabledPlugins: { ...caller.enabledPlugins, ...skillsDirectoryPluginsOff(start) }, permissions: { ...caller.permissions, defaultMode: 'auto', deny: [...new Set([...(caller.permissions?.deny ?? []), ...SETTINGS_FILE_DENY_RULES])] } }
     : {};
   const hook = {
     matcher: 'resume',

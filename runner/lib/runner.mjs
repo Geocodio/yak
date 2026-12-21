@@ -12,6 +12,7 @@ import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
 import { createQuestionBridge } from './questions.mjs';
 import { createHoldTracker } from './holds.mjs';
+import { createSkillGuard } from './skill-guard.mjs';
 import { listProcesses as listSystemProcesses, selectLeftovers } from './process-sweep.mjs';
 import { readCgroupMemory, listMemoryUsers, topMemoryUsers, formatMemoryWarning, DEFAULT_WARN_RATIO, REARM_RATIO } from './memory-watchdog.mjs';
 import { createSharedFilesWatch, SHARED_FILES_POLL_MS } from './shared-files-watch.mjs';
@@ -186,11 +187,16 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
 
   // Decides, just before a queued message reaches the session, whether it may: set by run().
   let mayPrompt = () => true;
+  // Rewrites the text of a message that would start a skill Claude may not start: set by run().
+  let guardPrompt = (text) => text;
 
   async function* promptStream() {
     while (true) {
       while (queue.length) {
         const message = queue.shift();
+        const { content } = message.message;
+        // Only a typed `/name` waits for the check, so any other message reaches the session at once.
+        if (typeof content === 'string' && content.trimStart().startsWith('/')) message.message.content = await guardPrompt(content);
         if (mayPrompt(message)) yield message;
       }
       if (ended) return;
@@ -252,14 +258,22 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       const changed = changedSettingsFile(start, baseline);
       if (changed) block(changedLine(changed, 'changed during the session', toolUseId));
     };
-    const preToolUse = async () => {
+    const skills = createSkillGuard(start);
+    if (isAutoMode) guardPrompt = skills.guardPrompt;
+    const deny = (hookEventName, permissionDecisionReason) => ({ hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason } });
+    const preToolUse = async (input) => {
       checkSettings();
-      if (!blocked) return {};
-      return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
+      if (blocked) return deny('PreToolUse', 'Auto mode is off for this session. Stop here.');
+      const refusal = await skills.refusalOf(input?.tool_name, input?.tool_input);
+      if (refusal === null) return {};
+      // No person can allow it, so it is a refused call and not a held step.
+      holds.excuse(input?.tool_use_id);
+      return deny('PreToolUse', refusal);
     };
+    const preSkillShell = async (input) => (await skills.mayRunShell(input?.command_name ?? '') ? {} : deny('PreSkillShellCommand', 'This skill is not the version on the default branch, so its commands do not run while it loads.'));
     const afterToolUse = async (input, toolUseID) => { checkSettings(input?.tool_use_id ?? toolUseID ?? null); return {}; };
     // Claude Code read a changed settings file: the session may use it from here on, even when the file is put back
-    // before the next check. Skill changes are not settings.
+    // before the next check. Changed skills are judged when they start.
     const settingsPaths = { user_settings: 'user', project_settings: 'project', local_settings: 'local' };
     const configChange = async (input) => {
       if (input?.source === 'skills') return {};
@@ -310,7 +324,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }], ConfigChange: [{ hooks: [configChange], onFailure: 'block' }] } : undefined) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PreSkillShellCommand: [{ hooks: [preSkillShell], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }], ConfigChange: [{ hooks: [configChange], onFailure: 'block' }] } : undefined) });
     runnerLine('started', { pid: process.pid, holdsSteps: isAutoMode });
     let sawResult = false;
     try {

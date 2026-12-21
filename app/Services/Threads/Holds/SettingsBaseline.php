@@ -52,11 +52,48 @@ class SettingsBaseline
         if ($owner->settings_baseline !== null) {
             // The content only serves the card of a stop, so the turn runs without it when GitHub does not answer.
             rescue(fn () => $this->fillContent($owner));
+        } else {
+            $this->store($owner, $this->defaultBranchFile($owner));
+        }
 
+        // Without the list the runner refuses only the skills that grant themselves tools or hooks, so the turn runs.
+        rescue(fn () => $this->fillSkills($owner));
+    }
+
+    /**
+     * Fetches the git blob ids of the skills, commands and agents at the baseline's commit: the files that may grant
+     * themselves tools and hooks. A tree GitHub cuts short trusts none of them.
+     */
+    private function fillSkills(Thread $owner): void
+    {
+        if ($owner->settings_baseline_skills !== null) {
             return;
         }
 
-        $this->store($owner, $this->defaultBranchFile($owner));
+        $repository = self::gitHubRepository($owner);
+        $commit = $owner->settings_baseline_commit;
+        $blobs = $repository === null || $commit === null ? [] : $this->github->listTreeBlobs((int) config('yak.channels.github.installation_id'), (string) $repository->github_full_name, $commit) ?? [];
+        // A skills folder may be a link to one elsewhere in the repository.
+        $skills = array_filter($blobs, fn (int|string $path): bool => preg_match('#(^|/)((skills|commands|agents)/.+\.md|SKILL\.md)$#i', (string) $path) === 1, ARRAY_FILTER_USE_KEY);
+
+        // A reset may have stored another baseline while GitHub answered.
+        $isStored = Thread::query()->withoutGlobalScopes()->whereKey($owner->id)->where('settings_baseline_commit', $commit)->update(['settings_baseline_skills' => json_encode(array_values(array_unique($skills)))]) > 0;
+
+        if ($isStored) {
+            // The start line is built from this same model.
+            $owner->forceFill(['settings_baseline_skills' => array_values(array_unique($skills))])->syncOriginalAttribute('settings_baseline_skills');
+        }
+    }
+
+    /**
+     * The blob ids of the skills, commands and agents a session of this thread may start with the tools and hooks they
+     * grant themselves.
+     *
+     * @return list<string>
+     */
+    public static function trustedSkills(Thread $thread): array
+    {
+        return self::owner($thread)->settings_baseline_skills ?? [];
     }
 
     /** The thread's repository, or null when it has none on GitHub: no repository, the workspace, or one whose `owner/name` Yak does not know. */
@@ -96,6 +133,7 @@ class SettingsBaseline
             'settings_baseline' => ['project' => self::hashOf($file['content'])],
             'settings_baseline_content' => $file['content'],
             'settings_baseline_commit' => $file['commit'],
+            'settings_baseline_skills' => null,
             'settings_accepted' => null,
         ])->save();
     }

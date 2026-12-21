@@ -41,6 +41,7 @@ export function createHoldTracker(write) {
       }
     },
     denied(message) {
+      if (excused.has(message.tool_use_id)) return;
       report({
         toolUseId: message.tool_use_id, toolName: message.tool_name, input: inputs.get(message.tool_use_id),
         reasonType: message.decision_reason_type, reason: message.decision_reason ?? message.message, agentId: message.agent_id,
