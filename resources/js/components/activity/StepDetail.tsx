@@ -1,5 +1,8 @@
 import { AnsiText } from '@/components/shared/AnsiText';
 import { formatStepDuration } from '@/components/tasks/groupActivity';
+import { useMemo } from 'react';
+import { QueryRows, QueryText } from './QueryDetail';
+import { parseQueryResult } from './queryResult';
 import { useStepDetailSource } from './StepDetailContext';
 import type { StepView } from './types';
 
@@ -32,11 +35,17 @@ function Output({ text, failed }: { text: string; failed: boolean }) {
  * What an opened step shows: the full command with its scrollable output, or
  * the thought, and a footer with the tool, exit code, duration, time and a
  * link into the full log. Content a thread carries is shown as given; a
- * task's is fetched by the row's log id.
+ * task's is fetched by the row's log id. A database query shows in colour with
+ * its rows as a chart or a table.
  */
 export function StepDetail({ step }: { step: StepView }) {
     const source = useStepDetailSource();
     const content = step.content ?? (step.logId !== null ? source?.contentFor(step.logId) : undefined);
+    const query = content?.query;
+    const output = content?.output;
+    // Every live event makes new step objects; the result hangs on the text alone, so an open chart is not drawn again.
+    const isQuery = query !== undefined;
+    const result = useMemo(() => (isQuery && output ? parseQueryResult(output) : null), [isQuery, output]);
     const isThinking = step.category === 'thinking';
     const prefix = stepPrefix(step);
     const duration = formatStepDuration(step.durationMs);
@@ -57,12 +66,18 @@ export function StepDetail({ step }: { step: StepView }) {
                 <div className="px-3 py-2.5 text-[13px] leading-[1.55] text-body whitespace-pre-wrap">{content?.thought ?? step.label}</div>
             ) : (
                 <>
-                    <pre className="m-0 px-[11px] py-[9px] font-mono text-[12px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">
-                        {prefix && <span className="text-faint">{prefix} </span>}
-                        {step.tool === null || step.tool === 'Bash' ? (content?.input ?? step.label) : step.label}
-                    </pre>
-                    {content?.output ? (
-                        <Output text={content.output} failed={step.failed} />
+                    {query ? (
+                        <QueryText query={query} />
+                    ) : (
+                        <pre className="m-0 px-[11px] py-[9px] font-mono text-[12px] leading-[1.55] wrap-anywhere whitespace-pre-wrap">
+                            {prefix && <span className="text-faint">{prefix} </span>}
+                            {step.tool === null || step.tool === 'Bash' ? (content?.input ?? step.label) : step.label}
+                        </pre>
+                    )}
+                    {result ? (
+                        <QueryRows result={result} />
+                    ) : output ? (
+                        <Output text={output} failed={step.failed} />
                     ) : (
                         <p className="m-0 border-t border-hair px-[11px] py-[9px] text-[12px] text-faint">
                             {step.running ? 'Running. Output appears when the command finishes.' : content || !source ? 'No output.' : 'Loading output…'}

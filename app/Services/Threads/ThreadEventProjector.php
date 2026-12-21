@@ -17,6 +17,9 @@ class ThreadEventProjector
 {
     public const MAX_TOOL_RESULT_CHARACTERS = 4000;
 
+    /** The page draws the rows of a query result as a chart or a table, so it keeps more of them. */
+    public const MAX_QUERY_RESULT_CHARACTERS = 20000;
+
     /**
      * @param  array<string, mixed>  $line
      * @param  bool  $hasOpenBlock  whether a streaming block is open when the line arrives
@@ -264,13 +267,14 @@ class ThreadEventProjector
             }
 
             $text = $this->resultText($block['content'] ?? '');
-            $isTruncated = mb_strlen($text) > self::MAX_TOOL_RESULT_CHARACTERS;
+            $limit = preg_match('/^(?:<data boundary="[^"]*">\s*)?\{"query_handle":/', $text) === 1 ? self::MAX_QUERY_RESULT_CHARACTERS : self::MAX_TOOL_RESULT_CHARACTERS;
+            $isTruncated = mb_strlen($text) > $limit;
 
             $entries[] = $this->entry([
                 'role' => 'tool_result',
                 'toolUseId' => $block['tool_use_id'] ?? null,
                 'isError' => ($block['is_error'] ?? false) === true,
-                'text' => $isTruncated ? mb_substr($text, 0, self::MAX_TOOL_RESULT_CHARACTERS) : $text,
+                'text' => $isTruncated ? mb_substr($text, 0, $limit) : $text,
             ] + ($isTruncated ? ['truncated' => true] : []));
         }
 

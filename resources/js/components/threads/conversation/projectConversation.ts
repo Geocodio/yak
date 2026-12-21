@@ -1,5 +1,5 @@
 import type { AssistantBlock, ThreadEventState, TranscriptEntry } from '@/types/thread-events';
-import type { StepView } from '@/components/activity/types';
+import type { StepQuery, StepView } from '@/components/activity/types';
 import type { StepHold } from '@/types/threads';
 import { renderStreamingMarkdown } from '../../../threads/streaming/streamingMarkdown.ts';
 import type { ConversationItem } from './conversationItem';
@@ -37,6 +37,20 @@ function toolName(name: string): string {
     return server === undefined ? name : server === 'yak' ? (ownToolSteps[action] ?? action) : `${server.replaceAll('_', ' ')}: ${action.replaceAll('_', ' ')}`;
 }
 
+const queryTool = /^mcp__(.+?)__(?:execute_sql|execute_query|run_saved_question)$/;
+
+/** The query a call of Metabase's query tools ran, whatever name its connection has. A call without SQL names the query in its input. */
+function queryOf(tool: ToolUse): StepQuery | undefined {
+    if (!queryTool.test(tool.name)) {
+        return undefined;
+    }
+    if (typeof tool.input.sql === 'string') {
+        return { language: 'sql', text: tool.input.sql.trim() };
+    }
+
+    return { language: 'json', text: JSON.stringify(Object.fromEntries(Object.entries(tool.input).filter(([key, value]) => key !== 'prompt' && value !== null)), null, 2) };
+}
+
 function lineCount(value: unknown): number {
     return typeof value === 'string' && value !== '' ? value.split('\n').length : 0;
 }
@@ -56,13 +70,15 @@ export function toolLabel(tool: ToolUse): string {
 
 /** One tool call as the shared step rows draw it; its result, when it has one, is the detail the row opens to. */
 function toStep(tool: ToolUse, result: ToolResult | undefined): StepView {
-    const label = toolLabel(tool);
+    const query = queryOf(tool);
+    const isSql = query?.language === 'sql';
+    const label = isSql ? query.text.replaceAll(/\s+/g, ' ') : toolLabel(tool);
 
     return {
         key: `tool:${tool.id}`,
         logId: null,
         category: toolCategories[tool.name] ?? 'command',
-        tool: tool.name.startsWith('mcp__') ? '' : tool.name,
+        tool: isSql ? (queryTool.exec(tool.name)?.[1] ?? '').replaceAll('_', ' ') : tool.name.startsWith('mcp__') ? '' : tool.name,
         label,
         durationMs: null,
         exitCode: null,
@@ -72,7 +88,7 @@ function toStep(tool: ToolUse, result: ToolResult | undefined): StepView {
         retried: false,
         at: null,
         createdAt: null,
-        content: { input: label, output: result?.text ?? null },
+        content: { input: label, output: result?.text ?? null, ...(query ? { query } : {}) },
     };
 }
 
