@@ -56,9 +56,9 @@ class CommitChecks
     /**
      * What the other workflows of the commit say. GitHub reports each workflow in a check suite of its own, so one green
      * suite is not the answer for the commit; the last one is. The suite that just reported counts as done, because
-     * GitHub's list can lag behind its event. When GitHub cannot say, the answer waits: the CI timeout asks again later.
+     * GitHub's list can lag behind its event. `unknown` means that GitHub did not answer.
      *
-     * @return 'running'|'failed'|'passed'
+     * @return 'running'|'failed'|'passed'|'unknown'
      */
     public function otherWorkflows(Repository $repository, string $branch, string $commitSha, int $checkSuiteId): string
     {
@@ -67,7 +67,7 @@ class CommitChecks
         } catch (\Throwable $exception) {
             Log::channel('yak')->warning('Could not ask GitHub for the other workflows of a commit', ['repository_id' => $repository->id, 'error' => $exception->getMessage()]);
 
-            return 'running';
+            return 'unknown';
         }
 
         $others = array_filter($runs, fn (array $run): bool => $run['head_sha'] === $commitSha && $run['check_suite_id'] !== $checkSuiteId);

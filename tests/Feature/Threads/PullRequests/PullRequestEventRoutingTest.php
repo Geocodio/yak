@@ -186,6 +186,21 @@ it('looks again at the passes of two workflows that ended together', function (s
     Queue::assertPushed(ProcessCIResultJob::class, $passes ? 1 : 0);
 })->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false]]);
 
+it('leaves the answer to the CI timeout when GitHub does not say twice', function (?string $before) {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => $before])->save();
+    $this->web->forceFill(['ci_started_at' => now()->subHour()])->save();
+    workflowRunsOfSuites(new RuntimeException('GitHub is down'));
+    Queue::fake();
+    sendGitHub('check_suite', checkSuite('acme/web', 'success'))->assertOk();
+
+    runWebhookJobs(runWebhookJobs(Queue::pushed(ProcessWebhookJob::class)->all()));
+
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed', 'conclusion' => 'success']]);
+    $this->artisan('yak:timeout-ci')->assertSuccessful();
+
+    expect($this->web->refresh()->ci_status)->toBe('passing');
+})->with(['failing' => 'failing', 'no answer' => null, 'running' => 'running', 'passing' => 'passing']);
+
 it('looks only once more at a held pass, because the workflow that still runs reports itself', function () {
     workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
     Queue::fake();

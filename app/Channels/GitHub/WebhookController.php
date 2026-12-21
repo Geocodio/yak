@@ -700,9 +700,13 @@ class WebhookController extends Controller
         if ($this->hasPassed($request) && $repository?->settings()->ciSystem() === 'github_actions') {
             $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), (int) $request->input('check_suite.id'));
 
-            if ($others === 'running') {
+            if (in_array($others, ['running', 'unknown'], true)) {
                 // Workflows that start with the pull request run on a commit that passed before it opened.
-                if ($routed?->row->ci_status === 'passing') {
+                $hasStarted = $routed?->row->ci_status === 'passing';
+                // No other event may come, and the CI timeout asks GitHub only about a row that waits.
+                $isUnanswered = $others === 'unknown' && $isSecondLook && $routed?->row->isChangesRepo();
+
+                if ($routed !== null && ($hasStarted || $isUnanswered)) {
                     $routed->row->reopenChecks();
                 }
 
