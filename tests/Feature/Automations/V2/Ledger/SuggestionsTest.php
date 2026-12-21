@@ -127,6 +127,11 @@ it('puts an accepted batch on the When box of an event automation, where the dra
         ->and($this->automation->guardrails['event_batch'] ?? null)->toBeNull();
 });
 
+it('stores a suggested schedule in the shape a person saves, with the days the agent named', function () {
+    expect(app(AutomationSuggestions::class)->normalize('schedule', ['every' => 'week', 'at' => '07:30', 'days_of_week' => [2, 4]]))
+        ->toBe(['value' => ['every' => 'week', 'at' => '07:30', 'daysOfWeek' => [2, 4]], 'refusal' => null]);
+});
+
 it('lets only an admin accept a limit above the team ceiling and raises the ceiling', function () {
     app(Guardrails::class)->saveTeam([], ['runs_per_day' => 6]);
     $suggestion = AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'setting' => 'runs_per_day', 'to' => 9]);

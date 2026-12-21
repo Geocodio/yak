@@ -87,7 +87,12 @@ class AutomationSuggestions
             'start_mode' => is_string($value) && StartMode::tryFrom($value) !== null ? $accepted($value) : $refusal('start_mode is one of: by_itself, draft, never.'),
             'repositories' => $this->repositories($value),
             'allowed_writes' => $this->writes($value),
-            'schedule' => is_array($value) && in_array($value['every'] ?? null, self::SCHEDULE_EVERY, true) ? $accepted($value) : $refusal('schedule is an object with `every` set to one of: ' . implode(', ', self::SCHEDULE_EVERY) . '.'),
+            // The agent writes a schedule as propose_automation takes it, so it is stored in the shape a person's schedule has.
+            'schedule' => is_array($value) && in_array($value['every'] ?? null, self::SCHEDULE_EVERY, true) ? $accepted(AutomationSchedule::normalize([
+                ...$value,
+                'daysOfWeek' => $value['daysOfWeek'] ?? $value['days_of_week'] ?? $value['day_of_week'] ?? null,
+                'dayOfMonth' => $value['dayOfMonth'] ?? $value['day_of_month'] ?? null,
+            ])) : $refusal('schedule is an object with `every` set to one of: ' . implode(', ', self::SCHEDULE_EVERY) . '.'),
             'event_trigger' => $this->eventTrigger($value),
             default => $refusal("{$setting} is not a setting you may suggest a change to. You may suggest: " . implode(', ', $this->settings()) . '.'),
         };
