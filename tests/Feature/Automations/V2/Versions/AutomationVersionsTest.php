@@ -267,3 +267,15 @@ it('lets only an admin bring back a version that runs in all repositories', func
 
     expect($this->automation->refresh()->repository_mode->value)->toBe('all');
 });
+
+it('starts a check at once when an active schedule turns into one, not at the next scheduled time', function () {
+    $connection = Connection::factory()->create(['slug' => 'analytics', 'name' => 'Analytics', 'tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'readOnly' => true]]]);
+    $this->automation->forceFill(['next_run_at' => now()->addDays(3)])->save();
+
+    $this->versions->save($this->automation, [
+        'trigger' => AutomationTrigger::Check,
+        'check' => ['connectionId' => $connection->id, 'tool' => 'read_report', 'arguments' => [], 'path' => 'total', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 100, 'window' => 3]],
+    ], $this->owner);
+
+    expect($this->automation->fresh()->next_run_at->lte(now()))->toBeTrue();
+});
