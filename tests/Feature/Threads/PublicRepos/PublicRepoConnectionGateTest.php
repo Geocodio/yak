@@ -515,11 +515,22 @@ it('keeps Sentry on for a person with write access, and turns it off for other s
     ['a person who can only read', false], ['an alert, after a person who can only read joined', false],
 ]);
 
-it('does not open Sentry in a thread that something else started', function (ThreadSource $source): void {
-    $thread = publicGateAlertThread(['source' => $source]);
+it('does not open Sentry in a thread that something else started, also when the tool is called without an offer', function (ThreadSource $source): void {
+    $thread = publicGateAlertThread(['source' => $source, 'runner_generation' => 1]);
+    $sentry = Connection::query()->where('slug', 'acme-errors')->sole();
+    ConnectionCredential::factory()->create(['connection_id' => $sentry->id, 'user_id' => null]);
+    $callId = (string) Str::uuid();
+    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => $callId, 'generation' => 1, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
 
-    expect(app(ThreadConnections::class)->startLine($thread))->toBe([]);
-})->with([ThreadSource::Slack, ThreadSource::Automation, ThreadSource::Stack]);
+    $routed = app(YakToolRouter::class)->handle($thread, new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => 'acme-errors', 'tool' => 'read_report', 'arguments' => []]));
+    app()->call([new CallConnectionJob($thread->id, $callId, $sentry->id, null, 'read_report', []), 'handle']);
+
+    $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
+    expect(app(ThreadConnections::class)->startLine($thread))->toBe([])
+        ->and($routed->content)->toContain('connection_call is off')
+        ->and($results[0]['content'])->toContain('connection_call is off');
+    Http::assertNothingSent();
+})->with([ThreadSource::Slack, ThreadSource::Email, ThreadSource::Automation, ThreadSource::Stack]);
 
 it('has the call job read Sentry on an alert turn and refuse a tool that writes and another connection', function (bool $isSentry, string $tool, bool $isCalled): void {
     resolveHostsPublicly();
