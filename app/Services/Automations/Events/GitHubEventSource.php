@@ -2,6 +2,8 @@
 
 namespace App\Services\Automations\Events;
 
+use App\Channels\GitHub\AllowedPeople;
+use App\Channels\GitHub\FollowUpCommentParser;
 use App\Enums\AutomationEventKind;
 use App\Models\CiJobFailure;
 use App\Models\Repository;
@@ -151,6 +153,12 @@ class GitHubEventSource
         };
 
         if ($kind === null || ! $this->isTrusted($repository, $request->input('issue.author_association'))) {
+            return;
+        }
+
+        // A new issue that asks Yak itself starts its own work, so an automation does not start on it as well.
+        if ($kind === AutomationEventKind::IssueOpened && app(FollowUpCommentParser::class)->parse((string) $request->input('issue.body', '')) !== null
+            && app(AllowedPeople::class)->permits((string) $request->input('repository.full_name', ''), (array) $request->input('issue.user', []))) {
             return;
         }
 

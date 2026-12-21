@@ -1,0 +1,248 @@
+<?php
+
+namespace App\Jobs;
+
+use App\Channels\GitHub\AppService;
+use App\Channels\GitHub\GitHubIssue;
+use App\Enums\HeldEventKind;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
+use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\AgentJobDispatcher;
+use App\Services\ClarificationAnswerSubmitter;
+use App\Services\FollowUpTaskFactory;
+use App\Services\ResponsiblePersonResolver;
+use App\Services\TaskIntentClassification;
+use App\Services\TaskLogger;
+use App\Services\Tasks\OpenWork;
+use App\Services\Tasks\StoppedTaskReplies;
+use App\Services\Teleport\HeldEvents;
+use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadLiveQuestions;
+use App\Support\ChannelCard;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Answers a `/yak` summon on a GitHub issue, written in the text of a new issue or in a comment. The first one starts
+ * work; a later one answers Yak's question, follows up on the pull request or the answer, waits behind a running task or
+ * retries a stopped one.
+ *
+ * @phpstan-type Issue array{number: int, title: string, body: string, url: string}
+ * @phpstan-type Person array{id: int, login: string}
+ */
+class HandleIssueSummonJob implements ShouldQueue
+{
+    use Queueable;
+
+    public int $timeout = 60;
+
+    public int $tries = 1;
+
+    private const int REPEAT_HOURS = 24;
+
+    /**
+     * @param  Issue  $issue
+     * @param  Person  $person
+     * @param  string  $instructions  the text after the prefix
+     * @param  int|null  $commentId  null when the text of the issue itself holds the summon
+     * @param  string  $summonUrl  the address of what the person wrote
+     */
+    public function __construct(
+        public readonly string $repoFullName,
+        public readonly array $issue,
+        public readonly array $person,
+        public readonly string $instructions,
+        public readonly ?int $commentId,
+        public readonly string $summonUrl,
+    ) {
+        $this->onQueue('default');
+    }
+
+    public function handle(AppService $github): void
+    {
+        $installationId = (int) config('yak.channels.github.installation_id');
+
+        if ($installationId <= 0) {
+            return;
+        }
+
+        $name = "github-issue-summon:{$this->repoFullName}#{$this->issue['number']}";
+        $seen = "{$name}:" . ($this->commentId ?? 'issue');
+
+        // GitHub can send one delivery twice.
+        if (! Cache::add($seen, true, now()->addHours(self::REPEAT_HOURS))) {
+            return;
+        }
+
+        try {
+            // Two comments that arrive together take turns, so the second finds the work of the first.
+            Cache::lock($name, 60)->block(30, fn () => $this->answer($github, $installationId));
+        } catch (Throwable $exception) {
+            Cache::forget($seen);
+
+            throw $exception;
+        }
+    }
+
+    private function answer(AppService $github, int $installationId): void
+    {
+        if ($this->commentId === null) {
+            $github->addIssueReaction($installationId, $this->repoFullName, $this->issue['number'], 'eyes');
+        } else {
+            $github->addReaction($installationId, $this->repoFullName, $this->commentId, 'eyes');
+        }
+
+        $say = fn (string $text): bool => $github->commentOnPullRequest($installationId, $this->repoFullName, $this->issue['number'], $text);
+        $repository = Repository::resolveFromGitHub(null, $this->repoFullName);
+
+        if ($repository === null || ! $repository->is_active) {
+            $say("I can't work on this issue: this repository is not set up in Yak.");
+
+            return;
+        }
+
+        $user = User::query()->where('github_id', $this->person['id'])->first();
+        $work = app(OpenWork::class)->find(fn (): Builder => $this->conversation($repository, $user), isAddressed: true);
+
+        if ($work !== null && app(HeldEvents::class)->holdIfDeviceOwned($work['task'], HeldEventKind::Summon, "{$this->person['login']} asked Yak on the issue", Str::limit($this->instructions, 500))) {
+            return;
+        }
+
+        // An answer cannot turn into a code change, so a request for one is new work on the same issue.
+        $mode = $work === null || $work['kind'] === OpenWork::RESEARCH
+            ? app(TaskIntentClassification::class)->classify("{$this->instructions}\n\n{$this->issue['title']}")
+            : null;
+
+        if ($work === null || ($work['kind'] === OpenWork::RESEARCH && $mode === TaskMode::Fix)) {
+            $this->start($repository, $user, $mode ?? TaskMode::Fix);
+
+            return;
+        }
+
+        $reply = $this->continueWork($work, $user);
+
+        if ($reply !== null) {
+            $say($reply);
+        }
+    }
+
+    /**
+     * The work on this issue that the person may take part in. A private thread they cannot see is not continued, and
+     * nothing says that it exists.
+     *
+     * @return Builder<YakTask>
+     */
+    private function conversation(Repository $repository, ?User $user): Builder
+    {
+        $threadIds = GitHubIssue::tasks($repository->slug, $this->issue['number'])->whereNotNull('thread_id')->distinct()->pluck('thread_id');
+        $hidden = Thread::query()->withoutGlobalScopes()->whereKey($threadIds)->get()
+            ->filter(fn (Thread $thread): bool => $thread->isPrivate() && ! app(ThreadAccess::class)->canSee($user, $thread))
+            ->modelKeys();
+
+        return GitHubIssue::tasks($repository->slug, $this->issue['number'])
+            ->where(fn (Builder $query) => $query->whereNull('thread_id')->orWhereNotIn('thread_id', $hidden));
+    }
+
+    private function start(Repository $repository, ?User $user, TaskMode $mode): void
+    {
+        $name = $user->name ?? $this->person['login'];
+        $people = app(ResponsiblePersonResolver::class);
+
+        $task = YakTask::create([
+            'source' => 'github',
+            'repo' => $repository->slug,
+            'external_id' => GitHubIssue::externalId($repository->slug, $this->issue['number']),
+            'external_url' => $this->issue['url'],
+            'title' => Str::limit($this->issue['title'], 200, ''),
+            'description' => $this->instructions,
+            'mode' => $mode,
+            'context' => json_encode(['github_issue' => $this->issue]),
+            'channel_card' => $this->card(),
+            'author_name' => $name,
+            'author_user_id' => $user?->id,
+            'started_by_user_id' => $user?->id,
+            'responsible_name' => $people->resolve(null, $name, $repository->slug),
+            'responsible_user_id' => $user === null ? null : $people->resolveUser(null, $user, $repository->slug)?->id,
+            'status' => TaskStatus::Pending,
+        ]);
+
+        TaskLogger::info($task, 'Task created', ['source' => 'github', 'repo' => $task->repo, 'issue' => $this->issue['number']]);
+
+        app(AgentJobDispatcher::class)->dispatch($task, $mode === TaskMode::Research ? ResearchYakJob::class : RunYakJob::class);
+    }
+
+    /**
+     * Hands the text to the work it is for. What the work says about it later reaches the issue by itself.
+     *
+     * @param  array{kind: string, task: YakTask}  $work
+     * @return string|null what to say on the issue now
+     */
+    private function continueWork(array $work, ?User $user): ?string
+    {
+        $task = $work['task'];
+        $name = $user->name ?? $this->person['login'];
+
+        if ($work['kind'] === OpenWork::CLARIFICATION) {
+            $this->answerQuestion($task, $name, $user);
+
+            return null;
+        }
+
+        if ($work['kind'] === OpenWork::ACTIVE) {
+            $this->queue($task, $name, $user);
+
+            return null;
+        }
+
+        if ($work['kind'] === OpenWork::STOPPED) {
+            return app(StoppedTaskReplies::class)->handle($task, $this->instructions, 'github', $name, authorUserId: $user?->id, channelCard: $this->card());
+        }
+
+        $followUp = app(FollowUpTaskFactory::class)->create($task, $this->instructions, 'github', authorName: $name, replier: $user, channelCard: $this->card());
+
+        return $followUp === null ? 'That work just ended. Comment `/yak` again and I start new work.' : null;
+    }
+
+    /** One question takes an option's number or name; several take the text as the answer to all of them. */
+    private function answerQuestion(YakTask $task, string $name, ?User $user): void
+    {
+        $answers = app(ClarificationAnswerSubmitter::class);
+
+        // A held step keeps the text from Claude for now, so it waits in the queue like any other message.
+        if (! ThreadLiveQuestions::mayReachClaude($task, $user, 'github')) {
+            $this->queue($task, $name, $user);
+
+            return;
+        }
+
+        $isAnswered = $answers->submitReply($task, $this->instructions, $name, 'github', $user)
+            || $answers->submit($task, [], $this->instructions, $name, 'github', $user);
+
+        // Somebody else answered first: the text still reaches Yak as the next message.
+        if (! $isAnswered) {
+            $this->queue($task, $name, $user);
+        }
+    }
+
+    private function queue(YakTask $task, string $name, ?User $user): void
+    {
+        PendingSteeringMessage::queueFor($task, $this->instructions, 'github_review', authorName: $name, authorUserId: $user?->id, channelCard: $this->card());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function card(): array
+    {
+        return ChannelCard::gitHubIssue($this->issue['number'], $this->issue['title'], $this->summonUrl);
+    }
+}

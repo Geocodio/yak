@@ -676,7 +676,7 @@ final class ThreadMessagesData
         $channel = $card['channel'] ?? null;
 
         return [
-            'channel' => in_array($channel, ['slack', 'linear', 'email'], true) ? $channel : 'email',
+            'channel' => in_array($channel, ['slack', 'linear', 'email', 'github'], true) ? $channel : 'email',
             'url' => $text('url'),
             'reference' => $text('reference'),
             'title' => $text('title'),

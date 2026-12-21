@@ -481,6 +481,12 @@ class PromptFixtures
                     'data' => [],
                 ],
             ],
+            'partials-github-issue' => [
+                [
+                    'label' => 'An issue with text',
+                    'data' => ['number' => 127, 'title' => 'CSV export stops at rows without a date', 'body' => "```\nThe file ends in the middle.\n```"],
+                ],
+            ],
             'partials-public-repo' => [
                 [
                     'label' => 'A public repository',

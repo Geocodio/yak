@@ -1,19 +1,21 @@
 <?php
 
-namespace App\Channels\Slack;
+namespace App\Services\Tasks;
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\Repository;
 use App\Models\YakTask;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
- * Finds the work in a Slack thread that a new message continues, in the order a reply is tried: an open question, a
- * change held for a co-owner, an open pull request, a finished research report, a running task, a stopped task.
+ * Finds the work that a new message in a channel's conversation continues, such as a Slack thread or a GitHub issue. In
+ * the order a reply is tried: an open question, a change held for a co-owner, an open pull request, a finished research
+ * report, a running task, a stopped task.
  */
-class ThreadWork
+class OpenWork
 {
     public const CLARIFICATION = 'clarification';
 
@@ -32,17 +34,12 @@ class ThreadWork
      * continue, and a task whose co-owner request lapsed is not retried. Otherwise a reply to a stopped task still
      * reaches it, so it can say that it stays stopped.
      *
+     * @param  Closure(): Builder<YakTask>  $conversation  a fresh query for the tasks of the conversation
      * @return array{kind: string, task: YakTask}|null
      */
-    public function find(string $channel, string $threadTs, bool $isAddressed): ?array
+    public function find(Closure $conversation, bool $isAddressed): ?array
     {
-        if ($channel === '' || $threadTs === '') {
-            return null;
-        }
-
-        $tasks = fn (): Builder => YakTask::query()
-            ->where('slack_channel', $channel)
-            ->where('slack_thread_ts', $threadTs)
+        $tasks = fn (): Builder => $conversation()
             ->when($isAddressed, fn (Builder $query) => $query->where('status', '!=', TaskStatus::Cancelled));
 
         $clarification = $tasks()->where('status', TaskStatus::AwaitingClarification)->first();

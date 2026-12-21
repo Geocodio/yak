@@ -17,6 +17,7 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\HandleCiJobFailureJob;
+use App\Jobs\HandleIssueSummonJob;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
 use App\Jobs\QuietPeriodReviewJob;
@@ -252,6 +253,12 @@ class WebhookController extends Controller
             }
 
             return $this->handleIssueComment($request, $github);
+        }
+
+        if ($event === 'issues') {
+            return $request->input('action') === 'opened'
+                ? $this->dispatchIssueSummon($request, $github, (array) $request->input('issue', []), commentId: null)
+                : response()->json(['ok' => true, 'skipped' => 'not a new issue']);
         }
 
         if ($event === 'pull_request_review_comment') {
@@ -1379,7 +1386,9 @@ class WebhookController extends Controller
         $issue = (array) $request->input('issue', []);
 
         if (! isset($issue['pull_request'])) {
-            return response()->json(['ok' => true, 'skipped' => 'not a PR comment']);
+            $comment = (array) $request->input('comment', []);
+
+            return $this->dispatchIssueSummon($request, $github, $comment, commentId: (int) ($comment['id'] ?? 0));
         }
 
         $routed = $this->routeThreadRepository($request, [(int) $request->input('issue.number')]);
@@ -1453,6 +1462,47 @@ class WebhookController extends Controller
             summonerLogin: (string) ($author['login'] ?? ''),
             issueCommentId: (int) ($comment['id'] ?? 0),
             issueCommentBody: $body,
+        );
+
+        return response()->json(['ok' => true, 'summon' => true]);
+    }
+
+    /**
+     * A `/yak` summon on an issue, in its own text or in a comment. Anything else on an issue is left to the people there.
+     *
+     * @param  array<string, mixed>  $written  the issue or the comment that holds the text
+     */
+    private function dispatchIssueSummon(Request $request, AppService $github, array $written, ?int $commentId): JsonResponse
+    {
+        /** @var array<string, mixed> $author */
+        $author = (array) ($written['user'] ?? []);
+
+        if ($this->isBotAuthor($author, $github)) {
+            return response()->json(['ok' => true, 'skipped' => 'yak authored comment']);
+        }
+
+        $instructions = app(FollowUpCommentParser::class)->parse((string) ($written['body'] ?? ''));
+
+        if ($instructions === null) {
+            return response()->json(['ok' => true, 'skipped' => 'no yak prefix']);
+        }
+
+        if (! $this->mayStartYak($request, $author)) {
+            return response()->json(['ok' => true, 'skipped' => 'commenter is not allowed to start yak']);
+        }
+
+        HandleIssueSummonJob::dispatch(
+            repoFullName: (string) $request->input('repository.full_name', ''),
+            issue: [
+                'number' => (int) $request->input('issue.number'),
+                'title' => (string) $request->input('issue.title', ''),
+                'body' => (string) $request->input('issue.body', ''),
+                'url' => (string) $request->input('issue.html_url', ''),
+            ],
+            person: ['id' => (int) ($author['id'] ?? 0), 'login' => (string) ($author['login'] ?? '')],
+            instructions: $instructions,
+            commentId: $commentId,
+            summonUrl: (string) ($written['html_url'] ?? $request->input('issue.html_url', '')),
         );
 
         return response()->json(['ok' => true, 'summon' => true]);

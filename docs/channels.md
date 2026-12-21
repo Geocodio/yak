@@ -14,7 +14,7 @@ Every external integration in Yak is a pluggable channel. A channel can fill up 
 
 Channels are enabled by the presence of credentials. No credentials, no channel. Yak detects which channels are active at boot and only registers routes, webhooks and MCP servers for active channels. Disabled channel routes return 404.
 
-**The routing rule is simple:** respond where you were asked. If a task comes from Slack, results go back to Slack. If it comes from Linear, results go back to Linear. Tasks started with `yak:run` or from Sentry post results to the PR only.
+**The routing rule is simple:** respond where you were asked. If a task comes from Slack, results go back to Slack. If it comes from Linear, results go back to Linear. If it comes from a GitHub issue, results go back to the issue. Tasks started with `yak:run` or from Sentry post results to the PR only.
 
 ## Which Claude account a channel uses
 
@@ -32,7 +32,7 @@ A follow-up in the same conversation stays on the thread's account.
 |---|---|
 | Slack | A reply meant for Yak, or a mention, is queued before the PR exists, and Yak reacts to it. When the run succeeds, all queued replies become one follow-up. After the PR is open it is a follow-up (see [Slack follow-ups](#follow-ups-1)). Other replies are kept as comments (see [Which replies are for Yak](#which-replies-are-for-yak)). |
 | Linear | Not queued. Reply in the agent session once the PR is open, and the reply becomes a follow-up. Before that, Yak answers that there is nothing to follow up on. |
-| GitHub | A `/yak` comment starts a follow-up after a 60 second batching window. A review on Yak's PR, or a `/yak` summon on any PR, while a run is active is queued behind it and Yak says so. |
+| GitHub | A `/yak` comment starts a follow-up after a 60 second batching window. A review on Yak's PR, or a `/yak` summon on any PR, while a run is active is queued behind it and Yak says so. A `/yak` comment on an issue is queued too, and Yak reacts 👀 to it. |
 | Email | Replies in a thread that already started a task are ignored. |
 
 A follow-up that starts while another turn is running on the same thread waits for that turn to end, then runs as the next turn. Only the dashboard can steer a running turn mid-work (see [Threads](threads.md)). Channel replies never do.
@@ -66,7 +66,7 @@ Examples:
 
 | Channel | Roles | Required | Where usage begins |
 |---|---|---|---|
-| GitHub | CI (Actions), notification (PRs) | **yes** | Always on |
+| GitHub | CI (Actions), input (issues), notification (PRs, issues) | **yes** | Always on |
 | `yak:run` command | Input | **yes** | Always on |
 | Slack | Input, notification | no | Bot mention |
 | Linear | Input, notification | no | Assign issue to Yak |
@@ -82,7 +82,7 @@ The minimum viable setup is **GitHub + the `yak:run` command**. Everything else 
 
 GitHub is the only channel Yak cannot run without -- it needs it to push branches and open PRs.
 
-**Roles:** CI (via Actions), notification (PR bodies and comments), input (follow-up commands on open PRs).
+**Roles:** CI (via Actions), notification (PR bodies, PR and issue comments), input (`/yak` on issues, follow-up commands on open PRs).
 
 ### Setup
 
@@ -133,14 +133,14 @@ The GitHub App subscribes to:
 - `pull_request.opened` / `ready_for_review` / `reopened`: triggers a full PR review when `pr_review_enabled` is on
 - `pull_request.synchronize`: refreshes the branch preview and re-runs the `yak / config` check. It does not trigger a review
 - `pull_request.review_requested`: re-requesting review from the Yak bot triggers an incremental PR review
-- `issue_comment.created`: `/yak` follow-up comments on an open PR (see [Follow-ups](#follow-ups) below)
+- `issue_comment.created`: `/yak` comments on an issue or an open PR (see [Issues](#issues) and [Follow-ups](#follow-ups) below)
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
 - `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak. Pull requests that were already open get their teammates' reviews synced automatically: the deploy's migrations run `php artisan yak:sync-teammate-reviews` once. Run it again by hand to resync
 - `push`: refreshes branch preview deployments and re-reads `.yak/` when the default branch moves
 - `delete`: tears down branch preview deployments
 - `repository.renamed` / `repository.transferred`: keeps Yak's record of where the repo lives on GitHub current
-- `issues` (**Issues**) and `release` (**Releases**): wake automations that listen for a new or labelled issue, or a published release. Existing installs must add both to the GitHub App's event subscriptions; in a public repository only issues and pull requests by owners, members and collaborators count
+- `issues` (**Issues**) and `release` (**Releases**): wake automations that listen for a new or labelled issue, or a published release. **Issues** also lets a new issue that starts with `/yak` start work. Existing installs must add both to the GitHub App's event subscriptions; in a public repository only issues and pull requests by owners, members and collaborators count
 
 Webhook URL: `https://{your-domain}/webhooks/ci/github` for CI; `https://{your-domain}/webhooks/github` for PR review and follow-up events.
 
@@ -172,6 +172,33 @@ If your repos use GitHub Actions for CI, set `ci_system: github_actions` in the 
 When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The retry prompt then includes the lines of each failed job's log leading up to the error.
 
 **Important:** the GitHub App must NOT be in your branch protection bypass list. Risk-based review approval is an explicit per-repository opt-in; Yak still has no merge authority.
+
+### Issues
+
+Start a comment on an issue with `/yak`, or start the text of a new issue with it, and Yak works on it:
+
+```
+/yak please fix this
+/yak why does this happen?
+```
+
+Yak reacts 👀 to show that it saw the request. It reads the issue and its comments, but does only what the request asks. Then it answers on the issue:
+
+- **A question from Yak.** Comment `/yak 1` to pick an option, or `/yak` and your own answer.
+- **A code change.** Yak posts what changed and the pull request. The pull request says `Fixes #12`, so merging it closes the issue.
+- **An answer.** When the request is a question, Yak posts the whole answer and changes no code.
+- **A stop.** Yak says why it stopped. Comment `/yak` with what it needs and it tries again.
+
+Rules:
+
+- **Every comment for Yak starts with `/yak`**, also an answer to a question. People can discuss the issue without starting work. Editing a text later starts nothing.
+- **Who can ask.** People whose GitHub account is linked to a Yak user, and people with write access to the repository. Bots cannot.
+- **One conversation.** A later `/yak` comment continues the same thread: it follows up on the open pull request or on the answer. After the pull request is merged or closed, it starts new work.
+- **Asked elsewhere, answered elsewhere.** A message in the dashboard or a comment on the pull request gets its answer there. Yak posts no progress on the issue.
+- **Public repositories.** Yak posts the same answers, without links to your Yak. See [Public repos](public-repos.md).
+- **Automations.** An automation that listens for new issues does not start on an issue that asks Yak itself.
+
+An existing GitHub App must be subscribed to **Issues** for the text of a new issue to work. Comments work with the **Issue comments** event that follow-ups already use.
 
 ### Follow-ups
 

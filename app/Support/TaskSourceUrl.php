@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Channels\GitHub\GitHubIssue;
 use App\Models\YakTask;
 
 /**
@@ -17,6 +18,7 @@ class TaskSourceUrl
             'slack' => self::slackUrl($task),
             'linear' => self::linearUrl($task),
             'sentry' => self::externalUrl($task) ?? self::sentryIssueFromEventUrl($task),
+            'github' => GitHubIssue::of($task)?->url,
             'flaky-test', 'ci-failure' => self::externalUrl($task),
             default => null,
         };

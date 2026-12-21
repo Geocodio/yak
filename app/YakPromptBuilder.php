@@ -27,6 +27,7 @@ use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use App\Services\Threads\SpeakerLine;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadPublishGuard;
+use App\Support\UntrustedFence;
 
 class YakPromptBuilder
 {
@@ -232,7 +233,7 @@ class YakPromptBuilder
         }
 
         // The round awaiting a resume is sent by the resume prompt, so it is left out here.
-        $answeredRounds = self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
+        $answeredRounds = self::gitHubIssueSection($metadata === [] ? (array) json_decode((string) $task->context, true) : $metadata) . self::existingWorkSection($task) . self::answeredRoundsSection($task, includesAwaitingResume: false);
 
         // An automation's own text says what its run may do, so no other prompt is put around it.
         if ($task->source === ThreadSource::Automation->value) {
@@ -259,6 +260,27 @@ class YakPromptBuilder
             'slack' => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
             default => self::slackFixPrompt($task->description ?? '', $metadata, $otherRepositories),
         } . app(BuiltInRuns::class)->extraInstructions((string) $task->source, (string) $task->repo) . $answeredRounds;
+    }
+
+    /**
+     * The GitHub issue a request was written on. Anybody who can write on the issue wrote it, so it is fenced off as
+     * information.
+     *
+     * @param  array<string, mixed>  $metadata
+     */
+    private static function gitHubIssueSection(array $metadata): string
+    {
+        $issue = $metadata['github_issue'] ?? null;
+
+        if (! is_array($issue)) {
+            return '';
+        }
+
+        return "\n\n" . Prompts::render('partials-github-issue', [
+            'number' => (int) ($issue['number'] ?? 0),
+            'title' => UntrustedFence::inline((string) ($issue['title'] ?? '')),
+            'body' => UntrustedFence::wrap(trim((string) ($issue['body'] ?? '')) ?: 'The issue has no text.'),
+        ]);
     }
 
     /**
