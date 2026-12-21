@@ -3,8 +3,10 @@
 namespace App\Services\Automations\Tools;
 
 use App\DataTransferObjects\YakToolResult;
+use App\Enums\AutomationRunState;
 use App\Models\Thread;
 use App\Services\Automations\AutomationFollowUps;
+use App\Services\Threads\ThreadTurns;
 
 /**
  * Serves the tool `schedule_follow_up`: one more run of the automation in a number of days.
@@ -21,11 +23,17 @@ class ScheduleFollowUpHandler
     public function handle(Thread $thread, array $input): YakToolResult
     {
         $run = StartThreadHandler::runOf($thread);
+        $turn = $thread->isRoot() ? ThreadTurns::activeTurn($thread) : null;
         $days = $input['in_days'] ?? null;
         $why = trim((string) ($input['why'] ?? ''));
 
         if ($run === null) {
             return new YakToolResult(true, 'schedule_follow_up is only for a run of an automation.');
+        }
+
+        // A follow-up is a run in the automation's name, so as with start_thread only the run's own work may plan one.
+        if ($run->state !== AutomationRunState::Running || ($turn !== null && ! $run->hasBegunBy($turn))) {
+            return new YakToolResult(true, 'schedule_follow_up is only for the work of a run that is still going.');
         }
 
         if (! is_numeric($days) || (int) $days < 1 || (int) $days > 30 || $why === '') {

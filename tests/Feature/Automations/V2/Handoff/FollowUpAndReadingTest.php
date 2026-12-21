@@ -36,6 +36,14 @@ it('schedules a one-off follow-up and records the effect', function () {
         ->and($this->run->effects()->where('kind', AutomationEffectKind::FollowUpScheduled)->count())->toBe(1);
 });
 
+it('refuses a follow-up once the run has ended, so nobody plans a run in its name afterwards', function () {
+    $this->run->forceFill(['state' => 'result'])->save();
+
+    $result = app(ScheduleFollowUpHandler::class)->handle($this->thread, ['in_days' => 3, 'why' => 'My own text']);
+
+    expect($result->isError)->toBeTrue()->and(AutomationFollowUp::query()->count())->toBe(0);
+});
+
 it('refuses a follow-up with bad input, on the same day twice, and past the runs a day', function () {
     $handler = app(ScheduleFollowUpHandler::class);
 
