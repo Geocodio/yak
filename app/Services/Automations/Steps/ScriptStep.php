@@ -25,6 +25,12 @@ class ScriptStep implements CodeStep
     /** The exit code of `timeout` when it stopped the script. */
     private const int TIMED_OUT = 124;
 
+    /** Seconds between TERM and KILL for a script over its limit. */
+    private const int KILL_AFTER_SECONDS = 5;
+
+    /** What the command writes on stderr when `timeout` stopped the script. */
+    public const string TIMED_OUT_MARKER = 'yak-step-timed-out';
+
     /** How the script ended the last time {@see items()} ran it; the run keeps it for its detail. */
     public ?ScriptResult $result = null;
 
@@ -84,24 +90,35 @@ class ScriptStep implements CodeStep
         return [new WorkItem('script', 'What the script printed', null, ['output' => $result->output])];
     }
 
+    /**
+     * The shell command that runs the script file in the directory. `timeout` stops it at the limit with TERM, and with
+     * KILL a few seconds later when it ignores TERM. Only then does the command write {@see TIMED_OUT_MARKER} on stderr,
+     * so a script that exits 124 or 137 by itself keeps its own exit. Stdout is the last 16 KB the script printed.
+     */
+    public static function command(string $directory, string $file, int $limit = self::TIME_LIMIT_SECONDS, int $killAfter = self::KILL_AFTER_SECONDS): string
+    {
+        $script = escapeshellarg("{$file}.sh");
+        $output = escapeshellarg("{$file}.out");
+
+        return 'cd ' . escapeshellarg($directory) . " && timeout -k {$killAfter} {$limit} bash {$script} < /dev/null > {$output} 2>&1; code=\$?; "
+            . "{ [ \$code -eq 124 ] || [ \$code -eq 137 ]; } && [ \$SECONDS -ge {$limit} ] && echo " . self::TIMED_OUT_MARKER . ' >&2; '
+            . 'tail -c ' . (self::OUTPUT_LIMIT_BYTES + 1) . " {$output}; exit \$code";
+    }
+
     private function run(Repository $repository, string $script): ScriptResult
     {
         $container = 'script-' . now()->getTimestamp() . '-' . Str::lower(Str::random(8));
-        $directory = IncusSandboxManager::workspacePath();
 
         try {
             $this->sandboxes->createContainer($container, $repository, $repository->isPublicOnGitHub(), ['repository' => $repository->slug]);
             $this->sandboxes->run($container, 'cat > /tmp/yak-step.sh', timeout: 30, input: $script);
 
-            $limit = self::TIME_LIMIT_SECONDS;
-            // A script that ignores TERM gets KILL 5 seconds later and exits 137; past the limit that is still the time limit.
-            $process = $this->sandboxes->run(
-                $container,
-                'cd ' . escapeshellarg($directory) . " && timeout -k 5 {$limit} bash /tmp/yak-step.sh < /dev/null > /tmp/yak-step.out 2>&1; code=\$?; [ \$code -eq 137 ] && [ \$SECONDS -ge {$limit} ] && code=" . self::TIMED_OUT . '; tail -c ' . (self::OUTPUT_LIMIT_BYTES + 1) . ' /tmp/yak-step.out; exit $code',
-                timeout: $limit + 30,
-            );
-        } catch (ProcessTimedOutException) {
-            return new ScriptResult(self::TIMED_OUT, '', hasTimedOut: true);
+            // A sandbox that took too long to make is a broken step, not a script over its limit, so only this call is caught.
+            try {
+                $process = $this->sandboxes->run($container, self::command(IncusSandboxManager::workspacePath(), '/tmp/yak-step'), timeout: self::TIME_LIMIT_SECONDS + self::KILL_AFTER_SECONDS + 25);
+            } catch (ProcessTimedOutException) {
+                return new ScriptResult(self::TIMED_OUT, '', hasTimedOut: true);
+            }
         } finally {
             $this->sandboxes->destroy($container);
         }
@@ -114,6 +131,6 @@ class ScriptStep implements CodeStep
             $output = "[The output was cut to its last 16 KB.]\n" . substr($output, -self::OUTPUT_LIMIT_BYTES);
         }
 
-        return new ScriptResult($process->exitCode() ?? 1, mb_scrub($output, 'UTF-8'), hasTimedOut: $process->exitCode() === self::TIMED_OUT);
+        return new ScriptResult($process->exitCode() ?? 1, mb_scrub($output, 'UTF-8'), hasTimedOut: str_contains($process->errorOutput(), self::TIMED_OUT_MARKER));
     }
 }

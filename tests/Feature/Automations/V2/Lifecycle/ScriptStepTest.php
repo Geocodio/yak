@@ -24,21 +24,23 @@ use App\Services\IncusSandboxManager;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimedOut;
 use Symfony\Component\Process\Process as SymfonyProcess;
 
 /**
  * Fakes the sandbox: the copy of the template starts, and the script ends with the given exit code and output.
  */
-function fakeScriptStepSandbox(int $exitCode, string $output = ''): void
+function fakeScriptStepSandbox(int $exitCode, string $output = '', string $errorOutput = ''): void
 {
-    Process::fake(function (PendingProcess $process) use ($exitCode, $output) {
+    Process::fake(function (PendingProcess $process) use ($exitCode, $output, $errorOutput) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
 
         return match (true) {
-            str_contains($command, 'yak-step.out') => Process::result($output, '', $exitCode),
+            str_contains($command, 'yak-step.out') => Process::result($output, $errorOutput, $exitCode),
             str_starts_with($command, 'incus info ') => Process::result('', '', 1),
             str_starts_with($command, 'incus snapshot list ') => Process::result('ready,'),
             str_contains($command, 'systemctl is-system-running') => Process::result('running'),
@@ -153,8 +155,8 @@ it('leaves a run alone that settled while its script ran, and starts no thread f
         ->and($run->thread_id)->toBeNull();
 });
 
-it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
-    fakeScriptStepSandbox($exitCode, "gh: command failed\n");
+it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $errorOutput, string $headline): void {
+    fakeScriptStepSandbox($exitCode, "gh: command failed\n", $errorOutput);
     $run = ($this->run)();
 
     app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
@@ -165,9 +167,42 @@ it('fails the run with a short reason when the script exits otherwise or runs to
         ->and($run->thread_id)->toBeNull()
         ->and($run->script_exit_code)->toBe($exitCode);
 })->with([
-    'an error' => [2, 'The script exited with code 2: gh: command failed'],
-    'the time limit' => [124, 'The script ran longer than 120 seconds.'],
+    'an error' => [2, '', 'The script exited with code 2: gh: command failed'],
+    'its own 124, before the limit' => [124, '', 'The script exited with code 124: gh: command failed'],
+    'the time limit' => [124, ScriptStep::TIMED_OUT_MARKER . "\n", 'The script ran longer than 120 seconds.'],
+    'the time limit, killed after ignoring TERM' => [137, ScriptStep::TIMED_OUT_MARKER . "\n", 'The script ran longer than 120 seconds.'],
 ]);
+
+it('marks the time limit only when timeout stopped the script, in real bash', function (string $body, int $exitCode, bool $hasTimedOut): void {
+    $directory = sys_get_temp_dir() . '/yak-step-' . Str::random(8);
+    mkdir($directory);
+    file_put_contents("{$directory}/step.sh", $body);
+
+    $result = Process::run(['bash', '-c', ScriptStep::command($directory, "{$directory}/step", limit: 1, killAfter: 1)]);
+
+    expect($result->exitCode())->toBe($exitCode)
+        ->and(str_contains($result->errorOutput(), ScriptStep::TIMED_OUT_MARKER))->toBe($hasTimedOut)
+        ->and($result->output())->toStartWith('started');
+    File::deleteDirectory($directory);
+})->with([
+    'stopped by TERM' => ["echo started\nsleep 10\n", 124, true],
+    'ignores TERM and is killed' => ["trap '' TERM\necho started\nsleep 10\n", 137, true],
+    'exits 124 by itself' => ["echo started\nexit 124\n", 124, false],
+    'exits 137 by itself' => ["echo started\nexit 137\n", 137, false],
+]);
+
+it('fails as a broken step, not the time limit, when making the sandbox times out', function (): void {
+    $sandboxes = Mockery::mock(IncusSandboxManager::class);
+    $sandboxes->shouldReceive('createContainer')->andThrow(new ProcessTimedOutException(new SymfonyTimedOut(new SymfonyProcess(['true']), SymfonyTimedOut::TYPE_GENERAL), new FakeProcessResult));
+    $sandboxes->shouldReceive('destroy')->once();
+    app()->instance(IncusSandboxManager::class, $sandboxes);
+
+    $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+
+    expect($result->hasFailed)->toBeTrue()
+        ->and($result->say)->toBe('The step "script" failed, so nothing started.')
+        ->and($result->script)->toBeNull();
+});
 
 it('fails the run and still removes the sandbox when the sandbox call itself times out', function (): void {
     $sandboxes = Mockery::mock(IncusSandboxManager::class);
