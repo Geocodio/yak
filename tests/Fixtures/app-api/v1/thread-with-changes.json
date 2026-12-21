@@ -12,6 +12,7 @@
         "running": [],
         "runningCount": 0
     },
+    "allowances": [],
     "brief": null,
     "canDrive": true,
     "canOpenPullRequest": true,
@@ -114,6 +115,8 @@
     },
     "earlierWalkthroughs": [],
     "earlyWarning": null,
+    "endedAllowances": [],
+    "holds": [],
     "isLegacy": false,
     "latestSequence": 12,
     "legacyAnswers": [],
