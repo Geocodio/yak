@@ -389,8 +389,8 @@ export type ThreadPageData = {
     stackParent: { id: string; name: string; title: string } | null;
     /** The thread's held steps, oldest first. */
     holds: StepHold[];
-    /** Set when the settings check stopped the thread; `canReset` for the people who may answer its held steps. */
-    settingsStop: { canReset: boolean } | null;
+    /** Set when the settings check stopped the thread; `canReset` for the people who may answer its held steps. A thread in its parent's sandbox names the parent, where the reset is. */
+    settingsStop: { canReset: boolean; ownerTitle: string | null } | null;
     /** The allowances that count now, oldest first. */
     allowances: ThreadAllowance[];
     endedAllowances: EndedAllowance[];

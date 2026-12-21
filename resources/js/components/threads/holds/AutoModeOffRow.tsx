@@ -51,11 +51,19 @@ function useSettingsReset(threadId: string) {
     const action = useRouterAction();
     const send = () => action.run('reset', 'post', reset.url(threadId));
 
-    return { canReset: settingsStop?.canReset === true, run, action, send };
+    return { canReset: settingsStop?.canReset === true, ownerTitle: settingsStop?.ownerTitle ?? null, run, action, send };
 }
 
 function SettingsReset({ threadId }: { threadId: string }) {
-    const { canReset, run, action, send } = useSettingsReset(threadId);
+    const { canReset, ownerTitle, run, action, send } = useSettingsReset(threadId);
+
+    if (ownerTitle !== null) {
+        return (
+            <span className="shrink-0 text-faint" data-testid="settings-reset-owner">
+                Reset it from {ownerTitle}
+            </span>
+        );
+    }
 
     if (!canReset) {
         return null;

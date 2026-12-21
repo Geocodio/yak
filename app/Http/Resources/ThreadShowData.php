@@ -89,7 +89,7 @@ use App\Support\TaskPageUrl;
  *     milestones: list<ThreadMilestone>,
  *     researchReport: ThreadResearchReport|null,
  *     holds: list<StepHoldProp>,
- *     settingsStop: array{canReset: bool}|null,
+ *     settingsStop: array{canReset: bool, ownerTitle: string|null}|null,
  *     allowances: list<AllowanceProp>,
  *     endedAllowances: list<EndedAllowanceProp>,
  *     question: ?array{taskId: string, expiresAt: ?string, questions: list<array{id: string, header: string, question: string, options: list<array{label: string, description: string}>, multiSelect: bool}>},
@@ -130,8 +130,12 @@ final class ThreadShowData
             'stackParent' => self::stackParent($thread),
             'question' => ThreadQuestionData::for($thread),
             'holds' => $holds = StepHoldData::for($thread, $viewer),
-            // The settings check stopped the thread: the people who may answer its held steps may reset the settings.
-            'settingsStop' => SettingsBaseline::changedOnce($thread) ? ['canReset' => HoldAnswerers::canAnswer($thread, $viewer)] : null,
+            // The settings check stopped the thread: the people who may answer its held steps may reset the settings. A
+            // thread in its parent's sandbox is reset from that thread, which owns the sandbox.
+            'settingsStop' => SettingsBaseline::changedOnce($thread) ? [
+                'canReset' => ! $thread->sharesParentSandbox() && HoldAnswerers::canAnswer($thread, $viewer),
+                'ownerTitle' => $thread->sharesParentSandbox() ? (string) SettingsBaseline::owner($thread)->title : null,
+            ] : null,
             ...ThreadAllowanceData::for($thread, $viewer, $holds !== []),
             'milestones' => $milestones,
             'researchReport' => ThreadResearchReportData::for($thread, $milestones),

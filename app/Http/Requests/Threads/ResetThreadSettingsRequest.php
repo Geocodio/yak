@@ -18,7 +18,8 @@ class ResetThreadSettingsRequest extends FormRequest
         $thread = $this->route('thread');
         $user = $this->user();
 
-        return $thread instanceof Thread && $user instanceof User && HoldAnswerers::canAnswer($thread, $user);
+        // A thread in its parent's sandbox is reset from the parent, which owns the sandbox.
+        return $thread instanceof Thread && $user instanceof User && ! $thread->sharesParentSandbox() && HoldAnswerers::canAnswer($thread, $user);
     }
 
     /**

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\ThreadKind;
 use App\Http\Controllers\Threads\ThreadSettingsResetController;
 use App\Jobs\Threads\ResetThreadSettingsJob;
 use App\Models\ActionRun;
@@ -77,8 +78,8 @@ it('shows Reset settings only to people who may answer, and only while the threa
     $reader = User::factory()->create(['github_id' => 702]);
     RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $reader), 'read');
 
-    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => true]));
-    $this->actingAs($reader)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => false]));
+    $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => true, 'ownerTitle' => null]));
+    $this->actingAs($reader)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => false, 'ownerTitle' => null]));
 
     $this->thread->forceFill(['settings_changed_at' => null])->save();
     $this->actingAs($this->dana)->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page->where('settingsStop', null));
@@ -126,4 +127,59 @@ it('leaves the working tree alone and keeps the thread stopped when the branch c
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull()
         ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'auto_mode.off')->sole()->payload['setting'])->toBe('This branch changes .claude/settings.json');
+});
+
+function researchChildInSandbox(Thread $parent): Thread
+{
+    return Thread::factory()->child($parent)->create([
+        'kind' => ThreadKind::Research, 'repo' => $parent->repo, 'owner_user_id' => $parent->owner_user_id,
+        'sandbox_container' => $parent->sandbox_container, 'sandbox_state' => 'running', 'runner_state' => RunnerState::Idle,
+        'settings_changed_at' => now(), 'claude_config_dir' => '/home/yak/.claude-research',
+    ]);
+}
+
+it('refuses the reset on a thread in its parent sandbox and points to the parent instead', function () {
+    Queue::fake();
+    $this->thread->forceFill(['title' => 'Fix the cart'])->save();
+    $child = researchChildInSandbox($this->thread);
+
+    $this->actingAs($this->dana)->post(route('threads.settings.reset', $child))->assertForbidden();
+    $this->actingAs($this->dana)->get(route('threads.show', $child))->assertInertia(fn ($page) => $page->where('settingsStop', ['canReset' => false, 'ownerTitle' => 'Fix the cart']));
+
+    $run = runSettingsReset($child, $this->dana);
+
+    Queue::assertNothingPushed();
+    expect($run->status)->toBe('failed')
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
+        ->and($child->fresh()->settings_changed_at)->not->toBeNull();
+});
+
+it('resets the owner and every thread in its sandbox: fresh sessions, ended holds and killed runners first', function () {
+    settingsResetGitHub(null, null);
+    $child = researchChildInSandbox($this->thread);
+    $childHold = StepHold::factory()->create(['thread_id' => $child->id]);
+
+    $run = runSettingsReset($this->thread, $this->dana);
+
+    $restore = collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['command'];
+
+    expect($run->status)->toBe('done')
+        ->and($restore)->toContain('/home/yak/.claude-research/settings.json')
+        ->and($child->fresh()->fresh_session_pending)->toBeTrue()
+        ->and($child->fresh()->settings_changed_at)->toBeNull()
+        ->and($this->thread->fresh()->settings_changed_at)->toBeNull()
+        ->and($childHold->refresh()->answer)->not->toBeNull()
+        ->and(collect(app(BrokerStreams::class)->commands('threads:' . $child->id))->pluck('type'))->toContain('kill');
+});
+
+it('changes nothing when the person may no longer answer by the time the job runs', function () {
+    settingsResetGitHub(null, null);
+    $run = ActionRuns::start($this->thread, ThreadSettingsResetController::KIND, $this->dana);
+    RemoteRead::put(GitHubWriteAccess::readKey($this->repository, $this->dana), 'read');
+
+    (new ResetThreadSettingsJob($run->id, $this->thread->id, $this->dana->id))->handle();
+
+    expect($run->refresh()->status)->toBe('failed')
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
+        ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
 });

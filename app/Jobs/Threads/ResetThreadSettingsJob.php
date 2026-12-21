@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\ThreadCommands;
@@ -36,11 +37,20 @@ class ResetThreadSettingsJob extends ThreadActionJob
     protected function perform(ActionRun $run): void
     {
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
-        $owner = SettingsBaseline::owner($thread);
+        $user = User::query()->find($this->userId);
+
+        // The reset changes the sandbox and every thread in it, so it runs only from the owner, for a person who may
+        // still answer its held steps.
+        if ($thread->sharesParentSandbox() || SettingsBaseline::owner($thread)->id !== $thread->id || $user === null || ! HoldAnswerers::canAnswer($thread, $user)) {
+            throw new ThreadActionRefused('settings_reset_refused', 'You cannot reset the settings of this thread.', [], 403);
+        }
+
         $baseline = app(SettingsBaseline::class);
+        $sharing = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->get()->filter(fn (Thread $child): bool => $child->sharesParentSandbox())->values();
+        $threads = collect([$thread])->concat($sharing);
 
         $run->heartbeat('Reading the settings from GitHub');
-        $file = $baseline->defaultBranchFile($owner);
+        $file = $baseline->defaultBranchFile($thread);
 
         if ($baseline->branchChangesFile($thread, $file['content'])) {
             $line = ['cause' => 'this branch changes .claude/settings.json', 'setting' => 'This branch changes .claude/settings.json', 'blocked' => true];
@@ -49,34 +59,36 @@ class ResetThreadSettingsJob extends ThreadActionJob
             throw new ThreadActionRefused('settings_branch_changes_file', 'This branch changes .claude/settings.json. Merge or drop that change first.', [], 422);
         }
 
-        if ($owner->sandbox_container !== null) {
+        if ($thread->sandbox_container !== null) {
             $run->heartbeat('Putting the settings files back');
-            $this->restoreFiles($thread, $owner, $file['content']);
+            $this->restoreFiles($thread, array_values($threads->map(fn (Thread $member): string => $member->claude_config_dir)->all()), $file['content']);
         }
 
-        $baseline->store($owner, $file);
+        $baseline->store($thread, $file);
 
-        foreach (array_unique([$thread->id, $owner->id]) as $id) {
-            Thread::query()->withoutGlobalScopes()->whereKey($id)->update(['settings_changed_at' => null]);
+        // A fresh session for every thread in the sandbox: nothing from a session that saw the changed file carries over.
+        foreach ($threads as $member) {
+            $member->refresh()->forceFill(['fresh_session_pending' => true])->save();
+            app(StepHolds::class)->endFor($member, endsUnsent: true);
+
+            if ($member->runner_state !== RunnerState::None) {
+                rescue(fn () => app(ThreadCommands::class)->kill($member));
+            }
         }
 
-        // A fresh session: nothing from the session that saw the changed file carries over.
-        $thread->refresh()->forceFill(['fresh_session_pending' => true])->save();
-        app(StepHolds::class)->endFor($thread, endsUnsent: true);
-
-        if ($thread->runner_state !== RunnerState::None) {
-            rescue(fn () => app(ThreadCommands::class)->kill($thread));
-        }
+        Thread::query()->withoutGlobalScopes()->whereIn('id', $threads->pluck('id'))->update(['settings_changed_at' => null]);
 
         $head = ThreadTasks::head($thread);
-        $name = User::query()->find($this->userId)->name ?? 'someone';
 
         if ($head !== null) {
-            TaskLogger::info($head, "Settings reset by {$name}");
+            TaskLogger::info($head, "Settings reset by {$user->name}");
         }
     }
 
-    private function restoreFiles(Thread $thread, Thread $owner, ?string $content): void
+    /**
+     * @param  list<string>  $configDirectories
+     */
+    private function restoreFiles(Thread $owner, array $configDirectories, ?string $content): void
     {
         $wake = app(ThreadSandbox::class)->ensureAwake($owner);
 
@@ -85,7 +97,7 @@ class ResetThreadSettingsJob extends ThreadActionJob
         }
 
         $directory = ThreadCommands::WORKING_DIRECTORY . '/.claude';
-        $configFiles = array_values(array_unique([rtrim($thread->claude_config_dir, '/') . '/settings.json', rtrim($owner->claude_config_dir, '/') . '/settings.json']));
+        $configFiles = array_values(array_unique(array_map(fn (string $directory): string => rtrim($directory, '/') . '/settings.json', $configDirectories)));
         // Yak writes no user settings file, so any copy goes; the local file is never committed, so it goes too.
         $script = 'set -e; mkdir -p "$1"; if [ "$2" = write ]; then cat > "$1/settings.json"; else rm -f "$1/settings.json"; fi; rm -f "$1/settings.local.json"; shift 2; for f in "$@"; do rm -f "$f"; done';
         $result = app(SandboxManager::class)->exec($owner, ['sh', '-c', $script, 'sh', $directory, $content === null ? 'remove' : 'write', ...$configFiles], $content, timeout: 30);

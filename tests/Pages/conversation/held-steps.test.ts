@@ -332,7 +332,7 @@ test('a step whose answerers are still being read says so and offers no answers'
 
 test('a person who may answer resets the settings from the latest stopped line; others see the line alone', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => {
-        props.settingsStop = { canReset: true };
+        props.settingsStop = { canReset: true, ownerTitle: null };
     });
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
 
@@ -350,12 +350,24 @@ test('a person who may answer resets the settings from the latest stopped line; 
 
 test('a reader sees the stopped line without Reset settings', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => {
-        props.settingsStop = { canReset: false };
+        props.settingsStop = { canReset: false, ownerTitle: null };
     });
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
 
     yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true });
 
     await expect(page.getByTestId('auto-mode-blocked')).toBeVisible();
+    await expect(page.getByTestId('settings-reset')).toHaveCount(0);
+});
+
+test('a thread in its parent sandbox names the parent where the settings are reset', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step', (props) => {
+        props.settingsStop = { canReset: false, ownerTitle: 'Fix the cart' };
+    });
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true });
+
+    await expect(page.getByTestId('settings-reset-owner')).toHaveText('Reset it from Fix the cart');
     await expect(page.getByTestId('settings-reset')).toHaveCount(0);
 });
