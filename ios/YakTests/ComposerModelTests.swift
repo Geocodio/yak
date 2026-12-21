@@ -498,7 +498,7 @@ private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         let first = makeModel(backend: backend, clock: clock)
         await first.load()
         first.text = "Use the draft names"
-        await clock.advance(by: .milliseconds(500))
+        await clock.advance(by: .milliseconds(500), sleeperCount: 2)
         let other = makeModel("a1b2c3d4", backend: backend, clock: clock)
         await other.load()
         #expect(other.text == "")
@@ -1036,7 +1036,7 @@ private func settle() async { try? await Task.sleep(for: .milliseconds(150)) }
         let clock = StepClock()
         let composer = makeModel(backend: backend, clock: clock)
         composer.text = "Sent soon"
-        await clock.advance(by: .milliseconds(500))
+        await clock.advance(by: .milliseconds(500), sleeperCount: 2)
         try? await Task.sleep(for: .milliseconds(30))
         await composer.send(delivery: .steer)
         try? await Task.sleep(for: .milliseconds(400))
