@@ -24,9 +24,21 @@ it('lets only a writer answer an open step and says who was told about a turn no
 
     [$answered, $open] = StepHoldData::for($thread, $dana);
 
-    expect($answered)->toMatchArray(['command' => 'Rounds once, after tax.', 'answer' => 'allow_once', 'canAnswer' => false, 'notified' => null])
+    expect($answered)->toMatchArray(['command' => "mcp__github__add_comment\n{\n    \"owner\": \"acme\",\n    \"body\": \"Rounds once, after tax.\"\n}", 'answer' => 'allow_once', 'canAnswer' => false, 'notified' => null])
         ->and($answered['answeredBy']['name'])->toBe('Dana Park')
         ->and($open)->toMatchArray(['command' => 'npm publish', 'canAnswer' => true, 'notified' => ['originLabel' => 'a Sentry alert', 'ownerName' => 'Dana']])
         ->and(array_column($open['answerers'], 'firstName'))->toBe(['Dana'])
         ->and(StepHoldData::for($thread, $sam)[1]['canAnswer'])->toBeFalse();
+});
+
+it('sends a long shell command whole, and the only field of another tool as it is', function () {
+    $thread = Thread::factory()->create();
+    $command = 'echo ' . str_repeat('a', 5000) . ' tail-end';
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_input' => ['command' => $command, 'description' => 'Print']]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'tool_name' => 'WebFetch', 'tool_input' => ['url' => 'https://203.0.113.7/rates']]);
+
+    [$shell, $fetch] = StepHoldData::for($thread, User::factory()->create());
+
+    expect($shell['command'])->toBe($command)
+        ->and($fetch['command'])->toBe("WebFetch\nhttps://203.0.113.7/rates");
 });

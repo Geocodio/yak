@@ -9,20 +9,16 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\TurnOrigin;
-use Illuminate\Support\Str;
 
 /**
  * The held steps of a thread, oldest first, as the conversation shows them. Mirrored by `StepHold` in
  * resources/js/types/threads.ts.
  *
  * @phpstan-type HoldPerson array{id: ?int, name: string, firstName: string, initials: string, avatarUrl: ?string, colour: ?int}
- * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: ?string, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
+ * @phpstan-type StepHoldProp array{id: string, toolUseId: string, kind: value-of<StepHoldKind>, title: string, command: string, reason: ?string, resultSaid: ?string, source: ?string, similarScope: ?string, answer: value-of<StepHoldAnswer>|null, answeredBy: HoldPerson|null, answeredAt: ?string, createdAt: ?string, canAnswer: bool, answerers: list<HoldPerson>, notified: array{originLabel: string, ownerName: ?string}|null}
  */
 final class StepHoldData
 {
-    /** Input keys that read as the step itself when a tool has no command, in order of preference. */
-    private const array READABLE_KEYS = ['command', 'url', 'file_path', 'path', 'pattern', 'query', 'title', 'body'];
-
     /**
      * @return list<StepHoldProp>
      */
@@ -68,18 +64,20 @@ final class StepHoldData
     }
 
     /**
-     * The step as one line: a shell command as it is, otherwise the first readable value of the input.
+     * Exactly what a person approves, as stored: a shell command in full; for any other tool its name and every input
+     * field, the field itself when it is the only one.
      */
-    private static function command(StepHold $hold): ?string
+    private static function command(StepHold $hold): string
     {
-        foreach (self::READABLE_KEYS as $key) {
-            $value = $hold->tool_input[$key] ?? null;
+        $input = $hold->tool_input;
+        $command = $input['command'] ?? null;
 
-            if (is_string($value) && trim($value) !== '') {
-                return Str::limit(trim($value), 2000);
-            }
+        if ($hold->tool_name === 'Bash' && is_string($command)) {
+            return $command;
         }
 
-        return null;
+        $only = count($input) === 1 ? reset($input) : null;
+
+        return $hold->tool_name . "\n" . (is_string($only) ? $only : (string) json_encode($input, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
     }
 }

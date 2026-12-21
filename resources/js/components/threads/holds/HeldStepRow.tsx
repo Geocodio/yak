@@ -25,7 +25,7 @@ export function HeldStepRow({ hold, answer, answeredAt }: { hold: StepHold; answ
                 <ChevronDown size={14} className="shrink-0 text-faint transition-[rotate] duration-(--duration-quick) ease-(--ease-out-quart) group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
             </summary>
             <div className="row-enter px-3 pb-2.5 pl-9">
-                {hold.command !== null && <HeldCommand command={hold.command} className="bg-panel" />}
+                <HeldCommand command={hold.command} className="bg-panel" />
                 {hold.reason !== null && (
                     <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-muted">
                         <Info size={13} className="mt-0.5 shrink-0" aria-hidden />

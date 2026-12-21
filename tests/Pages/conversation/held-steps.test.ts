@@ -151,3 +151,99 @@ test('a step held while the page is open is announced', async ({ yak, page }) =>
     await expect(page.getByRole('status').filter({ hasText: 'Step held: Push branch yak/fix-ci' })).toHaveCount(1);
     await expect(card(page)).toBeVisible();
 });
+
+test('a step someone answered first reloads to their answer and puts the focus on the row', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    yak.answer('POST', answerUrl, () => {
+        Object.assign(yak.props.holds[0], { answer: 'dont_allow', answeredAt: '2026-03-02T09:31:00+00:00', canAnswer: false });
+
+        return { status: 409, json: { message: 'This step was already answered.' } };
+    });
+
+    await page.getByTestId('held-step-allow-once').click();
+
+    await expect(page.getByTestId('held-step-row')).toContainText('Push branch yak/fix-ci · Not allowed');
+    await expect(page.getByTestId('held-step-row').locator('summary')).toBeFocused();
+});
+
+test('a step that is still open after the reload gives its answers back and the focus to its title', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    yak.answer('POST', answerUrl, { status: 409, json: { message: 'This step was already answered.' } });
+
+    await page.getByTestId('held-step-allow-once').click();
+
+    await expect(card(page).getByRole('heading')).toBeFocused();
+    await expect(page.getByTestId('held-step-allow-once')).toBeEnabled();
+});
+
+test('a person who lost write access sees who can answer, and no Retry', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    yak.answer('POST', answerUrl, () => {
+        yak.props.holds[0].canAnswer = false;
+
+        return { status: 403, json: { message: 'This action is unauthorized.' } };
+    });
+
+    await page.getByTestId('held-step-allow-once').click();
+
+    await expect(page.getByTestId('held-step-answers')).toHaveCount(0);
+    await expect(page.getByTestId('held-step-foot').locator('svg.lucide-lock')).toHaveCount(1);
+    await expect(page.getByTestId('held-step-retry')).toHaveCount(0);
+    await expect(page.getByTestId('held-step-error')).toHaveCount(0);
+});
+
+test('a scope the server refuses keeps the sentence open with the reason and no Retry', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    yak.answer('POST', answerUrl, { status: 422, json: { message: 'The scope field must not be greater than 200 characters.', errors: { scope: ['The scope field must not be greater than 200 characters.'] } } });
+
+    await page.getByTestId('held-step-allow-similar').click();
+    await page.getByTestId('hold-scope-input').press('Enter');
+
+    await expect(page.getByTestId('held-step-error')).toHaveText('The scope field must not be greater than 200 characters.');
+    await expect(page.getByTestId('held-step-retry')).toHaveCount(0);
+    await expect(page.getByTestId('hold-scope-input')).toBeEnabled();
+    await expect(page.getByTestId('hold-scope-send')).toBeEnabled();
+});
+
+test('a long step is cut, and Show all opens the whole of it', async ({ yak, page }) => {
+    const command = `curl -s https://203.0.113.7/v1 -d '${'x'.repeat(5000)}' # tail-end`;
+    await yak.open('thread/conversation/held-step', (props) => {
+        props.holds[0].command = command;
+    });
+
+    const text = card(page).getByTestId('held-step-command-text');
+    await expect(text).toHaveCSS('white-space', 'pre');
+    await card(page).getByTestId('held-step-command-toggle').click();
+
+    await expect(card(page).getByTestId('held-step-command-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(text).toHaveCSS('white-space', 'pre-wrap');
+    expect(await text.textContent()).toBe(command);
+    await text.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+    await expect(text.getByText('# tail-end', { exact: false })).toBeInViewport();
+});
+
+test('the answer shows Not read yet until Yak takes it in', async ({ yak, page }) => {
+    let uuid = '';
+    await yak.open('thread/conversation/held-answered', (props) => {
+        const message = props.messages.find((candidate) => candidate.intent === 'held_step');
+
+        if (message === undefined || message.uuid === null) {
+            throw new Error('The saved page has no answer of a held step.');
+        }
+
+        Object.assign(message, { state: 'pending', readAfterSequence: null });
+        uuid = message.uuid;
+        // A later message takes the waiting row, so the answer wears its own marker.
+        props.messages.push({ ...message, id: 'later', uuid: '00000000-0000-4000-8000-0000000000aa', intent: null, text: 'Also run the cart tests', bodyHtml: '<p>Also run the cart tests</p>', sentAt: '2026-03-02T09:31:00+00:00' });
+    });
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+
+    const message = page.getByTestId('thread-message-pending').filter({ hasText: 'Go on' });
+    await expect(message.getByTestId('thread-message-hold-marker')).toHaveText('From held step');
+    await expect(message.getByTestId('thread-message-not-read')).toHaveText('Not read yet');
+
+    yak.append('entry', { role: 'user', uuid, text: 'Go on', kind: 'steer' });
+    yak.append('entry', { role: 'assistant', messageId: 'm9', blocks: [{ type: 'text', text: 'Pushing now.', html: '<p>Pushing now.</p>' }] });
+
+    await expect(page.getByTestId('thread-message-not-read')).toHaveCount(0);
+});

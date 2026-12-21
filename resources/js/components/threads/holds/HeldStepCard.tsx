@@ -13,7 +13,10 @@ import { scopeLabel, type HoldReplyAnswer } from './holdReply';
 import { ScopeEditor } from './ScopeEditor';
 
 type Body = { answer: HoldReplyAnswer; scope?: string };
-type Sent = 'sent' | 'taken' | 'failed';
+/** How the server took an answer: `taken` is a step someone answered first, `forbidden` a person without write access now. */
+type Sent = { kind: 'sent' | 'taken' | 'forbidden' | 'failed' } | { kind: 'invalid'; message: string };
+/** Why the card is still open: a send that failed, which Retry repeats, or an answer the server refused, with its reason. */
+type Problem = { kind: 'failed' } | { kind: 'invalid'; message: string };
 
 const EASE_OUT_QUART = 'cubic-bezier(0.165, 0.84, 0.44, 1)';
 
@@ -60,9 +63,15 @@ async function postAnswer(threadId: string, holdId: string, body: Body): Promise
             body: JSON.stringify(body),
         });
 
-        return response.ok ? 'sent' : response.status === 409 ? 'taken' : 'failed';
+        if (response.status === 422) {
+            const data = (await response.json().catch(() => ({}))) as { message?: string; errors?: Record<string, string[]> };
+
+            return { kind: 'invalid', message: Object.values(data.errors ?? {})[0]?.[0] ?? data.message ?? "Couldn't send" };
+        }
+
+        return { kind: response.ok ? 'sent' : response.status === 409 ? 'taken' : response.status === 403 ? 'forbidden' : 'failed' };
     } catch {
-        return 'failed';
+        return { kind: 'failed' };
     }
 }
 
@@ -99,7 +108,7 @@ function Footer({ hold, isReadOnly }: { hold: StepHold; isReadOnly: boolean }) {
         content = (
             <>
                 {isReadOnly && <Lock size={14} className="shrink-0" aria-hidden />}
-                <span className="inline-flex shrink-0 gap-0.5">
+                <span className="inline-flex shrink-0 gap-1.5">
                     {people.map((person) => (
                         <PersonAvatar key={person.id ?? person.name} name={person.name} avatarUrl={person.avatarUrl} size={16} colour={person.colour} initials={person.initials} />
                     ))}
@@ -119,9 +128,10 @@ function Footer({ hold, isReadOnly }: { hold: StepHold; isReadOnly: boolean }) {
 }
 
 /** An open held step: what Claude wanted to do, why it waits, and the answers of a person who may give them. */
-export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, pending, isEditing, error, onAnswer, onEdit, onCancelEdit, onRetry }: { hold: StepHold; otherHolds?: StepHold[]; isAnnounced?: boolean; pending: HoldReplyAnswer | null; isEditing: boolean; error: boolean; onAnswer: (body: Body) => void; onEdit: () => void; onCancelEdit: () => void; onRetry: () => void }) {
+export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isForbidden = false, pending, isEditing, problem, onAnswer, onEdit, onCancelEdit, onRetry }: { hold: StepHold; otherHolds?: StepHold[]; isAnnounced?: boolean; isForbidden?: boolean; pending: HoldReplyAnswer | null; isEditing: boolean; problem: Problem | null; onAnswer: (body: Body) => void; onEdit: () => void; onCancelEdit: () => void; onRetry: () => void }) {
     const isSafety = hold.kind !== 'held';
-    const isAnswerable = hold.canAnswer && hold.kind !== 'blocked';
+    const canAnswer = hold.canAnswer && !isForbidden;
+    const isAnswerable = canAnswer && hold.kind !== 'blocked';
     const similarButton = useRef<HTMLButtonElement>(null);
     const retryButton = useRef<HTMLButtonElement>(null);
     const slot = useHeightSwap<HTMLDivElement>(isEditing, 200);
@@ -137,10 +147,10 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, pendi
     }, [isEditing]);
 
     useLayoutEffect(() => {
-        if (error) {
+        if (problem?.kind === 'failed') {
             retryButton.current?.focus();
         }
-    }, [error]);
+    }, [problem]);
 
     const button = (answer: HoldReplyAnswer, variant: 'primary' | 'secondary' | 'tertiary', label: string) => (
         <Button key={answer} ref={answer === 'allow_similar' ? similarButton : undefined} variant={variant} pending={pending === answer} disabled={pending !== null} onClick={() => (answer === 'allow_similar' ? onEdit() : onAnswer({ answer }))} data-testid={`held-step-${answer.replaceAll('_', '-')}`}>
@@ -157,13 +167,13 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, pendi
             )}
             <header className="flex items-center gap-2 px-3.5 pt-3 @max-[34rem]:items-start">
                 {isSafety ? <ShieldX size={14} className="shrink-0 text-fail @max-[34rem]:mt-[3px]" aria-hidden /> : <ShieldAlert size={14} className="shrink-0 text-accent-text @max-[34rem]:mt-[3px]" aria-hidden />}
-                <h4 id={titleId} title={hold.title} className="m-0 min-w-0 flex-1 truncate text-[13px] font-semibold text-body @max-[34rem]:line-clamp-2 @max-[34rem]:whitespace-normal">
+                <h4 id={titleId} title={hold.title} tabIndex={-1} className="m-0 outline-none min-w-0 flex-1 truncate text-[13px] font-semibold text-body @max-[34rem]:line-clamp-2 @max-[34rem]:whitespace-normal">
                     {hold.title}
                 </h4>
                 <Pill kind={hold.kind} />
             </header>
             <div className="px-3.5 pt-2.5 pb-3.5">
-                {hold.command !== null && <HeldCommand command={hold.command} />}
+                <HeldCommand command={hold.command} />
                 {hold.reason !== null && (
                     <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] leading-[18px] text-muted" data-testid="held-step-reason">
                         <Info size={13} className="mt-0.5 shrink-0" aria-hidden />
@@ -205,13 +215,15 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, pendi
                         )}
                     </div>
                 )}
-                {error && (
+                {problem !== null && (
                     <p role="alert" className="row-enter mt-2.5 flex items-center gap-1.5 text-[12.5px] text-fail" data-testid="held-step-error">
                         <CircleAlert size={14} className="shrink-0" aria-hidden />
-                        Couldn't send
-                        <Button ref={retryButton} variant="link" className="ml-1" onClick={onRetry} data-testid="held-step-retry">
-                            Retry
-                        </Button>
+                        {problem.kind === 'invalid' ? problem.message : "Couldn't send"}
+                        {problem.kind === 'failed' && (
+                            <Button ref={retryButton} variant="link" className="ml-1" onClick={onRetry} data-testid="held-step-retry">
+                                Retry
+                            </Button>
+                        )}
                     </p>
                 )}
             </div>
@@ -227,56 +239,79 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, pendi
                     ))}
                 </ul>
             )}
-            <Footer hold={hold} isReadOnly={!hold.canAnswer} />
+            <Footer hold={hold} isReadOnly={!canAnswer} />
         </article>
     );
 }
 
 /**
  * A held step in the conversation: the card while it is open, then the folded row. An answer folds the card as soon as
- * the server took it; a refused answer keeps the card with Retry, which sends the same answer again.
+ * the server took it. A send that failed keeps the card with Retry, which sends the same answer again; an answer the
+ * server refused says why; a step someone else answered first, or that the person may no longer answer, reloads.
  */
 export function HeldStep({ hold, otherHolds, threadId, isAnnounced }: { hold: StepHold; otherHolds?: StepHold[]; threadId: string; isAnnounced: boolean }) {
     const [pending, setPending] = useState<HoldReplyAnswer | null>(null);
     const [isEditing, setIsEditing] = useState(false);
-    const [failed, setFailed] = useState<Body | null>(null);
+    const [problem, setProblem] = useState<Problem | null>(null);
+    const [lastBody, setLastBody] = useState<Body | null>(null);
+    const [isForbidden, setIsForbidden] = useState(false);
     const [sent, setSent] = useState<{ answer: StepHoldAnswer; at: string } | null>(null);
+    const [focusTick, setFocusTick] = useState(0);
     const answer = hold.answer ?? sent?.answer ?? null;
     const box = useHeightSwap<HTMLDivElement>(answer === null, 240);
 
-    // The person's own answer moves the focus from the button that went away to the row that replaced the card.
+    // After an answer, or the reload of a step someone answered first, the focus moves from the button that went away
+    // to the row that replaced the card, or to the card's title while it is still open.
     useLayoutEffect(() => {
-        if (sent !== null) {
-            box.current?.querySelector('summary')?.focus({ preventScroll: true });
+        if (focusTick > 0) {
+            (box.current?.querySelector<HTMLElement>('summary') ?? box.current?.querySelector<HTMLElement>('h4'))?.focus({ preventScroll: true });
         }
-    }, [sent, box]);
+    }, [focusTick, box]);
 
     const send = async (body: Body) => {
         setPending(body.answer);
-        setFailed(null);
+        setProblem(null);
+        setLastBody(body);
         const result = await postAnswer(threadId, hold.id, body);
 
-        if (result === 'sent') {
+        if (result.kind === 'sent') {
             setSent({ answer: body.answer, at: new Date().toISOString() });
+            setFocusTick((tick) => tick + 1);
 
             return;
         }
 
-        if (result === 'taken') {
+        if (result.kind === 'taken') {
             // Someone answered first: the reloaded step shows their answer.
-            router.reload({ only: ['holds', 'messages'] });
+            router.reload({
+                only: ['holds', 'messages'],
+                onFinish: () => {
+                    setPending(null);
+                    setIsEditing(false);
+                    setFocusTick((tick) => tick + 1);
+                },
+            });
 
             return;
         }
 
         setPending(null);
-        setFailed(body);
+
+        if (result.kind === 'forbidden') {
+            setIsEditing(false);
+            setIsForbidden(true);
+            router.reload({ only: ['holds'] });
+
+            return;
+        }
+
+        setProblem(result.kind === 'invalid' ? { kind: 'invalid', message: result.message } : { kind: 'failed' });
     };
 
     return (
         <div ref={box}>
             {answer === null ? (
-                <HeldStepCard hold={hold} otherHolds={otherHolds} isAnnounced={isAnnounced} pending={pending} isEditing={isEditing} error={failed !== null} onAnswer={send} onEdit={() => setIsEditing(true)} onCancelEdit={() => setIsEditing(false)} onRetry={() => failed !== null && send(failed)} />
+                <HeldStepCard hold={hold} otherHolds={otherHolds} isAnnounced={isAnnounced} isForbidden={isForbidden} pending={pending} isEditing={isEditing} problem={problem} onAnswer={send} onEdit={() => setIsEditing(true)} onCancelEdit={() => setIsEditing(false)} onRetry={() => lastBody !== null && send(lastBody)} />
             ) : (
                 <HeldStepRow hold={hold} answer={answer} answeredAt={hold.answeredAt ?? sent?.at ?? null} />
             )}
