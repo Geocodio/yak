@@ -3,6 +3,7 @@
 use App\DataTransferObjects\YakToolCall;
 use App\Models\StepHold;
 use App\Models\Thread;
+use App\Models\ThreadEvent;
 use App\Services\Threads\YakToolRouter;
 
 /**
@@ -26,15 +27,24 @@ it('fills the title, scope, result and source of an open hold', function () {
         ->and($hold->source)->toBe('README.md');
 });
 
-it('answers an error and changes nothing for an unknown or answered tool use', function () {
+it('falls back to the newest undescribed open hold for a missing or unknown id, and never to an answered one', function () {
     $hold = StepHold::factory()->create(['tool_use_id' => 'toolu_1']);
     $answered = StepHold::factory()->create(['thread_id' => $hold->thread_id, 'tool_use_id' => 'toolu_2', 'answer' => 'allow_once', 'answered_at' => now()]);
 
-    foreach (['toolu_9', 'toolu_2'] as $id) {
-        expect(describeHeldStep($hold->thread, ['tool_use_id' => $id, 'title' => 'X', 'similar_steps' => 'y'])->isError)->toBeTrue();
-    }
+    expect(describeHeldStep($hold->thread, ['tool_use_id' => 'toolu_2', 'title' => 'X', 'similar_steps' => 'y'])->isError)->toBeFalse()
+        ->and($hold->refresh()->similar_scope)->toBe('y')
+        ->and($answered->refresh()->title)->toBe('Publish the package');
 
-    expect($hold->refresh()->similar_scope)->toBeNull()->and($answered->refresh()->title)->toBe('Publish the package');
+    $newer = StepHold::factory()->create(['thread_id' => $hold->thread_id, 'tool_use_id' => 'toolu_3']);
+    expect(describeHeldStep($hold->thread, ['title' => 'Z', 'similar_steps' => 'z'])->isError)->toBeFalse()
+        ->and($newer->refresh()->similar_scope)->toBe('z')
+        ->and(ThreadEvent::query()->where('thread_id', $hold->thread_id)->where('type', 'hold')->count())->toBe(2);
+});
+
+it('answers an error when no hold is open', function () {
+    $answered = StepHold::factory()->create(['tool_use_id' => 'toolu_2', 'answer' => 'allow_once', 'answered_at' => now()]);
+
+    expect(describeHeldStep($answered->thread, ['title' => 'X', 'similar_steps' => 'y'])->isError)->toBeTrue();
 });
 
 it('trims fields to their limits and stores empty optional fields as null', function () {

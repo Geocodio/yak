@@ -12,8 +12,9 @@ import { HeldStepRow } from './HeldStepRow';
 import { scopeLabel, type HoldReplyAnswer } from './holdReply';
 import { ScopeEditor } from './ScopeEditor';
 
-type Body = { answer: HoldReplyAnswer; scope?: string };
-/** How the server took an answer: `taken` is a step someone answered first, `forbidden` a person without write access now. */
+/** `hold_ids` names the open steps the card shows: one answer covers them all, and only them. */
+type Body = { answer: HoldReplyAnswer; scope?: string; hold_ids: string[] };
+/** How the server took an answer: `taken` is a step someone answered first or a set of open steps that changed, `forbidden` a person who may not answer now. */
 type Sent = { kind: 'sent' | 'taken' | 'forbidden' | 'failed' } | { kind: 'invalid'; message: string };
 /** Why the card is still open: a send that failed, which Retry repeats, or an answer the server refused, with its reason. */
 type Problem = { kind: 'failed' } | { kind: 'invalid'; message: string };
@@ -128,8 +129,10 @@ function Footer({ hold, isReadOnly }: { hold: StepHold; isReadOnly: boolean }) {
 }
 
 /** An open held step: what Claude wanted to do, why it waits, and the answers of a person who may give them. */
-export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isForbidden = false, pending, isEditing, problem, onAnswer, onEdit, onCancelEdit, onRetry }: { hold: StepHold; otherHolds?: StepHold[]; isAnnounced?: boolean; isForbidden?: boolean; pending: HoldReplyAnswer | null; isEditing: boolean; problem: Problem | null; onAnswer: (body: Body) => void; onEdit: () => void; onCancelEdit: () => void; onRetry: () => void }) {
+export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isForbidden = false, pending, isEditing, problem, onAnswer, onEdit, onCancelEdit, onRetry }: { hold: StepHold; otherHolds?: StepHold[]; isAnnounced?: boolean; isForbidden?: boolean; pending: HoldReplyAnswer | null; isEditing: boolean; problem: Problem | null; onAnswer: (body: Omit<Body, 'hold_ids'>) => void; onEdit: () => void; onCancelEdit: () => void; onRetry: () => void }) {
     const isSafety = hold.kind !== 'held';
+    // The answer covers the other open steps too, so a safety check among them takes Allow similar away.
+    const allowsSimilar = hold.kind === 'held' && otherHolds.every((other) => other.kind === 'held');
     const canAnswer = hold.canAnswer && !isForbidden;
     const isAnswerable = canAnswer && hold.kind !== 'blocked';
     const similarButton = useRef<HTMLButtonElement>(null);
@@ -208,7 +211,7 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isFor
                             <ScopeEditor draft={hold.similarScope ?? ''} isPending={pending === 'allow_similar'} onSend={(scope) => onAnswer({ answer: 'allow_similar', scope })} onCancel={onCancelEdit} />
                         ) : (
                             <div className="mt-3.5 flex flex-wrap gap-2 @max-[34rem]:flex-col @max-[34rem]:*:h-11 @max-[34rem]:*:w-full" data-testid="held-step-answers">
-                                {hold.kind === 'held'
+                                {allowsSimilar
                                     ? [button('allow_once', 'primary', 'Allow once'), button('allow_similar', 'secondary', 'Allow similar steps in this thread'), button('dont_allow', 'tertiary', "Don't allow")]
                                     : [button('dont_allow', 'primary', "Don't allow"), button('allow_once', 'secondary', 'Allow once')]}
                             </div>
@@ -228,13 +231,16 @@ export function HeldStepCard({ hold, otherHolds = [], isAnnounced = false, isFor
                 )}
             </div>
             {otherHolds.length > 0 && (
-                <ul className="m-0 flex list-none flex-col gap-1 border-t border-hair px-3.5 py-2 text-[12.5px] leading-[18px] text-muted" data-testid="held-step-others">
+                <ul className="m-0 flex list-none flex-col gap-2.5 border-t border-hair px-3.5 py-2.5 text-[12.5px] leading-[18px] text-muted" data-testid="held-step-others">
                     {otherHolds.map((other) => (
-                        <li key={other.id} className="flex min-w-0 items-center gap-2">
-                            {other.kind === 'held' ? <ShieldAlert size={12} className="shrink-0 text-faint" aria-hidden /> : <ShieldX size={12} className="shrink-0 text-faint" aria-hidden />}
-                            <span className="min-w-0 truncate" title={other.title}>
-                                {other.title}
+                        <li key={other.id} className="flex min-w-0 flex-col gap-1.5" data-testid="held-step-other">
+                            <span className="flex min-w-0 items-center gap-2">
+                                {other.kind === 'held' ? <ShieldAlert size={12} className="shrink-0 text-faint" aria-hidden /> : <ShieldX size={12} className="shrink-0 text-faint" aria-hidden />}
+                                <span className="min-w-0 truncate" title={other.title}>
+                                    {other.title}
+                                </span>
                             </span>
+                            <HeldCommand command={other.command} />
                         </li>
                     ))}
                 </ul>
@@ -275,7 +281,8 @@ export function HeldStep({ hold, otherHolds, threadId, isAnnounced }: { hold: St
         }
     }, [focusTick, box]);
 
-    const send = async (body: Body) => {
+    const send = async (answered: Omit<Body, 'hold_ids'>) => {
+        const body: Body = { ...answered, hold_ids: [...(otherHolds ?? []).map((other) => other.id), hold.id] };
         setPending(body.answer);
         setProblem(null);
         setLastBody(body);

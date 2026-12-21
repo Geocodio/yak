@@ -15,7 +15,7 @@ use Illuminate\Support\Str;
  */
 class HoldsToolRouter implements YakToolRouter
 {
-    public function __construct(private readonly YakToolRouter $inner) {}
+    public function __construct(private readonly YakToolRouter $inner, private readonly StepHolds $holds) {}
 
     public function handle(Thread $thread, YakToolCall $call): YakToolResult
     {
@@ -31,14 +31,17 @@ class HoldsToolRouter implements YakToolRouter
         $title = self::text($input['title'] ?? null, 80);
         $scope = self::text($input['similar_steps'] ?? null, 200);
 
-        if (! is_string($toolUseId) || $title === null || $scope === null) {
-            return new YakToolResult(true, 'Give tool_use_id, a title and similar_steps, all as text.');
+        if ($title === null || $scope === null) {
+            return new YakToolResult(true, 'Give a title and similar_steps, both as text.');
         }
 
-        $hold = StepHold::query()->where('thread_id', $thread->id)->where('tool_use_id', $toolUseId)->whereNull('answer')->first();
+        $open = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer');
+        // Without a known id, the newest open step nobody has described yet is the one Claude means.
+        $hold = (is_string($toolUseId) && $toolUseId !== '' ? (clone $open)->where('tool_use_id', $toolUseId)->first() : null)
+            ?? $open->whereNull('similar_scope')->latest('id')->first();
 
         if ($hold === null) {
-            return new YakToolResult(true, 'No held step with that tool_use_id is waiting in this thread.');
+            return new YakToolResult(true, 'No held step is waiting in this thread.');
         }
 
         $hold->update([
@@ -47,6 +50,9 @@ class HoldsToolRouter implements YakToolRouter
             'result_said' => self::text($input['result_said'] ?? null, 300),
             'source' => self::text($input['source'] ?? null, 120),
         ]);
+
+        // The open pages show the new title and similar steps at once, not when the turn ends.
+        $this->holds->changed($thread);
 
         return new YakToolResult(false, 'ok');
     }

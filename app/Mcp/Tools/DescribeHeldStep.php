@@ -17,7 +17,7 @@ class DescribeHeldStep extends ThreadOnlyTool
     public function schema(JsonSchema $schema): array
     {
         return [
-            'tool_use_id' => $schema->string()->description('The id of the held tool use, from the held message.')->required(),
+            'tool_use_id' => $schema->string()->description('The held step id from the held message ("held step id …"). Without it, the newest held step not yet described is meant.'),
             'title' => $schema->string()->description('A short name for the step, at most 80 characters.')->required(),
             'similar_steps' => $schema->string()->description('The narrowest similar steps to allow, as a verb phrase, at most 200 characters.')->required(),
             'result_said' => $schema->string()->description('What the tool result said, at most 300 characters.'),

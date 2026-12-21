@@ -30,6 +30,8 @@ class AnswerStepHoldRequest extends FormRequest
     {
         return [
             'answer' => ['required', Rule::in([StepHoldAnswer::AllowOnce->value, StepHoldAnswer::AllowSimilar->value, StepHoldAnswer::DontAllow->value])],
+            'hold_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'hold_ids.*' => ['string', 'max:40'],
             'scope' => ['required_if:answer,allow_similar', 'nullable', 'string', 'max:200', 'not_regex:/[\r\n\x{2028}\x{2029}]/u'],
         ];
     }
@@ -58,6 +60,16 @@ class AnswerStepHoldRequest extends FormRequest
     public function answer(): StepHoldAnswer
     {
         return StepHoldAnswer::from((string) $this->validated('answer'));
+    }
+
+    /**
+     * The ids of the open steps the card showed, which the answer covers.
+     *
+     * @return list<string>
+     */
+    public function holdIds(): array
+    {
+        return array_values(array_map(strval(...), (array) $this->validated('hold_ids')));
     }
 
     public function scope(): ?string

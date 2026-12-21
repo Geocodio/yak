@@ -688,7 +688,7 @@
     "inputSchema": {
       "properties": {
         "tool_use_id": {
-          "description": "The id of the held tool use, from the held message.",
+          "description": "The held step id from the held message (\"held step id …\"). Without it, the newest held step not yet described is meant.",
           "type": "string"
         },
         "title": {
@@ -710,7 +710,6 @@
       },
       "type": "object",
       "required": [
-        "tool_use_id",
         "title",
         "similar_steps"
       ]
