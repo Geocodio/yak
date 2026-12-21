@@ -24,7 +24,8 @@ use Illuminate\Support\Collection;
  * @phpstan-type RunShape array{
  *     id: int, state: string, isAsking: bool, at: string, repository: string|null, headline: string|null, versionNumber: int|null,
  *     threadId: string|null, threads: list<StartedThread>, drafts: list<RunDraft>,
- *     memory: array{seenId: int|null, seenNumber: int|null, savedNumber: int|null, before: string, after: string, note: string|null}|null
+ *     memory: array{seenId: int|null, seenNumber: int|null, savedNumber: int|null, before: string, after: string, note: string|null}|null,
+ *     script: array{exitCode: int, output: string|null}|null
  * }
  * @phpstan-type MemoryEdit array{number: int, repository: string, by: string|null, at: string, before: string, beforeId: int|null, after: string}
  */
@@ -38,6 +39,9 @@ final class BoardRunsData
     /** Only the newest runs carry their memory text, so the page stays light. */
     public const MEMORY_DIFFS = 10;
 
+    /** Only the newest runs carry what their script printed, up to 16 KB each. */
+    public const SCRIPT_OUTPUTS = 10;
+
     /**
      * @return list<RunShape>
      */
@@ -50,6 +54,7 @@ final class BoardRunsData
         $changed = $runs->filter(fn (AutomationRun $run): bool => $run->memory_version_saved_id !== null && $run->memory_version_saved_id !== $run->memory_version_seen_id)->take(self::MEMORY_DIFFS);
         $versions = AutomationMemoryVersion::query()->whereIn('id', $changed->flatMap(fn (AutomationRun $run): array => array_filter([$run->memory_version_seen_id, $run->memory_version_saved_id]))->all())->get()->keyBy('id');
         $access = app(ThreadAccess::class);
+        $withOutput = $runs->whereNotNull('script_exit_code')->take(self::SCRIPT_OUTPUTS)->pluck('id')->all();
 
         return array_values($runs->map(fn (AutomationRun $run): array => [
             'id' => $run->id,
@@ -70,6 +75,10 @@ final class BoardRunsData
                 'after' => $versions->get($run->memory_version_saved_id)->content ?? '',
                 'note' => $run->memory_note,
             ] : ($run->memory_note === null ? null : ['seenId' => null, 'seenNumber' => null, 'savedNumber' => null, 'before' => '', 'after' => '', 'note' => $run->memory_note]),
+            'script' => $run->script_exit_code === null ? null : [
+                'exitCode' => $run->script_exit_code,
+                'output' => in_array($run->id, $withOutput, true) && self::mayRead($run, $viewer) ? (string) $run->script_output : null,
+            ],
         ])->all());
     }
 

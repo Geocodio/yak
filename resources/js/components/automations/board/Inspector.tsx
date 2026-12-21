@@ -7,7 +7,8 @@ import { index as automationsIndex } from '@/routes/automations';
 import type { AutomationSchedule } from '@/types/automations';
 import type { AutomationBoardProps, GuardrailValue, OutcomeMode, RepositoryMode, StartMode } from '@/types/automationBoard';
 import { SchedulePicker } from '../SchedulePicker';
-import { STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
+import { CodeEditor } from '@/components/editor/CodeEditor';
+import { SCRIPT_TEMPLATE, STEP_LABELS, connectionName, humanize, stepLabel, writeGroups, type InspectorKey } from './boardModel.ts';
 import { GUARDRAIL_ROWS, boxRequest, changesOf, clampLimit, guardrailValue, isRowCustomized, resetRows, withGuardrail, withRepositoryLimit, type CardDraft, type GuardrailRow } from './cardEdit.ts';
 import { EventPicker } from './EventPicker';
 import { Alert, Chip, NumberField } from './parts';
@@ -289,7 +290,9 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
         case 'reads':
         case 'gate': {
             const steps = draft.steps ?? automation.steps;
-            const left = Object.keys(STEP_LABELS).filter((step) => !steps.some((one) => one.step === step));
+            // A built-in starts its work from its own engine, which never runs a script of the card.
+            const left = Object.keys(STEP_LABELS).filter((step) => !steps.some((one) => one.step === step) && (step !== 'script' || automation.builtIn === null));
+            const withSetting = (index: number, name: string, next: unknown) => steps.map((one, at) => (at === index ? { ...one, settings: { ...one.settings, [name]: next } } : one));
 
             return (
                 <>
@@ -301,7 +304,15 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                                 <span className="text-[13px] font-semibold">{stepLabel(step.step)}</span>
                                 <Button variant="tertiary" onClick={() => change({ steps: steps.filter((_, at) => at !== index) })}>Remove</Button>
                             </div>
-                            {Object.entries(step.settings).map(([name, setting]) => (
+                            {step.step === 'script' && (
+                                <>
+                                    <div className="mt-2 h-56 overflow-hidden rounded-control border border-hair">
+                                        <CodeEditor value={String(step.settings.script ?? '')} onChange={(next) => change({ steps: withSetting(index, 'script', next) })} languageExtensions={[]} ariaLabel="Script" data-testid="step-script" />
+                                    </div>
+                                    <p className="mt-1.5 text-[12px] text-muted">Runs in a fresh copy of the repository's sandbox, for up to 2 minutes and without a GitHub token. An exit other than 0 or 78 fails the run. A change asks for consent again.</p>
+                                </>
+                            )}
+                            {Object.entries(step.settings).filter(([name]) => step.step !== 'script' || name !== 'script').map(([name, setting]) => (
                                 <label key={name} className="mt-2 flex items-center justify-between gap-3 text-[13px]">
                                     <span className="text-muted">{humanize(name)}</span>
                                     {typeof setting === 'number' ? (
@@ -315,7 +326,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                             ))}
                         </div>
                     ))}
-                    {left.length > 0 && <Select options={left.map((step) => ({ value: step, label: stepLabel(step) }))} value={null} placeholder="Add a check" onChange={(next) => next !== null && change({ steps: [...steps, { step: next, settings: {} }] })} aria-label="Add a check" />}
+                    {left.length > 0 && <Select options={left.map((step) => ({ value: step, label: stepLabel(step) }))} value={null} placeholder="Add a check" onChange={(next) => next !== null && change({ steps: [...steps, { step: next, settings: next === 'script' ? { script: SCRIPT_TEMPLATE } : {} }] })} aria-label="Add a check" />}
                     <p className="text-[12px] text-muted">Checks only read. When they find nothing to do, Claude does not start and the run costs nothing.</p>
                 </>
             );

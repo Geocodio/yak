@@ -65,8 +65,20 @@ class IncusSandboxManager implements SandboxShell
      */
     public function create(YakTask $task, Repository $repository, ?bool $isLimited = null): string
     {
-        $isLimited ??= $repository->isPublicOnGitHub();
         $containerName = $this->containerName($task);
+        $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id]);
+
+        return $containerName;
+    }
+
+    /**
+     * Clones the repository's snapshot into a running container of the given name, for work that has no task of its
+     * own (the script step of an automation). A limited container never holds the shared variables and files.
+     *
+     * @param  array<string, mixed>  $logContext
+     */
+    public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
+    {
 
         // Self-heal: reclaim any stale container left behind by a prior
         // attempt. Without this, a retry after a worker hard-kill hits
@@ -74,7 +86,7 @@ class IncusSandboxManager implements SandboxShell
         if ($this->containerExists($containerName)) {
             Log::channel('yak')->warning('Reclaiming stale sandbox before create', [
                 'container' => $containerName,
-                'task_id' => $task->id,
+                ...$logContext,
             ]);
             $this->destroy($containerName);
         }
@@ -84,7 +96,7 @@ class IncusSandboxManager implements SandboxShell
         Log::channel('yak')->info('Creating sandbox container', [
             'container' => $containerName,
             'source' => $source,
-            'task_id' => $task->id,
+            ...$logContext,
         ]);
 
         // Clone from snapshot (instant with ZFS CoW)
@@ -148,10 +160,8 @@ class IncusSandboxManager implements SandboxShell
 
         Log::channel('yak')->info('Sandbox container ready', [
             'container' => $containerName,
-            'task_id' => $task->id,
+            ...$logContext,
         ]);
-
-        return $containerName;
     }
 
     /**
@@ -637,7 +647,7 @@ SH;
     /**
      * Delete leftover task and deployment sandbox containers.
      *
-     * Covers four cases:
+     * Covers five cases:
      *  - STOPPED task-* containers (normal leftovers from completed jobs)
      *  - RUNNING task-* containers whose YakTask is in a terminal state
      *    (orphans from worker hard-kills on timeout — the `finally` block
@@ -647,6 +657,8 @@ SH;
      *    failed mid-way)
      *  - deploy-* containers whose branch_deployments row is Destroyed
      *    (the row finished its lifecycle but the container survived)
+     *  - script-* containers of an automation step made more than 15
+     *    minutes ago (the job that ran the script was killed)
      */
     public function cleanupStale(): int
     {
@@ -682,6 +694,14 @@ SH;
                     Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$name} --force");
                     $deleted++;
                 }
+
+                continue;
+            }
+
+            // A script sandbox lives for one run of a step; its name holds the second it was made in.
+            if (preg_match('/^script-(\d+)-/', $name, $matches) === 1 && (int) $matches[1] < now()->subMinutes(15)->getTimestamp()) {
+                Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$name} --force");
+                $deleted++;
 
                 continue;
             }

@@ -11,6 +11,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -117,6 +118,27 @@ it('two commands at the same time start one run', function () {
 
     expect($this->automation->runs()->count())->toBe(1)
         ->and($this->automation->refresh()->next_run_at->isFuture())->toBeTrue();
+});
+
+it('fails a run whose steps never finished, so it no longer blocks the next run, and leaves the others alone', function () {
+    $run = fn (array $attributes) => AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'acts_for_user_id' => $this->person->id, ...$attributes]);
+    $jobStarted = fn (AutomationRun $run, int $minutesAgo) => Cache::put("automation-run:{$run->id}:steps-started", now()->subMinutes($minutesAgo)->getTimestamp());
+    $lost = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subHours(3)]);
+    $jobStarted($lost, 76);
+    $stepping = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subHours(3)]);
+    $jobStarted($stepping, 70);
+    $inQueue = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subHours(3)]);
+    $neverTaken = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subHours(25)]);
+    $queued = $run(['state' => AutomationRunState::Waiting, 'thread_id' => Thread::factory()->create()->id, 'started_at' => now()->subHours(2)]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    expect($lost->refresh()->state)->toBe(AutomationRunState::Failed)
+        ->and($lost->headline)->toBe('The steps before the agent did not finish.')
+        ->and($stepping->refresh()->state)->toBe(AutomationRunState::Waiting)
+        ->and($inQueue->refresh()->state)->toBe(AutomationRunState::Waiting)
+        ->and($neverTaken->refresh()->state)->toBe(AutomationRunState::Failed)
+        ->and($queued->refresh()->state)->toBe(AutomationRunState::Waiting);
 });
 
 it('pauses the automation when the person who turned it on is gone', function () {

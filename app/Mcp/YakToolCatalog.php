@@ -77,8 +77,8 @@ class YakToolCatalog
         AnswerQuestion::class, ApprovePlan::class, InterruptThread::class, CloseThread::class, AnswerDecision::class, RequestAccess::class,
         RequestReview::class, FixCi::class, RequestPreview::class,
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
-        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class, CreateThread::class,
-        StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class,
+        SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
+        StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
     ];
 
     /**

@@ -4,7 +4,6 @@ namespace App\Channels\Sentry;
 
 use App\Enums\BuiltInAutomation;
 use App\Models\Repository;
-use App\Models\YakTask;
 use App\Services\Automations\BuiltInAutomations;
 use App\Services\Automations\Steps\SentryIssuesStep;
 use App\Services\ObservationRecorder;
@@ -18,7 +17,6 @@ use Illuminate\Support\Facades\Log;
 class SentryBacklogSweep
 {
     public function __construct(
-        private readonly Service $sentry,
         private readonly SentryIssueIntake $intake,
         private readonly BuiltInAutomations $builtIns,
         private readonly SentryIssuesStep $step,
@@ -47,7 +45,7 @@ class SentryBacklogSweep
                     $remaining--;
                 } elseif (in_array($outcome, ['over_daily_limit', 'turned_off', 'no_account'], true)) {
                     $remaining = 0;
-                } elseif (in_array($outcome, ['duplicate', 'rejected'], true)) {
+                } elseif (in_array($outcome, ['skipped', 'duplicate', 'rejected'], true)) {
                     $skipped++;
                 }
 
@@ -77,20 +75,8 @@ class SentryBacklogSweep
      */
     private function start(Repository $repository, string $projectSlug, array $issue): string
     {
-        $issueId = (string) ($issue['id'] ?? '');
+        $description = $this->step->description($repository, $projectSlug, $issue);
 
-        if ($issueId === '' || YakTask::query()->where('external_id', $issueId)->where('repo', $repository->slug)->exists()) {
-            return 'duplicate';
-        }
-
-        $rejection = Filter::rejectionReason((string) ($issue['culprit'] ?? ''), (string) ($issue['title'] ?? ''));
-
-        if ($rejection !== null) {
-            return 'rejected';
-        }
-
-        $description = (new InputDriver)->fromIssue($issue, $this->sentry->latestEvent($issueId), $projectSlug);
-
-        return $this->intake->handle($description, $repository)->outcome;
+        return $description === null ? 'skipped' : $this->intake->handle($description, $repository)->outcome;
     }
 }

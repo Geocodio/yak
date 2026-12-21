@@ -210,6 +210,11 @@ class AutomationProposal
                 return 'Every step needs a name of up to 60 characters.';
             }
 
+            // A script runs as code in a sandbox, so only a person who may edit the card writes one, on the board.
+            if ($name === 'script') {
+                return 'A script step is written by a person on the board. Propose the other steps.';
+            }
+
             $steps[] = ['step' => $name, 'settings' => is_array($entry['settings'] ?? null) ? $entry['settings'] : [], 'reason' => $this->reason($entry['reason'] ?? null)];
         }
 

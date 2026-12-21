@@ -70,6 +70,19 @@ describe('the weekly command', function () {
         Queue::assertPushed(ResearchYakJob::class);
     });
 
+    it('starts from the item of its step, for the person responsible for the repository', function () {
+        tuningFeedback();
+        $owner = User::factory()->create();
+        $this->repository->update(['default_responsible_user_id' => $owner->id]);
+
+        $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
+
+        $task = YakTask::query()->where('source', 'tune-pr-reviews')->sole();
+        expect($task->external_id)->toBe('tune-pr-reviews-' . now()->format('o-\\WW'))
+            ->and($task->responsible_user_id)->toBe($owner->id)
+            ->and(json_decode((string) $task->context, true))->toHaveKeys(['tune_pr_reviews', 'window_end', 'weeks']);
+    });
+
     it('does nothing while the switch is off', function () {
         tuningFeedback();
         app(BuiltInAutomations::class)->switch(BuiltInAutomation::TunePrReviews, false);

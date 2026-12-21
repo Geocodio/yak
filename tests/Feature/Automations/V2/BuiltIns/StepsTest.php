@@ -43,7 +43,7 @@ function sayInto(array &$lines): Closure
 }
 
 it('lists every step of the library by name, and each one describes itself', function () {
-    expect(AutomationSteps::names())->toBe(['ci_timing', 'flaky_tests', 'sentry_issues', 'review_feedback', 'ci_failures', 'preview_failed', 'connection_check']);
+    expect(AutomationSteps::names())->toBe(['ci_timing', 'flaky_tests', 'sentry_issues', 'review_feedback', 'ci_failures', 'preview_failed', 'connection_check', 'script']);
 
     foreach (AutomationSteps::names() as $name) {
         $step = AutomationSteps::make($name);

@@ -106,9 +106,18 @@ class AutomationRunner
             return $run;
         }
 
-        // Code steps read GitHub and CI, which a web request never waits on.
-        if ($stepsInBackground && ($automation->steps ?? []) !== []) {
-            ProceedAutomationRunJob::dispatch($run->id, $continued?->id, $automation->is_active);
+        // Code steps read GitHub and CI, which a web request never waits on. A script makes a sandbox and runs for up to
+        // two minutes, which no caller waits on: a check job, the scheduler and an event drain all have their own work.
+        $hasScript = in_array('script', array_column($automation->steps ?? [], 'step'), true);
+
+        if (($stepsInBackground || $hasScript) && ($automation->steps ?? []) !== []) {
+            $job = new ProceedAutomationRunJob($run->id, $continued?->id, $automation->is_active, $checkText);
+
+            if ($hasScript) {
+                $job->timeout = ProceedAutomationRunJob::SCRIPT_TIMEOUT_SECONDS;
+            }
+
+            dispatch($job->onQueue($hasScript ? ProceedAutomationRunJob::SCRIPT_QUEUE : 'default'));
 
             return $run;
         }
@@ -137,6 +146,15 @@ class AutomationRunner
             return $this->outcomes->failed($run, 'A step before the agent failed.');
         }
 
+        // The steps can take minutes. A run that settled meanwhile (the sweep of lost steps, a person removed it) stays as it is.
+        if ($run->refresh()->state !== AutomationRunState::Waiting) {
+            return $run;
+        }
+
+        if ($gate->script !== null) {
+            $run->forceFill(['script_exit_code' => $gate->script->exitCode, 'script_output' => $gate->script->output])->save();
+        }
+
         // A broken step is a failure, so the failure pause can stop an automation whose step keeps breaking.
         if ($gate->hasFailed) {
             return $this->outcomes->failed($run, $gate->say);
@@ -144,6 +162,7 @@ class AutomationRunner
 
         if (! $gate->shouldRun) {
             $run->forceFill(['state' => AutomationRunState::Skipped, 'headline' => $gate->say, 'finished_at' => now()])->save();
+            $this->endIncidentOfSkippedCheck($automation, $run);
 
             return $run;
         }
@@ -190,6 +209,25 @@ class AutomationRunner
         $thread->forceFill(['automation_run_id' => $run->id])->save();
 
         return $run;
+    }
+
+    /**
+     * A check run whose steps skipped it told nobody, so the next reading over the rule is still the news. The check
+     * does this itself for steps that ran in its own call; steps that ran in a queued job, or a queued run refused before them, end here. With several
+     * repositories, the last run to settle decides, and only when none of the others went on.
+     */
+    public function endIncidentOfSkippedCheck(Automation $automation, AutomationRun $run): void
+    {
+        if ($run->reason !== AutomationRunReason::Check) {
+            return;
+        }
+
+        $others = $automation->runs()->whereKeyNot($run->id)->where('reason', AutomationRunReason::Check)->whereIn('state', [AutomationRunState::Waiting, AutomationRunState::Running])->exists();
+
+        if (! $others) {
+            $fresh = $automation->fresh() ?? $automation;
+            $fresh->forceFill(['check_state' => [...$fresh->check_state ?? [], 'inIncident' => false]])->save();
+        }
     }
 
     /**

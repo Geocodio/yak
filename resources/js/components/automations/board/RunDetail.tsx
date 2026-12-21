@@ -37,6 +37,7 @@ export function RunDetail({ automation, run, cost, onReplay }: { automation: Aut
                         {run.drafts.map((draft) => <DraftRow key={draft.id} draft={draft} />)}
                     </div>
                 )}
+                {run.script !== null && <ScriptRow script={run.script} />}
             </div>
             <div className="min-w-0">
                 <h4 className="mb-1.5 text-[13px] font-semibold">Memory</h4>
@@ -60,6 +61,27 @@ export function RunDetail({ automation, run, cost, onReplay }: { automation: Aut
                     {run.threadId === null && negative === null && <span className="text-[12.5px] text-faint">{automation.isPrivate ? 'Only its person can open the thread.' : 'You cannot open this thread.'}</span>}
                 </div>
             </div>
+        </div>
+    );
+}
+
+/** How the script step of the run ended: its exit code and what it printed. */
+function ScriptRow({ script }: { script: NonNullable<BoardRun['script']> }) {
+    const [tone, label] = script.exitCode === 0 ? (['ok', 'Went on'] as const) : script.exitCode === 78 ? (['mute', 'Nothing to do'] as const) : (['fail', 'Failed'] as const);
+
+    return (
+        <div className="mt-3" data-testid="run-script">
+            <div className="flex flex-wrap items-center gap-2">
+                <h4 className="text-[13px] font-semibold">Script</h4>
+                <Chip tone={tone}>{label}, exit {script.exitCode}</Chip>
+            </div>
+            {script.output === null ? (
+                <p className="mt-1 text-[12.5px] text-faint">What it printed is not shown for this run.</p>
+            ) : script.output === '' ? (
+                <p className="mt-1 text-[12.5px] text-faint">It printed nothing.</p>
+            ) : (
+                <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-card border border-hair bg-app p-2 font-mono text-[11.5px] leading-[1.5]" data-testid="run-script-output">{script.output}</pre>
+            )}
         </div>
     );
 }

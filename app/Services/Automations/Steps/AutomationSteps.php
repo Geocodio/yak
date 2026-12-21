@@ -20,6 +20,7 @@ final class AutomationSteps
         'ci_failures' => CiFailuresStep::class,
         'preview_failed' => PreviewFailedStep::class,
         'connection_check' => ConnectionCheckStep::class,
+        'script' => ScriptStep::class,
     ];
 
     /**

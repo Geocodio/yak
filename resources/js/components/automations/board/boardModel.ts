@@ -56,6 +56,7 @@ export const STEP_LABELS: Record<string, string> = {
     review_feedback: 'Review feedback of the last 4 weeks',
     ci_failures: 'CI failures on the default branch',
     connection_check: 'A number from a connection',
+    script: 'A script',
 };
 
 /** `pull_request.merged` and `ci-timing` as a short phrase for a person. */
@@ -64,6 +65,9 @@ export function humanize(key: string): string {
 
     return text === '' ? key : text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** What a new script step starts with: the rules of its exit codes, as comments. */
+export const SCRIPT_TEMPLATE = '#!/usr/bin/env bash\n# Exit 0 to go on: Claude reads what this prints.\n# Exit 78 to stop: the last line printed says why.\n\n';
 
 export const stepLabel = (step: string): string => STEP_LABELS[step] ?? humanize(step);
 

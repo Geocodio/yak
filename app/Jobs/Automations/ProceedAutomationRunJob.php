@@ -4,6 +4,7 @@ namespace App\Jobs\Automations;
 
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
+use App\Jobs\Middleware\PausesDuringDrain;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Thread;
@@ -11,8 +12,10 @@ use App\Services\Automations\AutomationEventDrain;
 use App\Services\Automations\AutomationEvents;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
+use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -27,12 +30,75 @@ class ProceedAutomationRunJob implements ShouldQueue
 
     public int $timeout = 300;
 
+    /**
+     * A script job makes a sandbox, runs the script for up to 150 s and deletes the sandbox, one after the other. The
+     * `yak-scripts` worker kills a job after 900 s, so the job stops itself just before that.
+     */
+    public const int SCRIPT_TIMEOUT_SECONDS = 870;
+
+    /** Scripts have a worker of their own, so they never wait behind a deploy and a burst of them never holds one up. */
+    public const string SCRIPT_QUEUE = 'yak-scripts';
+
+    /** How long a drain may hold the job back, counted from its first start, never from its dispatch. */
+    public const int HOLD_SECONDS = 3600;
+
+    /** retryUntil() lets a drain hold the job for long; an error or a timeout still ends it at once, so a script never runs twice. */
+    public int $maxExceptions = 1;
+
+    public bool $failOnTimeout = true;
+
     /** Whether the automation was on when the run started. A job queued before this was known reads as on, the safe side. */
     public bool $wasActive = true;
 
-    public function __construct(public int $runId, public ?int $continuedThreadId = null, bool $wasActive = true)
+    /** What the check of a check run read, in words. A job queued before this was known has none, as before. */
+    public ?string $checkText = null;
+
+    public function __construct(public int $runId, public ?int $continuedThreadId = null, bool $wasActive = true, ?string $checkText = null)
     {
         $this->wasActive = $wasActive;
+        $this->checkText = $checkText;
+    }
+
+    /**
+     * A deploy that is draining holds the job back instead of killing it half-way through a script, which would end
+     * the run as failed. The hour it may be held counts from the job's first start, so scripts that wait in a long
+     * queue behind each other never use it up.
+     *
+     * @return list<object>
+     */
+    public function middleware(): array
+    {
+        return [$this->failWhenHeldTooLong(...), new PausesDuringDrain];
+    }
+
+    /**
+     * Laravel reads this once, at dispatch, and fails a job popped after it. Releases count as attempts, so it is the
+     * outer bound of a job that waits in its queue; the hold of a drain is counted from the start, above.
+     */
+    public function retryUntil(): \DateTimeInterface
+    {
+        return now()->addDay();
+    }
+
+    /** When a worker first took the job of the run, as a timestamp; null while it waits in its queue. */
+    public static function startedAt(int $runId): ?int
+    {
+        $startedAt = Cache::get("automation-run:{$runId}:steps-started");
+
+        return is_int($startedAt) ? $startedAt : null;
+    }
+
+    private function failWhenHeldTooLong(self $job, Closure $next): mixed
+    {
+        Cache::add("automation-run:{$this->runId}:steps-started", now()->getTimestamp(), now()->addDay());
+
+        if (now()->getTimestamp() - (self::startedAt($this->runId) ?? now()->getTimestamp()) > self::HOLD_SECONDS) {
+            $this->fail();
+
+            return null;
+        }
+
+        return $next($job);
     }
 
     public function handle(AutomationRunner $runner): void
@@ -72,12 +138,16 @@ class ProceedAutomationRunJob implements ShouldQueue
                 AutomationEvents::countDropped($run->automation_id, AutomationEventDrain::eventCount($run->payload));
             }
 
+            if ($refusal !== '') {
+                $runner->endIncidentOfSkippedCheck($run->automation, $run);
+            }
+
             return;
         }
 
         $continued = $this->continuedThreadId === null ? null : Thread::query()->withoutGlobalScopes()->find($this->continuedThreadId);
 
-        $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, null, $continued);
+        $runner->proceed($run->automation->refresh(), $run->refresh(), $run->payload, $run->reading, $this->checkText, $continued);
     }
 
     /**
