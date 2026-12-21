@@ -52,7 +52,7 @@ test('the bar leaves Merge to the card, and keeps it when there is no card', asy
 });
 
 test('the bar has Merge again once the card is scrolled away', async ({ yak, page }) => {
-    await page.setViewportSize({ width: 1280, height: 620 });
+    await page.setViewportSize({ width: 1280, height: 520 });
     await yak.open('thread/reviews/state-ready');
     const { card } = parts(page);
     const barMerge = page.getByTestId('review-bar-action');
