@@ -115,7 +115,7 @@ class AutomationHandOff
 
         $run = $draft->run;
         $repository = (string) ($draft->payload['repo'] ?? ($run === null ? $draft->automation->repository : $this->repositoryOf($run))) ?: Repository::workspace()->slug;
-        $refusal = $this->refuseDraftStart($draft->automation, $draft->kind, $repository);
+        $refusal = $this->refuseDraftRepository($draft->automation, $run, $repository) ?? $this->refuseDraftStart($draft->automation, $draft->kind, $repository);
 
         if ($refusal !== null) {
             AutomationDraft::query()->whereKey($draft->id)->update(['state' => AutomationDraftState::Waiting, 'decided_by_user_id' => null, 'decided_at' => null]);
@@ -274,6 +274,33 @@ class AutomationHandOff
 
         if ($automation->repository_mode !== RepositoryMode::All && ! in_array($repository, $automation->repositories ?? [], true)) {
             return "{$repository} is not one of the repositories of this automation. You may suggest adding it with suggest_change.";
+        }
+
+        return null;
+    }
+
+    /**
+     * The card or the repository may have changed while the draft waited: it starts only where the automation still works,
+     * and what a private run knew never goes to a repository that turned public since.
+     */
+    private function refuseDraftRepository(Automation $automation, ?AutomationRun $run, string $repository): ?string
+    {
+        if ($repository === Repository::WORKSPACE_SLUG) {
+            return null;
+        }
+
+        if (! Repository::query()->selectable()->where('slug', $repository)->where('is_active', true)->exists()) {
+            return "{$repository} is not an active repository any more.";
+        }
+
+        if (! app(AutomationEvents::class)->covers($automation, $repository)) {
+            return "{$repository} is no longer one of the repositories of this automation.";
+        }
+
+        $runRepository = $run === null ? null : $this->repositoryOf($run);
+
+        if ($runRepository !== null && $runRepository !== $repository && Repository::isPublicByName($repository) && ! Repository::isPublicByName($runRepository)) {
+            return "{$repository} is public now and the run that drafted this works in a private repository, so it may not start there.";
         }
 
         return null;

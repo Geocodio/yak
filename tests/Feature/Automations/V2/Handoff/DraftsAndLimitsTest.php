@@ -3,6 +3,7 @@
 use App\Actions\RecordPullRequestOutcome;
 use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
+use App\Enums\GitHubVisibility;
 use App\Enums\StartMode;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -246,4 +247,19 @@ it('keeps the run and the key of a started thread when the conversation goes on 
     $next = app(ThreadFactory::class)->continuing($thread, $task);
 
     expect($next->started_by_run_id)->toBe($this->run->id)->and($next->automation_key)->toBe('flaky-1');
+});
+
+it('refuses to start a draft in a repository the card left, or one that turned public since', function () {
+    Repository::factory()->create(['slug' => 'acme/api']);
+    $this->automation->update(['repository_mode' => 'list', 'repositories' => ['acme/app']]);
+    $elsewhere = AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $this->run->id, 'key' => 'api-1', 'title' => 'Fix the api', 'payload' => ['what' => 'Fix it.', 'repo' => 'acme/api']]);
+
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $elsewhere]))->assertSessionHasErrors(['draft' => 'acme/api is no longer one of the repositories of this automation.']);
+
+    $this->automation->update(['repositories' => ['acme/app', 'acme/api']]);
+    Repository::query()->where('slug', 'acme/api')->update(['github_visibility' => GitHubVisibility::Public]);
+
+    $this->actingAs($this->person)->post(route('automations.drafts.start', [$this->automation, $elsewhere]))->assertSessionHasErrors('draft');
+
+    expect($elsewhere->fresh()->state)->toBe(AutomationDraftState::Waiting)->and(Thread::query()->where('automation_key', 'api-1')->exists())->toBeFalse();
 });
