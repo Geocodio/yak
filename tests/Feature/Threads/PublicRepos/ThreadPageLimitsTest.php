@@ -7,6 +7,7 @@ use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -117,4 +118,21 @@ it('offers the switch to a person with write access, and says who turned connect
 
     $thread->update(['runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread)]);
     $assertSwitch(['turnedOnBy' => 'Jane', 'isFromNextTurn' => false, 'canPress' => true]);
+});
+
+it('says that connections are off, with the person, when they were turned on but somebody has no write access', function (): void {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    $this->jane->forceFill(['github_id' => 801])->save();
+    $sam = User::factory()->create(['name' => 'Sam Rivera', 'github_id' => 802]);
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $this->jane), 'write');
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $sam), 'read');
+    $thread = limitedPageThread('acme/cli', ['source' => ThreadSource::Sentry, 'connections_turned_on_by_user_id' => $this->jane->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id])->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $sam->id]);
+    Queue::fake();
+
+    $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('publicRepoLimits.connectionsOff', ['text' => 'Sam joined without write access', 'isSentryOn' => false])
+        ->where('publicRepoLimits.connectionsSwitch', ['turnedOnBy' => 'Jane', 'isFromNextTurn' => false, 'canPress' => true]));
 });
