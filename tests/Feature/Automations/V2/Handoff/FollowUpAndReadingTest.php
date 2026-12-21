@@ -120,3 +120,15 @@ it('queues the code steps of a follow-up run, so the scheduler never waits on th
         ->and($this->automation->runs()->where('state', AutomationRunState::Waiting)->count())->toBe(1);
     Queue::assertPushed(ProceedAutomationRunJob::class, 1);
 });
+
+it('keeps a follow-up waiting when its run throws before it is recorded', function () {
+    $this->run->forceFill(['state' => 'result'])->save();
+    $due = AutomationFollowUp::factory()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/app', 'why' => 'Look again', 'due_at' => now()->subMinute()]);
+    $runner = Mockery::mock(AutomationRunner::class)->makePartial();
+    $runner->shouldReceive('startFor')->andThrow(new RuntimeException('Database went away'));
+    app()->instance(AutomationRunner::class, $runner);
+
+    $this->artisan('automations:start-follow-ups')->assertSuccessful();
+
+    expect($due->fresh()->started_at)->toBeNull();
+});
