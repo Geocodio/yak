@@ -108,8 +108,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const embed = useEmbed();
     const isEmbed = embed !== null;
     // The message box is hidden on a closed thread and on one stopped because its repo became public.
-    const showsComposer = !isEmbed && closedInfo === null && notice?.kind !== 'repository_became_public';
-    const canAddDetails = canTypeInComposer({ composerState: composer.state, isClosed: closedInfo !== null, noticeKind: notice?.kind ?? null, isEmbed });
+    const isClosedForReplies = closedInfo !== null && closedInfo.replyUntil === null;
+    const showsComposer = !isEmbed && !isClosedForReplies && notice?.kind !== 'repository_became_public';
+    const canAddDetails = canTypeInComposer({ composerState: composer.state, isClosed: isClosedForReplies, noticeKind: notice?.kind ?? null, isEmbed });
     // In the frame of the side panel the page is the conversation under a compact header: no sidebar, no rail, no dock.
     const isFrame = isPanelFrameUrl(usePage().url);
     const showsChrome = !isEmbed && !isFrame;

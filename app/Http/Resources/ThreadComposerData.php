@@ -18,6 +18,7 @@ use App\Services\Tasks\StoppedTaskReplies;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\RunawayGuard;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadReopener;
 use App\Services\Threads\ThreadTurns;
 
 /**
@@ -57,7 +58,7 @@ final class ThreadComposerData
         $state = match (true) {
             ! app(ThreadAccess::class)->canDrive($viewer, $thread) => 'readonly',
             $thread->is_legacy && ! $thread->isOpen() => 'legacy',
-            ! $thread->isOpen(), self::isClosing($thread) => 'disabled_closed',
+            ! $thread->isOpen() && app(ThreadReopener::class)->replyUntil($thread) === null, self::isClosing($thread) => 'disabled_closed',
             $thread->owner_side === ThreadOwnerSide::Device => 'disabled_computer',
             in_array($thread->blocked_reason, self::DISABLING_BLOCKS, true) => 'disabled_blocked',
             ThreadTurns::activeTurn($thread) !== null => 'working',

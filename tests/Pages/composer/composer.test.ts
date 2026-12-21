@@ -121,6 +121,14 @@ test.describe('where the composer is closed', () => {
         await expect(page.getByText('It was closed.')).toBeVisible();
         await expect(page.getByTestId('thread-composer-input')).toHaveCount(0);
     });
+
+    test('keeps the composer under the closed card while a merged thread takes replies', async ({ yak, page }) => {
+        await yak.open('thread/cards/pull-request-merged');
+
+        await expect(page.getByTestId('thread-closed-reply-hint')).toBeVisible();
+        await expect(page.getByTestId('thread-reopen')).toHaveCount(0);
+        await expect(page.getByTestId('thread-composer-input')).toBeEnabled();
+    });
 });
 
 test.describe('Stop', () => {
