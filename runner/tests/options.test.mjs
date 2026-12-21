@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildOptions, readAutoModeOverride, withoutStdin } from '../lib/options.mjs';
+import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, snapshotSettingsFiles, withoutStdin } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
@@ -156,4 +156,34 @@ test('it keeps the session hooks of an auto mode run beside the stdin hook', () 
   assert.equal(hooks.PreToolUse[0], check);
   assert.equal(hooks.PreToolUse[1].matcher, 'Bash');
   assert.deepEqual(hooks.Stop, [check]);
+});
+
+test('managed settings are checked whatever sources a start loads, and their directory counts once it exists', () => {
+  const line = start({ settingSources: ['user'] });
+  const missing = () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); };
+  const baseline = snapshotSettingsFiles(line, missing);
+  assert.deepEqual(Object.keys(baseline).slice(1), MANAGED_SETTINGS_FILES);
+  assert.equal(changedSettingsFile(line, baseline, missing), null);
+  assert.equal(changedSettingsFile(line, baseline, (file) => (file === MANAGED_SETTINGS_FILES[0] ? '{}' : missing())), MANAGED_SETTINGS_FILES[0]);
+  assert.equal(changedSettingsFile(line, baseline, (file) => { throw Object.assign(new Error('directory'), { code: file === MANAGED_SETTINGS_FILES[1] ? 'EISDIR' : 'ENOENT' }); }), MANAGED_SETTINGS_FILES[1]);
+});
+
+test('a file with several states in the baseline may be as any of them', () => {
+  const line = start({ settingSources: ['project'] });
+  const [file] = Object.keys(snapshotSettingsFiles(line));
+  const reads = (text) => (path) => { if (path === file) return text; throw Object.assign(new Error('missing'), { code: 'ENOENT' }); };
+  const baseline = { ...snapshotSettingsFiles(line, reads('main')), [file]: [snapshotSettingsFiles(line, reads('main'))[file], snapshotSettingsFiles(line, reads('accepted'))[file]] };
+  assert.equal(changedSettingsFile(line, baseline, reads('main')), null);
+  assert.equal(changedSettingsFile(line, baseline, reads('accepted')), null);
+  assert.equal(changedSettingsFile(line, baseline, reads('other')), file);
+});
+
+test('a settings file that is not UTF-8 is unreadable, and a byte order mark is kept', () => {
+  assert.deepEqual(settingsFileContent('x', () => Buffer.from([0x7b, 0xff, 0x7d])), { content: null, isAbsent: false, isTooLarge: false });
+  assert.equal(settingsFileContent('x', () => Buffer.from('\uFEFF{}')).content, '\uFEFF{}');
+});
+
+test('an auto mode run pins hooks on, over what the caller sets', () => {
+  assert.equal(buildOptions(start({ settings: { disableAllHooks: true } }), {}).settings.disableAllHooks, false);
+  assert.equal('disableAllHooks' in buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings, false);
 });

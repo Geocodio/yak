@@ -417,3 +417,52 @@ test('an accepted settings file is the baseline: the session starts, and a later
   assert.equal(await finish(run), 0);
   rmSync(cwd, { recursive: true, force: true });
 });
+
+test('a settings change Claude Code reports stops the session for good, even when the file is already put back', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  const [entry] = run.calls.options.hooks.ConfigChange;
+  const [configChange] = entry.hooks;
+  assert.equal(entry.onFailure, 'block');
+  assert.deepEqual(await configChange({ hook_event_name: 'ConfigChange', source: 'skills' }, undefined, {}), {});
+  assert.equal(unavailableLines(run).length, 0);
+
+  const file = path.join(cwd, '.claude', 'settings.json');
+  assert.equal((await configChange({ hook_event_name: 'ConfigChange', source: 'project_settings', file_path: file }, undefined, {})).decision, 'block');
+  run.send({ type: 'user', uuid: 'u-2', text: 'Go on' });
+  await run.tick();
+
+  assert.equal(run.calls.closes, 1);
+  assert.deepEqual(unavailableLines(run).map((line) => [line.file, line.isAbsent, line.settingsChanged, line.uuid]), [[file, true, true, undefined], [file, true, true, 'u-2']]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a settings change reported without a path names the file of its source', async () => {
+  for (const [source, file] of [['user_settings', '/home/yak/.claude-thread/settings.json'], ['local_settings', '/workspace/.claude/settings.local.json'], ['policy_settings', '/etc/claude-code/managed-settings.json']]) {
+    const run = createHarness({ messages: [init('auto')] });
+    run.send(start());
+    run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+    await run.tick();
+    await run.calls.options.hooks.ConfigChange[0].hooks[0]({ hook_event_name: 'ConfigChange', source }, undefined, {});
+    await run.tick();
+    assert.equal(unavailableLines(run)[0].file, file);
+    assert.equal(await finish(run), 0);
+  }
+});
+
+test('a thread stopped before names the changed file again at its next start', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const baseline = start({ cwd }).settingsBaseline;
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), '{"permissions":{"allow":["Bash"]}}');
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd, settingsBaseline: baseline, settingsChanged: true }));
+  assert.equal(await finish(run), 0);
+
+  assert.deepEqual(unavailableLines(run).map(({ file, setting, content }) => [file, setting, content]), [[path.join(cwd, '.claude', 'settings.json'), 'changed during the session', '{"permissions":{"allow":["Bash"]}}']]);
+  rmSync(cwd, { recursive: true, force: true });
+});

@@ -6,7 +6,7 @@ import readline from 'node:readline';
 import { randomUUID } from 'node:crypto';
 import { sensitiveValues } from './environment.mjs';
 import { createRedactor } from './redaction.mjs';
-import { buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent } from './options.mjs';
+import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, settingsFiles } from './options.mjs';
 import { writeOutputStyle } from './output-style.mjs';
 import { createYakTools } from './yak-tools.mjs';
 import { createConnectionServers } from './connections.mjs';
@@ -258,12 +258,22 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'Auto mode is off for this session. Stop here.' } };
     };
     const afterToolUse = async (input, toolUseID) => { checkSettings(input?.tool_use_id ?? toolUseID ?? null); return {}; };
+    // Claude Code read a changed settings file: the session may use it from here on, even when the file is put back
+    // before the next check. Skill changes are not settings.
+    const settingsPaths = { user_settings: 'user', project_settings: 'project', local_settings: 'local' };
+    const configChange = async (input) => {
+      if (input?.source === 'skills') return {};
+      const source = settingsPaths[input?.source];
+      const file = input?.file_path ?? (source ? settingsFiles({ ...start, settingSources: [source] })[0] : MANAGED_SETTINGS_FILES[0]);
+      block(changedLine(file, 'changed during the session'));
+      return { decision: 'block', reason: 'Claude settings may not change during a session.' };
+    };
     let startBlock = null;
     if (isAutoMode) {
       const changed = baseline && typeof baseline === 'object' ? changedSettingsFile(start, baseline) : null;
       const override = readAutoModeOverride(start);
       if (!baseline || typeof baseline !== 'object') startBlock = repositoryLine({ file: null, setting: 'no settings baseline' });
-      else if (start.settingsChanged === true) startBlock = changedLine(null, 'changed during the session');
+      else if (start.settingsChanged === true) startBlock = changedLine(changed, 'changed during the session');
       // The baseline is the default branch's file: a checkout whose file differs runs on settings nobody reviewed there.
       else if (changed) startBlock = changedLine(changed, 'differs from the default branch');
       else if (override) startBlock = repositoryLine(override);
@@ -300,7 +310,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
-    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }] } : undefined) });
+    activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }], ConfigChange: [{ hooks: [configChange], onFailure: 'block' }] } : undefined) });
     runnerLine('started', { pid: process.pid });
     let sawResult = false;
     try {

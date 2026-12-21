@@ -76,14 +76,18 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
 // that does it, or null. The host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so
 // the runner looks itself.
 // The Claude settings files a session reads: the user's in the config directory, the checkout's project and local ones.
+// Claude Code also reads the managed settings on this path. They rank above every other settings file and no sandbox has
+// them, so one that appears was written by the session. The directory counts as a file: once it exists it reads as unreadable.
+export const MANAGED_SETTINGS_FILES = ['/etc/claude-code/managed-settings.json', '/etc/claude-code/managed-settings.d'];
+
 export function settingsFiles(start) {
   const sources = start.settingSources || ['user', 'project', 'local'];
   const cwd = start.cwd || '/workspace';
-  return [
+  return [...[
     ['user', path.join(start.claudeConfigDir || '/home/yak/.claude', 'settings.json')],
     ['project', path.join(cwd, '.claude', 'settings.json')],
     ['local', path.join(cwd, '.claude', 'settings.local.json')],
-  ].filter(([source]) => sources.includes(source)).map(([, file]) => file);
+  ].filter(([source]) => sources.includes(source)).map(([, file]) => file), ...MANAGED_SETTINGS_FILES];
 }
 
 export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
@@ -120,10 +124,11 @@ export function snapshotSettingsFiles(start, read = (file) => readFileSync(file)
 }
 
 // The first settings file that is not as the baseline recorded it, or null. Any change counts: an allow rule, a hook
-// or an extra directory the agent writes would widen what the session may do. A file the baseline lacks counts too.
+// or an extra directory the agent writes would widen what the session may do. A file the baseline lacks counts too. A
+// file with a list in the baseline may be as any entry of it.
 export function changedSettingsFile(start, baseline, read) {
   const now = snapshotSettingsFiles(start, read);
-  return Object.keys(now).find((file) => now[file] !== baseline[file]) ?? null;
+  return Object.keys(now).find((file) => ![].concat(baseline[file] ?? []).includes(now[file])) ?? null;
 }
 
 // What a changed settings file holds now, for the person who decides on it: its text up to 64 KB, or that it is absent,
@@ -138,17 +143,24 @@ export function settingsFileContent(file, read = (path) => readFileSync(path)) {
     return { content: null, isAbsent: error?.code === 'ENOENT', isTooLarge: false };
   }
   const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes));
-  return buffer.length > SETTINGS_CONTENT_LIMIT ? { content: null, isAbsent: false, isTooLarge: true } : { content: buffer.toString('utf8'), isAbsent: false, isTooLarge: false };
+  if (buffer.length > SETTINGS_CONTENT_LIMIT) return { content: null, isAbsent: false, isTooLarge: true };
+  // Bytes that are not UTF-8 read as unreadable: decoded text would show, and hash as, a file other than the one on disk.
+  try {
+    return { content: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(buffer), isAbsent: false, isTooLarge: false };
+  } catch {
+    return { content: null, isAbsent: false, isTooLarge: false };
+  }
 }
 
 // The hook goes in through options.settings, not a file in the config directory, because that directory is synced to the session store.
-// An auto mode run also pins the default mode in these flag settings, which rank above the checkout's own, and keeps
+// An auto mode run also pins the default mode, and the hooks the settings checks run in, in these flag settings, which
+// rank above the checkout's own, and keeps
 // the agent from editing the checkout's settings files, which could turn auto mode off.
 export const SETTINGS_FILE_DENY_RULES = ['Edit(./.claude/settings.json)', 'Edit(./.claude/settings.local.json)'];
 function buildSettings(start) {
   const caller = start.settings ?? {};
   const pinned = (start.permissionMode || 'auto') === 'auto'
-    ? { permissions: { ...caller.permissions, defaultMode: 'auto', deny: [...new Set([...(caller.permissions?.deny ?? []), ...SETTINGS_FILE_DENY_RULES])] } }
+    ? { disableAllHooks: false, permissions: { ...caller.permissions, defaultMode: 'auto', deny: [...new Set([...(caller.permissions?.deny ?? []), ...SETTINGS_FILE_DENY_RULES])] } }
     : {};
   const hook = {
     matcher: 'resume',
