@@ -7,8 +7,10 @@ use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
+use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
 
 /**
@@ -56,6 +58,14 @@ final class PublicRepoLimitsData
         return $limits;
     }
 
+    /** A runner keeps the connection tools it started with, so a turn that runs already does not get the ones that were turned on since. */
+    private static function runsWithOtherTools(Thread $thread): bool
+    {
+        return $thread->runner_connections_fingerprint !== null
+            && ThreadTurns::runningTurn($thread) !== null
+            && $thread->runner_connections_fingerprint !== app(ThreadConnections::class)->fingerprint($thread);
+    }
+
     /** @return array{turnedOnBy: string|null, isFromNextTurn: bool, canPress: bool} */
     private static function switch(Thread $thread, ?User $user, ?ConnectionsOffReason $reason): array
     {
@@ -63,7 +73,7 @@ final class PublicRepoLimitsData
 
         return [
             'turnedOnBy' => $person === null ? null : Str::before($person->name, ' '),
-            'isFromNextTurn' => $person !== null && $reason === ConnectionsOffReason::TurnNotFromPerson,
+            'isFromNextTurn' => $person !== null && ($reason === ConnectionsOffReason::TurnNotFromPerson || ($reason === null && self::runsWithOtherTools($thread))),
             'canPress' => $user !== null && app(ThreadAccess::class)->canDrive($user, $thread) && ($person !== null || app(PublicRepoConnectionGate::class)->mayTurnOn($thread, $user)),
         ];
     }
