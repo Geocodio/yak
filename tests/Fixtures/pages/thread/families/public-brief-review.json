@@ -547,6 +547,7 @@
         },
         "question": null,
         "holds": [],
+        "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
         "milestones": [],
@@ -726,7 +727,7 @@
         "openLog": null
     },
     "url": "/threads/pbr00001",
-    "version": "48b62fdef02ff4f44c15353485be4bb1",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

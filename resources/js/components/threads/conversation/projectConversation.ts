@@ -375,8 +375,9 @@ export function projectConversation(state: Source, entrySequences: number[], ent
         items.push({ kind: 'allowancesEnded', key: `allowances-ended:${sequence}`, sequence, role: 'assistant', at, allowancesEnded: data });
     });
 
+    const lastStop = (state.autoModeOff ?? []).filter(({ data }) => data.blocked === true).at(-1)?.sequence;
     (state.autoModeOff ?? []).forEach(({ sequence, at, data }) => {
-        items.push({ kind: 'autoModeOff', key: `auto-mode-off:${sequence}`, sequence, role: 'assistant', at, autoModeOff: data });
+        items.push({ kind: 'autoModeOff', key: `auto-mode-off:${sequence}`, sequence, role: 'assistant', at, autoModeOff: data, isLatest: sequence === lastStop });
     });
 
     Object.values(state.repositories ?? {}).forEach(({ sequence, data }) => {

@@ -165,6 +165,7 @@ use App\Http\Controllers\Threads\ThreadReviewCodeController;
 use App\Http\Controllers\Threads\ThreadRunLogController;
 use App\Http\Controllers\Threads\ThreadRunNextController;
 use App\Http\Controllers\Threads\ThreadSeenController;
+use App\Http\Controllers\Threads\ThreadSettingsResetController;
 use App\Http\Controllers\Threads\ThreadShareController;
 use App\Http\Controllers\Threads\ThreadSharedFileController;
 use App\Http\Controllers\Threads\ThreadStarController;
@@ -511,6 +512,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
         Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');

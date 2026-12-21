@@ -347,6 +347,7 @@
         "startedAt": "2026-11-15T12:00:00+00:00",
         "stepCount": 10
     },
+    "settingsStop": null,
     "sharedFiles": [],
     "slashCommands": {
         "capturedAt": null,

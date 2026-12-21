@@ -494,6 +494,7 @@
                 "notified": null
             }
         ],
+        "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
         "milestones": [
@@ -658,7 +659,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

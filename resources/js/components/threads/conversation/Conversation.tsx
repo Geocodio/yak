@@ -150,7 +150,7 @@ function EventRow({ missingRequests = null, canAddDetails = true, isAnnounced = 
     }
 
     if (item.kind === 'autoModeOff') {
-        return item.autoModeOff ? <AutoModeOffRow off={item.autoModeOff} at={item.at ?? null} /> : null;
+        return item.autoModeOff ? <AutoModeOffRow off={item.autoModeOff} at={item.at ?? null} threadId={item.isLatest === true ? threadId : null} /> : null;
     }
 
     if (item.kind === 'hold') {

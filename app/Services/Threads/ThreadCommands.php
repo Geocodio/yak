@@ -26,7 +26,7 @@ class ThreadCommands
 {
     private const SANDBOX_USER_ID = 1001;
 
-    private const WORKING_DIRECTORY = '/workspace';
+    public const WORKING_DIRECTORY = '/workspace';
 
     /**
      * Wakeup and cron tools outlive the turn. The built-in task lists are denied because a person sees only the steps of

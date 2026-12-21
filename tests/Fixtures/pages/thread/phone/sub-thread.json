@@ -546,6 +546,7 @@
             "name": "quibusdam-itaque-ut-quia",
             "title": "Add team invites"
         },
+        "settingsStop": null,
         "allowances": [],
         "endedAllowances": [],
         "holds": [],
@@ -781,7 +782,7 @@
         "openLog": null
     },
     "url": "/threads/thread02",
-    "version": "7f28af6937821d602d6415f98d136b1b",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -520,6 +520,7 @@
                 "notified": null
             }
         ],
+        "settingsStop": null,
         "allowances": [
             {
                 "id": "01mabs8pn0zx2tsd2t9jdr5hw6",
@@ -757,7 +758,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "bb783ea01ee7eb6b5420e9f69ecc1824",
+    "version": "54ddffe2080a2296f9b338eae6150fe9",
     "sharedProps": [
         "errors",
         "userActionRuns",

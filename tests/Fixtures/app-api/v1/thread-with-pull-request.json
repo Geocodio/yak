@@ -228,6 +228,7 @@
         "startedAt": null,
         "stepCount": 0
     },
+    "settingsStop": null,
     "sharedFiles": [],
     "slashCommands": {
         "capturedAt": null,

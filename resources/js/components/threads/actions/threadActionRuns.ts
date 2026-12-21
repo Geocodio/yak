@@ -15,6 +15,7 @@ export const RUN_KIND = {
     withdraw: 'co-owner.withdraw',
     tag: 'early-warning.tag',
     decline: 'early-warning.decline',
+    resetSettings: 'settings.reset',
 } as const;
 
 export function deleteRunKind(publicId: string): string {
