@@ -7,6 +7,7 @@ use App\Models\Automation;
 use App\Models\AutomationEvent;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Automations\AutomationEventDrain;
@@ -33,6 +34,7 @@ function eventAutomation(array $trigger = [], array $attributes = []): Automatio
     return Automation::factory()->active()->event()->create([
         'event_trigger' => ['kinds' => ['pull_request.merged'], 'batch' => 'each', ...$trigger],
         'created_by_user_id' => User::factory()->create()->id,
+        'repository_mode' => 'all',
         ...$attributes,
     ]);
 }
@@ -283,4 +285,34 @@ it('drops waiting events of a repository the card no longer covers', function ()
     app(AutomationEventDrain::class)->drain();
 
     expect($automation->events()->count())->toBe(0)->and($automation->fresh()->events_dropped)->toBe(1);
+});
+
+it('starts the runs of an automation without repositories in the workspace, whichever repository the event came from', function () {
+    $automation = eventAutomation(attributes: ['repository_mode' => 'one', 'repository' => null, 'repositories' => null]);
+    waiting($automation, 1, 'acme/app');
+    waiting($automation, 2, 'acme/other');
+    $started = [];
+    $runner = runnerThatStarts();
+    $runner->shouldReceive('startFor')->andReturnUsing(function (...$arguments) use (&$started, $automation) {
+        $started[] = $arguments[3];
+
+        return [AutomationRun::query()->create(['automation_id' => $automation->id, 'reason' => AutomationRunReason::Event, 'state' => AutomationRunState::Running])];
+    });
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect($started)->toBe([Repository::WORKSPACE_SLUG]);
+});
+
+it('waits out the batch window of each repository on its own', function () {
+    $automation = eventAutomation(['batch' => 'hour']);
+    waiting($automation, 1, 'acme/blocked', ['created_at' => now()->subHours(2)]);
+    waiting($automation, 2, 'acme/fresh');
+    $runner = $this->mock(AutomationRunner::class);
+    $runner->shouldReceive('skipReason')->andReturnUsing(fn ($automation, $reason, $repository) => $repository === 'acme/blocked' ? 'The limit of 4 runs a day is used.' : null);
+    $runner->shouldNotReceive('startFor');
+
+    app(AutomationEventDrain::class)->drain();
+
+    expect($automation->events()->count())->toBe(2);
 });

@@ -6,6 +6,7 @@ use App\Enums\AutomationEventKind;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
+use App\Enums\RepositoryMode;
 use App\Models\Automation;
 use App\Models\AutomationEvent;
 use App\Models\AutomationRun;
@@ -87,14 +88,15 @@ class AutomationEventDrain
     private function startRuns(Automation $automation): void
     {
         $waiting = AutomationEvent::query()->where('automation_id', $automation->id)->orderBy('id')->limit(self::KEEP_PER_AUTOMATION)->get();
-        $oldest = $waiting->first();
+        $windowEnd = $this->windowEnd($automation);
 
-        if ($oldest === null || $oldest->created_at?->greaterThan($this->windowEnd($automation)) !== false) {
-            return;
-        }
+        foreach ($waiting->groupBy(fn (AutomationEvent $event): string => $this->repositoryOf((string) $event->repository, $automation)) as $repository => $group) {
+            $repository = (string) $repository;
 
-        foreach ($waiting->groupBy(fn (AutomationEvent $event): string => (string) $event->repository) as $slug => $group) {
-            $repository = $this->repositoryOf((string) $slug, $automation);
+            // Each repository waits out its own batch window, so events held back in one repository do not hurry another.
+            if ($group->first()?->created_at?->greaterThan($windowEnd) !== false) {
+                continue;
+            }
 
             // The card may have lost this repository while the events waited.
             if (! $this->events->covers($automation, $repository)) {
@@ -244,6 +246,13 @@ class AutomationEventDrain
      */
     private function repositoryOf(string $slug, Automation $automation): string
     {
-        return $slug !== '' ? $slug : ($automation->repositories[0] ?? $automation->repository ?? Repository::workspace()->slug);
+        $listed = $automation->repositories ?: array_filter([$automation->repository]);
+
+        // An automation with no repositories of its own works in the workspace, whichever repository the event came from.
+        if ($listed === [] && $automation->repository_mode !== RepositoryMode::All) {
+            return Repository::workspace()->slug;
+        }
+
+        return $slug !== '' ? $slug : ($listed[0] ?? Repository::workspace()->slug);
     }
 }
