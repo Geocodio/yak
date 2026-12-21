@@ -168,7 +168,7 @@ it('queues a card with a script even for a caller that runs other steps itself, 
     [$run] = app(AutomationRunner::class)->startFor($this->automation, AutomationRunReason::Check, repository: 'acme/app', reading: 12.0, checkText: 'Open issues went from 4 to 12.');
 
     expect($run->state)->toBe(AutomationRunState::Waiting);
-    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id && $job->checkText === 'Open issues went from 4 to 12.');
+    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id && $job->checkText === 'Open issues went from 4 to 12.' && $job->queue === 'yak-deployments');
     Process::assertNothingRan();
 });
 

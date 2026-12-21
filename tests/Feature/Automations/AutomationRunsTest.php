@@ -119,6 +119,20 @@ it('two commands at the same time start one run', function () {
         ->and($this->automation->refresh()->next_run_at->isFuture())->toBeTrue();
 });
 
+it('fails a run whose steps never finished, so it no longer blocks the next run, and leaves the others alone', function () {
+    $run = fn (array $attributes) => AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'acts_for_user_id' => $this->person->id, ...$attributes]);
+    $lost = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(31)]);
+    $stepping = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(5)]);
+    $queued = $run(['state' => AutomationRunState::Waiting, 'thread_id' => Thread::factory()->create()->id, 'started_at' => now()->subHours(2)]);
+
+    $this->artisan('yak:run-automations')->assertSuccessful();
+
+    expect($lost->refresh()->state)->toBe(AutomationRunState::Failed)
+        ->and($lost->headline)->toBe('The steps before the agent did not finish.')
+        ->and($stepping->refresh()->state)->toBe(AutomationRunState::Waiting)
+        ->and($queued->refresh()->state)->toBe(AutomationRunState::Waiting);
+});
+
 it('pauses the automation when the person who turned it on is gone', function () {
     $this->automation->update(['created_by_user_id' => null]);
 

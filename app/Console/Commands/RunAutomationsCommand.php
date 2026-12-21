@@ -8,6 +8,7 @@ use App\Enums\AutomationTrigger;
 use App\Jobs\RunAutomationCheckJob;
 use App\Models\Automation;
 use App\Models\AutomationRun;
+use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationSchedule;
 use Carbon\CarbonImmutable;
@@ -20,7 +21,10 @@ use Illuminate\Support\Facades\DB;
 #[Description('Start the automations whose time has come and read the numbers of the checks that are due')]
 class RunAutomationsCommand extends Command
 {
-    public function handle(AutomationRunner $runner, AutomationSchedule $schedule): int
+    /** Minutes after which a run whose steps never finished counts as lost. */
+    private const int LOST_STEPS_MINUTES = 30;
+
+    public function handle(AutomationRunner $runner, AutomationSchedule $schedule, AutomationOutcomes $outcomes): int
     {
         $now = CarbonImmutable::now();
         $due = Automation::query()
@@ -42,6 +46,12 @@ class RunAutomationsCommand extends Command
                 $runner->startFor($automation, AutomationRunReason::Time, stepsInBackground: true);
             }
         }
+
+        // A run waits without a thread only while its steps run in a job that stops after 300 seconds. One still waiting
+        // long after lost its job (a deploy, a killed worker), and would block the next run until the queue gave up on it.
+        AutomationRun::query()->with('automation')->where('state', AutomationRunState::Waiting)->whereNull('thread_id')
+            ->where('started_at', '<', $now->subMinutes(self::LOST_STEPS_MINUTES))
+            ->each(fn (AutomationRun $run) => $outcomes->failed($run, 'The steps before the agent did not finish.'));
 
         AutomationRun::query()->where('state', AutomationRunState::Quiet)->whereNull('thread_id')->where('created_at', '<', $now->subDays(30))->delete();
 
