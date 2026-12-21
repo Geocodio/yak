@@ -151,8 +151,10 @@ class AutomationOutcomes
         $run->forceFill(['state' => AutomationRunState::Failed, 'headline' => $sentence, 'finished_at' => now()])->save();
         $automation = $run->automation;
         $limit = (int) app(Guardrails::class)->for($automation)['failure_pause'];
+        // Runs in other repositories are not in a row with this one: one failed tick across two repositories is one failure each.
         $last = $automation->runs()
             ->whereIn('state', [AutomationRunState::Failed, AutomationRunState::Result, AutomationRunState::Quiet])
+            ->when($run->repository !== null, fn ($query) => $query->where('repository', $run->repository), fn ($query) => $query->whereNull('repository'))
             ->when($automation->resumed_at !== null, fn ($query) => $query->where('created_at', '>=', $automation->resumed_at))
             ->latest('id')->limit($limit)->get();
 
