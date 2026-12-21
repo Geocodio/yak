@@ -19,47 +19,66 @@ async function isInsideTheScreen(page: Page): Promise<boolean> {
 }
 
 test.describe('a team that has made no automation', () => {
-    test('asks what to keep an eye on, offers five templates, and lists what Yak already does', async ({ yak, page }) => {
+    test('asks what to keep an eye on, shows the herd, and lists what Yak already does', async ({ yak, page }) => {
         await yak.open('automations/empty');
 
         await expect(page.getByTestId('automations-empty')).toBeVisible();
         await expect(page.getByRole('heading', { name: 'What do you want to keep an eye on?' })).toBeVisible();
-        await expect(page.getByTestId('automation-template')).toHaveText(['CI run-time', 'Flaky tests', 'Security advisories', 'Weekly digest', 'Thread retro']);
+        await expect(page.getByTestId('automation-goal')).toHaveText(['Keep the code healthy', 'Long campaigns', 'Act like a user', 'Reliability and cost', 'Keep the team in the loop', 'Help Yak work better']);
+        await expect(page.getByTestId('automation-idea')).toHaveCount(0);
         await expect(page.getByRole('heading', { name: 'Yak already does these' })).toBeVisible();
         await expect(page.getByTestId('automation-row').first()).toContainText('Built in');
         await expect(page.getByTestId('automation-set-up')).toBeDisabled();
     });
 
-    test('a template writes its sentence into the box and sends nothing', async ({ yak, page }) => {
+    test('a yak shows its ideas, and an idea writes its sentence into the box and sends nothing', async ({ yak, page }) => {
         await yak.open('automations/empty');
+        const goal = page.getByRole('button', { name: 'Act like a user' });
 
-        await page.getByRole('button', { name: 'Flaky tests' }).click();
+        await goal.click();
+        await expect(goal).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('automation-idea').first()).toContainText('First-day user');
+        await page.getByTestId('automation-idea').filter({ hasText: 'README setup' }).click();
 
-        await expect(page.getByTestId('automation-text')).toHaveValue(/^Some of our tests fail and then pass on a re-run/);
+        await expect(page.getByTestId('automation-text')).toHaveValue(/^Once a month, set the project up from scratch using only the README/);
         await expect(page.getByTestId('automation-text')).toBeFocused();
         await expect(page.getByTestId('automation-set-up')).toBeEnabled();
         expect(yak.sentTo('POST', '/automations/setup')).toHaveLength(0);
+
+        await goal.click();
+        await expect(page.getByTestId('automation-idea')).toHaveCount(0);
     });
 
-    test('opens the library of ideas, finds one by a word and a group, and writes its sentence into the box', async ({ yak, page }) => {
+    test('the search looks through the ideas of every yak, and a yak ends it', async ({ yak, page }) => {
         await yak.open('automations/empty');
 
-        await page.getByTestId('automation-library-toggle').click();
-        await expect(page.getByTestId('automation-library')).toBeVisible();
-        await expect(page.getByTestId('automation-idea')).toHaveCount(33);
-
-        await page.getByRole('button', { name: /^Act like a user/ }).click();
-        await expect(page.getByTestId('automation-idea')).toHaveCount(6);
-
+        await page.getByRole('button', { name: 'Long campaigns' }).click();
         await page.getByTestId('automation-library-search').fill('readme');
         await expect(page.getByTestId('automation-idea')).toHaveText([/README setup/]);
-        await page.getByTestId('automation-idea').click();
-
-        await expect(page.getByTestId('automation-text')).toHaveValue(/^Once a month, set the project up from scratch using only the README/);
-        expect(yak.sentTo('POST', '/automations/setup')).toHaveLength(0);
 
         await page.getByTestId('automation-library-search').fill('nothing like this');
         await expect(page.getByTestId('automation-library-empty')).toBeVisible();
+
+        await page.getByRole('button', { name: 'Long campaigns' }).click();
+        await expect(page.getByTestId('automation-library-search')).toHaveValue('');
+        await expect(page.getByTestId('automation-idea').first()).toContainText('Migration, one step a day');
+    });
+
+    test('a yak plays its move when somebody points at it, and stands still for less motion', async ({ yak, page }) => {
+        await yak.open('automations/empty');
+        const goal = page.getByRole('button', { name: 'Reliability and cost' });
+        const picture = goal.getByTestId('herd-yak');
+        const still = await picture.getAttribute('src');
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await goal.hover();
+        await page.getByTestId('automation-text').hover();
+        await expect(picture).toHaveAttribute('src', still as string);
+
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await goal.hover();
+        await expect(picture).toHaveAttribute('data-moving', 'true');
+        await expect(picture).toHaveAttribute('src', /^blob:/);
     });
 
     test('draws the board while the request waits, and sends the sentence with the time zone', async ({ yak, page }) => {
@@ -164,6 +183,16 @@ test.describe('a team with automations', () => {
         await expect(page.getByTestId('automation-row').filter({ hasText: 'Stale flags' })).toContainText('in app and api');
     });
 
+    test('shows the yak that does the work, and a sleeping one for work that is paused or off', async ({ yak, page }) => {
+        await yak.open('automations/list');
+        const worker = (name: string) => page.getByTestId('automation-row').filter({ hasText: name }).getByTestId('herd-yak');
+
+        await expect(worker('Trim CI run-time')).toHaveAttribute('data-kind', 'health');
+        await expect(worker('Release checklist')).toHaveAttribute('data-kind', 'team');
+        await expect(worker('Pest migration')).toHaveAttribute('data-kind', 'sleep');
+        await expect(worker('Repair broken previews')).toHaveAttribute('data-kind', 'sleep');
+    });
+
     test('draws no run outlines for a row without runs, and tells a stopped run from an empty slot', async ({ yak, page }) => {
         await yak.open('automations/list', (props) => {
             props.automations.find((row: Row) => row.name === 'Trim CI run-time').runs = [];
@@ -181,19 +210,22 @@ test.describe('a team with automations', () => {
         const box = page.getByTestId('automation-text');
 
         await box.fill('Tell me when a release goes out');
-        await page.getByRole('button', { name: 'Flaky tests' }).click();
+        await page.getByTestId('automation-library-search').fill('ci run-time');
+        await page.getByTestId('automation-idea').click();
         await expect(page.getByTestId('automation-replace')).toContainText('Replace what you wrote?');
+        await expect(page.getByTestId('automation-replace-no')).toBeFocused();
         await expect(box).toHaveValue('Tell me when a release goes out');
 
         await page.getByTestId('automation-replace-no').click();
         await expect(page.getByTestId('automation-replace')).toHaveCount(0);
         await expect(box).toHaveValue('Tell me when a release goes out');
 
-        await page.getByRole('button', { name: 'Flaky tests' }).click();
+        await page.getByTestId('automation-idea').click();
         await page.getByTestId('automation-replace-yes').click();
-        await expect(box).toHaveValue(/^Some of our tests fail and then pass on a re-run/);
+        await expect(box).toHaveValue(/^Our CI keeps getting slower/);
 
-        await page.getByRole('button', { name: 'Weekly digest' }).click();
+        await page.getByTestId('automation-library-search').fill('weekly digest');
+        await page.getByTestId('automation-idea').click();
         await expect(page.getByTestId('automation-replace')).toHaveCount(0);
         await expect(box).toHaveValue(/^Every Friday afternoon/);
     });
