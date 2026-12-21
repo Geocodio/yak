@@ -211,7 +211,7 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
             }
             stopPolling();
             // Other parts of the page listen on the same channel, so only this listener goes.
-            channel?.stopListening(LIST_CHANGED_EVENT, refreshQuietly);
+            channel?.stopListening(LIST_CHANGED_EVENT, refreshOnChange);
             controllerRef.current?.abort();
         };
     }, [filter, sources, starters, repos, userId, initialFilter, hasStoredFilters, hasPicks]);
