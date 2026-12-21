@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHoldTracker } from '../lib/holds.mjs';
-import { withoutStdin } from '../lib/options.mjs';
 
 const assistant = (id, input) => ({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }, { type: 'tool_use', id, name: 'Bash', input }] } });
 const denial = (id, type = 'classifier') => ({ type: 'system', subtype: 'permission_denied', tool_name: 'Bash', tool_use_id: id, decision_reason_type: type, decision_reason: 'why', agent_id: 'a1' });
@@ -58,12 +57,4 @@ test('a refusal the result lists without a held line becomes a closed step, and 
     { tool_name: 'AskUserQuestion', tool_use_id: 't6', tool_input: {} },
   ] });
   assert.deepEqual(lines.slice(1), [{ type: 'runner', event: 'held', toolUseId: 't3', toolName: 'Bash', input: { command: 'git push --force' }, reasonType: 'rule', reason: null, agentId: null }]);
-});
-
-test('a held Bash step shows the command as Claude wrote it, without the stdin line the runner adds', () => {
-  const lines = [];
-  const holds = createHoldTracker((line) => lines.push(line));
-  holds.escalated('Bash', { command: withoutStdin('git push'), timeout: 5 }, { toolUseID: 't1' });
-  holds.reconcile({ permission_denials: [{ tool_use_id: 't2', tool_name: 'Bash', tool_input: { command: withoutStdin('rm x') } }] });
-  assert.deepEqual(lines.map((line) => line.input), [{ command: 'git push', timeout: 5 }, { command: 'rm x' }]);
 });

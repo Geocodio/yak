@@ -9,28 +9,6 @@ export const DEFAULT_DISALLOWED_TOOLS = ['ScheduleWakeup', 'CronCreate', 'CronDe
 
 export const ENVIRONMENT_NOTE_HOOK_COMMAND = 'node /opt/yak-runner/hooks/environment-note.mjs';
 
-// The CLI hands each Bash command a stdin that never sends anything and never closes, so a program that waits for
-// input (an interactive shell, a prompt) hangs until its time limit. With /dev/null it reads end of input and goes on.
-// `exec` changes only the stdin of the shell that runs this one command, so redirections inside the command, heredocs
-// and pipes still read what they name, and nothing has to close after the command.
-const STDIN_LINE = 'exec < /dev/null\n';
-export function withoutStdin(command) {
-  if (typeof command !== 'string' || command.trim() === '') return command;
-  return `${STDIN_LINE}${command}`;
-}
-
-// A tool input as Claude wrote it: a person who judges a held step reads the command without the line added here.
-export function asWritten(input) {
-  return typeof input?.command === 'string' && input.command.startsWith(STDIN_LINE) ? { ...input, command: input.command.slice(STDIN_LINE.length) } : input;
-}
-
-const stdinHook = async (input) => {
-  const command = input?.tool_input?.command;
-  const wrapped = withoutStdin(command);
-  if (wrapped === command) return {};
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...input.tool_input, command: wrapped } } };
-};
-
 // canUseTool is what makes the SDK offer AskUserQuestion; without it the tool does not exist for the agent.
 export function buildOptions(start, environment, extraMcpServers = {}, canUseTool = undefined, hooks = undefined) {
   const options = {
@@ -43,8 +21,8 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
     // Without live questions the tool is not offered at all, rather than offered and refused.
     disallowedTools: [...new Set([...DEFAULT_DISALLOWED_TOOLS, ...(start.disallowedTools ?? []), ...(start.askUserQuestion ? [] : ['AskUserQuestion'])])],
     settings: buildSettings(start),
-    hooks: { ...hooks, PreToolUse: [...(hooks?.PreToolUse ?? []), { matcher: 'Bash', hooks: [stdinHook] }] },
   };
+  if (hooks) options.hooks = hooks;
   if (start.effort) options.effort = start.effort;
   if (canUseTool) options.canUseTool = canUseTool;
   if (start.subagents) {

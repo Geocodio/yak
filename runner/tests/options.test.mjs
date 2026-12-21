@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, snapshotSettingsFiles, withoutStdin } from '../lib/options.mjs';
+import { MANAGED_SETTINGS_FILES, buildOptions, changedSettingsFile, readAutoModeOverride, settingsFileContent, snapshotSettingsFiles } from '../lib/options.mjs';
 import { start } from './helpers/fake-sdk.mjs';
 
 test('it passes disallowedTools ScheduleWakeup CronCreate CronDelete CronList even when start omits them', () => {
@@ -137,26 +137,10 @@ test('it selects the thread writing style through options.settings only when the
   assert.equal('outputStyle' in buildOptions(start(), {}).settings, false);
 });
 
-test('it gives every Bash command /dev/null as stdin and keeps the other inputs', async () => {
-  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
-  assert.equal(entry.matcher, 'Bash');
-  const toolInput = { command: 'php artisan tinker seed.php', description: 'Seed', timeout: 60000, run_in_background: false };
-  const output = await entry.hooks[0]({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: toolInput });
-  assert.deepEqual(output, { hookSpecificOutput: { hookEventName: 'PreToolUse', updatedInput: { ...toolInput, command: 'exec < /dev/null\nphp artisan tinker seed.php' } } });
-});
-
-test('it leaves an empty command as it is', async () => {
-  assert.equal(withoutStdin('   '), '   ');
-  const [entry] = buildOptions(start(), {}).hooks.PreToolUse;
-  assert.deepEqual(await entry.hooks[0]({ tool_input: { command: '' } }), {});
-});
-
-test('it keeps the session hooks of an auto mode run beside the stdin hook', () => {
-  const check = { hooks: [async () => ({})], onFailure: 'block' };
-  const { hooks } = buildOptions(start(), {}, {}, undefined, { PreToolUse: [check], Stop: [check] });
-  assert.equal(hooks.PreToolUse[0], check);
-  assert.equal(hooks.PreToolUse[1].matcher, 'Bash');
-  assert.deepEqual(hooks.Stop, [check]);
+test('no hook of its own changes a tool call: auto mode holds a call that differs from the one it reviewed', () => {
+  assert.equal(buildOptions(start(), {}).hooks, undefined);
+  const hooks = { PreToolUse: [{ hooks: [async () => ({})] }] };
+  assert.equal(buildOptions(start(), {}, {}, undefined, hooks).hooks, hooks);
 });
 
 test('managed settings are checked whatever sources a start loads, and their directory counts once it exists', () => {

@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildChildEnvironment, sensitiveValues } from '../lib/environment.mjs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { BASH_SETUP_FILE, buildChildEnvironment, sensitiveValues } from '../lib/environment.mjs';
 import { start, PLACEHOLDER, BASE_URL } from './helpers/fake-sdk.mjs';
 
 test('it builds the child environment from scratch', () => {
@@ -54,4 +56,14 @@ test('it lets background tasks run and asks for the session state when subagents
   assert.equal(environment.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, undefined);
   assert.equal(environment.CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS, '1');
   assert.equal(buildChildEnvironment(start(), {}).CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS, undefined);
+});
+
+test('a command with a heredoc reads end of input after it, although its stdin never closes', async () => {
+  assert.equal(buildChildEnvironment(start(), {}).CLAUDE_ENV_FILE, BASH_SETUP_FILE);
+  const setup = new URL(`../hooks/${BASH_SETUP_FILE.split('/').at(-1)}`, import.meta.url).pathname;
+  const child = spawn('bash', ['-c', `. "$0"\ncat <<X\nheredoc\nX\ncat; echo piped | cat; echo end`, setup], { stdio: ['pipe', 'pipe', 'inherit'], timeout: 5000 });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  const [code] = await once(child, 'close');
+  assert.deepEqual([code, output], [0, 'heredoc\npiped\nend\n']);
 });
