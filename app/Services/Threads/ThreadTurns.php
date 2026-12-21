@@ -482,6 +482,7 @@ class ThreadTurns
 
         // The runner judges the settings files against a baseline from GitHub. Until it is fetched the turn waits: a failed
         // fetch throws, and the sweep of waiting turns tries again and fails the turn after its last try.
+        $hadBaseline = SettingsBaseline::owner($thread)->settings_baseline !== null;
         app(SettingsBaseline::class)->ensure($thread);
 
         $systemPrompt = null;
@@ -490,8 +491,9 @@ class ThreadTurns
         // of the default branch may be asked for. A turn starts with both worked out now: a runner that started with
         // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
-        // A live runner holds the old session, so a thread that must start a new one never reuses it.
-        if ($thread->runner_state !== RunnerState::None && $thread->fresh_session_pending && self::runningTurn($thread) === null) {
+        // A live runner holds the old session, so a thread that must start a new one never reuses it. One that started
+        // without a baseline checks no settings, so it ends too.
+        if ($thread->runner_state !== RunnerState::None && ($thread->fresh_session_pending || ! $hadBaseline) && self::runningTurn($thread) === null) {
             $this->commands->kill($thread);
             $thread->forceFill(['runner_state' => RunnerState::None]);
         }

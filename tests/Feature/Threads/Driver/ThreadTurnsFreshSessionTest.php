@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\ThreadAllowance;
@@ -103,4 +104,18 @@ it('ends the open held steps with the allowances, and when a retry starts over',
     app(ThreadRetryReset::class)->prepare($task);
 
     expect($second->refresh()->answer?->value)->toBe('ended')->and($thread->refresh()->fresh_session_pending)->toBeTrue();
+});
+
+it('replaces a live runner that started without a settings baseline, resuming its session', function () {
+    [$thread, $task] = threadWithTask();
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => 'old-session']);
+    Repository::factory()->create(['slug' => $thread->repo]);
+    fakeSettingsBaselineGitHub();
+    $thread->forceFill(['settings_baseline' => null, 'runner_state' => RunnerState::Idle, 'runner_model' => 'sonnet'])->save();
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('kill')->once()->ordered();
+    $fakes['commands']->shouldReceive('startRunner')->once()->ordered()->withArgs(fn ($t, $a, $resume) => $resume === 'old-session');
+    $fakes['commands']->shouldReceive('turn')->once();
+
+    app(ThreadTurns::class)->dispatchTurn($thread, pendingRunFor($thread, $task));
 });

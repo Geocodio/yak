@@ -4,8 +4,8 @@ use App\Enums\RunnerState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadRetryReset;
-use App\Services\Threads\ThreadSandbox;
 
 function retryResetTask(array $threadAttributes = [], bool $ran = true): array
 {
@@ -19,32 +19,32 @@ function retryResetTask(array $threadAttributes = [], bool $ran = true): array
     return [$thread, $task];
 }
 
-it('marks a thread that already ran and stops a live runner', function () {
+it('marks a thread that already ran and ends a live runner without waiting on the sandbox', function () {
     [$thread, $task] = retryResetTask(['runner_state' => RunnerState::Idle]);
-    $sandbox = Mockery::mock(ThreadSandbox::class);
-    $sandbox->shouldReceive('stop')->once();
+    $commands = Mockery::mock(ThreadCommands::class);
+    $commands->shouldReceive('kill')->once();
 
-    (new ThreadRetryReset($sandbox))->prepare($task);
+    (new ThreadRetryReset($commands))->prepare($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
 
-it('marks without stopping when no runner is live', function () {
+it('marks without ending one when no runner is live', function () {
     [$thread, $task] = retryResetTask();
-    $sandbox = Mockery::mock(ThreadSandbox::class);
-    $sandbox->shouldNotReceive('stop');
+    $commands = Mockery::mock(ThreadCommands::class);
+    $commands->shouldNotReceive('kill');
 
-    (new ThreadRetryReset($sandbox))->prepare($task);
+    (new ThreadRetryReset($commands))->prepare($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeTrue();
 });
 
 it('leaves a thread that never ran untouched', function () {
     [$thread, $task] = retryResetTask(ran: false);
-    $sandbox = Mockery::mock(ThreadSandbox::class);
-    $sandbox->shouldNotReceive('stop');
+    $commands = Mockery::mock(ThreadCommands::class);
+    $commands->shouldNotReceive('kill');
 
-    (new ThreadRetryReset($sandbox))->prepare($task);
+    (new ThreadRetryReset($commands))->prepare($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeFalse();
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
 use App\Enums\TurnState;
@@ -9,6 +10,7 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
 use Illuminate\Support\Facades\Queue;
 
@@ -144,4 +146,15 @@ it('does not store a secret that was in the held input', function () {
     pushHeldLine($thread, 1, ['input' => ['command' => 'curl -H "x: sk-ant-abc12345" https://example.com']]);
 
     expect(json_encode(StepHold::query()->sole()->tool_input))->not->toContain('sk-ant-abc12345')->toContain('[redacted]');
+});
+
+it('ends the runner of a blocked session, which would refuse every later turn', function () {
+    [$thread] = runningTurnFor();
+    $commands = Mockery::mock(ThreadCommands::class)->shouldIgnoreMissing();
+    $commands->shouldReceive('kill')->once()->withArgs(fn (Thread $killed): bool => $killed->is($thread));
+    app()->instance(ThreadCommands::class, $commands);
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'permissions.disableAutoMode', 'blocked' => true]));
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
 });

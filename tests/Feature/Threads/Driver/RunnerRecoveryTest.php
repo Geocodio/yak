@@ -273,7 +273,7 @@ it('ends the turn without a restart or a recovery note while a step is held', fu
 
     app(RunnerRecovery::class)->recover($thread);
 
-    expect($run->refresh()->turn_state)->toBe(TurnState::Completed)
+    expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         ->and(StepHold::isOpenIn($thread->id))->toBeTrue();
 });
 
@@ -287,5 +287,5 @@ it('ends the turn without a restart while a typed reply to a held step is still 
 
     app(RunnerRecovery::class)->recover($thread);
 
-    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+    expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted);
 });

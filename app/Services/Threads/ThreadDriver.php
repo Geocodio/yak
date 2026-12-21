@@ -37,6 +37,7 @@ use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\PullRequests\ConflictFixes;
@@ -371,11 +372,14 @@ class ThreadDriver
             if (SettingsBaseline::recordStop($thread, $line)) {
                 $ownerId = SettingsBaseline::owner($thread)->id;
                 $events[] = fn () => InspectSettingsStopJob::dispatch($ownerId);
+                HoldAnswerers::refreshSoon(SettingsBaseline::owner($thread));
             }
         }
 
         // A runner that cannot run in auto mode (repository settings turn it off, or the session left it) stops its session: the turn ends there.
-        if ($run !== null && BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true && $run->getAttribute('finished_at') === null) {
+        $isBlocked = BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true;
+
+        if ($run !== null && $isBlocked && $run->getAttribute('finished_at') === null) {
             if ($run->task !== null) {
                 ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
             }
@@ -384,9 +388,14 @@ class ThreadDriver
                 app(ThreadTurns::class)->cancelMessages($run);
             }
 
+            $this->endBlockedRunner($thread);
             $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
 
             return;
+        }
+
+        if ($isBlocked) {
+            $this->endBlockedRunner($thread);
         }
 
         if ($run !== null && $run->task !== null) {
@@ -412,6 +421,13 @@ class ThreadDriver
         }
 
         $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
+    }
+
+    /** A blocked runner refuses every later turn, so the next turn starts a new one, which checks the settings anew. */
+    private function endBlockedRunner(Thread $thread): void
+    {
+        $this->commands->kill($thread);
+        $thread->forceFill(['runner_state' => RunnerState::None]);
     }
 
     /**
