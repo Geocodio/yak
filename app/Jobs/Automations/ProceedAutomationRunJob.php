@@ -7,6 +7,8 @@ use App\Enums\AutomationRunState;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\Thread;
+use App\Services\Automations\AutomationEventDrain;
+use App\Services\Automations\AutomationEvents;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -65,6 +67,11 @@ class ProceedAutomationRunJob implements ShouldQueue
         });
 
         if ($refusal !== null) {
+            // The drain let go of the events when the run was recorded, so a run refused here dropped them.
+            if ($refusal !== '' && $run->reason === AutomationRunReason::Event) {
+                AutomationEvents::countDropped($run->automation_id, AutomationEventDrain::eventCount($run->payload));
+            }
+
             return;
         }
 

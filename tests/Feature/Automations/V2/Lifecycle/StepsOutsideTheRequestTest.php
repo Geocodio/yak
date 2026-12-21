@@ -11,6 +11,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
+use App\Support\UntrustedFence;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -144,4 +145,14 @@ it('fails a run whose step breaks, so two broken runs in a row pause the automat
     }
 
     expect($this->automation->fresh()->is_active)->toBeFalse();
+});
+
+it('counts the events of an event run as dropped when the job refuses it', function (): void {
+    $payload = UntrustedFence::wrap((string) json_encode(['events' => [['kind' => 'pull_request.merged'], ['kind' => 'pull_request.merged']]], JSON_PRETTY_PRINT), 'json');
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'reason' => AutomationRunReason::Event, 'payload' => $payload, 'state' => AutomationRunState::Waiting, 'acts_for_user_id' => $this->person->id]);
+    $this->automation->forceFill(['is_active' => false, 'is_draft' => false])->save();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    expect($run->fresh()->state)->toBe(AutomationRunState::Skipped)->and($this->automation->fresh()->events_dropped)->toBe(2);
 });

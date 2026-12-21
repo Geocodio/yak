@@ -215,6 +215,17 @@ class AutomationEventDrain
     }
 
     /**
+     * How many events a run's payload carries, so a run refused after the drain let go of its events still counts them as dropped.
+     */
+    public static function eventCount(?string $payload): int
+    {
+        $lines = explode("\n", trim((string) $payload));
+        $events = json_decode(implode("\n", array_slice($lines, 1, -1)), true)['events'] ?? null;
+
+        return is_array($events) ? count($events) : 0;
+    }
+
+    /**
      * The text a run gets, exactly as it is stored.
      *
      * @param  Collection<int, AutomationEvent>  $events
