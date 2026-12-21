@@ -11,6 +11,7 @@ use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia;
 
 const DESKTOP_USER_AGENT = 'Mozilla/5.0 YakDesktop/1.0 (Electron)';
+const PHONE_USER_AGENT = 'Mozilla/5.0 (iPhone) YakApp/2.0';
 
 /**
  * @param  array<string, string>  $headers
@@ -154,10 +155,37 @@ it('does not burn a code that the other endpoint refused', function () {
     redeemDesktopCode($code)->assertStatus(303);
 });
 
-it('refuses a phone token', function () {
-    [, $headers] = phoneWithHeaders(['user_id' => User::factory()->create()->id]);
+it('gives a phone the same full web session, with the same limits', function () {
+    [$device, $headers] = phoneWithHeaders();
+    $code = mintDesktopCode($headers, '/settings/devices');
 
-    $this->postJson('/api/app/v1/desktop-session', ['path' => '/'], $headers)->assertForbidden()->assertJsonPath('error', 'wrong_device_kind');
+    redeemDesktopCode($code, ['User-Agent' => PHONE_USER_AGENT])->assertStatus(303)->assertRedirect('/settings/devices');
+
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->withHeader('User-Agent', PHONE_USER_AGENT);
+    $this->get('/settings/devices')->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('isDesktopSession', true)->where('embed', null));
+    $this->assertAuthenticatedAs($device->user);
+    $this->post('/settings/devices/pairing-codes')->assertForbidden();
+});
+
+it('ends the session at the next request after the phone is removed', function () {
+    [$device, $headers] = phoneWithHeaders();
+    redeemDesktopCode(mintDesktopCode($headers), ['User-Agent' => PHONE_USER_AGENT])->assertStatus(303);
+
+    app(DeviceRevoker::class)->revoke($device);
+
+    app('auth')->forgetGuards();
+    $this->flushHeaders()->withHeader('User-Agent', PHONE_USER_AGENT)->get('/settings/devices')->assertRedirect('/login');
+});
+
+it('sends a signed-out app window to the login page, where its sign-in starts', function (string $userAgent) {
+    $this->withHeader('User-Agent', $userAgent)->get('/')->assertRedirect('/login');
+})->with([DESKTOP_USER_AGENT, PHONE_USER_AGENT]);
+
+it('refuses the token of a computer', function () {
+    [, $headers] = phoneWithHeaders(isPhone: false);
+
+    $this->postJson('/api/app/v1/desktop-session', ['path' => '/'], $headers)->assertUnauthorized();
 });
 
 it('refuses a path that leaves this Yak', function (string $path) {
@@ -223,10 +251,10 @@ it('ends the session when the Mac belongs to another person', function () {
     $this->get('/settings/devices')->assertRedirect('/login');
 });
 
-it('ends the session when the device is no longer a Mac', function () {
+it('ends the session when the device is no longer a Mac or a phone', function () {
     [$device, $headers] = macWithHeaders();
     redeemDesktopCode(mintDesktopCode($headers))->assertStatus(303);
-    $device->forceFill(['kind' => 'phone'])->save();
+    $device->forceFill(['kind' => 'computer'])->save();
 
     asDesktopWebView();
     $this->get('/settings/devices')->assertRedirect('/login');

@@ -26,7 +26,7 @@ export type SharedProps = {
     userActionRuns?: Record<string, ActionRun> | null;
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
     embed: { bridge: number } | null;
-    /** True when the page was opened from the Mac app, which cannot add devices, keys or accounts. */
+    /** True when the page was opened in the Mac or iPhone app, which cannot add devices, keys or accounts. */
     isDesktopSession?: boolean;
     /** Present, and true, only on a full page load in a browser of a person with the Mac app. */
     hasMacApp?: true;
