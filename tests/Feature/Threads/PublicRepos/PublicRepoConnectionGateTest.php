@@ -8,6 +8,7 @@ use App\Enums\ThreadSource;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Jobs\Connections\CallConnectionJob;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
@@ -135,6 +136,24 @@ it('counts a participant whose access is not read yet as without write access, w
 
     expect(app(PublicRepoConnectionGate::class)->offReason($thread)['reason'])->toBe(ConnectionsOffReason::PersonWithoutWriteAccess);
     Http::assertNothingSent();
+});
+
+it('offers the connections and says so in the prompt while an access is not read yet, and asks for it in the background', function (): void {
+    Queue::fake();
+    $thread = publicGateThread();
+    $on = app(ThreadConnections::class)->startLine($thread);
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->sam->id]);
+    $prompt = fn (): string => YakPromptBuilder::threadSystemPrompt(YakTask::query()->where('thread_id', $thread->id)->firstOrFail(), $thread);
+
+    expect($on)->not->toBe([])
+        ->and(app(ThreadConnections::class)->startLine($thread))->toBe($on)
+        ->and($prompt())->toContain('Connections stay on for this turn');
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    publicGateGrant($this->sam, 'read');
+
+    expect(app(ThreadConnections::class)->startLine($thread))->toBe([])
+        ->and($prompt())->not->toContain('Connections stay on for this turn');
 });
 
 it('changes the fingerprint between on and off', function (): void {

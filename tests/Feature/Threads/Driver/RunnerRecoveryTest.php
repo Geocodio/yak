@@ -9,6 +9,8 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Jobs\RefreshRemoteReadJob;
+use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
@@ -18,10 +20,10 @@ use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Holds\StepHolds;
-use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
@@ -31,6 +33,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
@@ -327,7 +330,8 @@ it('starts the answer to a held step that a lost runner had not read as the next
         ->and($hold->refresh()->answer)->toBe(StepHoldAnswer::AllowOnce);
 });
 
-it('reads a write access that went stale during the turn again before it tells a new runner its connections', function () {
+it('restarts a runner with its connections after the write access went stale, without asking GitHub under the thread lock', function () {
+    Queue::fake([RefreshRemoteReadJob::class]);
     [$thread, , $commands] = lostRunnerTurn();
     $repository = Repository::factory()->public()->create(['slug' => $thread->repo]);
     $dana = User::factory()->create(['github_id' => 101]);
@@ -336,13 +340,15 @@ it('reads a write access that went stale during the turn again before it tells a
     $thread->refresh();
     ThreadTurnMessage::query()->update(['source' => 'thread', 'author_user_id' => $dana->id]);
     $github = Mockery::mock(AppService::class);
-    $github->shouldReceive('loginForUserId')->once()->andReturn('dana');
-    $github->shouldReceive('collaboratorPermission')->once()->andReturn(['role_name' => 'write']);
+    $github->shouldNotReceive('loginForUserId', 'collaboratorPermission');
+    Connection::factory()->create(['slug' => 'analytics', 'tools' => [['name' => 'read_report', 'description' => 'Reads a report', 'inputSchema' => []]], 'tools_checked_at' => now()]);
     app()->instance(AppService::class, $github);
     $commands->shouldReceive('kill', 'turn')->once();
-    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $given): bool => app(PublicRepoConnectionGate::class)->offReason($given) === null);
+    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $given): bool => array_column(app(ThreadConnections::class)->startLine($given), 'slug') === ['analytics']);
 
     app(RunnerRecovery::class)->recover($thread);
+
+    Queue::assertPushed(RefreshRemoteReadJob::class);
 });
 
 it('fetches the settings baseline before it restarts a turn that has none', function () {

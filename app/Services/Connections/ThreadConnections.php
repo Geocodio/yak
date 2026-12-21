@@ -62,19 +62,18 @@ class ThreadConnections
     }
 
     /**
-     * A turn may start in a request, so a person's access is read from the cache alone. An access that is not cached is
-     * asked for in the background and counts as none until it lands; the next turn sees the answer.
+     * A runner may start in a request or under the thread's lock, so a person's access is read from the cache alone. An
+     * access that was not read lately does not take the offer away: each call asks GitHub itself before it runs.
      */
     private function isOff(Thread $thread): bool
     {
         $gate = app(PublicRepoConnectionGate::class);
-        $off = $gate->offReason($thread);
 
-        if ($off !== null && $off['reason'] === ConnectionsOffReason::PersonWithoutWriteAccess) {
+        if (($gate->offReason($thread)['reason'] ?? null) === ConnectionsOffReason::PersonWithoutWriteAccess) {
             $gate->warm($thread);
         }
 
-        return $off !== null;
+        return $gate->offReason($thread, passesUnread: true) !== null;
     }
 
     /**
