@@ -96,6 +96,22 @@ test.describe('a thread in a public repo', () => {
 
         await expect(page.getByTestId('connections-line')).toHaveText(/^Connections on from the next turn\s*Turned on by Jane$/);
         await expect(page.getByTestId('connections-switch')).toHaveCount(0);
+
+        // A person's turn that runs already keeps the tools it started with.
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsOff = null;
+            props.publicRepoLimits!.connectionsSwitch = { turnedOnBy: 'Jane', isFromNextTurn: true, canPress: false };
+        });
+        await expect(page.getByTestId('connections-line')).toHaveText(/^Connections on from the next turn\s*Turned on by Jane$/);
+    });
+
+    test('says that connections are off, and why, when they were turned on but a person has no write access', async ({ yak, page }) => {
+        await yak.open('thread/public/connections-off', (props) => {
+            props.publicRepoLimits!.connectionsOff = { text: 'Sam joined without write access', isSentryOn: false };
+            props.publicRepoLimits!.connectionsSwitch = { turnedOnBy: 'Jane', isFromNextTurn: false, canPress: true };
+        });
+
+        await expect(page.getByTestId('connections-line')).toHaveText(/^Connections off this turn\s*Sam joined without write access\s*Turn off$/);
     });
 
     test('only the top row above the message box has round corners', async ({ yak, page }) => {

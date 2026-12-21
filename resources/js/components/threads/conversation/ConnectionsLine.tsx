@@ -23,7 +23,7 @@ export function ConnectionsLine({ threadId }: { threadId: string }) {
 
     const isOn = turnedOnBy !== null && (off === null || control?.isFromNextTurn === true);
     const Icon = isOn || off?.isSentryOn ? Plug : Unplug;
-    const title = isOn ? (off === null ? 'Connections on' : 'Connections on from the next turn') : off?.isSentryOn ? 'Only Sentry is on' : control !== null && turnedOnBy === null ? 'Connections off' : 'Connections off this turn';
+    const title = isOn ? (control?.isFromNextTurn ? 'Connections on from the next turn' : 'Connections on') : off?.isSentryOn ? 'Only Sentry is on' : control !== null && turnedOnBy === null ? 'Connections off' : 'Connections off this turn';
     const reason = isOn ? `Turned on by ${turnedOnBy}` : (off?.text ?? '');
     const names = new Intl.ListFormat('en').format([...limits.activeConnections, ...(limits.hasHiddenConnections ? ['connections that only other people may use'] : [])]) || 'every active connection';
 

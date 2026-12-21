@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Connections\ThreadConnections;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadEventPublisher;
@@ -107,5 +108,13 @@ it('offers the switch to a person with write access, and says who turned connect
     $assertSwitch(['turnedOnBy' => 'Jane', 'isFromNextTurn' => true, 'canPress' => true]);
 
     $message->update(['source' => 'thread', 'author_user_id' => $this->jane->id]);
+    $assertSwitch(['turnedOnBy' => 'Jane', 'isFromNextTurn' => false, 'canPress' => true]);
+
+    // The runner of a running turn started without the connections, and gets them with the next turn.
+    $run->update(['turn_state' => TurnState::Running]);
+    $thread->update(['runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, [])]);
+    $assertSwitch(['turnedOnBy' => 'Jane', 'isFromNextTurn' => true, 'canPress' => true]);
+
+    $thread->update(['runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread)]);
     $assertSwitch(['turnedOnBy' => 'Jane', 'isFromNextTurn' => false, 'canPress' => true]);
 });
