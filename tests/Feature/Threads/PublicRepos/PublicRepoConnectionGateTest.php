@@ -625,3 +625,17 @@ it('keeps connections on in the thread that `/clear` starts, and not in another 
     $moved = app(ThreadFactory::class)->moved($cleared->fresh(), $cleared->headTask(), 'acme/docs');
     expect($moved->fresh()->connections_turned_on_by_user_id)->toBeNull();
 });
+
+it('asks GitHub about the people of an alert thread before the turn starts, so the turn is not promised Sentry that every call refuses', function (string $permission, bool $isOn): void {
+    $thread = publicGateAlertThread(['sandbox_state' => 'running', 'settings_baseline' => ['project' => 'absent'], 'settings_baseline_commit' => str_repeat('0', 40), 'settings_baseline_skills' => []]);
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->sam->id]);
+    $github = Mockery::mock(AppService::class)->shouldIgnoreMissing();
+    $github->shouldReceive('loginForUserId')->once()->andReturn('sam');
+    $github->shouldReceive('collaboratorPermission')->once()->andReturn(['role_name' => $permission]);
+    app()->instance(AppService::class, $github);
+    $commands = fakeTurnCollaborators()['commands'];
+    $commands->shouldReceive('turn')->byDefault();
+    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $started, ClaudeAccount $account, ?string $session, string $prompt): bool => str_contains($prompt, 'Sentry stays on') === $isOn);
+
+    app(ThreadTurns::class)->dispatchTurn($thread, $thread->runs()->sole());
+})->with(['everybody can write' => ['write', true], 'one person can only read' => ['read', false]]);
