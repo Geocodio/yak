@@ -72,7 +72,8 @@ it('sends the reply, closes every open hold and keeps one allowance for allow si
         ->and(ThreadAllowance::query()->first()->scope)->toBe('Push to branches that start with yak/.');
 
     foreach ([$hold, $other] as $row) {
-        expect($row->refresh()->answer->value)->toBe('allow_similar')->and($row->reply_sent_at)->not->toBeNull();
+        // Bound to one message, and sent only once Claude starts it.
+        expect($row->refresh()->answer->value)->toBe('allow_similar')->and($row->reply_message_uuid)->toBe($hold->refresh()->reply_message_uuid)->not->toBeNull()->and($row->reply_sent_at)->toBeNull();
     }
 });
 
@@ -156,19 +157,19 @@ it('names the first names of people who can answer, owner first', function () {
     expect(HoldAnswerers::names($thread))->toBe(['Dana', 'Sam']);
 });
 
-it('claims the reply before sending, and releases the claim when sending fails', function () {
+it('binds the steps to the answer\'s message before sending, and unbinds them when sending fails', function () {
     [$thread, $dana] = holdWorld();
     $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
-    $claimedWhileSending = null;
-    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturnUsing(function () use ($hold, &$claimedWhileSending) {
-        $claimedWhileSending = $hold->fresh()->reply_sent_at !== null;
+    $boundWhileSending = null;
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturnUsing(function ($thread, $user, ThreadMessageInput $input) use ($hold, &$boundWhileSending) {
+        $boundWhileSending = $input->answerUuid !== null && $hold->fresh()->reply_message_uuid === $input->answerUuid;
 
         throw new RuntimeException('down');
     });
 
     $this->actingAs($dana)->postJson(answerUrl($thread, $hold), [...shown($thread, $hold), 'answer' => 'allow_once'])->assertStatus(500);
 
-    expect($claimedWhileSending)->toBeTrue()->and($hold->refresh()->reply_sent_at)->toBeNull();
+    expect($boundWhileSending)->toBeTrue()->and($hold->refresh()->reply_message_uuid)->toBeNull()->and($hold->answer)->toBeNull();
 });
 
 it('does not take a hold answer intent from the public message endpoint', function () {

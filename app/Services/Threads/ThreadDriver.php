@@ -23,6 +23,7 @@ use App\Events\TurnFailed;
 use App\Events\TurnStarted;
 use App\Jobs\CollectSharedFileJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -842,6 +843,11 @@ class ThreadDriver
         }
 
         $message->forceFill(['state' => $state])->save();
+
+        // An answer to held steps reached Claude only now; until then the steps keep the gate closed.
+        if ($state === TurnMessageState::Started) {
+            StepHold::markSentBy($uuid);
+        }
 
         if ($uuid === (string) $run->getAttribute('prompt_uuid')) {
             ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Steer)->whereNull('pending_steering_message_id')->where('created_at', '<=', $message->created_at)->whereIn('state', [TurnMessageState::Sent, TurnMessageState::Queued])->update(['state' => $state]);

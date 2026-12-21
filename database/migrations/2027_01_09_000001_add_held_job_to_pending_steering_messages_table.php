@@ -10,13 +10,15 @@ return new class extends Migration
     {
         Schema::table('pending_steering_messages', function (Blueprint $table) {
             $table->longText('held_job')->nullable();
+            // The held steps this message answers: only it passes their gate.
+            $table->json('answers_hold_ids')->nullable();
         });
     }
 
     public function down(): void
     {
         Schema::table('pending_steering_messages', function (Blueprint $table) {
-            $table->dropColumn('held_job');
+            $table->dropColumn(['held_job', 'answers_hold_ids']);
         });
     }
 };

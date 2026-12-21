@@ -34,6 +34,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $answered_by_user_id
  * @property CarbonImmutable|null $answered_at
  * @property int|null $reply_message_id
+ * @property string|null $reply_message_uuid
+ * @property CarbonImmutable|null $reply_sent_at
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -77,39 +79,48 @@ class StepHold extends Model
     }
 
     /**
-     * Open, or closed by a writer's typed reply that is still being sent. A reply that never finished stops counting
-     * after a few minutes, so a crashed send cannot hold the thread for good.
+     * The one gate of a thread's held steps. It is closed while a step is open, and while an answered step's reply has
+     * not reached Claude; only the message bound to such a step (`$messageUuid`) passes, and only once no step is
+     * open. It fails closed: an answered step without a bound message keeps it closed.
      */
-    public static function isOpenOrBeingRepliedIn(?int $threadId): bool
+    public static function gateClosedFor(?int $threadId, ?string $messageUuid = null): bool
     {
         if ($threadId === null) {
             return false;
         }
 
-        $isWaiting = self::query()
+        $waiting = self::query()
             ->where('thread_id', $threadId)
-            ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($replying) => $replying
-                ->where('answer', StepHoldAnswer::Replied->value)
-                ->whereNull('reply_sent_at')
-                ->where('answered_at', '>', now()->subMinutes(5))))
-            ->exists();
+            ->where(fn ($query) => $query->whereNull('answer')->orWhere(fn ($unsent) => $unsent
+                ->whereIn('answer', StepHoldAnswer::REPLIED_TO_CLAUDE)
+                ->whereNull('reply_sent_at')))
+            ->get(['answer', 'reply_message_uuid']);
 
-        if ($isWaiting || ! self::query()->where('thread_id', $threadId)->where('answer', StepHoldAnswer::Replied->value)->whereNull('reply_sent_at')->exists()) {
-            return $isWaiting;
+        if ($waiting->isEmpty()) {
+            return false;
         }
 
-        // A reply that waits in the queue keeps the steps gated for as long as it waits.
-        $thread = Thread::query()->find($threadId);
+        if ($messageUuid === null || $waiting->contains(fn (self $hold): bool => $hold->answer === null)) {
+            return true;
+        }
 
-        return $thread !== null && PendingSteeringMessage::queuedRequestsFor($thread)->whereIn('intent', ['held_step', 'allowed_list'])->exists();
+        return ! $waiting->contains(fn (self $hold): bool => $hold->reply_message_uuid === $messageUuid);
     }
 
     /**
-     * Records that the typed replies of a thread's held steps reached Claude.
+     * Whether a message answers held steps whose reply has not reached Claude yet.
      */
-    public static function markRepliesSent(int $threadId): void
+    public static function isBoundTo(string $messageUuid): bool
     {
-        self::query()->where('thread_id', $threadId)->where('answer', StepHoldAnswer::Replied->value)->whereNull('reply_sent_at')->update(['reply_sent_at' => now()]);
+        return self::query()->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->exists();
+    }
+
+    /**
+     * The steps a message answers reached Claude: called when the message is Started, never before.
+     */
+    public static function markSentBy(string $messageUuid): void
+    {
+        self::query()->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->update(['reply_sent_at' => now()]);
     }
 
     /**

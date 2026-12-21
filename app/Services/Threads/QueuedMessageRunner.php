@@ -205,7 +205,7 @@ class QueuedMessageRunner
         }
 
         // No queued request starts a turn while a step is held; the queue goes on once it is answered.
-        if ($request->held_job !== null || (! $request->isHoldAnswer() && StepHold::isOpenOrBeingRepliedIn($thread->id))) {
+        if ($request->held_job !== null || StepHold::gateClosedFor($thread->id, $request->isHoldAnswer() ? $request->uuid : null)) {
             return null;
         }
 
@@ -241,7 +241,7 @@ class QueuedMessageRunner
      */
     private function dispatchHeldStarts(Thread $thread): void
     {
-        if (StepHold::isOpenOrBeingRepliedIn($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
+        if (StepHold::gateClosedFor($thread->id) || ThreadTurns::activeTurn($thread) !== null) {
             return;
         }
 

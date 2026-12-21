@@ -17,6 +17,7 @@ use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -32,20 +33,15 @@ class StepHoldAnswerController extends Controller
         $scope = $request->scope();
         $shownIds = $request->holdIds();
         $allowanceId = null;
+        // The answer's message, bound to the steps it closes before it exists: only it passes their gate.
+        $replyUuid = (string) Str::uuid();
 
-        $closedIds = DB::transaction(function () use ($thread, $hold, $holds, $user, $answer, $scope, $shownIds, &$allowanceId): array {
+        $closedIds = DB::transaction(function () use ($thread, $hold, $holds, $user, $answer, $scope, $shownIds, $replyUuid, &$allowanceId): array {
             $locked = StepHold::query()->where('thread_id', $thread->id)->lockForUpdate()->get();
             $target = $locked->firstWhere('id', $hold->id) ?? abort(404);
 
-            if ($target->answer !== null) {
-                // A retry of the same person's answer whose reply never went out sends it again.
-                abort_unless($target->answer === $answer && $target->answered_by_user_id === $user->id && $target->reply_sent_at === null, 409, 'This step was already answered.');
-
-                $retryIds = $locked->filter(fn (StepHold $row): bool => $row->answer === $answer && $row->answered_by_user_id === $user->id && $row->reply_sent_at === null)->pluck('id')->all();
-                StepHold::query()->whereIn('id', $retryIds)->update(['reply_sent_at' => now()]);
-
-                return $retryIds;
-            }
+            // A reply that failed opened its steps again, so an answered step is never answered twice.
+            abort_if($target->answer !== null, 409, 'This step was already answered.');
 
             $open = $locked->whereNull('answer');
             $openIds = $open->pluck('id')->all();
@@ -60,11 +56,9 @@ class StepHoldAnswerController extends Controller
                 $allowanceId = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => $scope, 'user_id' => $user->id, 'step_hold_id' => $target->id, 'thread_session_id' => $thread->activeSession()?->id])->id;
             }
 
-            $holds->closeAll($thread, $answer, $user, null);
-            // The reply is claimed here, under the lock, so two retries never both send it.
-            StepHold::query()->whereIn('id', $openIds)->update(['reply_sent_at' => now()]);
+            $holds->closeAll($thread, $answer, $user, null, $replyUuid);
 
-            return $openIds;
+            return array_values(array_map(intval(...), $openIds));
         });
 
         try {
@@ -80,10 +74,11 @@ class StepHoldAnswerController extends Controller
                 MessageDelivery::Steer,
                 null,
                 isHoldAnswer: true,
+                answerUuid: $replyUuid,
             ));
         } catch (Throwable $failure) {
             // Claude never heard the answer: the steps open again and the allowance it gave goes away, so Retry answers anew.
-            $holds->reopenUnsent($thread, array_values(array_map(intval(...), $closedIds)));
+            $holds->reopen($thread, $closedIds);
 
             if ($allowanceId !== null) {
                 ThreadAllowance::query()->whereKey($allowanceId)->delete();

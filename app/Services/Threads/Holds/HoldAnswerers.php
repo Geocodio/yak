@@ -69,6 +69,23 @@ class HoldAnswerers
     }
 
     /**
+     * Checked again when an answer reaches Claude: its author must still be allowed to answer. If not, the steps it
+     * answers open again and the message waits like any other.
+     */
+    public static function keepsAnswer(Thread $thread, string $messageUuid, ?int $authorUserId): bool
+    {
+        $author = $authorUserId === null ? null : User::query()->find($authorUserId);
+
+        if ($author !== null && self::canAnswer($thread, $author)) {
+            return true;
+        }
+
+        app(StepHolds::class)->reopenBoundTo($thread->id, $messageUuid);
+
+        return false;
+    }
+
+    /**
      * The refusal of a message or button that must wait for a held step's answer.
      */
     public static function refusal(Thread $thread): ThreadActionRefused

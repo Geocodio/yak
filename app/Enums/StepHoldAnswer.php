@@ -12,4 +12,7 @@ enum StepHoldAnswer: string
     case Skipped = 'skipped';
     /** Closed without an answer: the turn was stopped, the conversation cleared, or a new Claude session began. */
     case Ended = 'ended';
+
+    /** The answers that go to Claude as a message: until it reaches Claude, the step keeps the thread's gate closed. */
+    public const array REPLIED_TO_CLAUDE = ['allow_once', 'allow_similar', 'dont_allow', 'replied'];
 }

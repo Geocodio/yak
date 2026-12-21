@@ -4,6 +4,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\MessageDelivery;
 use App\Enums\RunnerState;
+use App\Enums\StepHoldAnswer;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadOwnerSide;
@@ -30,6 +31,7 @@ use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Mockery\MockInterface;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -320,7 +322,9 @@ it('refuses a message from a person without write access while a held step is op
 
 it('steers the running turn with the answer of a person who did not start it, and keeps the intent', function () {
     [$thread, $requester, $other] = holdThreadWithTwoWriters();
-    $input = new ThreadMessageInput('Go on', null, 'held_step', null, MessageDelivery::Steer, null, isHoldAnswer: true);
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $other, null, $uuid);
+    $input = new ThreadMessageInput('Go on', null, 'held_step', null, MessageDelivery::Steer, null, isHoldAnswer: true, answerUuid: $uuid);
 
     app(ThreadMessageSender::class)->send($thread, $other, $input);
 
@@ -336,7 +340,8 @@ it('delivers a writer\'s typed reply to the running turn and closes the held ste
     expect($result->status)->toBe('sent')
         ->and(StepHold::query()->first()->answer?->value)->toBe('replied')
         ->and(ThreadTurnMessage::query()->where('uuid', $result->uuid)->exists())->toBeTrue()
-        ->and(StepHold::query()->first()->reply_sent_at)->not->toBeNull();
+        ->and(StepHold::query()->first()->reply_message_uuid)->toBe($result->uuid)
+        ->and(StepHold::query()->first()->reply_sent_at)->toBeNull();
 });
 
 it('steers a typed reply of a writer who did not start the turn into it, even when sent for after the turn', function () {
@@ -444,19 +449,19 @@ it('runs a writer\'s typed reply on an idle thread before a request someone else
     expect($result->status)->toBe('sent')
         ->and(TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first()->prompt)->toContain('Yes, go ahead')
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->whereKey($waiting->id)->exists())->toBeTrue()
-        ->and(StepHold::query()->sole()->reply_sent_at)->not->toBeNull();
+        ->and(StepHold::query()->sole()->reply_message_uuid)->toBe($result->uuid)
+        ->and(StepHold::gateClosedFor($thread->id))->toBeTrue();
 });
 
-it('keeps a reply that had to wait first in the queue and the step gated until it runs', function () {
+it('keeps a reply that had to wait first in the queue and the step gated for everything else until it runs', function () {
     [$thread, $requester] = holdThreadWithTwoWriters();
     $reader = User::factory()->create(['github_id' => 803]);
+    $uuid = (string) Str::uuid();
     app(ThreadTurns::class)->steer($thread, 'Also bump the version', $reader, null, source: 'thread', isQueueOnly: true);
-    $reply = app(ThreadTurns::class)->steer($thread, 'Yes, go ahead', $requester, null, source: 'thread', isQueueOnly: true, intent: 'held_step');
-    StepHold::query()->update(['answer' => 'replied', 'answered_at' => now()->subHour(), 'answered_by_user_id' => $requester->id]);
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::Replied, $requester, null, $uuid);
+    $reply = app(ThreadTurns::class)->steer($thread, 'Yes, go ahead', $requester, null, source: 'thread', isQueueOnly: true, uuid: $uuid);
 
     expect(PendingSteeringMessage::nextRequestFor($thread)->id)->toBe($reply->id)
-        ->and(StepHold::isOpenOrBeingRepliedIn($thread->id))->toBeTrue();
-
-    $reply->delete();
-    expect(StepHold::isOpenOrBeingRepliedIn($thread->id))->toBeFalse();
+        ->and(StepHold::gateClosedFor($thread->id))->toBeTrue()
+        ->and(StepHold::gateClosedFor($thread->id, $uuid))->toBeFalse();
 });

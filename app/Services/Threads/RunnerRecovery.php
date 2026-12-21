@@ -314,7 +314,7 @@ class RunnerRecovery
     private function restartRunner(Thread $thread, TaskRun $run, ClaudeAccount $account, ?string $note, array &$events, bool $countsTowardCap): void
     {
         // A held step waits for a person, so nothing may reach Claude: the turn ends here and the answer starts the next.
-        if (StepHold::isOpenOrBeingRepliedIn($thread->id)) {
+        if (StepHold::gateClosedFor($thread->id)) {
             $this->commands->kill($thread);
             ThreadTurns::abandonStarted($run);
             $this->finisher->finish($thread, $run, TurnState::Completed, $events);

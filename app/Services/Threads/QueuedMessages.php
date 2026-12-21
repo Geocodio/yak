@@ -14,6 +14,8 @@ use App\Services\Automations\AutomationOutcomes;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Decisions\ThreadDecisions;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\ThreadNotes;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -37,6 +39,8 @@ class QueuedMessages
 
     public const NOTE_SET_SENTENCE = 'A note set waits for its turn and cannot be added to the current work.';
 
+    public const HOLD_ANSWER_SENTENCE = 'This answers a held step. Remove it and answer again.';
+
     public const BUSY_SENTENCE = 'Yak is busy with this conversation. Try again in a few seconds.';
 
     public function __construct(private readonly SteeringDelivery $delivery) {}
@@ -59,6 +63,11 @@ class QueuedMessages
             // The team decided on the text a decision card showed, so a held request or one that carries a card stays as it is.
             if ($pending->decision !== null || ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread))) {
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
+            // An answer to held steps is what the person approved: it is withdrawn and answered again, never edited.
+            if ($pending->isHoldAnswer() && (($text !== null && $text !== $pending->text) || ($mode !== null && $mode !== $pending->mode))) {
+                throw new ThreadActionRefused('hold_answer', self::HOLD_ANSWER_SENTENCE, [], 409);
             }
 
             if ($pending->isWrittenInAPersonsName() && (($text !== null && $text !== $pending->text) || $mode === SteeringMode::Steer)) {
@@ -121,6 +130,15 @@ class QueuedMessages
 
             if ($thread !== null && app(ThreadDecisions::class)->holds($pending, $thread)) {
                 throw new ThreadActionRefused('decision_waits', ThreadDecisions::DECISION_WAITS_SENTENCE, [], 409);
+            }
+
+            // Withdrawing an answer to held steps opens them again; only its author or a person who may answer does it.
+            if ($pending->isHoldAnswer() && $thread !== null) {
+                if ($actingUser === null || ($actingUser->id !== $pending->author_user_id && ! HoldAnswerers::canAnswer($thread, $actingUser))) {
+                    throw new ThreadActionRefused(ThreadActionRefused::NOT_YOUR_MESSAGE, self::NOT_YOUR_MESSAGE_SENTENCE, [], 403);
+                }
+
+                app(StepHolds::class)->reopenBoundTo($thread->id, (string) $pending->uuid);
             }
 
             $action = $thread === null ? null : ['thread' => $thread, 'kind' => 'queue.removed', 'authorUserId' => $pending->author_user_id, 'authorName' => $pending->author_name, 'text' => $pending->shownText()];

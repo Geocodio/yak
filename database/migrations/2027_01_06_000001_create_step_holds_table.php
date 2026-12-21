@@ -28,6 +28,8 @@ return new class extends Migration
             $table->string('answerable_by', 10)->default('writers');
             // For 'drivers': the people who could drive the thread then. Someone who gains access later never answers.
             $table->json('answerer_ids')->nullable();
+            // The message that answers the step, once answered: only it passes the gate until it reaches Claude.
+            $table->uuid('reply_message_uuid')->nullable()->index();
             $table->string('answer', 20)->nullable();
             $table->unsignedBigInteger('answered_by_user_id')->nullable();
             $table->timestamp('answered_at')->nullable();

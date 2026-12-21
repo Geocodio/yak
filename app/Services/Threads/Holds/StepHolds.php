@@ -91,13 +91,14 @@ class StepHolds
     /**
      * Closes every open hold of the thread with one answer and returns how many closed.
      */
-    public function closeAll(Thread $thread, StepHoldAnswer $answer, ?User $by, ?int $replyMessageId): int
+    public function closeAll(Thread $thread, StepHoldAnswer $answer, ?User $by, ?int $replyMessageId, ?string $replyMessageUuid = null): int
     {
         $closed = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->update([
             'answer' => $answer->value,
             'answered_by_user_id' => $by?->id,
             'answered_at' => now(),
             'reply_message_id' => $replyMessageId,
+            'reply_message_uuid' => $replyMessageUuid,
         ]);
 
         if ($closed > 0) {
@@ -112,13 +113,13 @@ class StepHolds
      *
      * @return list<int>
      */
-    public function closeOpen(Thread $thread, StepHoldAnswer $answer, ?User $by): array
+    public function closeOpen(Thread $thread, StepHoldAnswer $answer, ?User $by, string $replyMessageUuid): array
     {
-        return DB::transaction(function () use ($thread, $answer, $by): array {
+        return DB::transaction(function () use ($thread, $answer, $by, $replyMessageUuid): array {
             $ids = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->lockForUpdate()->pluck('id')->all();
 
             if ($ids !== []) {
-                StepHold::query()->whereIn('id', $ids)->update(['answer' => $answer->value, 'answered_by_user_id' => $by?->id, 'answered_at' => now()]);
+                StepHold::query()->whereIn('id', $ids)->update(['answer' => $answer->value, 'answered_by_user_id' => $by?->id, 'answered_at' => now(), 'reply_message_uuid' => $replyMessageUuid]);
                 $this->emit($thread->id, false);
             }
 
@@ -127,34 +128,32 @@ class StepHolds
     }
 
     /**
-     * Opens holds again that {@see closeOpen()} closed, when the reply that answered them was never sent.
+     * Opens holds again whose answer never reached Claude (it failed, was withdrawn, or its author may no longer
+     * answer), so a person answers them anew.
      *
      * @param  list<int>  $ids
      */
     public function reopen(Thread $thread, array $ids): void
     {
         if ($ids !== []) {
-            StepHold::query()->whereIn('id', $ids)->where('answer', StepHoldAnswer::Replied->value)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null]);
+            StepHold::query()->whereIn('id', $ids)->whereNull('reply_sent_at')->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_message_uuid' => null]);
             $this->emit($thread->id, true);
         }
     }
 
     /**
-     * Opens holds again that an answer closed when its reply could not be sent, so the person can answer again.
-     *
-     * @param  list<int>  $ids
+     * Opens again the steps a message answers that has not reached Claude.
      */
-    public function reopenUnsent(Thread $thread, array $ids): void
+    public function reopenBoundTo(int $threadId, string $messageUuid): void
     {
+        $ids = StepHold::query()->where('thread_id', $threadId)->where('reply_message_uuid', $messageUuid)->whereNull('reply_sent_at')->pluck('id')->all();
+
         if ($ids !== []) {
-            StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_sent_at' => null]);
-            $this->emit($thread->id, true);
+            StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_message_uuid' => null]);
+            $this->emit($threadId, true);
         }
     }
 
-    /**
-     * A turn notifies once: for the first hold left open in it, or for a hold outside any turn when no other is open.
-     */
     private function hasOtherOpenHold(StepHold $hold): bool
     {
         return StepHold::query()

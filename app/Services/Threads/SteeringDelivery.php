@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Threads\Holds\HoldAnswerers;
 
 /**
  * Hands a steering message to the thread's running turn. The message keeps its
@@ -40,8 +41,12 @@ class SteeringDelivery
                 return false;
             }
 
-            // While a step is held, only its answer reaches the agent; every other message stays queued until it is answered.
-            if (! $message->isHoldAnswer() && StepHold::isOpenOrBeingRepliedIn($locked->id)) {
+            // While a step is held, or its answer has not reached Claude, only that answer reaches the agent, and only while
+            // its author may still answer; every other message stays queued.
+            $uuid = (string) $message->uuid;
+            $boundUuid = StepHold::isBoundTo($uuid) && HoldAnswerers::keepsAnswer($locked, $uuid, $message->author_user_id) ? $uuid : null;
+
+            if (StepHold::gateClosedFor($locked->id, $boundUuid)) {
                 return false;
             }
 
@@ -49,8 +54,6 @@ class SteeringDelivery
             if (! PendingSteeringMessage::query()->whereKey($message->id)->lockForUpdate()->exists()) {
                 return true;
             }
-
-            $uuid = (string) $message->uuid;
 
             if (ThreadTurnMessage::query()->where('uuid', $uuid)->exists()) {
                 return true;
@@ -75,10 +78,6 @@ class SteeringDelivery
             app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
             $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
-
-            if ($message->isHoldAnswer()) {
-                StepHold::markRepliesSent($locked->id);
-            }
 
             ThreadTurnMessage::query()->create([
                 'task_run_id' => $run->id,

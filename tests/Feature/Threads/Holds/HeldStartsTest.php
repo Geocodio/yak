@@ -56,7 +56,12 @@ it('keeps a pull request comment waiting in the queue while a step is held and s
     app(QueuedMessageRunner::class)->startNext($thread->refresh());
     Queue::assertNothingPushed();
 
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null);
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, 'answer-uuid');
+    app(QueuedMessageRunner::class)->startNext($thread->refresh());
+    Queue::assertNothingPushed();
+
+    // The answer reached Claude: the parked start goes on.
+    StepHold::markSentBy('answer-uuid');
     app(QueuedMessageRunner::class)->startNext($thread->refresh());
 
     $pushed = null;
@@ -104,7 +109,8 @@ it('queues a follow-up job that a held step blocks instead of letting it run out
     expect(TaskRun::query()->where('yak_task_id', $child->id)->exists())->toBeFalse()
         ->and(PendingSteeringMessage::queuedRequestsFor($context['thread'])->whereNotNull('held_job')->count())->toBe(1);
 
-    app(StepHolds::class)->closeAll($context['thread'], StepHoldAnswer::AllowOnce, null, null);
+    app(StepHolds::class)->closeAll($context['thread'], StepHoldAnswer::AllowOnce, null, null, 'answer-uuid');
+    StepHold::markSentBy('answer-uuid');
     app(QueuedMessageRunner::class)->startNext($context['thread']->refresh());
 
     Queue::assertPushed(RunFollowUpJob::class, fn (RunFollowUpJob $again): bool => $again->task->is($child));

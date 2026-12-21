@@ -38,6 +38,7 @@ use Illuminate\Support\Str;
  * @property SteeringMode $mode
  * @property string|null $send_key
  * @property string|null $held_job
+ * @property list<int>|null $answers_hold_ids
  * @property string|null $effort
  * @property array<string, mixed>|null $review_feedback
  * @property array<string, mixed>|null $answered_questions
@@ -77,7 +78,7 @@ class PendingSteeringMessage extends Model
     /** A pull request comment on a thread: runs as a repository event turn. */
     public const string STARTS_AS_REPOSITORY_EVENT = 'repository_event';
 
-    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent'];
+    protected $fillable = ['root_task_id', 'text', 'source', 'mode', 'reviewer_login', 'author_name', 'author_user_id', 'uuid', 'model', 'effort', 'delivered_at', 'absorbed_at', 'send_key', 'review_feedback', 'channel_card', 'answered_questions', 'position', 'starts_as', 'note_set', 'decision', 'joins_task_run_id', 'intent', 'answers_hold_ids'];
 
     /**
      * A waiting message shows in the thread page's list, so an open page reloads when one is queued, changed or removed.
@@ -110,6 +111,7 @@ class PendingSteeringMessage extends Model
             'answered_questions' => 'array',
             'note_set' => 'array',
             'decision' => 'array',
+            'answers_hold_ids' => 'array',
         ];
     }
 
@@ -245,11 +247,11 @@ class PendingSteeringMessage extends Model
     }
 
     /**
-     * Whether the message answers a held step. Only the hold answer routes can set these intents.
+     * Whether the message answers held steps: the answer that closed them bound itself to them.
      */
     public function isHoldAnswer(): bool
     {
-        return in_array($this->intent, ['held_step', 'allowed_list'], true);
+        return $this->answers_hold_ids !== null && $this->answers_hold_ids !== [];
     }
 
     /**
@@ -403,7 +405,7 @@ class PendingSteeringMessage extends Model
     public static function nextRequestFor(Thread $thread): ?self
     {
         // An answer to a held step that had to wait goes before every other request.
-        return self::queuedRequestsFor($thread)->whereIn('intent', ['held_step', 'allowed_list'])->first() ?? self::queuedRequestsFor($thread)->first();
+        return self::queuedRequestsFor($thread)->whereNotNull('answers_hold_ids')->first() ?? self::queuedRequestsFor($thread)->first();
     }
 
     /**
@@ -442,7 +444,7 @@ class PendingSteeringMessage extends Model
         }
 
         // While a step is held only a hold answer reaches the agent; Yak's notes wait for the answer.
-        if (StepHold::isOpenOrBeingRepliedIn($task->thread_id)) {
+        if (StepHold::gateClosedFor($task->thread_id)) {
             return new Collection;
         }
 
@@ -496,7 +498,7 @@ class PendingSteeringMessage extends Model
     {
         $messages = self::yakNotesFor($task);
 
-        if ($withNote !== null && ! $task->answer_only && ($withNote->isHoldAnswer() || ! StepHold::isOpenOrBeingRepliedIn($task->thread_id))) {
+        if ($withNote !== null && ! $task->answer_only && ! StepHold::gateClosedFor($task->thread_id, $withNote->isHoldAnswer() ? $withNote->uuid : null)) {
             $note = self::query()->whereKey($withNote->id)->unread()->with('attachments')->first();
 
             if ($note !== null) {

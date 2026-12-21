@@ -37,6 +37,7 @@ use App\Services\Walkthroughs\WalkthroughTurn;
 use App\YakPromptBuilder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -83,25 +84,23 @@ class ThreadMessageSender
         // answer: into the running turn whoever started it, or as the next turn. A command is no reply and waits. The
         // answer buttons close the holds themselves.
         $repliedIds = [];
+        $replyUuid = (string) Str::uuid();
 
         if ($input->isTypedReply && $input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
-            $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user);
+            $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user, $replyUuid);
         }
 
         try {
-            $result = $this->sendOnce($thread, $user, $repliedIds === [] ? $input : $input->asHoldAnswer());
+            $result = $this->sendOnce($thread, $user, $repliedIds === [] ? $input : $input->asHoldAnswer($replyUuid));
         } catch (Throwable $failure) {
             app(StepHolds::class)->reopen($thread, $repliedIds);
 
             throw $failure;
         }
 
-        // A reply that only waits in the queue is not sent yet: the steps stay gated against everyone else until it runs.
-        if ($repliedIds !== [] && $result->status === 'sent') {
-            StepHold::query()->whereIn('id', $repliedIds)->update([
-                'reply_sent_at' => now(),
-                'reply_message_id' => $result->uuid === null ? null : ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id'),
-            ]);
+        // The steps count as answered to Claude only once the reply is Started (ThreadDriver); here they only learn its message.
+        if ($repliedIds !== [] && $result->uuid !== null) {
+            StepHold::query()->whereIn('id', $repliedIds)->update(['reply_message_id' => ThreadTurnMessage::query()->where('uuid', $result->uuid)->value('id')]);
         }
 
         if ($input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
@@ -121,7 +120,7 @@ class ThreadMessageSender
         // A turn that reaches Claude counts as consent to a held step, so only people who may answer it send while one is
         // open, or while a writer's reply that answered it is still on its way.
         // `/clear` always works: it ends the held steps without sending anything.
-        if (! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && StepHold::isOpenOrBeingRepliedIn($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
+        if (! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && StepHold::gateClosedFor($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
             throw HoldAnswerers::refusal($thread);
         }
 
@@ -303,7 +302,7 @@ class ThreadMessageSender
                         answeredQuestions: $input->answeredQuestions,
                         noteSet: $input->noteSet,
                         queuesAdvance: true,
-                        isHoldAnswer: $input->isHoldAnswer,
+                        answerUuid: $input->answerUuid,
                     );
                 } catch (ThreadBusy $busy) {
                     // Another message won the start a moment ago, or a held step waits: this one waits as its own request. A button's
@@ -346,8 +345,9 @@ class ThreadMessageSender
                 $input->effort,
                 noteSet: $input->noteSet,
                 answeredQuestions: $input->answeredQuestions,
-                // A typed answer to a held step is marked as one, so the gates let it through and no other message before it.
-                intent: $input->intent ?? ($input->isHoldAnswer ? 'held_step' : null),
+                intent: $input->intent,
+                // An answer keeps the uuid its steps are bound to, so the gate lets it, and nothing else, through.
+                uuid: $input->answerUuid,
                 // A message sent while the turn is still being prepared is stored with that turn and joins it once it starts.
                 joinsTaskRunId: ! $waitsForOwnTurn && $input->noteSet === null && in_array($activeTurn->getAttribute('turn_state'), ThreadTurns::WAITING_STATES, true) ? $activeTurn->id : null,
             );
