@@ -694,7 +694,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -752,7 +753,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -898,7 +900,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 }
             ],
             "limit": {

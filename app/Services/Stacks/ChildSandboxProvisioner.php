@@ -2,6 +2,7 @@
 
 namespace App\Services\Stacks;
 
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\ThreadActionRefused;
@@ -15,6 +16,8 @@ use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\SandboxRestorer;
 use App\Services\Threads\ThreadSandbox;
 use App\Support\SecretFilePatterns;
+use App\Support\SecretRedactor;
+use Illuminate\Support\Str;
 use LogicException;
 use RuntimeException;
 use Throwable;
@@ -55,6 +58,7 @@ class ChildSandboxProvisioner
             throw new LogicException('A research child runs in its parent sandbox; use ResearchChildRunner.');
         }
 
+        $this->removeLeftover($child);
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
         if ($child->repo !== $parent->repo) {
@@ -80,6 +84,13 @@ class ChildSandboxProvisioner
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
             if ($this->mustWaitForTemplate($child)) {
+                return;
+            }
+
+            // Independent work takes nothing from the parent, so it needs only the repository's own template.
+            if ($child->opens_pull_request) {
+                $this->provisionFromOwnTemplate($child);
+
                 return;
             }
 
@@ -111,7 +122,30 @@ class ChildSandboxProvisioner
         app(ThreadGitHubCredentials::class)->ensureFresh($child);
         $this->checkoutBranch($child);
 
-        $child->forceFill(['queued_for_slot_at' => null])->save();
+        // New files of the parent are no part of independent work. Ignored files such as dependencies stay.
+        if ($child->opens_pull_request && filled($child->branch)) {
+            $this->mustRun($child, ['git', 'clean', '-fd']);
+        }
+
+        $child->forceFill([
+            'queued_for_slot_at' => null,
+            ...($child->blocked_reason === ThreadBlockReason::RestoreFailed ? ['blocked_reason' => null, 'blocked_at' => null] : []),
+        ])->save();
+    }
+
+    /**
+     * A start that failed leaves its container behind, and Incus copies nothing onto a name that exists. Only a child that never
+     * had a turn is provisioned, so the container holds no work.
+     */
+    private function removeLeftover(Thread $child): void
+    {
+        if ($child->sandbox_container === null || $child->runs()->exists() || $this->isSharedContainer($child)) {
+            return;
+        }
+
+        $this->destroyOwnCopy($child);
+        $child->restoreSteps()->delete();
+        $child->forceFill(['sandbox_container' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_state_changed_at' => now()])->save();
     }
 
     /**
@@ -212,14 +246,15 @@ class ChildSandboxProvisioner
 
     /**
      * A sub-thread with a pull request of its own is independent work, so it starts from the default branch as it is now.
-     * A failed fetch leaves the template's copy of it.
+     * A failed fetch leaves the template's copy of it. The disk can hold uncommitted changes of the parent, and git refuses to
+     * switch over them without force.
      */
     private function checkoutFromNewestDefaultBranch(Thread $child): void
     {
         $defaultBranch = Repository::query()->where('slug', $child->repo)->value('default_branch') ?: 'main';
 
         $this->sandboxes->exec($child, ['git', 'fetch', 'origin', $defaultBranch]);
-        $this->mustRun($child, ['git', 'checkout', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
+        $this->mustRun($child, ['git', 'checkout', '--force', '-B', (string) $child->branch, "origin/{$defaultBranch}"]);
     }
 
     /**
@@ -228,10 +263,7 @@ class ChildSandboxProvisioner
      */
     private function destroyOwnCopy(Thread $child): void
     {
-        $isShared = $child->sandbox_container !== null
-            && Thread::query()->withoutGlobalScopes()->where('sandbox_container', $child->sandbox_container)->whereKeyNot($child->id)->exists();
-
-        if ($isShared) {
+        if ($this->isSharedContainer($child)) {
             return;
         }
 
@@ -240,6 +272,12 @@ class ChildSandboxProvisioner
         } catch (Throwable $destroyFailure) {
             report($destroyFailure);
         }
+    }
+
+    private function isSharedContainer(Thread $child): bool
+    {
+        return $child->sandbox_container !== null
+            && Thread::query()->withoutGlobalScopes()->where('sandbox_container', $child->sandbox_container)->whereKeyNot($child->id)->exists();
     }
 
     private function recordRunning(Thread $child): void
@@ -266,7 +304,7 @@ class ChildSandboxProvisioner
         $result = $this->sandboxes->exec($thread, $command, $stdin);
 
         if ($result->failed()) {
-            throw new RuntimeException("{$command[0]} {$command[1]} failed (exit {$result->exitCode()})");
+            throw new RuntimeException(trim("{$command[0]} {$command[1]} failed (exit {$result->exitCode()}) " . Str::limit(SecretRedactor::redact(trim($result->errorOutput())), 500)));
         }
 
         return $result->output();

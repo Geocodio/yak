@@ -513,6 +513,7 @@ class ThreadList
                     count($reviewKindsOfNeedy) === $count => self::reviewSentence($reviewKindsOfNeedy),
                     $count > 1 => $count . ' sub-threads need you',
                     $needyChildren[0]['needsYouReason'] === NeedsYouReason::Question->value => $needyChildren[0]['name'] . ' asks you',
+                    $needyChildren[0]['needsYouLabel'] === SubThreadState::COULD_NOT_START => SubThreadState::COULD_NOT_START . ': ' . $needyChildren[0]['name'],
                     default => $needyChildren[0]['name'] . ': ' . ($needyChildren[0]['state'] === 'needs_you' ? $needyChildren[0]['stateText'] : $needyChildren[0]['needsYouLabel']),
                 };
             }
@@ -1260,8 +1261,8 @@ class ThreadList
             return $ownWait;
         }
 
-        // A thread that waits for its turn goes on by itself, so nobody has to act.
-        if ($thread->blocked_reason === ThreadBlockReason::WaitingForRepository || self::isQueued($thread)) {
+        // A thread that waits for its turn or starts again goes on by itself, so nobody has to act.
+        if (($thread->blocked_reason === ThreadBlockReason::RestoreFailed && $thread->start_requested_at !== null) || $thread->blocked_reason === ThreadBlockReason::WaitingForRepository || self::isQueued($thread)) {
             return [null, null];
         }
 
@@ -1285,7 +1286,13 @@ class ThreadList
 
             $isTokenProblem = in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired], true);
 
-            return [NeedsYouReason::Blocked, $isTokenProblem ? 'Your token stopped working' : 'Blocked'];
+            $couldNotStart = $thread->blocked_reason === ThreadBlockReason::RestoreFailed && $thread->parent_thread_id !== null && $run === null;
+
+            return [NeedsYouReason::Blocked, match (true) {
+                $isTokenProblem => 'Your token stopped working',
+                $couldNotStart => SubThreadState::COULD_NOT_START,
+                default => 'Blocked',
+            }];
         }
 
         return $ownWait;

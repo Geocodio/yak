@@ -38,6 +38,9 @@ it('maps one fact set to one state for every surface', function (array $facts, s
 })->with([
     'closed' => [[false, false, false, false, false, true, true], 'closed'],
     'failed' => [[true, true, false, false, false, true, false], 'failed'],
+    'first start failed' => [[true, true, false, false, false, false, false], 'failed'],
+    'first start asked for again' => [[true, true, false, false, false, false, false, true], 'starting'],
+    'first start waits for a spot after a failure' => [[true, true, false, true, false, false, false], 'queued'],
     'done' => [[true, false, true, false, false, true, false], 'done'],
     'waiting for a spot' => [[true, false, false, true, false, false, false], 'queued'],
     'research never waits for a spot' => [[true, false, false, true, true, false, false], 'starting'],

@@ -1,12 +1,14 @@
 <?php
 
 use App\Enums\DatasetVersionStatus;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Stacks\ChildSandboxProvisioner;
@@ -115,8 +117,45 @@ it('a part starts from the newest default branch and has opens_pull_request', fu
 
     app(ChildSandboxProvisioner::class)->provision($this->child);
 
-    expect(array_column(array_column(stackExecArguments($this->sandbox, $this->child->id), 'command'), 1))->toContain('fetch')
-        ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '-B', 'yak/yak/parent/api', 'origin/trunk']);
+    // The copied disk holds the uncommitted changes of the parent, and git refuses to switch over them without force.
+    expect(array_slice(array_column(stackExecArguments($this->sandbox, $this->child->id), 'command'), -3))->toBe([
+        ['git', 'fetch', 'origin', 'trunk'],
+        ['git', 'checkout', '--force', '-B', 'yak/yak/parent/api', 'origin/trunk'],
+        ['git', 'clean', '-fd'],
+    ]);
+});
+
+it('takes nothing of the parent for a part with its own pull request when the copy fails', function () {
+    $this->child->forceFill(['opens_pull_request' => true])->save();
+    $this->sandbox->failNextCopy();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect(stackExecArguments($this->sandbox, $this->parent->id))->toBe([])
+        ->and(collect(stackExecArguments($this->sandbox, $this->child->id))->pluck('command')->last())->toBe(['git', 'checkout', '--force', '-B', 'yak/yak/parent/api', 'origin/main']);
+});
+
+it('says what git said and starts from nothing at the next try', function () {
+    $this->sandbox->queueExecResult(Process::result(errorOutput: 'error: Your local changes would be overwritten by checkout', exitCode: 1));
+
+    expect(fn () => app(ChildSandboxProvisioner::class)->provision($this->child))->toThrow(RuntimeException::class, 'git checkout failed (exit 1) error: Your local changes would be overwritten by checkout');
+
+    $this->child->refresh()->forceFill(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()])->save();
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    $operations = array_column(array_filter($this->sandbox->calls, fn (array $call): bool => $call['threadId'] === $this->child->id && $call['operation'] !== 'exec'), 'operation');
+
+    expect($operations)->toBe(['copyFrom', 'start', 'destroy', 'copyFrom', 'start'])
+        ->and($this->child->fresh())->sandbox_state->toBe(ThreadSandboxState::Running)->blocked_reason->toBeNull()->blocked_at->toBeNull();
+});
+
+it('never removes the sandbox of a sub-thread that had a turn', function () {
+    $this->child->forceFill(['sandbox_container' => 'yak-thread-worked', 'sandbox_state' => ThreadSandboxState::Running])->save();
+    TaskRun::factory()->create(['thread_id' => $this->child->id]);
+
+    rescue(fn () => app(ChildSandboxProvisioner::class)->provision($this->child), report: false);
+
+    expect(array_column($this->sandbox->calls, 'operation'))->not->toContain('destroy');
 });
 
 function parentWithData(Thread $parent): void

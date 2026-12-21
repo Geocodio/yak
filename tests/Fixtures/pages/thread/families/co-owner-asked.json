@@ -743,7 +743,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ],
@@ -801,7 +802,8 @@
                             "replyTo": [],
                             "isDecline": false
                         },
-                        "hasOpenQuestion": false
+                        "hasOpenQuestion": false,
+                        "stop": null
                     }
                 }
             ]
@@ -920,7 +922,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": false
+                    "canOverride": false,
+                    "startFailedAt": null
                 },
                 {
                     "id": "dcs00001",
@@ -940,7 +943,8 @@
                     "queued": false,
                     "messagesPaused": false,
                     "takenOver": false,
-                    "canOverride": true
+                    "canOverride": true,
+                    "startFailedAt": null
                 }
             ],
             "limit": {

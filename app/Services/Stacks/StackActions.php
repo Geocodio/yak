@@ -6,6 +6,7 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\JointTestState;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskRunKind;
+use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Exceptions\StackRuleViolation;
@@ -217,6 +218,8 @@ class StackActions
             // One that waits for its first start keeps its place in the line.
             'queued_for_slot_at' => $child->runs()->exists() ? null : $child->queued_for_slot_at,
             'start_requested_at' => null,
+            // The first start builds the sandbox anew, so what stopped the last try is no longer true.
+            ...($child->blocked_reason === ThreadBlockReason::RestoreFailed && ! $child->runs()->exists() ? ['blocked_reason' => null, 'blocked_at' => null] : []),
             'queue_paused_reason' => null,
             'queue_paused_by_user_id' => null,
             'queue_paused_at' => null,

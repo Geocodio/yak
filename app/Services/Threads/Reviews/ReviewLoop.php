@@ -63,6 +63,9 @@ class ReviewLoop
     /** Plan statuses after which the loop does not take an item up again. */
     private const SETTLED_FINDING = ['handled', 'wont_fix', 'skipped', 'held'];
 
+    /** While one of these holds, not even a review starts. */
+    public const STOPS_THAT_HOLD_REVIEWS = ['person', 'usage_limit'];
+
     public function __construct(
         private readonly ReviewAddressItems $items,
         private readonly ReviewFixTurn $fixTurn,
@@ -201,7 +204,7 @@ class ReviewLoop
             return self::step('none', 'closed');
         }
 
-        if ($row->review_stopped_for !== null) {
+        if ($row->review_stopped_for !== null && ! $this->isStopSettled($row, $items ??= $this->openItems($thread, $row))) {
             return self::step('stop', $row->review_stopped_for);
         }
 
@@ -256,8 +259,9 @@ class ReviewLoop
         $pressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
         if ($items !== [] || $pressed) {
-            if (! $pressed && $this->hasReturned($items)) {
-                return self::step('stop', 'returned');
+            // A review of the commit from before the last fix says nothing about that fix, so the new head is reviewed first.
+            if (! $pressed && $this->returnedItems($items) !== []) {
+                return $this->hasReviewedBeforeFix($row, $review) ? self::step('review') : self::step('stop', 'returned');
             }
 
             if (! $pressed && (int) $row->review_rounds >= self::MAX_ROUNDS) {
@@ -432,12 +436,33 @@ class ReviewLoop
     }
 
     /**
-     * A review of the head that leaves nothing to fix ends a stop: there is nothing left for a person to do.
+     * Whether a stored stop has nothing left to stop for, so there is nothing for a person to do. A stop by a person or by the
+     * usage limit also holds back the review of new commits, so it ends only once the head is reviewed.
+     *
+     * @param  list<ReviewItem>  $items
      */
+    private function isStopSettled(ThreadRepository $row, array $items): bool
+    {
+        $url = (string) $row->pull_request_url;
+
+        return $items === [] && ! $this->hasFailedReview($url)
+            && (! in_array($row->review_stopped_for, self::STOPS_THAT_HOLD_REVIEWS, true) || $this->lastReview($url)?->commit_sha_reviewed === $row->pull_request_head_sha);
+    }
+
+    /**
+     * @param  ReviewRow  $review
+     */
+    private function hasReviewedBeforeFix(ThreadRepository $row, array $review): bool
+    {
+        $url = (string) $row->pull_request_url;
+
+        return $review['isBehindHead'] && $row->review_fix_base_sha !== null && $this->lastReview($url)?->commit_sha_reviewed === $row->review_fix_base_sha
+            && ! PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->exists();
+    }
+
     private function liftSettledStop(ThreadRepository $row): void
     {
-        if ($row->review_stopped_for === null || $this->hasFailedReview((string) $row->pull_request_url)
-            || $this->lastReview((string) $row->pull_request_url)?->commit_sha_reviewed !== $row->pull_request_head_sha || $this->itemsToFix($row) !== []) {
+        if ($row->review_stopped_for === null || ! $this->isStopSettled($row, $this->itemsToFix($row))) {
             return;
         }
 
@@ -671,21 +696,19 @@ class ReviewLoop
     }
 
     /**
-     * Whether an open finding raises again one that an earlier fix turn marked fixed.
+     * The open findings that raise again one that an earlier fix turn marked fixed.
      *
      * @param  list<ReviewItem>  $items
+     * @return list<string> their item keys
      */
-    private function hasReturned(array $items): bool
+    public function returnedItems(array $items): array
     {
         $ids = array_map(fn (array $item): int => (int) substr($item['key'], 8), array_filter($items, fn (array $item): bool => $item['kind'] === ReviewAddressItem::KIND_FINDING));
 
-        if ($ids === []) {
-            return false;
-        }
+        $earlier = $ids === [] ? collect() : PrReviewFinding::query()->whereIn('id', $ids)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id', 'id')->map(fn (int $id): string => "finding:{$id}");
+        $fixed = $earlier->isEmpty() ? collect() : ReviewAddressItem::query()->whereIn('item_key', $earlier)->where('status', 'fixed')->pluck('item_key');
 
-        $earlier = PrReviewFinding::query()->whereIn('id', $ids)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id')->map(fn ($id): string => "finding:{$id}")->all();
-
-        return $earlier !== [] && ReviewAddressItem::query()->whereIn('item_key', $earlier)->where('status', 'fixed')->exists();
+        return array_values($earlier->intersect($fixed)->keys()->map(fn (int|string $id): string => "finding:{$id}")->all());
     }
 
     /**

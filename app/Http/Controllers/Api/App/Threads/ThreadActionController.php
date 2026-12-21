@@ -27,7 +27,7 @@ class ThreadActionController extends Controller
 
     public function retryRestore(Thread $thread, ThreadRecovery $recovery): JsonResponse
     {
-        $recovery->retryRestore($thread);
+        $recovery->retryRestore($thread, auth()->user());
 
         return response()->json(['status' => 'restoring']);
     }

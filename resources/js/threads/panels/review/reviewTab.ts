@@ -168,7 +168,12 @@ export function actionOf(view: ReviewView, now: number): StatusAction | null {
         case 'reviewing':
         case 'fixing':
         case 'checking': return status.hasOpenQuestion ? select('Answer', question) : null;
-        case 'needs_you': return question === undefined ? select('Open', needs[0]) : select('Answer', question);
+        case 'needs_you':
+            if (question !== undefined) {
+                return select('Answer', question);
+            }
+
+            return status.stop === null ? select('Open', needs[0]) : loop('fix_all', status.stop.reason === 'rounds' ? 'Keep fixing' : 'Try again');
         case 'reply': return select('Read reply', needs.find(isReplyWaiting));
         // Only a stop by a person, or feedback nobody started on, can be started here.
         case 'blocked': return status.reason === null || status.reason.startsWith('Stopped by') ? loop('fix_all', status.counts.toFix === 1 ? 'Fix it' : `Fix all ${status.counts.toFix}`) : null;

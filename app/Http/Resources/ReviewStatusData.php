@@ -31,12 +31,16 @@ use Illuminate\Support\Str;
  * `people` is filled once Yak is done: who approved, since when a reviewer is asked, how many approvals GitHub wants,
  * whether anybody can still be asked, and to whom a reply of Yak's waits to be posted.
  *
+ * `stop` is filled when the loop gave up on open items: `reason` is `returned` (the review found fixed problems again),
+ * `rounds`, `no_push` or `failed`, and `count` says how many items it is about.
+ *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
  * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
- * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<ReviewBlocker>, people: ReviewPeople, hasOpenQuestion: bool}
+ * @phpstan-type ReviewStop array{reason: string, count: int}
+ * @phpstan-type ReviewStatus array{key: string, tone: 'idle'|'work'|'you'|'good', counts: ReviewStatusCounts, at: ?string, reason: ?string, blockers: list<ReviewBlocker>, people: ReviewPeople, hasOpenQuestion: bool, stop: ?ReviewStop}
  */
 final class ReviewStatusData
 {
@@ -120,7 +124,7 @@ final class ReviewStatusData
                 $reason === 'usage_limit' => $make('paused', $resetsAt),
                 $reason === 'person' => $make('blocked', why: self::BLOCKED_REASONS['person']),
                 $review['state'] === 'failed' => $make('failed'),
-                default => $make('needs_you'),
+                default => [...$make('needs_you'), 'stop' => ['reason' => (string) $reason, 'count' => ($reason === 'returned' ? count($loop->returnedItems($items)) : 0) ?: count($items)]],
             };
         }
 
@@ -362,7 +366,7 @@ final class ReviewStatusData
     {
         $tone = $key === 'reviewed' && in_array($blockers[0]['kind'] ?? null, self::BLOCKERS_FOR_YOU, true) ? 'you' : self::TONES[$key];
 
-        return ['key' => $key, 'tone' => $tone, 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'people' => $people, 'hasOpenQuestion' => $hasOpenQuestion];
+        return ['key' => $key, 'tone' => $tone, 'counts' => $counts, 'at' => $at, 'reason' => $reason, 'blockers' => $blockers, 'people' => $people, 'hasOpenQuestion' => $hasOpenQuestion, 'stop' => null];
     }
 
     /**
