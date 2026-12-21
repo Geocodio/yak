@@ -74,6 +74,10 @@ class ReviewFindingRecorder
             return null;
         }
 
+        if ($commentId < 0) {
+            return PrReviewFinding::query()->where('pr_url', $review->pr_url)->whereKey(-$commentId)->value('id');
+        }
+
         $comment = PrReviewComment::query()->where('github_comment_id', $commentId)->whereIn('pr_review_id', PrReview::query()->withoutGlobalScopes()->where('pr_url', $review->pr_url)->select('id'))->first();
 
         return $comment === null ? null : PrReviewFinding::query()->where('pr_url', $review->pr_url)->where('pr_review_comment_id', $comment->id)->value('id');

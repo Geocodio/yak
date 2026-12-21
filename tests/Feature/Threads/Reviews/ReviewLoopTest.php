@@ -464,13 +464,41 @@ it('leaves the stop of a pull request behind with it', function (): void {
     expect($row)->review_stopped_for->toBeNull()->review_rounds->toBeNull();
 });
 
-it('tells once about a finding that came back, however many messages a person writes', function (bool $isMessage, ?string $told): void {
-    ($this->row)()->update(['review_stopped_for' => 'returned', 'review_notified_for' => 'stuck']);
+it('gives Yak its rounds again only for Keep fixing and an answer, and tells once about a stop however many messages a person writes', function (string $stop, bool $restartsCount, ?string $told, ?int $rounds): void {
+    ($this->row)()->update(['review_stopped_for' => $stop, 'review_notified_for' => 'stuck', 'review_rounds' => 3]);
 
-    ($this->loop)()->personActed($this->url, isMessage: $isMessage);
+    ($this->loop)()->personActed($this->url, restartsCount: $restartsCount);
 
-    expect(($this->row)())->review_stopped_for->toBeNull()->review_notified_for->toBe($told);
-})->with(['a message' => [true, 'stuck'], 'a press' => [false, null]]);
+    expect(($this->row)())->review_stopped_for->toBeNull()->review_notified_for->toBe($told)->review_rounds->toBe($rounds);
+})->with([
+    'a message, came back' => ['returned', false, 'stuck', 3], 'a message, out of rounds' => ['rounds', false, 'stuck', 3],
+    'Keep fixing, came back' => ['returned', true, null, null], 'Keep fixing, out of rounds' => ['rounds', true, null, null],
+]);
+
+it('stops again after a message when its rounds are used up', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 3]);
+    ($this->loop)()->personActed($this->url);
+
+    expect(($this->loop)()->advance($this->url))->toBeNull()
+        ->and(($this->row)()->review_stopped_for)->toBe('rounds');
+});
+
+it('gives what a later push brings rounds of its own once a review came out clean', function (): void {
+    ($this->row)()->update(['review_rounds' => 2]);
+    $this->finding->update(['resolution_status' => 'fixed']);
+
+    ($this->loop)()->advance($this->url);
+
+    expect(($this->row)()->review_rounds)->toBeNull();
+});
+
+it('keeps an item settled when it only waited in the plan of a later turn', function (string $status, bool $isOpen): void {
+    $item = ['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$this->finding->id}"];
+    ReviewAddressItem::factory()->create([...$item, 'status' => $status]);
+    ReviewAddressItem::factory()->create([...$item, 'status' => 'queued']);
+
+    expect(($this->loop)()->itemsToFix(($this->row)()) !== [])->toBe($isOpen);
+})->with([['handled', false], ['held', false], ['fixed', true]]);
 
 it('does not hold the walkthrough for an older pull request that only a person starts', function (): void {
     expect(($this->loop)()->isActive($this->thread))->toBeTrue();

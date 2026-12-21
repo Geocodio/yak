@@ -78,11 +78,13 @@ it('computes diff against incremental_base_sha in incremental scope', function (
     $diffCommands = array_filter($capturedCommands, fn ($c) => str_contains($c, 'git diff'));
     $commandsText = implode("\n", $diffCommands);
 
-    expect($commandsText)->toContain("'old-head'")
-        ->and($commandsText)->not->toContain("'pr-base'");
+    // The pull request's own base only says which files are its own.
+    expect($commandsText)->toContain("--stat 'old-head'")
+        ->and($commandsText)->toContain("refs/heads/main' 2>/dev/null && git rev-parse FETCH_HEAD || echo 'pr-base'")
+        ->and($commandsText)->not->toContain("--stat 'pr-base'");
 });
 
-it('falls back to full review when incremental base fetch fails', function () {
+it('falls back to full review when the last reviewed commit is gone or not in the branch', function (string $failing) {
     $repo = Repository::factory()->create([
         'slug' => 'acme/api',
         'pr_review_enabled' => true,
@@ -110,8 +112,8 @@ it('falls back to full review when incremental base fetch fails', function () {
 
     $sandbox = mock(IncusSandboxManager::class)->shouldIgnoreMissing();
     $sandbox->shouldReceive('create')->andReturn('container');
-    $sandbox->shouldReceive('run')->andReturnUsing(function ($name, $cmd) {
-        if (str_contains($cmd, 'git fetch origin ') && str_contains($cmd, 'missing-sha')) {
+    $sandbox->shouldReceive('run')->andReturnUsing(function ($name, $cmd) use ($failing) {
+        if (str_contains($cmd, $failing)) {
             return Process::result(output: '', errorOutput: 'fatal: no such ref', exitCode: 1);
         }
 
@@ -142,7 +144,7 @@ it('falls back to full review when incremental base fetch fails', function () {
     $review = PrReview::where('yak_task_id', $task->id)->first();
     expect($review->review_scope)->toBe('full')
         ->and($review->incremental_base_sha)->toBeNull();
-});
+})->with(["git fetch origin 'missing-sha'", "git merge-base --is-ancestor 'missing-sha' 'new-head'"]);
 
 it('passes hydrated prior findings into the prompt context', function () {
     $repo = Repository::factory()->create([

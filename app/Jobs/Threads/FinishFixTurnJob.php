@@ -147,18 +147,22 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         $hasOpenItems = $items->whereIn('status', ['queued', 'fixing', 'fixed'])->isNotEmpty();
         $round = ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->latest('id')->first();
 
-        if (! $hasPushed && $hasOpenItems && ReviewFixTurn::wasAskedToFinish($run)) {
-            $this->reopenFixes($run, $row);
-
-            // The loop takes the items up again after the person's message.
-            return true;
-        }
-
         if (! $hasPushed && $hasOpenItems) {
-            $this->reopenFixes($run, $row);
-            $row->forceFill(['review_stopped_for' => 'no_push'])->save();
+            $reopened = $this->reopenFixes($github, $run, $row, $head);
 
-            return true;
+            if (ReviewFixTurn::wasAskedToFinish($run)) {
+                // The loop takes the items up again after the person's message.
+                return true;
+            }
+
+            // A turn that found its items fixed already pushes nothing and still got on: the loop goes on with the rest.
+            $hasSettled = ReviewAddressItem::query()->whereKey($items->modelKeys())->whereNotIn('status', ReviewAddressItem::OPEN_STATUSES)->exists();
+
+            if ($reopened > 0 || ! $hasSettled) {
+                $row->forceFill(['review_stopped_for' => 'no_push'])->save();
+
+                return true;
+            }
         }
 
         if ($round === null) {
@@ -171,18 +175,20 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
             $round = $rounds->finish($thread, $run, null, $reviewRow, $hasPushed ? $head : null, null, startsReview: $hasPushed);
         }
 
+        // Yak can name a commit that is not the one it pushed.
+        if ($hasPushed && filled($round->sha) && ! str_starts_with($head, $round->sha)) {
+            $round->update(['sha' => $head]);
+        }
+
         $round->update(['pushed_shas' => $this->pushedShas($github, $installationId, $row, $run, $base, $head, $hasPushed)]);
 
         return true;
     }
 
     /**
-     * Yak marks an item fixed when its commit exists, before the push at the end of the turn. A turn that did not get
-     * there leaves those items open, so the next one takes them up again.
-     */
-    /**
-     * A turn that stopped early reopens its fixes only when GitHub's head is still the base of the turn: fixes it
-     * pushed before it stopped stay fixed.
+     * Yak marks an item fixed when its commit exists, before the push at the end of the turn. A turn that
+     * stopped early reopens its fixes only when GitHub's head is still the base of the turn: fixes it pushed before it
+     * stopped stay fixed.
      *
      * @return bool false when GitHub does not show the push of the turn yet, so the job must look again
      */
@@ -196,15 +202,24 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($head === null || $row->review_fix_base_sha === null || $head === $row->review_fix_base_sha) {
-            $this->reopenFixes($run, $row);
+            $this->reopenFixes($github, $run, $row, $head === null ? null : (string) $head);
         }
 
         return true;
     }
 
-    private function reopenFixes(TaskRun $run, ThreadRepository $row): void
+    /**
+     * Opens the fixes of a turn without a push again, and returns how many. A fix whose commit is in the head already was
+     * pushed by an earlier turn and stays fixed; a commit GitHub does not know was never pushed.
+     */
+    private function reopenFixes(AppService $github, TaskRun $run, ThreadRepository $row, ?string $head): int
     {
-        ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('status', 'fixed')->update(['status' => 'fixing']);
+        $installationId = (int) config('yak.channels.github.installation_id');
+        $lost = ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $row->pull_request_url)->where('status', 'fixed')->get()
+            ->reject(fn (ReviewAddressItem $item): bool => $head !== null && filled($item->sha)
+                && (str_starts_with($head, $item->sha) || rescue(fn (): bool => $github->isAncestor($installationId, Repository::githubNameFor($row->repo), $item->sha, $head), false, false)));
+
+        return ReviewAddressItem::query()->whereKey($lost->modelKeys())->update(['status' => 'fixing']);
     }
 
     /**

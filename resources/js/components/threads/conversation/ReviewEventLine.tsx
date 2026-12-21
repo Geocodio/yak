@@ -2,7 +2,7 @@ import { ChevronRight, CircleAlert, FlaskConical, GitCommitHorizontal, ScanSearc
 import type { ReactNode } from 'react';
 import { ViewChangesButton } from '@/components/threads/reviews/ViewChangesButton';
 import { roundLine } from '@/components/threads/reviews/reviewAddress';
-import { clockTime, deepSummary, stoppedSentence } from '@/components/threads/reviews/reviewWords';
+import { clockTime, reviewResult, stoppedSentence } from '@/components/threads/reviews/reviewWords';
 import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panels/review/reviewFocus';
 import type { AddressPlan, AddressRound, ReviewEvent } from '@/types/reviews';
 
@@ -32,18 +32,19 @@ function HistoryRow({ icon: Icon, title, sub, testId, pullRequest, select, extra
 
 /**
  * A review event as one line of the conversation's history: a review posted, a deep review that finished, new commits
- * after a review, or a review that stopped. The detail lives in the Review tab. `round` is the round key the event
- * belongs to (`r2`, `deep1`).
+ * after a review, or a review that stopped. The detail lives in the Review tab. A follow-up says which round
+ * of fixes it checked. `isOnlyPullRequest` leaves out the number that a thread with one pull request does not need.
  */
-export function ReviewEventLine({ event, round = null }: { event: ReviewEvent; round?: string | null }) {
+export function ReviewEventLine({ event, isOnlyPullRequest = true }: { event: ReviewEvent; isOnlyPullRequest?: boolean }) {
     const number = event.pullRequest.number;
     const pullRequest = { number, repo: event.pullRequest.repo };
+    const where = isOnlyPullRequest ? null : `#${number}`;
 
     switch (event.kind) {
         case 'review_posted':
-            return <HistoryRow icon={ScanSearch} title={`Yak reviewed #${number}`} sub={[event.verdict, event.isFollowUp ? 'follow-up' : null].filter(Boolean).join(' · ')} testId="review-history-review" pullRequest={pullRequest} select={round === null ? null : `round:${round}`} />;
+            return <HistoryRow icon={ScanSearch} title={event.isFollowUp ? `Round ${event.round - 1} checked` : `Yak reviewed #${number}`} sub={event.isFollowUp ? [where, reviewResult(event)].filter(Boolean).join(' · ') : event.verdict} testId="review-history-review" pullRequest={pullRequest} select={`round:r${event.round}`} />;
         case 'deep_finished':
-            return <HistoryRow icon={FlaskConical} title={`Deep review finished on #${number}`} sub={deepSummary(event.added, event.withdrawn)} testId="review-history-deep" pullRequest={pullRequest} select={round === null ? null : `round:${round}`} />;
+            return <HistoryRow icon={FlaskConical} title="Deep review" sub={[where, reviewResult(event)].filter(Boolean).join(' · ')} testId="review-history-deep" pullRequest={pullRequest} select={`round:deep${event.round}`} />;
         case 'commits_after_review':
             return <HistoryRow icon={GitCommitHorizontal} title={`New commits on #${number}`} sub="after Yak's review" testId="review-commits-line" pullRequest={pullRequest} extra={<ViewChangesButton pullRequest={event.pullRequest} testId="review-commits-view" />} />;
         default:

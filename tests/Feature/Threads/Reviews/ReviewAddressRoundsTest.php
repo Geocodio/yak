@@ -18,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\Remote\ActionRuns;
 use App\Services\ReviewFindings\ReferencedLines;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
+use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -286,4 +287,54 @@ it('saves an edited teammate reply as ready, and refuses one already posted', fu
     $this->actingAs($this->jane)->put(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'Too late.'])->assertStatus(422);
 
     expect($item->refresh()->reply_body)->toBe('New text.');
+});
+
+/** What GitHub shows as the head while a round waits for its push. */
+function runRound(object $test, ReviewAddressRound $round, string $head): void
+{
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['number' => 214, 'state' => 'open', 'html_url' => $test->review->pr_url, 'user' => ['login' => 'jane', 'id' => 1], 'head' => ['sha' => $head, 'ref' => 'yak/export', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'base', 'ref' => 'main']])]);
+    (new FinishAddressRoundJob(ActionRuns::latest($test->thread, "address-round:{$round->id}")->id, $round->id))->handle();
+}
+
+it('starts the next review only on the commit the turn pushed', function (): void {
+    Queue::fake();
+    $loop = $this->spy(ReviewLoop::class);
+    $round = finishRound($this, 'b72d4f1000');
+
+    runRound($this, $round, $this->review->commit_sha_reviewed);
+    $loop->shouldNotHaveReceived('startReview');
+    Queue::assertPushed(FinishAddressRoundJob::class, fn (FinishAddressRoundJob $job): bool => $job->delay === 10);
+    expect(ActionRuns::latest($this->thread, "address-round:{$round->id}")->status)->toBe('pending');
+});
+
+it('reviews the pushed commit as soon as GitHub shows it', function (): void {
+    Queue::fake();
+    $loop = $this->spy(ReviewLoop::class);
+    $round = finishRound($this, 'b72d4f1000');
+
+    runRound($this, $round, 'b72d4f1000000000000000000000000000000000');
+
+    $loop->shouldHaveReceived('startReview')->once()->withArgs(fn (Repository $repository, array $pullRequest): bool => str_starts_with($pullRequest['head']['sha'], 'b72d4f1000'));
+    expect(ActionRuns::latest($this->thread, "address-round:{$round->id}")->status)->toBe('done');
+});
+
+it('never reads the reviewed commit again when no push showed up, and reviews another new one', function (bool $isReviewed): void {
+    Queue::fake();
+    $loop = $this->spy(ReviewLoop::class);
+    $round = finishRound($this, 'd50ae95b3');
+    $this->travel(3)->minutes();
+
+    runRound($this, $round, $isReviewed ? $this->review->commit_sha_reviewed : str_repeat('c', 40));
+
+    $isReviewed ? $loop->shouldNotHaveReceived('startReview') : $loop->shouldHaveReceived('startReview')->once();
+    expect($round->refresh()->state)->toBe($isReviewed ? 'done' : 'requested');
+})->with(['the reviewed commit' => true, 'a commit on top' => false]);
+
+it('keeps one round when Yak asks for the follow-up twice in a turn', function (): void {
+    Queue::fake();
+    $first = finishRound($this, 'd50ae95b3');
+    $second = finishRound($this, 'b72d4f1000');
+
+    expect($second->id)->toBe($first->id)
+        ->and(ReviewAddressRound::query()->sole()->sha)->toBe('b72d4f1000');
 });

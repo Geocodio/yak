@@ -6,7 +6,6 @@ use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\ReReviewOutcome;
 use App\Enums\TaskMode;
 use App\Facades\Telemetry;
-use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
 
@@ -51,19 +50,7 @@ class RequestReReview
             return new ReReviewOutcome($task, false, true, 'Yak will not review this pull request: ' . $originSkipReason . '.');
         }
 
-        $scope = 'incremental';
-        $incrementalBase = null;
-        $prior = PrReview::where('pr_url', (string) $pr['html_url'])
-            ->whereNull('dismissed_at')
-            ->orderByDesc('submitted_at')
-            ->first();
-
-        if ($prior === null) {
-            $scope = 'full';
-        } else {
-            $incrementalBase = $prior->commit_sha_reviewed;
-        }
-
+        [$scope, $incrementalBase] = $this->enqueue->unreadRange($pr);
         $newTask = $this->enqueue->dispatch($repo, $pr, $scope, $incrementalBase);
 
         Telemetry::feature('re_request_review', ['scope' => $scope, 'queued' => $newTask !== null], task: $newTask ?? $task, source: 'dashboard');

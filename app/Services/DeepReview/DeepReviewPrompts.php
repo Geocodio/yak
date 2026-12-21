@@ -46,6 +46,9 @@ class DeepReviewPrompts
             'linearTicket' => null,
             'repoAgentInstructions' => '',
             'pathExcludes' => [],
+            'otherFiles' => [],
+            'pullRequestBase' => null,
+            'priorFindings' => [],
         ], $promptContext, [
             'plan' => $plan->toArray(),
             'fastFindings' => $fastFindings,
@@ -80,6 +83,8 @@ class DeepReviewPrompts
                     'prBody' => $promptContext['prBody'] ?? '',
                     'changedFiles' => $promptContext['changedFiles'] ?? [],
                     'fastFindings' => $fastFindings,
+                    'reviewScope' => $promptContext['reviewScope'] ?? 'full',
+                    'priorFindings' => $promptContext['priorFindings'] ?? [],
                     'pathExcludes' => $promptContext['pathExcludes'] ?? [],
                     'repoAgentInstructions' => $promptContext['repoAgentInstructions'] ?? '',
                 ])->render()),
