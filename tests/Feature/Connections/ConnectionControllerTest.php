@@ -179,14 +179,15 @@ it('a removed connection keeps no secret and no open question, and its name is f
     expect(Connection::query()->sole())->name->toBe('Billing')->slug->toBe('billing-2')->is_sensitive->toBeFalse();
 });
 
-it('checks the tools again and keeps one sentence when the server fails', function () {
+it('checks the tools again and keeps the server error when the server fails', function () {
     $connection = Connection::factory()->create(['tools' => [['name' => 'old_tool', 'description' => '', 'inputSchema' => []]]]);
     ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null, 'secret' => ['token' => 'tok-abcdef']]);
     Http::fake(['*' => Http::response('<html>nope</html>', 200, ['Content-Type' => 'text/html'])]);
 
     $this->actingAs($this->admin)->post(route('connections.check', $connection))->assertRedirect();
 
-    expect($connection->fresh()->last_error)->toContain('not a tool list')->and($connection->fresh()->tools[0]['name'])->toBe('old_tool');
+    expect($connection->fresh()->last_error)->toStartWith($connection->name . ': ')->not->toContain('not a tool list')
+        ->and($connection->fresh()->tools[0]['name'])->toBe('old_tool');
 });
 
 it('replaces the tools after a good check and clears the sentence', function () {
@@ -197,6 +198,26 @@ it('replaces the tools after a good check and clears the sentence', function () 
     $this->actingAs($this->admin)->post(route('connections.check', $connection))->assertRedirect();
 
     expect($connection->fresh()->last_error)->toBeNull()->and(array_column($connection->fresh()->tools, 'name'))->toBe(['read_report', 'delete_report']);
+});
+
+it('lists the tools of a server that only speaks protocol 2025-03-26', function () {
+    $connection = Connection::factory()->create();
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null, 'secret' => ['token' => 'tok-abcdef']]);
+    fakeMcpServer(protocolVersion: '2025-03-26');
+
+    $this->actingAs($this->admin)->post(route('connections.check', $connection))->assertRedirect();
+
+    expect($connection->fresh()->last_error)->toBeNull()->and(array_column($connection->fresh()->tools, 'name'))->toBe(['read_report', 'delete_report']);
+});
+
+it('keeps the full error of a server that settles on a version Yak cannot speak', function () {
+    $connection = Connection::factory()->create();
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null, 'secret' => ['token' => 'tok-abcdef']]);
+    fakeMcpServer(protocolVersion: '2024-11-05');
+
+    $this->actingAs($this->admin)->post(route('connections.check', $connection))->assertRedirect();
+
+    expect($connection->fresh()->last_error)->toContain('The server chose protocol version [2024-11-05]');
 });
 
 it('signs a person out of their own account only', function () {

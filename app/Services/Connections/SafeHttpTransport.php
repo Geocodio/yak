@@ -102,6 +102,25 @@ class SafeHttpTransport extends HttpTransport
     }
 
     /**
+     * Reads a server's answer to initialize that settles on 2025-03-26 as 2025-06-18. laravel/mcp refuses 2025-03-26
+     * as a client, while servers such as Metabase answer with nothing else; 2025-06-18 only adds what such a server
+     * never sends (structured output, elicitation, resource links), and Yak never sends the batches it drops.
+     */
+    public function receive(): string
+    {
+        $message = parent::receive();
+        $decoded = json_decode($message, true);
+
+        if (is_array($decoded) && ($decoded['result']['protocolVersion'] ?? null) === '2025-03-26' && isset($decoded['result']['serverInfo'])) {
+            $decoded['result']['protocolVersion'] = '2025-06-18';
+
+            return (string) json_encode($decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+
+        return $message;
+    }
+
+    /**
      * The session ends on the server's own timeout: a later request could not be pinned to the checked address.
      */
     protected function terminateSession(): void {}
