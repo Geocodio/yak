@@ -89,7 +89,7 @@ function title(status: ReviewStatus): string {
             return counts.replies === 1 ? `Check Yak's reply${to}` : `Check ${counts.replies} replies${to}`;
         }
         case 'blocked': return `${counts.toFix} to fix`;
-        case 'unreviewed_commits': return 'New commits not reviewed';
+        case 'unreviewed_commits': return 'New commits to review';
         case 'ready': return 'Ready to merge';
         case 'reviewed': return blockedTitle(status);
         default: return 'Not reviewed';
@@ -153,7 +153,7 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
             }
 
             return counts.total > 0 && counts.round > 0 ? `${plural(counts.total, 'item')} settled in ${plural(counts.round, 'round')}` : null;
-        case 'unreviewed_commits': return at === null ? null : `Next review at ${time(at)}`;
+        case 'unreviewed_commits': return at === null ? null : `Waiting for the thread to settle · Review at ${time(at)}`;
         case 'reviewed': return blockedDetail(status, time);
         default: return reason;
     }

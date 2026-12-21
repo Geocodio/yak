@@ -215,7 +215,8 @@ test('keeps a draft open while a new version arrives, then shows the new version
     await expect(page.getByTestId('note-editor-body')).toHaveValue('Make it wider.');
     await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /version=2/);
 
-    await page.getByTestId('note-editor-save').click();
+    // The editor follows its element, which the scroll moved above the window, so save from the field.
+    await page.getByTestId('note-editor-body').press('ControlOrMeta+Enter');
 
     await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /version=3/);
     expect((await yak.waitForSent('POST', '/threads/thread01/notes')).body.anchor.version).toBe(2);

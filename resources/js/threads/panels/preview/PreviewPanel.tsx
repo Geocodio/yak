@@ -207,6 +207,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const [reloadKey, setReloadKey] = useState(0);
     const [isTextRaw, setIsTextRaw] = useState(false);
     const [isLiveShown, setIsLiveShown] = useState(false);
+    const [loadedFrame, setLoadedFrame] = useState<string | null>(null);
 
     useEffect(() => {
         if (reloadKey === 0) {
@@ -225,6 +226,11 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const useFallback = isReady && preview.safariFallback && isDesktopSafari(navigator.userAgent);
     const address = baseUrl === null ? null : addressFor(baseUrl, path);
     const textLanguage = textPageLanguage(path);
+    // The frame is loading from a new address or reload until its load event fires for that same address and reload.
+    // A change of the #fragment alone fires no load event, so the key leaves it out.
+    const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
+    const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
+    const markFrameLoaded = () => setLoadedFrame(frameKey);
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
@@ -241,6 +247,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             onDeviceChange={setDevice}
             openUrl={isReady ? address : null}
             isEnabled={isReady}
+            isLoading={isFrameLoading}
             docsUrl={docsUrl}
             textSwitch={isReady && textLanguage !== null ? <TextViewSwitch isRaw={isTextRaw} onChange={setIsTextRaw} /> : null}
             {...switches}
@@ -324,6 +331,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusToken={previewRequest?.id ?? 0}
                     renderToolbar={toolbarFor}
                     overlay={livePill}
+                    onFrameLoaded={markFrameLoaded}
                 />
             ) : (
                 <>
@@ -335,7 +343,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                         ) : (
                             <div className="relative flex min-h-0 flex-1 flex-col">
                                 {textLanguage === null ? (
-                                    <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} />
+                                    <PreviewFrame src={address} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} onLoad={markFrameLoaded} />
                                 ) : (
                                     <TextPageView src={address} language={textLanguage} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} isRaw={isTextRaw} />
                                 )}
