@@ -190,3 +190,16 @@ it('does not count a person who may not open the target', function () {
 
     expect($this->automation->refresh()->last_attended_at)->toBeNull();
 });
+
+it('keeps the drafts and suggestions of a run in a private thread out of the digest of a person who may not open it', function () {
+    $someone = User::factory()->create();
+    $privateThread = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $someone->id, 'created_by_user_id' => $someone->id]);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'thread_id' => $privateThread->id]);
+    AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key']);
+    AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $run->id, 'setting' => 'runs_per_day', 'why' => 'The logs held a secret.']);
+
+    $text = collect(app(AutomationDigest::class)->build($this->person, now()->subDay())['needsYou'])->pluck('text')->implode('|');
+
+    expect($text)->not->toContain('Rotate the leaked key')->not->toContain('The logs held a secret.')
+        ->toContain('A draft from a private thread')->toContain('from a private thread you cannot open');
+});

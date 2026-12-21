@@ -6,6 +6,7 @@ use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationSuggestionState;
+use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationEffect;
@@ -70,12 +71,14 @@ class AutomationDigest
             $needsYou[] = ['automation' => $automations[$run->automation_id]->name, 'text' => 'Waiting for your answer.', 'url' => $runUrl($run)];
         }
 
-        foreach (AutomationDraft::query()->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get() as $draft) {
-            $needsYou[] = ['automation' => $automations[$draft->automation_id]->name, 'text' => "Draft waiting: {$draft->title}", 'url' => $link($automations[$draft->automation_id])];
+        foreach (AutomationDraft::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationDraftState::Waiting)->get() as $draft) {
+            $title = BoardRunsData::mayRead($draft->run, $person) ? $draft->title : BoardRunsData::HIDDEN_DRAFT;
+            $needsYou[] = ['automation' => $automations[$draft->automation_id]->name, 'text' => "Draft waiting: {$title}", 'url' => $link($automations[$draft->automation_id])];
         }
 
-        foreach (AutomationSuggestion::query()->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get() as $suggestion) {
-            $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$this->settingLabel($suggestion->setting)}: {$suggestion->why}", 'url' => $link($automations[$suggestion->automation_id])];
+        foreach (AutomationSuggestion::query()->with('run.thread')->whereIn('automation_id', $ids)->where('state', AutomationSuggestionState::Open)->get() as $suggestion) {
+            $why = BoardRunsData::mayRead($suggestion->run, $person) ? ": {$suggestion->why}" : ', from a private thread you cannot open.';
+            $needsYou[] = ['automation' => $automations[$suggestion->automation_id]->name, 'text' => "Suggests a change to {$this->settingLabel($suggestion->setting)}{$why}", 'url' => $link($automations[$suggestion->automation_id])];
         }
 
         foreach (array_filter($automations, fn (Automation $automation): bool => ! $automation->is_active && filled($automation->paused_reason)) as $automation) {
