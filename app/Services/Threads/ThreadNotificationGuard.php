@@ -7,7 +7,8 @@ use App\Models\User;
 
 /**
  * Every notification about a thread asks here first, so a private thread
- * never reaches anyone but its owner and never leaks its title.
+ * never reaches anyone who cannot see it and a push never leaks its title.
+ * A Slack direct message to somebody who can see the thread names it in full.
  */
 class ThreadNotificationGuard
 {

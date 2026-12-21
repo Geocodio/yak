@@ -105,7 +105,7 @@ it('holds review comments and summons', function () {
     Queue::assertNothingPushed();
 });
 
-it('keeps event content out of the notice for a private thread', function () {
+it('names a private thread in the Slack message to its owner, and keeps it out of the email', function () {
     Mail::fake();
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     config()->set('yak.channels.slack.bot_token', 'xoxb-test');
@@ -114,10 +114,8 @@ it('keeps event content out of the notice for a private thread', function () {
     app(HeldEvents::class)->holdIfDeviceOwned($task, HeldEventKind::CiFailed, 'Sensitive title', 'Sensitive summary');
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
-        && str_contains($request['text'], 'Private thread')
-        && ! str_contains($request['text'], 'Sensitive')
-        && ! str_contains($request['text'], 'secret cache')
-        && ! str_contains($request['text'], HELD_PR));
+        && str_contains($request['text'], 'Fix the secret cache')
+        && str_contains($request['text'], HELD_PR));
     Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'A private thread needs you'
         && ! str_contains($mail->render(), 'Sensitive') && ! str_contains($mail->render(), 'secret cache') && ! str_contains($mail->render(), HELD_PR));
 });

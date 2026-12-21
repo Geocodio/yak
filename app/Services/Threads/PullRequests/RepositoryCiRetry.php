@@ -125,7 +125,7 @@ class RepositoryCiRetry
             return;
         }
 
-        $reference = $thread->isPrivate() ? 'a pull request' : RepositoryTurnPrompts::pullRequestReference($row);
+        $reference = RepositoryTurnPrompts::pullRequestReference($row);
         $stop = TaskStop::ciNeverReported($minutes, "No checks reported for the latest commit on {$reference}, so it is not marked as passed.");
 
         if ($thread->isChild()) {
@@ -160,9 +160,7 @@ class RepositoryCiRetry
             return;
         }
 
-        $message = $thread->isPrivate()
-            ? "CI is still failing on a pull request {$why}."
-            : 'CI is still failing on ' . RepositoryTurnPrompts::pullRequestReference($row) . " {$why}.";
+        $message = 'CI is still failing on ' . RepositoryTurnPrompts::pullRequestReference($row) . " {$why}.";
 
         SendNotificationJob::dispatch($headTask, NotificationType::Error, $message);
 

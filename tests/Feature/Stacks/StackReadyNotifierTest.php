@@ -142,7 +142,7 @@ it('the Slack message carries the context and buttons to the thread and each pul
     });
 });
 
-it('the Slack message of a private stack carries no blocks', function () {
+it('the Slack message of a private stack carries its title and blocks', function () {
     Mail::fake();
     Http::fake(['slack.com/api/chat.postMessage' => Http::response(['ok' => true])]);
     config(['yak.channels.slack.bot_token' => 'xoxb-test']);
@@ -155,8 +155,7 @@ it('the Slack message of a private stack carries no blocks', function () {
 
     app(StackReadyNotifier::class)->check($root);
 
-    Http::assertSent(fn (HttpRequest $request): bool => $request['text'] === 'A sub-thread of a private thread needs you. Open Yak to see it.');
-    Http::assertNotSent(fn (HttpRequest $request): bool => isset($request['blocks']) || str_contains((string) $request['text'], $root->title));
+    Http::assertSent(fn (HttpRequest $request): bool => $request['text'] === "{$root->title}: all of it is ready" && isset($request['blocks']));
 });
 
 it('new work can trigger it again', function () {

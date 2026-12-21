@@ -88,7 +88,7 @@ class HeldEvents
     }
 
     /**
-     * Slack and email only. A private thread's notice carries no event content and no link.
+     * Slack and email only. A private thread's email carries no event content and no link.
      */
     private function notify(Thread $thread, HeldThreadEvent $event): void
     {
@@ -98,9 +98,9 @@ class HeldEvents
             return;
         }
 
-        $notice = "An event is waiting on {$this->guard->pushTitle($thread)}. Teleport the thread back to Yak or open it on your computer to handle it.";
+        $notice = "An event is waiting on {$thread->title}. Teleport the thread back to Yak or open it on your computer to handle it.";
 
-        if (! $thread->isPrivate() && $event->pull_request_url !== null) {
+        if ($event->pull_request_url !== null) {
             $notice .= "\n{$event->pull_request_url}";
         }
 
