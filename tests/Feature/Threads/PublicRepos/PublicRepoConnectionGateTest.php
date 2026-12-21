@@ -463,3 +463,102 @@ it('does not count a turn of another thread that is stored on a card', function 
 
     expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
 });
+
+/** A public-repo thread of a Sentry alert, with nobody in it, and a Sentry connection beside the other one. */
+function publicGateAlertThread(array $attributes = []): Thread
+{
+    Connection::factory()->create(['name' => 'Acme Errors', 'slug' => 'acme-errors', 'url' => 'https://mcp.sentry.dev/mcp']);
+    $thread = Thread::factory()->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Sentry, 'owner_user_id' => null, 'created_by_user_id' => null, ...$attributes]);
+    publicGateTurn($thread, 'sentry');
+
+    return $thread;
+}
+
+it('offers only the Sentry connection in the thread of a Sentry alert, from its first turn, and says so in the prompt', function (): void {
+    Queue::fake();
+    $thread = publicGateAlertThread();
+    $call = fn (string $slug) => app(YakToolRouter::class)->handle($thread->fresh(), new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => $slug, 'tool' => 'nope', 'arguments' => []]));
+
+    expect(array_column(app(ThreadConnections::class)->startLine($thread), 'slug'))->toBe(['acme-errors'])
+        ->and(YakPromptBuilder::refreshThreadSystemPrompt($thread))->toContain('Sentry stays on')->not->toContain('Connections stay on for this turn')
+        ->and($call('acme-errors')->content)->toContain('sign in to Acme Errors')
+        ->and($call(Connection::query()->oldest('id')->value('slug'))->content)->toContain('connection_call is off');
+});
+
+it('keeps Sentry on for a person with write access, and turns it off for other senders and people without it', function (string $case, bool $isOn): void {
+    $thread = publicGateAlertThread();
+    match ($case) {
+        'a person who can write' => publicGateTurn($thread, 'thread', $this->dana),
+        'a review comment' => publicGateTurn($thread, 'github_review'),
+        'an automation in the alert turn' => publicGateTurn($thread, 'automation', startsTurn: false),
+        'a person who can only read' => [publicGateGrant($this->sam, 'read'), publicGateTurn($thread, 'thread', $this->sam)],
+        'an alert, after a person who can only read joined' => [publicGateGrant($this->sam, 'read'), ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->sam->id])],
+    };
+
+    expect(array_column(app(ThreadConnections::class)->startLine($thread), 'slug'))->toBe($isOn ? ['acme-errors'] : []);
+})->with([
+    ['a person who can write', true], ['a review comment', false], ['an automation in the alert turn', false],
+    ['a person who can only read', false], ['an alert, after a person who can only read joined', false],
+]);
+
+it('does not open Sentry in a thread that something else started', function (ThreadSource $source): void {
+    $thread = publicGateAlertThread(['source' => $source]);
+
+    expect(app(ThreadConnections::class)->startLine($thread))->toBe([]);
+})->with([ThreadSource::Slack, ThreadSource::Automation, ThreadSource::Stack]);
+
+it('has the call job read Sentry on an alert turn and refuse another connection', function (bool $isSentry): void {
+    resolveHostsPublicly();
+    fakeMcpServer('Stack trace of the error');
+    $thread = publicGateAlertThread(['runner_generation' => 1]);
+    $connection = $isSentry ? Connection::query()->where('slug', 'acme-errors')->sole() : Connection::query()->oldest('id')->first();
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null]);
+    $callId = (string) Str::uuid();
+    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => $callId, 'generation' => 1, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
+
+    app()->call([new CallConnectionJob($thread->id, $callId, $connection->id, null, 'read_report', []), 'handle']);
+
+    $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
+    expect($results[0]['content'])->toContain($isSentry ? 'Stack trace of the error' : 'connection_call is off');
+})->with(['Sentry' => [true], 'another connection' => [false]]);
+
+it('lets a person with write access turn all connections on for a thread from outside, and anyone who drives it turn them off', function (): void {
+    $thread = publicGateAlertThread();
+    publicGateTurn($thread, 'thread', $this->dana);
+
+    $this->actingAs($this->dana)->post(route('threads.connections.store', $thread))->assertRedirect()->assertSessionMissing('error');
+
+    expect($thread->fresh()->connections_turned_on_by_user_id)->toBe($this->dana->id)
+        ->and(app(ThreadConnections::class)->startLine($thread->fresh()))->toHaveCount(2);
+
+    publicGateTurn($thread, 'automation');
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+
+    publicGateTurn($thread, 'thread', $this->dana);
+    $this->actingAs($this->sam)->delete(route('threads.connections.destroy', $thread))->assertRedirect();
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::StartedByOutside);
+});
+
+it('refuses to turn connections on without a known write access, without asking GitHub', function (?string $access): void {
+    Queue::fake();
+    $thread = publicGateAlertThread();
+
+    if ($access !== null) {
+        publicGateGrant($this->sam, $access);
+    }
+
+    $this->actingAs($this->sam)->post(route('threads.connections.store', $thread))->assertRedirect()->assertSessionHas('error');
+
+    expect($thread->fresh()->connections_turned_on_by_user_id)->toBeNull();
+    Http::assertNothingSent();
+})->with(['read' => ['read'], 'not read yet' => [null]]);
+
+it('has no switch for a thread a person started, a sub-thread or a private repo', function (): void {
+    $own = publicGateThread();
+    $child = Thread::factory()->child($own)->create(['repo' => 'acme/storefront', 'source' => ThreadSource::Stack]);
+    $private = Thread::factory()->create(['repo' => Repository::factory()->create()->slug, 'source' => ThreadSource::Sentry]);
+
+    foreach ([$own, $child, $private] as $thread) {
+        $this->actingAs($this->dana)->post(route('threads.connections.store', $thread))->assertNotFound();
+    }
+});

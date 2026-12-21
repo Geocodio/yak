@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while {@see PublicRepoConnectionGate} says off.
+ * The connections a thread's runner offers to the agent. A thread under the limits of a public repo is offered none while
+ * {@see PublicRepoConnectionGate} says off, except Sentry in the thread of a Sentry alert.
  */
 class ThreadConnections
 {
@@ -26,7 +27,7 @@ class ThreadConnections
      */
     public function startLine(Thread $thread): array
     {
-        if ($this->isOff($thread)) {
+        if ($this->isOff($thread) && app(PublicRepoConnectionGate::class)->sentryKeptOn($thread)->isEmpty()) {
             return [];
         }
 
@@ -81,7 +82,9 @@ class ThreadConnections
      */
     private function offered(Thread $thread): array
     {
-        if ($this->isOff($thread)) {
+        $keptOn = $this->isOff($thread) ? app(PublicRepoConnectionGate::class)->sentryKeptOn($thread)->modelKeys() : null;
+
+        if ($keptOn === []) {
             return [];
         }
 
@@ -89,6 +92,7 @@ class ThreadConnections
 
         $entries = Connection::query()
             ->where('is_active', true)
+            ->when($keptOn !== null, fn ($query) => $query->whereKey($keptOn))
             ->where(fn ($query) => $query->where('access', Access::Everyone->value)
                 ->orWhereHas('users', fn ($users) => $users->whereIn('users.id', $peopleIds)))
             ->orderBy('id')

@@ -152,7 +152,10 @@ class YakPromptBuilder
         }
 
         if ($thread->hasPublicRepoLimits()) {
-            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null]));
+            $gate = app(PublicRepoConnectionGate::class);
+            $connectionsOn = $gate->offReason($thread, passesUnread: true) === null;
+
+            return trim($prompt . "\n\n" . Prompts::render('partials-public-repo', ['repo' => $thread->repo, 'connectionsOn' => $connectionsOn, 'sentryOn' => ! $connectionsOn && $gate->sentryKeptOn($thread)->isNotEmpty()]));
         }
 
         return trim($prompt . self::slackSection($task) . self::followsSection($thread));

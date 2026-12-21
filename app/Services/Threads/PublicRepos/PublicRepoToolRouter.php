@@ -5,6 +5,7 @@ namespace App\Services\Threads\PublicRepos;
 use App\DataTransferObjects\YakToolCall;
 use App\DataTransferObjects\YakToolResult;
 use App\Exceptions\StackRuleViolation;
+use App\Models\Connection;
 use App\Models\Thread;
 use App\Services\Stacks\StackRules;
 use App\Services\Threads\YakToolRouter;
@@ -37,7 +38,7 @@ class PublicRepoToolRouter implements YakToolRouter
 
         // The call job checks the gate again and asks GitHub about an access the cache no longer knows, so a long turn
         // keeps its connections, and one that closes the gate after this check still gets the refusal.
-        $isOpenConnectionCall = $call->tool === 'connection_call' && app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true) === null;
+        $isOpenConnectionCall = $call->tool === 'connection_call' && app(PublicRepoConnectionGate::class)->offReason($thread, passesUnread: true, connection: $this->connectionOf($call)) === null;
 
         if (! $isOpenConnectionCall && ! in_array($call->tool, self::ALLOWED_TOOLS, true)) {
             return new YakToolResult(true, "This thread works in a public repo, so {$call->tool} is off. Ask the person for what you need with request_details.");
@@ -48,6 +49,13 @@ class PublicRepoToolRouter implements YakToolRouter
             'send_message' => $this->sendMessage($thread, $call),
             default => $this->inner->handle($thread, $call),
         };
+    }
+
+    private function connectionOf(YakToolCall $call): ?Connection
+    {
+        $slug = $call->input['connection'] ?? null;
+
+        return is_string($slug) ? Connection::query()->where('slug', $slug)->first() : null;
     }
 
     /**

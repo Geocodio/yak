@@ -2,7 +2,7 @@ import { Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /** Mirrors PublicRepoLimitsData. */
-export type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string } | null };
+export type PublicLimits = { repo: string; activeConnections: string[]; hasHiddenConnections: boolean; connectionsOff?: { text: string; isSentryOn: boolean } | null };
 
 function LimitRow({ isAllowed, title, children }: { isAllowed: boolean; title: string; children: ReactNode }) {
     const Icon = isAllowed ? Check : X;
@@ -48,7 +48,7 @@ export function PublicRepoLimits({ limits, hasWhyLabel = false }: { limits: Publ
                 <ul className="flex flex-col gap-2.5">
                     {off !== null && (
                         <LimitRow isAllowed={false} title="Connections">
-                            <span data-testid="public-limits-connections">Off this turn: {off.text}</span>
+                            <span data-testid="public-limits-connections">{off.isSentryOn ? 'Off this turn, except Sentry' : 'Off this turn'}: {off.text}</span>
                         </LimitRow>
                     )}
                     <LimitRow isAllowed={false} title="Private repos">Yak cannot read them here</LimitRow>

@@ -7,6 +7,7 @@ import ThreadNoteController from './ThreadNoteController'
 import OpenQuestionsController from './OpenQuestionsController'
 import ThreadDecisionController from './ThreadDecisionController'
 import ThreadStepLimitController from './ThreadStepLimitController'
+import ThreadConnectionSwitchController from './ThreadConnectionSwitchController'
 import ThreadConnectionRequestController from './ThreadConnectionRequestController'
 import ThreadApiRequestController from './ThreadApiRequestController'
 import ThreadApiResponseController from './ThreadApiResponseController'
@@ -18,6 +19,8 @@ import ThreadTaskActionController from './ThreadTaskActionController'
 import RetryExistingWorkController from './RetryExistingWorkController'
 import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadSettingsResetController from './ThreadSettingsResetController'
+import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import StepHoldAnswerController from './StepHoldAnswerController'
@@ -75,6 +78,7 @@ const Threads = {
     OpenQuestionsController: Object.assign(OpenQuestionsController, OpenQuestionsController),
     ThreadDecisionController: Object.assign(ThreadDecisionController, ThreadDecisionController),
     ThreadStepLimitController: Object.assign(ThreadStepLimitController, ThreadStepLimitController),
+    ThreadConnectionSwitchController: Object.assign(ThreadConnectionSwitchController, ThreadConnectionSwitchController),
     ThreadConnectionRequestController: Object.assign(ThreadConnectionRequestController, ThreadConnectionRequestController),
     ThreadApiRequestController: Object.assign(ThreadApiRequestController, ThreadApiRequestController),
     ThreadApiResponseController: Object.assign(ThreadApiResponseController, ThreadApiResponseController),
@@ -86,6 +90,8 @@ const Threads = {
     RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
     SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
+    ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),
