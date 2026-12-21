@@ -169,5 +169,7 @@ it('holds the job back while a deploy drains, so a script is never killed half-w
 
     $job->assertReleased(PausesDuringDrain::RELEASE_DELAY_SECONDS);
     expect($run->fresh()->state)->toBe(AutomationRunState::Waiting)
-        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(30)->getTimestamp());
+        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(30)->getTimestamp())
+        ->and($job->maxExceptions)->toBe(1)
+        ->and($job->failOnTimeout)->toBeTrue();
 });

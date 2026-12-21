@@ -28,6 +28,11 @@ class ProceedAutomationRunJob implements ShouldQueue
 
     public int $timeout = 300;
 
+    /** retryUntil() lets a drain hold the job for long; an error or a timeout still ends it at once, so a script never runs twice. */
+    public int $maxExceptions = 1;
+
+    public bool $failOnTimeout = true;
+
     /** Whether the automation was on when the run started. A job queued before this was known reads as on, the safe side. */
     public bool $wasActive = true;
 
