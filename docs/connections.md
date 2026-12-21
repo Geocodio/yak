@@ -55,7 +55,7 @@ Shared connections count too. When one of these does not hold, the turn runs wit
 
 Connections that a person turned on stay on until somebody presses **Turn off**. They work from the next turn that a person starts.
 
-The thread of a Sentry alert is the one exception: it can use the Sentry connection from its first turn, without a click, as long as only people with write access take part. This needs Sentry as a connection in Settings, with one shared account, because an alert has no person to sign in as. Yak knows the connection by its address (`sentry.dev` or `sentry.io`) or by the name Sentry.
+The thread of a Sentry alert is the one exception: it can use the Sentry connection from its first turn, without a click, as long as only people with write access take part. This needs Sentry as a connection in Settings, with one shared account and open to everyone, because an alert has no person to sign in as. Yak knows the connection by its address (`sentry.dev` or `sentry.io`) or by the name Sentry.
 
 ## Sensitive data
 

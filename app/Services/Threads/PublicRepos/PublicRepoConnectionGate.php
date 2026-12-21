@@ -45,7 +45,7 @@ class PublicRepoConnectionGate
             return $this->off(ConnectionsOffReason::StartedByOutside, $this->startLabel($thread));
         }
 
-        $isAlertTurn = $isSentryForAlert && $origin->isSentryAlert();
+        $isAlertTurn = $isSentryForAlert && $origin->isSentryAlert() && $connection->worksWithoutPerson();
 
         if (! $origin->isPerson() && ! $isAlertTurn) {
             return $this->off(ConnectionsOffReason::TurnNotFromPerson, $origin->label());
