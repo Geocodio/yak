@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { formatBytes, formatDayLabel, formatFullTimestamp, formatWhen } from './format.ts';
+import { formatBytes, formatDayLabel, formatFullTimestamp, formatNumber, formatWhen } from './format.ts';
 
 const now = new Date(2026, 10, 17, 15, 0);
 const at = (year, month, day, hour, minute) => new Date(year, month, day, hour, minute).toISOString();
@@ -44,4 +44,8 @@ test('formatBytes counts in 1024s and switches unit at the borders', () => {
     assert.equal(formatBytes(1024 * 1024), '1.0 MB');
     assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MB');
     assert.equal(formatBytes(10 * 1024 * 1024), '10 MB');
+});
+
+test('a small number keeps its digits, and a large one reads as a count', () => {
+    assert.deepEqual([0, 0.042, 0.008, 1.04, 42, 1204, 1204.56, -0.5, null, Number.NaN].map((n) => formatNumber(n)), ['0', '0.042', '0.008', '1.04', '42', '1,204', '1,204.6', '-0.5', formatNumber(Infinity), formatNumber(Infinity)]);
 });
