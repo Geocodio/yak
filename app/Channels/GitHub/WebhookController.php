@@ -684,6 +684,18 @@ class WebhookController extends Controller
             return response()->json(['ok' => true, 'skipped' => 'the branch has another commit now']);
         }
 
+        // A failure counts at once; a pass counts only when it is the last answer.
+        if ($request->input('check_suite.conclusion') === 'success'
+            && $repository?->settings()->ciSystem() === 'github_actions'
+            && app(CommitChecks::class)->hasOtherWorkflowsRunning($repository, $branch, (string) $request->input('check_suite.head_sha', ''), (int) $request->input('check_suite.id'))) {
+            // Workflows that start with the pull request run on a commit that passed before it opened.
+            if ($routed?->row->ci_status === 'passing') {
+                $routed->row->recordChecks('running');
+            }
+
+            return response()->json(['ok' => true, 'skipped' => 'other workflows of the commit still run']);
+        }
+
         // A thread's primary repo belongs to the task path only while a run waits on its CI. Later turns push
         // to the branch without a run, so their CI goes through the repo row like any other repo of the thread.
         if ($routed !== null && (! $routed->isPrimary || ($routed->thread->isOpen() && ! $this->codeRunsOn($repository, $branch)->whereIn('status', [TaskStatus::AwaitingCi, TaskStatus::Running, TaskStatus::Retrying])->exists()))) {

@@ -967,7 +967,7 @@ class AppService
      * request, so the caller can tell "no runs" apart from "could not find out".
      *
      * @param  bool  $isTimeBounded  fail fast (2 s connect, 3 s total), for callers that answer a waiting user
-     * @return list<array{id: int, head_sha: string, status: ?string, conclusion: ?string}>
+     * @return list<array{id: int, check_suite_id: int, head_sha: string, status: ?string, conclusion: ?string}>
      */
     public function latestCommitWorkflowRunsForBranch(int $installationId, string $repoSlug, string $branch, bool $isTimeBounded = false): array
     {
@@ -977,7 +977,7 @@ class AppService
             return [];
         }
 
-        /** @var array<int, array{id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
+        /** @var array<int, array{id?: int, check_suite_id?: int, head_sha?: string, status?: string|null, conclusion?: string|null, head_repository?: array{full_name?: string}|null}> $runs */
         $runs = $this->installationClient($installationId, $isTimeBounded)
             ->get("https://api.github.com/repos/{$repoSlug}/actions/runs", [
                 'branch' => $branch,
@@ -997,6 +997,7 @@ class AppService
         return array_values(array_map(
             fn (array $run): array => [
                 'id' => (int) ($run['id'] ?? 0),
+                'check_suite_id' => (int) ($run['check_suite_id'] ?? 0),
                 'head_sha' => $headSha,
                 'status' => $run['status'] ?? null,
                 'conclusion' => $run['conclusion'] ?? null,

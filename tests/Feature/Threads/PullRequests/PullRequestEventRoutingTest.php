@@ -126,16 +126,62 @@ it('sends primary pull request CI to the repo row once no run waits on it', func
 it('records a green primary result on the repo row once no run waits on it', function () {
     $this->task->update(['status' => TaskStatus::Success]);
     $this->api->forceFill(['ci_status' => 'failing'])->save();
+    workflowRunsOfSuites([]);
 
     sendGitHub('check_suite', checkSuite('acme/api', 'success'))->assertOk();
 
     expect($this->api->refresh()->ci_status)->toBe('passing');
 });
 
+/** @param list<array<string, mixed>>|Throwable $runs */
+function workflowRunsOfSuites(array|Throwable $runs): void
+{
+    $call = test()->partialMock(AppService::class)->shouldReceive('latestCommitWorkflowRunsForBranch');
+    $runs instanceof Throwable ? $call->andThrow($runs) : $call->andReturn(array_map(fn (array $run): array => ['id' => 1, 'head_sha' => 'abc', 'conclusion' => null, ...$run], $runs));
+}
+
+it('waits for the other workflows of a commit before it counts as passed', function (string $before, string $after) {
+    $this->task->update(['status' => TaskStatus::Success]);
+    $this->api->forceFill(['last_pushed_sha' => 'abc', 'ci_status' => $before])->save();
+    $payload = checkSuite('acme/api', 'success');
+    $payload['check_suite']['id'] = 71;
+
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed'], ['check_suite_id' => 72, 'status' => 'in_progress']]);
+    sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['skipped' => 'other workflows of the commit still run']);
+    expect($this->api->refresh()->ci_status)->toBe($after);
+
+    // GitHub can still list the workflow that just reported as running.
+    workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'in_progress'], ['check_suite_id' => 72, 'status' => 'completed']]);
+    sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['dispatched' => true]);
+    expect($this->api->refresh()->ci_status)->toBe('passing');
+})->with([['running', 'running'], ['passing', 'running'], ['failing', 'failing']]);
+
+it('does not pass a task while another workflow runs or GitHub cannot say', function (array|Throwable $runs) {
+    $this->api->update(['last_pushed_sha' => 'abc']);
+    workflowRunsOfSuites($runs);
+
+    sendGitHub('check_suite', checkSuite('acme/api', 'success'))->assertOk()->assertWebhookJson(['skipped' => 'other workflows of the commit still run']);
+
+    Queue::assertNotPushed(ProcessCIResultJob::class);
+})->with([
+    'another workflow runs' => [[['check_suite_id' => 72, 'status' => 'queued']]],
+    'GitHub does not answer' => [new RuntimeException('GitHub is down')],
+]);
+
+it('acts on a failed workflow while the others still run', function () {
+    $this->api->update(['last_pushed_sha' => 'abc']);
+    workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);
+
+    sendGitHub('check_suite', checkSuite('acme/api'))->assertOk()->assertWebhookJson(['dispatched' => true]);
+
+    Queue::assertPushed(ProcessCIResultJob::class, fn ($job) => $job->passed === false);
+});
+
 it('records the checks of a person\'s branch only when a thread has its pull request', function () {
     $this->task->update(['status' => TaskStatus::Success]);
     $payload = checkSuite('acme/api', 'success');
     $payload['check_suite']['head_branch'] = 'fix/sign-up';
+    workflowRunsOfSuites([]);
 
     sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['skipped' => 'not a yak branch']);
 
