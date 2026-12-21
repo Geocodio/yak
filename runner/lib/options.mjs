@@ -48,8 +48,9 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   return options;
 }
 
-// The checkout's project or local settings file that turns auto mode off or sets another default mode, or null. The
-// host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so the runner looks itself.
+// The checkout's project or local settings file that turns auto mode off or sets another default mode, with the setting
+// that does it, or null. The host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so
+// the runner looks itself.
 export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
   const sources = start.settingSources || ['user', 'project', 'local'];
   const files = [['project', 'settings.json'], ['local', 'settings.local.json']].filter(([source]) => sources.includes(source));
@@ -58,7 +59,9 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
     let settings;
     try { settings = JSON.parse(read(file)); } catch { continue; }
     const defaultMode = settings?.permissions?.defaultMode;
-    if (settings?.disableAutoMode !== undefined || settings?.permissions?.disableAutoMode !== undefined || (defaultMode !== undefined && defaultMode !== 'auto')) return file;
+    if (settings?.disableAutoMode !== undefined) return { file, setting: 'disableAutoMode' };
+    if (settings?.permissions?.disableAutoMode !== undefined) return { file, setting: 'permissions.disableAutoMode' };
+    if (defaultMode !== undefined && defaultMode !== 'auto') return { file, setting: 'permissions.defaultMode' };
   }
   return null;
 }

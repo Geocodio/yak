@@ -139,16 +139,22 @@ test('it allows the steps of a session without auto mode only when the start say
   await finish(run);
 });
 
-test('a checkout whose settings turn auto mode off is reported at start and its steps stay held, whatever the start says', async () => {
+test('a checkout whose settings turn auto mode off never starts a session and answers each turn with the reason', async () => {
   const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
   mkdirSync(path.join(cwd, '.claude'));
-  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { disableAutoMode: 'disable' } }));
+  writeFileSync(path.join(cwd, '.claude', 'settings.json'), JSON.stringify({ permissions: { disableAutoMode: 'disable', allow: ['Bash'] } }));
   const run = createHarness({ messages: [init('default')] });
   run.send(start({ cwd, allowStepsWithoutAutoMode: true }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Publish it' });
   await run.tick();
-  assert.deepEqual(unavailableLines(run).map(({ reason, file }) => [reason, file]), [['repository_settings', path.join(cwd, '.claude', 'settings.json')], ['session_mode', undefined]]);
-  assert.equal((await run.calls.options.canUseTool('Bash', { command: 'ls' }, { toolUseID: 't1' })).behavior, 'deny');
-  await finish(run);
+  assert.equal(run.calls.options, null);
+  assert.equal(run.calls.prompts.length, 0);
+  assert.deepEqual(unavailableLines(run).map(({ reason, file, setting, blocked, uuid }) => [reason, file, setting, blocked, uuid]), [
+    ['repository_settings', path.join(cwd, '.claude', 'settings.json'), 'permissions.disableAutoMode', true, undefined],
+    ['repository_settings', path.join(cwd, '.claude', 'settings.json'), 'permissions.disableAutoMode', true, 'u-1'],
+  ]);
+  assert.equal(await finish(run), 0);
+  assert.equal(run.lines().at(-1).event, 'done');
   rmSync(cwd, { recursive: true, force: true });
 });
 
@@ -180,5 +186,16 @@ test('a call that needs a person on its own card is refused without a held step'
   const result = await run.calls.options.canUseTool('ExitPlanMode', { plan: 'x' }, { toolUseID: 't9', requiresUserInteraction: true, displayName: 'Exit plan mode' });
   assert.deepEqual(result, { behavior: 'deny', message: NOT_IN_THREADS_MESSAGE });
   assert.equal(heldLines(run).length, 0);
+  await finish(run);
+});
+
+test('a refusal the turn result lists without a permission_denied message is written as a closed step', async () => {
+  const run = createHarness({ messages: [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_9', name: 'Bash', input: { command: 'npm publish' } }] } },
+    { type: 'result', subtype: 'success', is_error: false, result: 'done', permission_denials: [{ tool_name: 'Bash', tool_use_id: 'toolu_9', tool_input: { command: 'npm publish' } }] },
+  ] });
+  run.send(start());
+  await run.tick();
+  assert.deepEqual(heldLines(run).map(({ toolUseId, reasonType }) => [toolUseId, reasonType]), [['toolu_9', 'rule']]);
   await finish(run);
 });

@@ -120,8 +120,8 @@ test('it finds a checkout setting that turns auto mode off or sets another defau
   const files = (map) => (file) => { if (!(file in map)) throw new Error('missing'); return map[file]; };
   assert.equal(readAutoModeOverride(start(), files({})), null);
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
-  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), '/workspace/.claude/settings.json');
-  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.local.json': '{"permissions":{"defaultMode":"bypassPermissions"}}' })), '/workspace/.claude/settings.local.json');
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.local.json': '{"permissions":{"defaultMode":"bypassPermissions"}}' })), { file: '/workspace/.claude/settings.local.json', setting: 'permissions.defaultMode' });
   assert.equal(readAutoModeOverride(start({ settingSources: ['user'] }), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), null);
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), null);
 });

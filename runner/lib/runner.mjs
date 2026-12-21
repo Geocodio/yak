@@ -59,7 +59,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     return { yak: yak.createServer(start.yakTools) };
   };
   let holds = createHoldTracker(write);
-  const questions = createQuestionBridge({ write, onHeld: (toolName, input, options) => holds.escalated(toolName, input, options) });
+  const questions = createQuestionBridge({ write, onHeld: (toolName, input, options) => holds.escalated(toolName, input, options), onRefused: (toolUseId) => holds.excuse(toolUseId) });
   const runnerLine = (event, extra = {}) => emit({ type: 'runner', event, ...extra });
   const describe = (error) => String(error?.stack || error?.message || error);
 
@@ -180,9 +180,21 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     const isAutoMode = (start.permissionMode || 'auto') === 'auto';
     questions.allowSteps(!isAutoMode);
     const canUseTool = isAutoMode || start.askUserQuestion ? (start.askUserQuestion ? questions.canUseTool : questions.canUseToolWithoutQuestions).bind(questions) : undefined;
-    // A repository's own settings can turn auto mode off. Steps stay held then (fail closed), and Yak is told.
+    // A repository's own settings can turn auto mode off, and its allow rules would then let calls run that nothing
+    // judges. Such a session never starts: no turn reaches the model, and each one is answered with the reason.
     const repositoryOverride = isAutoMode ? readAutoModeOverride(start) : null;
-    if (repositoryOverride) runnerLine('auto_mode_unavailable', { permissionMode: null, reason: 'repository_settings', file: repositoryOverride });
+    if (repositoryOverride) {
+      const blocked = { permissionMode: null, reason: 'repository_settings', file: repositoryOverride.file, setting: repositoryOverride.setting, blocked: true };
+      runnerLine('auto_mode_unavailable', blocked);
+      runnerLine('started', { pid: process.pid });
+      while (!ended) {
+        while (queue.length) runnerLine('auto_mode_unavailable', { ...blocked, uuid: queue.shift().uuid });
+        if (!ended) await new Promise((resolve) => { wake = resolve; });
+      }
+      stopWatches();
+      runnerLine('done');
+      return;
+    }
     // A session that reports another mode has no classifier judging its calls. Its steps stay held, unless Yak said
     // at start that the model is known to lack auto mode, and Yak is told once per change.
     let isAutoModeOff = false;
@@ -193,7 +205,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       const isOff = message.permissionMode !== 'auto';
       if (isOff === isAutoModeOff) return;
       isAutoModeOff = isOff;
-      questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true && !repositoryOverride);
+      questions.allowSteps(isOff && start.allowStepsWithoutAutoMode === true);
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool) });
@@ -205,6 +217,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         trackTurn(message);
         holds.track(message);
         if (message.type === 'system' && message.subtype === 'permission_denied') holds.denied(message);
+        if (message.type === 'result') holds.reconcile(message);
         followPermissionMode(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);

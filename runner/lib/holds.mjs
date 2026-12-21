@@ -5,6 +5,7 @@
 export function createHoldTracker(write) {
   const inputs = new Map();
   const reported = new Set();
+  const excused = new Set();
 
   const report = ({ toolUseId, toolName, input, reasonType, reason, agentId }) => {
     if (toolUseId) {
@@ -22,6 +23,20 @@ export function createHoldTracker(write) {
       if (message?.type !== 'assistant') return;
       const blocks = Array.isArray(message.message?.content) ? message.message.content : [];
       for (const block of blocks) if (block?.type === 'tool_use' && block.id) inputs.set(block.id, block.input ?? {});
+    },
+    // A call the runner refused on purpose without holding it (a tool that is not offered in threads).
+    excuse(toolUseId) {
+      if (toolUseId) excused.add(toolUseId);
+    },
+    // The turn's result lists every refused call. One that never wrote a held line (a refusal whose permission_denied
+    // message did not come) is shown as a closed step, so no refusal goes unseen. A question is no step.
+    reconcile(result) {
+      const denials = Array.isArray(result?.permission_denials) ? result.permission_denials : [];
+      for (const denial of denials) {
+        const toolUseId = denial?.tool_use_id;
+        if (!toolUseId || reported.has(toolUseId) || excused.has(toolUseId) || denial.tool_name === 'AskUserQuestion') continue;
+        report({ toolUseId, toolName: denial.tool_name ?? 'unknown', input: denial.tool_input ?? inputs.get(toolUseId), reasonType: 'rule', reason: null, agentId: null });
+      }
     },
     denied(message) {
       report({

@@ -43,3 +43,18 @@ test('a denial of an unseen tool use still writes a line with empty input', () =
   createHoldTracker((line) => lines.push(line)).denied(denial('t3'));
   assert.deepEqual(lines[0].input, {});
 });
+
+test('a refusal the result lists without a held line becomes a closed step, and nothing else does', () => {
+  const lines = [];
+  const holds = createHoldTracker((line) => lines.push(line));
+  holds.track(assistant('t3', { command: 'git push --force' }));
+  holds.denied(denial('t4'));
+  holds.excuse('t5');
+  holds.reconcile({ type: 'result', permission_denials: [
+    { tool_name: 'Bash', tool_use_id: 't3', tool_input: { command: 'git push --force' } },
+    { tool_name: 'Bash', tool_use_id: 't4', tool_input: {} },
+    { tool_name: 'ExitPlanMode', tool_use_id: 't5', tool_input: {} },
+    { tool_name: 'AskUserQuestion', tool_use_id: 't6', tool_input: {} },
+  ] });
+  assert.deepEqual(lines.slice(1), [{ type: 'runner', event: 'held', toolUseId: 't3', toolName: 'Bash', input: { command: 'git push --force' }, reasonType: 'rule', reason: null, agentId: null }]);
+});
