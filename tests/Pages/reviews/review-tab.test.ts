@@ -29,7 +29,7 @@ test.describe('one status in three places', () => {
         ['stuck', '1 fix did not work', 'Open'],
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
-        ['new-commits', 'New commits not reviewed', 'Review now'],
+        ['new-commits', 'New commits to review', 'Review now'],
         ['reviewed', 'Waiting for Priya to review', 'Change', 'Waiting for Priya'],
         ['approval', 'Assign a reviewer', 'Assign'],
         ['reply', "Check Yak's reply to Priya", 'Read reply', 'Check a reply to Priya'],
@@ -45,7 +45,7 @@ test.describe('one status in three places', () => {
             await expect(bar.getByTestId('review-bar-title')).toHaveText(title);
             // Merge of a clean review is on its card.
             const isOnBar = action !== null && action !== 'Merge';
-            await expect(bar.getByRole('button')).toHaveCount(isOnBar ? 1 : 0);
+            await expect(bar.getByRole('button').filter({ hasText: /\S/ })).toHaveCount(isOnBar ? 1 : 0);
             await expect(bar.locator('input, textarea, [role="radio"]')).toHaveCount(0);
             await openTab(page);
             await expect(page.getByTestId('review-status-title')).toHaveText(title);
@@ -191,7 +191,23 @@ test.describe('the items', () => {
 test.describe('the whole review', () => {
     test('new commits name the next review and can be reviewed now; a refusal stands in the bar', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-new-commits');
-        await expect(page.getByTestId('review-bar-detail')).toHaveText('Next review at 9:40 AM');
+        await expect(page.getByTestId('review-bar-detail')).toHaveText('Waiting for the thread to settle · Review at 9:40 AM');
+        const why = page.getByTestId('review-bar').getByRole('button', { name: 'Why wait?' });
+        const tip = page.getByTestId('review-wait-tip');
+        await why.hover();
+        await expect(tip).toContainText('quiet for 10 minutes');
+        await page.mouse.move(0, 0);
+        await expect(tip).toBeHidden();
+        await why.click();
+        await expect(tip).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(tip).toBeHidden();
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        await expect(why).toBeFocused();
+        await expect(tip).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(tip).toBeHidden();
         await openTab(page);
         await expect(page.getByTestId('review-view-changes')).toBeVisible();
         yak.answer('POST', LOOP, () => {

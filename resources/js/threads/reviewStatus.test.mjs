@@ -46,7 +46,7 @@ test('times come in the words of the reader', () => {
     assert.equal(words({ key: 'fixing', hasOpenQuestion: true, reason: 'In another thread', counts: { total: 2, questions: 1 } })[1], 'In another thread');
     assert.equal(words({ key: 'needs_you', reason: 'In another thread', counts: { stuck: 1, round: 3 } })[1], 'In another thread');
     assert.equal(words({ key: 'needs_you', reason: 'In another thread', counts: { questions: 1, done: 2, total: 2 } })[1], 'In another thread');
-    assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits not reviewed', 'Next review at 14:00']);
+    assert.deepEqual(words({ key: 'unreviewed_commits', at: '2026-12-19T14:00:00Z', counts: { newCommits: 1 } }), ['New commits to review', 'Waiting for the thread to settle · Review at 14:00']);
 });
 
 test('a finished review names what stands before the merge', () => {
