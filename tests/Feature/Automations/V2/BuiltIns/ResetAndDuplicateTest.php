@@ -49,6 +49,15 @@ it('keeps the team Sentry daily limit when the Sentry job is reset', function ()
         ->and($sentry->fresh()->prompt)->toBe(BuiltInAutomation::SentryIssues->defaultPrompt());
 });
 
+it('keeps the limits of each repository when a built-in is reset', function () {
+    $previews = app(BuiltInAutomations::class)->row(BuiltInAutomation::PreviewRepairs);
+    $previews->update(['is_active' => false, 'guardrails' => ['open_at_once' => 9, 'repositories' => ['acme/api' => ['runs_per_day' => 2]]]]);
+
+    $this->actingAs($this->admin)->post(route('automations.reset', $previews))->assertRedirect()->assertSessionHasNoErrors();
+
+    expect($previews->fresh()->guardrails)->toBe([...(BuiltInAutomation::PreviewRepairs->defaultGuardrails()), 'repositories' => ['acme/api' => ['runs_per_day' => 2]]]);
+});
+
 it('refuses to reset an automation that Yak did not ship, and a person who may not change it', function () {
     $custom = Automation::factory()->create(['created_by_user_id' => $this->admin->id, 'is_draft' => false, 'prompt' => 'Mine']);
 
