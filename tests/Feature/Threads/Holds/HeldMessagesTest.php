@@ -2,13 +2,17 @@
 
 use App\Enums\SteeringMode;
 use App\Enums\StepHoldAnswer;
+use App\Enums\ThreadLockHolder;
+use App\Enums\TurnState;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Resources\ThreadMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAllowance;
+use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -20,6 +24,7 @@ use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -214,4 +219,49 @@ it('ends an answer that has not reached Claude with the session: a button answer
         ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse()
         ->and($typed->refresh()->isHoldAnswer())->toBeFalse()
         ->and(StepHold::gateClosedFor($thread->id))->toBeFalse();
+});
+
+it('carries a recording on with the answer to its held step, without its pull request step', function (StepHoldAnswer $given, bool $isQueued, ?string $shownIntent) {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $dana = holdWriter($thread);
+    $recording = app(ThreadTurns::class)->start($task, 'Record it', $dana, null, shownText: 'Record a walkthrough', intent: 'record_walkthrough_and_open_pr');
+    ThreadSession::factory()->create(['thread_id' => $thread->id]);
+    $recording->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    StepHold::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $recording->id]);
+    app(StepHolds::class)->closeAll($thread, $given, $dana, null, 'answer-uuid');
+    $intent = $given === StepHoldAnswer::Replied ? null : StepHolds::ANSWER_INTENT;
+
+    if ($isQueued) {
+        $row = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: $intent, uuid: 'answer-uuid');
+        $answer = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+        $answer = $answer->is($recording) ? app(ThreadTurns::class)->startRequest($task, $row->id) : $answer;
+    } else {
+        $answer = app(ThreadTurns::class)->start($task, 'Go on', $dana, null, shownText: 'Go on', intent: $intent, answerUuid: 'answer-uuid');
+    }
+
+    $shown = collect(ThreadMessagesData::for($thread->refresh()))->firstWhere('text', 'Go on');
+    expect(app(WalkthroughTurn::class)->recordingIntent($answer))->toBe('record_walkthrough')
+        ->and($answer->prompt)->toContain('Go on')
+        ->and($shown['intent'])->toBe($shownIntent);
+})->with([
+    'a button' => [StepHoldAnswer::AllowOnce, false, 'held_step'],
+    'a typed reply' => [StepHoldAnswer::Replied, false, null],
+    'a queued button' => [StepHoldAnswer::AllowOnce, true, 'held_step'],
+]);
+
+it('leaves the answer to a step held in any other turn an ordinary answer', function () {
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'setModel', 'setEffort', 'turn');
+    [$thread, $task] = threadWithTask();
+    $dana = holdWriter($thread);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed]);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id]);
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, 'answer-uuid');
+
+    app(ThreadTurns::class)->start($task, 'Go on', $dana, null, intent: 'held_step', answerUuid: 'answer-uuid');
+
+    expect(ThreadTurnMessage::query()->where('uuid', 'answer-uuid')->value('intent'))->toBe('held_step');
 });

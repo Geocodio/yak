@@ -259,6 +259,10 @@ class ThreadTurns
                 }
             }
 
+            if ($boundUuid !== null) {
+                $intent = app(WalkthroughTurn::class)->intentAfterHold($boundUuid) ?? $intent;
+            }
+
             if ($thread->claude_account_id !== null) {
                 $account = ClaudeAccount::query()->findOrFail($thread->claude_account_id);
                 $thread->model = $model ?? $thread->model;
