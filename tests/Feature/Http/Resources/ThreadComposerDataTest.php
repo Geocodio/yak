@@ -42,7 +42,7 @@ it('measures the active session against each model window', function () {
     $composer = ThreadComposerData::for($thread, User::factory()->create());
 
     expect($composer['context'])->toBe(['tokens' => 200, 'input' => 10, 'cacheRead' => 150, 'cacheCreation' => 40])
-        ->and($composer['contextWindows']['claude-sonnet-5-5'])->toBe(1_000_000)
+        ->and($composer['contextWindows']['claude-sonnet-5-6'])->toBe(1_000_000)
         ->and($composer['contextWindows']['sonnet'])->toBe(1_000_000)
         ->and($composer['contextWindows']['opus'])->toBe(1_000_000)
         ->and($composer['contextWindows']['default'])->toBe(200_000);

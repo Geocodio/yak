@@ -15,8 +15,8 @@ return [
      */
     'seed_models' => [
         ['id' => 'claude-fable-5-2', 'family' => 'fable', 'label' => 'Fable 5.2'],
-        ['id' => 'claude-opus-5-5', 'family' => 'opus', 'label' => 'Opus 5.5'],
-        ['id' => 'claude-sonnet-5-5', 'family' => 'sonnet', 'label' => 'Sonnet 5.5'],
+        ['id' => 'claude-opus-5-6', 'family' => 'opus', 'label' => 'Opus 5.6'],
+        ['id' => 'claude-sonnet-5-6', 'family' => 'sonnet', 'label' => 'Sonnet 5.6'],
         ['id' => 'claude-haiku-5-5', 'family' => 'haiku', 'label' => 'Haiku 5.5'],
     ],
 
@@ -26,7 +26,9 @@ return [
      */
     'context_windows' => [
         'claude-fable-5-2' => 1_000_000,
+        'claude-opus-5-6' => 1_000_000,
         'claude-opus-5-5' => 1_000_000,
+        'claude-sonnet-5-6' => 1_000_000,
         'claude-sonnet-5-5' => 1_000_000,
         'claude-haiku-5-5' => 1_000_000,
     ],
