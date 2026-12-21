@@ -2,8 +2,8 @@ import { Button } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
-import { csrfToken } from '@/lib/csrfToken';
-import { show, update } from '@/routes/threads/share';
+import { show } from '@/routes/threads/share';
+import { updateThreadShare } from './updateThreadShare';
 import type { ThreadShareState } from '@/types/thread-share';
 import type { ThreadData } from '@/types/threads';
 
@@ -35,17 +35,9 @@ export function SharedPeopleList({ thread }: { thread: ThreadData }) {
 
         setPendingId(id);
         setHasRemoveFailed(false);
-        fetch(update.url(thread.id), {
-            method: 'PUT',
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-            body: JSON.stringify({ mode: remaining.length === 0 ? 'only_me' : 'people', user_ids: remaining }),
-        })
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error(String(response.status));
-                }
-
+        updateThreadShare(thread.id, remaining.length === 0 ? 'only_me' : 'people', remaining)
+            .then(() => {
+                setState((current) => current && { ...current, userIds: remaining });
                 router.reload({ only: ['thread', 'publishWarning'], onFinish: load });
             })
             .catch(() => setHasRemoveFailed(true))
