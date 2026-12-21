@@ -1,11 +1,13 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionsOffReason;
 use App\Enums\ThreadSource;
 use App\Jobs\Connections\CallConnectionJob;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
+use App\Models\ConnectionCredential;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -30,6 +32,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+
+require_once __DIR__ . '/../../../Support/ConnectionHelpers.php';
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -155,6 +159,27 @@ it('has the call job refuse only when the gate is closed at call time', function
     expect(DB::table('thread_tool_calls')->where('thread_id', $thread->id)->value('answered_at'))->not->toBeNull();
     Http::assertNothingSent();
 });
+
+it('has the call job ask GitHub about a person whose access is not read yet, and make the call when everybody can write', function (string $permission, bool $isCalled): void {
+    resolveHostsPublicly();
+    fakeMcpServer('Revenue: 42');
+    $connection = Connection::factory()->create(['slug' => 'analytics', 'name' => 'Analytics']);
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null]);
+    $thread = publicGateThread(['runner_generation' => 1]);
+    ThreadParticipant::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->sam->id]);
+    $github = Mockery::mock(AppService::class);
+    $github->shouldReceive('loginForUserId')->once()->andReturn('sam');
+    $github->shouldReceive('collaboratorPermission')->once()->andReturn(['role_name' => $permission]);
+    app()->instance(AppService::class, $github);
+    $callId = (string) Str::uuid();
+    DB::table('thread_tool_calls')->insert(['thread_id' => $thread->id, 'call_id' => $callId, 'generation' => 1, 'tool' => 'connection_call', 'created_at' => now(), 'updated_at' => now()]);
+
+    app()->call([new CallConnectionJob($thread->id, $callId, $connection->id, null, 'read_report', ['report' => 'sales']), 'handle']);
+
+    $results = array_values(array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'tool_result'));
+    expect($results)->toHaveCount(1)
+        ->and($results[0]['content'])->toContain($isCalled ? 'Revenue: 42' : 'connection_call is off');
+})->with(['everybody can write' => ['write', true], 'one person can only read' => ['read', false]]);
 
 it('says connections are on in the prompt only while the gate is open', function (): void {
     $thread = publicGateThread();

@@ -22,6 +22,20 @@ function commandsThread(): Thread
     return Thread::factory()->create(['sandbox_container' => 'thread-1', 'sandbox_state' => 'running', 'model' => 'opus']);
 }
 
+it('lets steps go on without auto mode only for a model that has none', function (bool $supportsAutoMode) {
+    $thread = commandsThread();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $placeholders = Mockery::mock(AuthProxyPlaceholders::class);
+    $placeholders->shouldReceive('issue')->andReturn('yakph-test');
+    $models = Mockery::mock(ClaudeModelCatalog::class)->makePartial();
+    $models->shouldReceive('supportsAutoMode')->with('opus')->andReturn($supportsAutoMode);
+
+    (new ThreadCommands(app(BrokerStreams::class), app(SandboxManager::class), $placeholders, $models, app(RunnerDelivery::class)))
+        ->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['allowStepsWithoutAutoMode'])->toBe(! $supportsAutoMode);
+})->with(['auto mode' => true, 'no auto mode' => false]);
+
 it('sends start_runner with the placeholder and never a credential', function () {
     $thread = commandsThread();
     $thread->forceFill(['prompt_pushable_repositories' => ['acme/app']]);
