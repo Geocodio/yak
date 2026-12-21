@@ -147,8 +147,8 @@ it('withdraws a queued answer to a held step on /clear instead of carrying it to
     [$thread, $run, , $fakes] = runningTurnWithRequestFromJonas();
     $fakes['commands']->shouldReceive('turn');
     endTurnWithoutHandover($thread, $run);
-    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => 'answer-uuid']);
-    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', null, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: 'answer-uuid');
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01']);
+    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', null, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     sendClear($thread);
 

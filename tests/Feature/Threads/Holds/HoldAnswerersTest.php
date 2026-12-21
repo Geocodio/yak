@@ -138,7 +138,7 @@ it('does not ask GitHub when the job finds the hold answered and its answer sent
 
 it('keeps reading access while an answer has not reached Claude, and the schedule picks such a thread up', function () {
     $thread = Thread::factory()->create(['repo' => $this->repository->slug, 'owner_user_id' => $this->dana->id]);
-    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => 'answer-uuid']);
+    StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => 'allow_once', 'answered_at' => now(), 'reply_message_uuid' => '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01']);
     Queue::fake();
 
     RefreshHoldAnswerersJob::dispatchForOpenHolds();

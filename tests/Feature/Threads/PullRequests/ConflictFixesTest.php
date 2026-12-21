@@ -239,8 +239,8 @@ function parkedConflictFix(): StepHold
 
 function answerHeldStep(Thread $thread): void
 {
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, 'answer-uuid');
-    StepHold::markSentBy('answer-uuid');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
+    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     app(QueuedMessageRunner::class)->startNext($thread->refresh());
 }
 

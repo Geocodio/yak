@@ -62,10 +62,10 @@ it('keeps a forwarded email note waiting while a step is held and delivers it af
     expect($note->refresh()->mode)->toBe(SteeringMode::Queue)
         ->and(ThreadTurnMessage::query()->where('uuid', $note->uuid)->exists())->toBeFalse();
 
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, 'answer-uuid');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     expect(app(SteeringDelivery::class)->deliver($thread, $note))->toBeFalse();
 
-    StepHold::markSentBy('answer-uuid');
+    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     expect(app(SteeringDelivery::class)->deliver($thread, $note))->toBeTrue()
         ->and(ThreadTurnMessage::query()->where('uuid', $note->uuid)->exists())->toBeTrue();
@@ -90,8 +90,8 @@ it('does not drain a Yak note into a new prompt while a step is held', function 
 
     expect(PendingSteeringMessage::yakNotesFor($task))->toHaveCount(0);
 
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, 'answer-uuid');
-    StepHold::markSentBy('answer-uuid');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, null, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
+    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     expect(PendingSteeringMessage::yakNotesFor($task->refresh())->pluck('id')->all())->toBe([$note->id]);
 });
@@ -109,27 +109,27 @@ it('does not start a turn for an email note on an idle thread while a step is he
 it('lets only the bound answer through, and keeps the gate closed for it while another step is open', function () {
     [$thread] = heldRunningThread();
     $dana = holdWriter($thread);
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, 'first-answer');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02');
 
     expect(StepHold::gateClosedFor($thread->id))->toBeTrue()
-        ->and(StepHold::gateClosedFor($thread->id, 'first-answer'))->toBeFalse()
+        ->and(StepHold::gateClosedFor($thread->id, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02'))->toBeFalse()
         ->and(StepHold::gateClosedFor($thread->id, 'someone-else'))->toBeTrue();
 
     StepHold::factory()->create(['thread_id' => $thread->id]);
 
-    expect(StepHold::gateClosedFor($thread->id, 'first-answer'))->toBeTrue();
+    expect(StepHold::gateClosedFor($thread->id, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02'))->toBeTrue();
 });
 
 it('marks only the steps bound to a message sent, and only when Claude starts it', function () {
     [$thread, $hold] = heldRunningThread();
     $dana = holdWriter($thread);
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, 'answer-uuid');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     $removal = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
 
     StepHold::markSentBy((string) $removal->uuid);
     expect($hold->refresh()->reply_sent_at)->toBeNull();
 
-    StepHold::markSentBy('answer-uuid');
+    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     expect($hold->refresh()->reply_sent_at)->not->toBeNull();
 });
 
@@ -231,15 +231,15 @@ it('carries a recording on with the answer to its held step, without its pull re
     $recording->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
     $thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     StepHold::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $recording->id]);
-    app(StepHolds::class)->closeAll($thread, $given, $dana, null, 'answer-uuid');
+    app(StepHolds::class)->closeAll($thread, $given, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     $intent = $given === StepHoldAnswer::Replied ? null : StepHolds::ANSWER_INTENT;
 
     if ($isQueued) {
-        $row = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: $intent, uuid: 'answer-uuid');
+        $row = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: $intent, uuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
         $answer = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
         $answer = $answer->is($recording) ? app(ThreadTurns::class)->startRequest($task, $row->id) : $answer;
     } else {
-        $answer = app(ThreadTurns::class)->start($task, 'Go on', $dana, null, shownText: 'Go on', intent: $intent, answerUuid: 'answer-uuid');
+        $answer = app(ThreadTurns::class)->start($task, 'Go on', $dana, null, shownText: 'Go on', intent: $intent, answerUuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
     }
 
     $shown = collect(ThreadMessagesData::for($thread->refresh()))->firstWhere('text', 'Go on');
@@ -259,9 +259,9 @@ it('leaves the answer to a step held in any other turn an ordinary answer', func
     $dana = holdWriter($thread);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed]);
     StepHold::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id]);
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, 'answer-uuid');
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
-    app(ThreadTurns::class)->start($task, 'Go on', $dana, null, intent: 'held_step', answerUuid: 'answer-uuid');
+    app(ThreadTurns::class)->start($task, 'Go on', $dana, null, intent: 'held_step', answerUuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
-    expect(ThreadTurnMessage::query()->where('uuid', 'answer-uuid')->value('intent'))->toBe('held_step');
+    expect(ThreadTurnMessage::query()->where('uuid', '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01')->value('intent'))->toBe('held_step');
 });
