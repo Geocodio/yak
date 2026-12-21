@@ -31,7 +31,7 @@ export function createHarness({ messages = [], throwAfter = null, stopTask = asy
   const input = new PassThrough();
   const written = [];
   const output = { write: (chunk) => written.push(chunk) };
-  const calls = { options: null, prompts: [], setModel: [], applyFlagSettings: [], interrupts: 0, stopTask: [], contextUsage: [] };
+  const calls = { options: null, prompts: [], setModel: [], applyFlagSettings: [], interrupts: 0, closes: 0, stopTask: [], contextUsage: [] };
   let release;
   let released = false;
   const gate = new Promise((resolve) => { release = () => { released = true; wakeLater?.(); resolve(); }; });
@@ -53,6 +53,8 @@ export function createHarness({ messages = [], throwAfter = null, stopTask = asy
     generator.setModel = async (model) => { calls.setModel.push(model); };
     generator.applyFlagSettings = async (settings) => { calls.applyFlagSettings.push(settings); };
     generator.interrupt = async () => { calls.interrupts += 1; };
+    // The real close() ends the session; the fake ends its message stream.
+    generator.close = () => { calls.closes += 1; release(); };
     generator.supportedCommands = async () => supportedCommands;
     generator.getContextUsage = async (opts) => { calls.contextUsage.push(opts); if (contextUsage instanceof Error) throw contextUsage; return contextUsage; };
     generator.stopTask = async (taskId) => { calls.stopTask.push(taskId); return stopTask(taskId); };

@@ -160,11 +160,25 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     }
   }
 
+  // Decides, just before a queued message reaches the session, whether it may: set by run().
+  let mayPrompt = () => true;
+
   async function* promptStream() {
     while (true) {
-      while (queue.length) yield queue.shift();
+      while (queue.length) {
+        const message = queue.shift();
+        if (mayPrompt(message)) yield message;
+      }
       if (ended) return;
       await new Promise((resolve) => { wake = resolve; });
+    }
+  }
+
+  // Answers every turn with the reason the session cannot run, until the runner ends.
+  async function refuseTurns(blocked) {
+    while (!ended) {
+      while (queue.length) runnerLine('auto_mode_unavailable', { ...blocked, uuid: queue.shift().uuid });
+      if (!ended) await new Promise((resolve) => { wake = resolve; });
     }
   }
 
@@ -181,27 +195,46 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     questions.allowSteps(!isAutoMode);
     const canUseTool = isAutoMode || start.askUserQuestion ? (start.askUserQuestion ? questions.canUseTool : questions.canUseToolWithoutQuestions).bind(questions) : undefined;
     // A repository's own settings can turn auto mode off, and its allow rules would then let calls run that nothing
-    // judges. Such a session never starts: no turn reaches the model, and each one is answered with the reason.
+    // judges. Such a session never starts, and stops when the agent writes such a setting or the session leaves auto
+    // mode: no later turn reaches the model, and each one is answered with the reason.
+    const repositoryLine = ({ file, setting }) => ({ permissionMode: null, reason: 'repository_settings', file, setting, blocked: true });
+    let blocked = null;
+    const block = (line) => {
+      if (blocked) return;
+      blocked = line;
+      runnerLine('auto_mode_unavailable', line);
+      questions.rejectAll('The session stopped: auto mode is off.', 'aborted');
+      const closing = activeQuery;
+      Promise.resolve(closing?.interrupt()).catch(() => {}).finally(() => closing?.close?.());
+    };
     const repositoryOverride = isAutoMode ? readAutoModeOverride(start) : null;
     if (repositoryOverride) {
-      const blocked = { permissionMode: null, reason: 'repository_settings', file: repositoryOverride.file, setting: repositoryOverride.setting, blocked: true };
+      blocked = repositoryLine(repositoryOverride);
       runnerLine('auto_mode_unavailable', blocked);
       runnerLine('started', { pid: process.pid });
-      while (!ended) {
-        while (queue.length) runnerLine('auto_mode_unavailable', { ...blocked, uuid: queue.shift().uuid });
-        if (!ended) await new Promise((resolve) => { wake = resolve; });
-      }
+      await refuseTurns(blocked);
       stopWatches();
       runnerLine('done');
       return;
     }
+    mayPrompt = (message) => {
+      const override = isAutoMode && !blocked ? readAutoModeOverride(start) : null;
+      if (override) block(repositoryLine(override));
+      if (!blocked) return true;
+      runnerLine('auto_mode_unavailable', { ...blocked, uuid: message.uuid });
+      return false;
+    };
     // A session that reports another mode has no classifier judging its calls. Its steps stay held, unless Yak said
-    // at start that the model is known to lack auto mode, and Yak is told once per change.
+    // at start that the model is known to lack auto mode, and Yak is told once per change. A session that was in auto
+    // mode and leaves it stops.
     let isAutoModeOff = false;
+    let wasAutoMode = false;
     const followPermissionMode = (message) => {
       if (!isAutoMode || message.type !== 'system' || (message.subtype !== 'init' && message.subtype !== 'status') || typeof message.permissionMode !== 'string') return;
       // Plan mode is a mode the agent enters for a while, not a session without auto mode.
       if (message.permissionMode === 'plan') return;
+      if (message.permissionMode === 'auto') wasAutoMode = true;
+      else if (wasAutoMode) { block({ permissionMode: message.permissionMode, reason: 'session_mode', blocked: true }); return; }
       const isOff = message.permissionMode !== 'auto';
       if (isOff === isAutoModeOff) return;
       isAutoModeOff = isOff;
@@ -224,10 +257,12 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         if (message.type === 'result' || (message.type === 'system' && message.subtype === 'compact_boundary')) reportContextUsage();
       }
     } catch (error) {
-      // The CLI exits 1 after an error result; the result line already carried the outcome.
-      if (!sawResult) throw error;
-      runnerLine('exit_after_result', { error: describe(error) });
+      // The CLI exits 1 after an error result; the result line already carried the outcome. A session this runner
+      // closed ends however the SDK reports it.
+      if (!sawResult && !blocked) throw error;
+      if (!blocked) runnerLine('exit_after_result', { error: describe(error) });
     }
+    if (blocked) await refuseTurns(blocked);
     stopWatches();
     runnerLine('done');
   }

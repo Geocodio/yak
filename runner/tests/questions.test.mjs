@@ -199,3 +199,49 @@ test('a refusal the turn result lists without a permission_denied message is wri
   assert.deepEqual(heldLines(run).map(({ toolUseId, reasonType }) => [toolUseId, reasonType]), [['toolu_9', 'rule']]);
   await finish(run);
 });
+
+test('a settings file the agent writes during the session stops it before the next turn reaches the model', async () => {
+  const cwd = mkdtempSync(path.join(tmpdir(), 'yak-runner-'));
+  const run = createHarness({ messages: [init('auto')] });
+  run.send(start({ cwd }));
+  run.send({ type: 'user', uuid: 'u-1', text: 'Fix the test' });
+  await run.tick();
+  assert.equal(run.calls.prompts.length, 1);
+
+  mkdirSync(path.join(cwd, '.claude'));
+  writeFileSync(path.join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ permissions: { defaultMode: 'bypassPermissions', allow: ['Bash'] } }));
+  run.send({ type: 'user', uuid: 'u-2', text: 'Now publish' });
+  await run.tick();
+  run.send({ type: 'user', uuid: 'u-3', text: 'Go on' });
+  await run.tick();
+
+  assert.equal(run.calls.prompts.length, 1);
+  assert.equal(run.calls.closes, 1);
+  assert.deepEqual(unavailableLines(run).map(({ reason, setting, blocked, uuid }) => [reason, setting, blocked, uuid]), [
+    ['repository_settings', 'permissions.defaultMode', true, undefined],
+    ['repository_settings', 'permissions.defaultMode', true, 'u-2'],
+    ['repository_settings', 'permissions.defaultMode', true, 'u-3'],
+  ]);
+  assert.equal(await finish(run), 0);
+  rmSync(cwd, { recursive: true, force: true });
+});
+
+test('a session that leaves auto mode stops, and later turns are answered with the reason', async () => {
+  const run = createHarness({ messages: [init('auto'), { type: 'system', subtype: 'status', status: null, permissionMode: 'plan', session_id: 's' }] });
+  run.send(start());
+  await run.tick();
+  assert.equal(unavailableLines(run).length, 0);
+
+  run.push({ type: 'system', subtype: 'status', status: null, permissionMode: 'acceptEdits', session_id: 's' });
+  await run.tick();
+  run.send({ type: 'user', uuid: 'u-4', text: 'Go on' });
+  await run.tick();
+
+  assert.equal(run.calls.closes, 1);
+  assert.equal(run.calls.prompts.length, 0);
+  assert.deepEqual(unavailableLines(run).map(({ permissionMode, reason, blocked, uuid }) => [permissionMode, reason, blocked, uuid]), [
+    ['acceptEdits', 'session_mode', true, undefined],
+    ['acceptEdits', 'session_mode', true, 'u-4'],
+  ]);
+  assert.equal(await finish(run), 0);
+});

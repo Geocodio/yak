@@ -319,7 +319,7 @@ test('a turn the repository settings stopped shows one line naming the setting',
 
     yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: disableAutoMode', blocked: true });
 
-    await expect(page.getByTestId('auto-mode-blocked')).toContainText('Turn not run: repository settings turn auto mode off');
+    await expect(page.getByTestId('auto-mode-blocked')).toContainText('Turn stopped: auto mode is off');
     await expect(page.getByTestId('auto-mode-blocked')).toContainText('.claude/settings.json: disableAutoMode');
 });
 

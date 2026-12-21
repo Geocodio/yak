@@ -57,7 +57,14 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
   for (const [, name] of files) {
     const file = path.join(start.cwd || '/workspace', '.claude', name);
     let settings;
-    try { settings = JSON.parse(read(file)); } catch { continue; }
+    // Fail closed: only a missing file is no override. One this runner cannot read or parse may still be read by
+    // Claude Code (comments, another parser), so it blocks the session.
+    try {
+      settings = JSON.parse(read(file).replace(/^\uFEFF/, ''));
+    } catch (error) {
+      if (error?.code === 'ENOENT') continue;
+      return { file, setting: 'unreadable settings' };
+    }
     const defaultMode = settings?.permissions?.defaultMode;
     if (settings?.disableAutoMode !== undefined) return { file, setting: 'disableAutoMode' };
     if (settings?.permissions?.disableAutoMode !== undefined) return { file, setting: 'permissions.disableAutoMode' };

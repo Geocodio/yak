@@ -589,7 +589,7 @@ test('logs a session that runs without auto mode', function () {
 
     expect(TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->pluck('message')->all())->toBe([
         'Auto mode is off for this session: the session runs in default mode.',
-        'The turn did not run: the repository settings turn it off (.claude/settings.json: disableAutoMode).',
+        'The turn stopped: the repository settings turn it off (.claude/settings.json: disableAutoMode).',
     ]);
 });
 

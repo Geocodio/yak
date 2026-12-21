@@ -162,7 +162,7 @@ class StreamEventHandler
 
         if (($event['event'] ?? null) === 'auto_mode_unavailable') {
             TaskLogger::warning($this->task, ($event['blocked'] ?? false) === true
-                ? 'The turn did not run: ' . self::autoModeOffCause($event) . '.'
+                ? 'The turn stopped: ' . self::autoModeOffCause($event) . '.'
                 : 'Auto mode is off for this session: ' . self::autoModeOffCause($event) . '.');
         }
 

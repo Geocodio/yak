@@ -117,11 +117,14 @@ test('an auto mode run pins the default mode in its flag settings, keeping the c
 });
 
 test('it finds a checkout setting that turns auto mode off or sets another default mode', () => {
-  const files = (map) => (file) => { if (!(file in map)) throw new Error('missing'); return map[file]; };
+  const files = (map) => (file) => { if (!(file in map)) throw Object.assign(new Error('missing'), { code: 'ENOENT' }); return map[file]; };
   assert.equal(readAutoModeOverride(start(), files({})), null);
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.local.json': '{"permissions":{"defaultMode":"bypassPermissions"}}' })), { file: '/workspace/.claude/settings.local.json', setting: 'permissions.defaultMode' });
   assert.equal(readAutoModeOverride(start({ settingSources: ['user'] }), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), null);
-  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"permissions":{"defaultMode":"auto"}}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), () => { throw Object.assign(new Error('denied'), { code: 'EACCES' }); }), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
 });

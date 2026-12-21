@@ -358,7 +358,7 @@ class ThreadDriver
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
         $this->applyQuestionLine($thread, $run, $line);
 
-        // A runner whose repository settings turn auto mode off starts no session: the turn ends without reaching the model.
+        // A runner that cannot run in auto mode (repository settings turn it off, or the session left it) stops its session: the turn ends there.
         if ($run !== null && BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true && $run->getAttribute('finished_at') === null) {
             if ($run->task !== null) {
                 ($this->handlers[$run->id] ??= new StreamEventHandler($run->task))->handle($line);
