@@ -59,6 +59,8 @@ use Illuminate\Support\Str;
  * @property bool $fresh_session_pending
  * @property array{project?: string}|null $settings_baseline
  * @property string|null $settings_baseline_commit
+ * @property list<string>|null $settings_baseline_skills
+ * @property int|null $runner_holds_generation
  * @property CarbonImmutable|null $settings_changed_at
  * @property string|null $settings_baseline_content
  * @property array{project: string, content: string|null}|null $settings_accepted
@@ -203,6 +205,7 @@ class Thread extends Model
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
             'settings_baseline' => 'array',
+            'settings_baseline_skills' => 'array',
             'settings_changed_at' => 'datetime',
             'settings_accepted' => 'array',
             'settings_stop' => 'array',

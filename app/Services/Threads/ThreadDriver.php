@@ -334,6 +334,7 @@ class ThreadDriver
             $thread->forceFill([
                 'runner_state' => $run === null ? RunnerState::Idle : RunnerState::Busy,
                 'runner_generation' => $entry->generation,
+                'runner_holds_generation' => ($line['holdsSteps'] ?? false) === true ? $entry->generation : null,
                 'runner_started_at' => now(),
             ]);
         }
@@ -490,6 +491,13 @@ class ThreadDriver
             $this->commands->revokePlaceholder($thread);
             app(ThreadAgents::class)->failRunning($thread, $events);
             app(ThreadLiveQuestions::class)->abandonForThread($thread);
+
+            // The runner refused its start line: it is an older one than this release delivers, so the restart delivers again.
+            if (($line['exit_code'] ?? null) === RunnerDelivery::OUTDATED_EXIT_CODE) {
+                RunnerDelivery::forget($thread);
+                $run = ThreadTurns::runningTurn($thread);
+                $run !== null && app(RunnerFailures::class)->record($run, RunnerFailures::OUTDATED_RUNNER);
+            }
 
             if (! $endedForGood) {
                 $this->recovery->recover($thread, $events);

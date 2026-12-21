@@ -155,7 +155,7 @@ final class E2eRunnerScript
 
         return [
             $this->scripted(['type' => 'broker.runner_started', 'generation' => $generation], fromBroker: true),
-            $this->scripted($this->runnerLine(self::NATURAL, 'started')),
+            $this->scripted([...$this->runnerLine(self::NATURAL, 'started'), 'holdsSteps' => true]),
         ];
     }
 

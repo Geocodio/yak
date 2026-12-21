@@ -38,6 +38,9 @@ class ThreadFactory extends Factory
             // A thread made here already has the settings baseline its first turn fetches from GitHub.
             'settings_baseline' => ['project' => 'absent'],
             'settings_baseline_commit' => str_repeat('0', 40),
+            'settings_baseline_skills' => [],
+            // A runner that a test gives the thread holds steps, as every runner that Yak starts now does.
+            'runner_holds_generation' => fn (array $attributes): int => $attributes['runner_generation'] ?? 0,
         ];
     }
 

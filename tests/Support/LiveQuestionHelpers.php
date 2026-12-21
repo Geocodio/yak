@@ -20,7 +20,7 @@ function threadWithRunningTurn(): array
     $user = User::factory()->create(['name' => 'Test person']);
     $account = ClaudeAccount::factory()->create();
     $thread = Thread::factory()->create(['owner_user_id' => $user->id, 'created_by_user_id' => $user->id, 'claude_account_id' => $account->id]);
-    $thread->forceFill(['runner_generation' => 1, 'runner_state' => RunnerState::Busy, 'lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'turn-1'])->save();
+    $thread->forceFill(['runner_generation' => 1, 'runner_holds_generation' => 1, 'runner_state' => RunnerState::Busy, 'lock_holder' => ThreadLockHolder::Sandbox, 'lock_turn_id' => 'turn-1'])->save();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'status' => TaskStatus::Running, 'started_by_user_id' => $user->id]);
     $run = TaskRun::factory()->create([
         'yak_task_id' => $task->id,

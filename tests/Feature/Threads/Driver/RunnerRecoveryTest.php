@@ -8,6 +8,7 @@ use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -21,6 +22,7 @@ use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Mockery\MockInterface;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
@@ -274,7 +276,9 @@ it('ends the turn without a restart or a recovery note while a step is held', fu
     app(RunnerRecovery::class)->recover($thread);
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
-        ->and(StepHold::isOpenIn($thread->id))->toBeTrue();
+        ->and(StepHold::isOpenIn($thread->id))->toBeTrue()
+        // The caller saves this model, so the state on it is the one that counts.
+        ->and($thread->runner_state)->toBe(RunnerState::None);
 });
 
 it('ends the turn without a restart while a typed reply to a held step is still being sent', function () {
@@ -288,4 +292,29 @@ it('ends the turn without a restart while a typed reply to a held step is still 
     app(RunnerRecovery::class)->recover($thread);
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted);
+});
+
+it('fetches the settings baseline before it restarts a turn that has none', function () {
+    [$thread, , $commands] = lostRunnerTurn();
+    Repository::factory()->create(['slug' => $thread->repo]);
+    fakeSettingsBaselineGitHub();
+    $thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    $commands->shouldReceive('kill', 'turn')->once();
+    $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $given): bool => $given->settings_baseline !== null);
+
+    app(RunnerRecovery::class)->recover($thread);
+});
+
+it('waits with the restart while GitHub does not give the settings baseline', function () {
+    [$thread, $run, $commands] = lostRunnerTurn();
+    Repository::factory()->create(['slug' => $thread->repo]);
+    Http::fake(['*' => Http::response('', 500)]);
+    $thread->forceFill(['settings_baseline' => null, 'settings_baseline_commit' => null])->save();
+    $commands->shouldNotReceive('startRunner');
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($run->refresh()->restart_count)->toBe(1)
+        ->and($run->turn_state)->toBe(TurnState::Running)
+        ->and($thread->runner_restart_at)->not->toBeNull();
 });

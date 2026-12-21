@@ -528,3 +528,22 @@ test('it offers each start-line connection as its own MCP server next to yak', a
   assert.equal(run.calls.options.mcpServers.analytics.type, 'sdk');
   await finish(run);
 });
+
+test('it starts a thread in auto mode from start_auto and says that it holds steps', async () => {
+  const run = createHarness();
+  run.send(start({ type: 'start_auto' }));
+  await run.tick();
+  const started = () => run.lines().find((line) => line.event === 'started');
+  assert.equal(started().holdsSteps, true);
+  assert.equal(run.calls.options.permissionMode, 'auto');
+  run.send({ type: 'end' });
+  run.release();
+  assert.equal(await run.exited, 0);
+
+  const bypass = createHarness();
+  bypass.send(start({ permissionMode: 'bypassPermissions' }));
+  await bypass.tick();
+  assert.equal(bypass.lines().find((line) => line.event === 'started').holdsSteps, false);
+  bypass.send({ type: 'end' });
+  bypass.release();
+});

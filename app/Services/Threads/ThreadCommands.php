@@ -95,7 +95,8 @@ class ThreadCommands
             'uid' => self::SANDBOX_USER_ID,
             'cwd' => $workingDirectory,
             'start' => [
-                'type' => 'start',
+                // Only a runner that holds steps and checks the settings knows this start line; an older one refuses it and exits.
+                'type' => 'start_auto',
                 'model' => $thread->model === null ? null : $this->models->resolve($thread->model),
                 'effort' => $this->supportedEffort($thread->model, $thread->effort),
                 'appendSystemPrompt' => $appendSystemPrompt,

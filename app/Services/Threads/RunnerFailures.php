@@ -15,6 +15,9 @@ class RunnerFailures
 {
     private const REMEMBERED_ERRORS = 20;
 
+    /** The runner error recorded when the sandbox's runner does not know the start line of an auto mode thread. */
+    public const OUTDATED_RUNNER = "The sandbox holds an older version of Yak's runner";
+
     public function record(TaskRun $run, string $error): void
     {
         $errors = $run->runner_errors ?? [];
@@ -50,6 +53,14 @@ class RunnerFailures
             return [
                 'category' => 'proxy_rejected',
                 'summary' => 'Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.',
+                'detail' => implode("\n", array_map(fn (array $entry): string => $entry['at'] . ' ' . $entry['error'], $errors)),
+            ];
+        }
+
+        if ($label === self::OUTDATED_RUNNER) {
+            return [
+                'category' => 'runner_outdated',
+                'summary' => 'The sandbox still runs an older version of Yak, probably for a sub-thread that is still working. Try again when it is done.',
                 'detail' => implode("\n", array_map(fn (array $entry): string => $entry['at'] . ' ' . $entry['error'], $errors)),
             ];
         }

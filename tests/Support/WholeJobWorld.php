@@ -670,7 +670,7 @@ class WholeJobWorld
     private function startRunner(Thread $thread): void
     {
         $this->generation[$thread->id] = max($this->generation[$thread->id] ?? 0, (int) $thread->runner_generation) + 1;
-        $this->push($thread, ['type' => 'runner', 'event' => 'started', 'pid' => 100 + $thread->id]);
+        $this->push($thread, ['type' => 'runner', 'event' => 'started', 'pid' => 100 + $thread->id, 'holdsSteps' => true]);
         $this->push($thread, ['type' => 'system', 'subtype' => 'init', 'session_id' => "session-{$thread->id}", 'cwd' => '/workspace', 'tools' => [], 'mcp_servers' => [], 'slash_commands' => []]);
     }
 

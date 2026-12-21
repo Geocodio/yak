@@ -15,6 +15,7 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +41,9 @@ class RunnerRecovery
 
     /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
     public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
+
+    /** The runner error recorded when a restart needs the default branch's settings file and GitHub does not answer. */
+    public const NO_BASELINE = 'The settings could not be read from GitHub';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -319,8 +323,24 @@ class RunnerRecovery
             $this->commands->kill($thread);
             ThreadTurns::abandonStarted($run);
             $this->finisher->finish($thread, $run, TurnState::Interrupted, $events);
+            // The finisher leaves the thread Idle, and its runner is gone: the next turn must start one.
+            $thread->forceFill(['runner_state' => RunnerState::None]);
 
             return;
+        }
+
+        // A turn that a release without the settings check started has no baseline, and a runner refuses to work without
+        // one. While GitHub does not answer, the restart waits and tries again like any other.
+        if (SettingsBaseline::owner($thread)->settings_baseline === null) {
+            try {
+                app(SettingsBaseline::class)->ensure($thread);
+            } catch (Throwable $exception) {
+                report($exception);
+                $this->failures->record($run, self::NO_BASELINE);
+                $this->backOff($thread, $run, countsTowardCap: true);
+
+                return;
+            }
         }
 
         $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->with('pendingSteeringMessage')->get();
@@ -351,6 +371,11 @@ class RunnerRecovery
             ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));
         }
 
+        $this->backOff($thread, $run, $countsTowardCap);
+    }
+
+    private function backOff(Thread $thread, TaskRun $run, bool $countsTowardCap): void
+    {
         if ($countsTowardCap) {
             $restartCount = (int) $run->getAttribute('restart_count') + 1;
             $run->forceFill(['restart_count' => $restartCount])->save();

@@ -281,7 +281,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     if (startBlock) {
       blocked = startBlock;
       runnerLine('auto_mode_unavailable', blocked);
-      runnerLine('started', { pid: process.pid });
+      runnerLine('started', { pid: process.pid, holdsSteps: isAutoMode });
       await refuseTurns(blocked);
       stopWatches();
       runnerLine('done');
@@ -311,7 +311,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
       if (isOff) runnerLine('auto_mode_unavailable', { permissionMode: message.permissionMode, reason: 'session_mode' });
     };
     activeQuery = query({ prompt: promptStream(), options: buildOptions(start, environment, { ...createConnectionServers({ connections: start.connections, call: yak.call }), ...yakServer(start) }, canUseTool, isAutoMode ? { PreToolUse: [{ hooks: [preToolUse], onFailure: 'block' }], PostToolUse: [{ hooks: [afterToolUse] }], Stop: [{ hooks: [afterToolUse] }], ConfigChange: [{ hooks: [configChange], onFailure: 'block' }] } : undefined) });
-    runnerLine('started', { pid: process.pid });
+    runnerLine('started', { pid: process.pid, holdsSteps: isAutoMode });
     let sawResult = false;
     try {
       for await (const message of activeQuery) {
@@ -423,7 +423,9 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
     let command;
     try { command = JSON.parse(line); } catch { runnerLine('bad_line', { length: line.length }); return; }
     if (!started) {
-      if (command.type !== 'start') { runnerLine('error', { error: 'first line must be start' }); exit(2); return; }
+      // `start_auto` starts a thread in auto mode. A runner from before held steps knows only `start` and exits here, so it
+      // never runs a turn that needs them.
+      if (command.type !== 'start' && command.type !== 'start_auto') { runnerLine('error', { error: 'first line must be start' }); exit(2); return; }
       if (typeof command.placeholder !== 'string' || typeof command.anthropicBaseUrl !== 'string') { runnerLine('error', { error: 'start requires placeholder and anthropicBaseUrl' }); exit(2); return; }
       started = true;
       run(command).then(() => exit(0), (error) => { runnerLine('error', { error: describe(error) }); exit(1); });
