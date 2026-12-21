@@ -14,7 +14,7 @@ final readonly class ThreadMessageInput
     /**
      * @param  bool  $isHoldAnswer  Set only by the hold answer routes: the message answers a held step, so it reaches the running turn and may come from a person who can answer. The HTTP message request cannot set it.
      * @param  string|null  $answerUuid  The uuid of the message an answer to held steps becomes: the answered steps are bound to it, and only it passes their gate until it reaches Claude.
-     * @param  bool  $isTypedReply  Set only by the web composer route: a person typed this in the message box under the held step's card, so a writer's text answers the open held steps. Every other sender (the App API, whose apps can send text written before the step was held, MCP tools, buttons, notes, review cards) waits or is refused while a step is held.
+     * @param  list<string>  $shownHoldIds  Set only by the web composer route: the public ids of the open held steps the person saw when they typed this. A writer's text answers the open steps when it names every one of them. Without them (the App API, MCP tools, buttons, notes, review cards) or when a step opened since, it answers nothing and waits or is refused while a step is held.
      * @param  string  $source  Who wrote the message, stored with it. A message that Claude writes in another thread is {@see PendingSteeringMessage::AGENT_SOURCE}: it works for the person but never counts as theirs, so it answers and approves nothing.
      * @param  (Closure(ThreadTurnMessage|PendingSteeringMessage): mixed)|null  $storeAttachments  Receives the ThreadTurnMessage or PendingSteeringMessage the message became.
      * @param  array{notes: list<array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'code', repo: string, path: string, side: 'old'|'new'|'file', startLine: int, endLine: int, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'shared_file', artifactId: string, fileName: string, version: int, selector: string, tag: string, quote: string, body: string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'app', path: string, selector: string, tag: string, quote: string, body: string, elementPath: ?string}|array{id: int, number: int, authorUserId: ?int, authorName: string, surface: 'api_response', responseId: string, requestName: string, method: string, path: string, status: ?int, body: string}>}|null  $noteSet  The frozen card of a note set: the message is the set, never a draft, an answer or a reply to a stopped task.
@@ -34,7 +34,7 @@ final readonly class ThreadMessageInput
         public ?array $noteSet = null,
         public ?array $answeredQuestions = null,
         public bool $isHoldAnswer = false,
-        public bool $isTypedReply = false,
+        public array $shownHoldIds = [],
         public ?string $answerUuid = null,
         public string $source = self::FROM_PERSON,
     ) {}

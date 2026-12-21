@@ -42,9 +42,10 @@ require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 const SENDER_KEY = '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e11';
 
+/** A message typed in the web composer, whose page shows every step held at that moment. */
 function senderInput(string $text = 'Use the staging bucket', MessageDelivery $delivery = MessageDelivery::Steer, ?string $key = SENDER_KEY, ?string $intent = null): ThreadMessageInput
 {
-    return new ThreadMessageInput($text, null, $intent, $key, $delivery, null, isTypedReply: true);
+    return new ThreadMessageInput($text, null, $intent, $key, $delivery, null, shownHoldIds: array_values(StepHold::query()->whereNull('answer')->pluck('public_id')->all()));
 }
 
 /** @return array{0: Thread, 1: User} */
@@ -418,6 +419,36 @@ it('does not close held steps for a message that was not typed in the composer',
     expect(StepHold::query()->sole()->answer)->toBeNull()
         ->and(PendingSteeringMessage::query()->where('text', 'Go on, push it')->sole()->isHoldAnswer())->toBeFalse();
 });
+
+it('answers no held step with a reply whose sender did not see all of them', function (array $shown) {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    StepHold::query()->sole()->forceFill(['public_id' => '01SHOWN'])->save();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    $result = app(ThreadMessageSender::class)->send($thread, $requester, new ThreadMessageInput('Yes, go ahead', null, null, null, MessageDelivery::Steer, null, shownHoldIds: $shown));
+
+    $message = PendingSteeringMessage::query()->where('uuid', $result->uuid)->sole();
+    expect(StepHold::query()->whereNull('answer')->count())->toBe(2)
+        ->and($message->isHoldAnswer())->toBeFalse()
+        ->and(ThreadTurnMessage::query()->where('uuid', $result->uuid)->exists())->toBeFalse();
+})->with([
+    'one of two' => [['01SHOWN']],
+    'a step of before' => [['01SHOWN', '01GONE']],
+    'none' => [[]],
+]);
+
+it('takes the ids of the held steps from the composer', function (array $payload, ?string $answer) {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    StepHold::query()->sole()->forceFill(['public_id' => '01SHOWN'])->save();
+
+    $this->actingAs($requester)->postJson(route('threads.messages.store', $thread), ['message' => 'Yes, go ahead', ...$payload])->assertSuccessful();
+
+    expect(StepHold::query()->sole()->answer?->value)->toBe($answer);
+})->with([
+    'the open step' => [['hold_ids' => ['01SHOWN']], 'replied'],
+    'another step' => [['hold_ids' => ['01OTHER']], null],
+    'no ids, from a page of the release before' => [[], null],
+]);
 
 it('neither parks a turn nor refuses a message for a step a deny rule blocked', function () {
     [$thread, $requester] = holdThreadWithTwoWriters();

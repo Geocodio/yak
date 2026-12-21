@@ -79,14 +79,14 @@ class ThreadMessageSender
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
-        // A writer's reply typed in the composer answers every open held step. The holds close first, and the reply then goes out as the
+        // A writer's reply typed in the composer answers the open held steps when the page showed all of them. The holds close first, and the reply then goes out as the
         // answer: into the running turn whoever started it, or as the next turn. A command is no reply and waits. The
         // answer buttons close the holds themselves.
         $repliedIds = [];
         $replyUuid = (string) Str::uuid();
 
-        if ($input->isTypedReply && $input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
-            $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user, $replyUuid);
+        if ($input->shownHoldIds !== [] && $input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
+            $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user, $replyUuid, $input->shownHoldIds);
         }
 
         try {

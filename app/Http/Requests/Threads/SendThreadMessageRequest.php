@@ -28,8 +28,20 @@ class SendThreadMessageRequest extends FormRequest
             ThreadPublishGuard::ACKNOWLEDGEMENT_KEY => ['sometimes', 'boolean'],
             'send_key' => ['nullable', 'uuid'],
             'delivery' => ['nullable', Rule::enum(MessageDelivery::class)],
+            'hold_ids' => ['nullable', 'array', 'max:100'],
+            'hold_ids.*' => ['string', 'max:40'],
             ...TaskAttachment::rules(),
         ];
+    }
+
+    /**
+     * The ids of the open held steps the page showed when the person sent the message: a reply answers only those.
+     *
+     * @return list<string>
+     */
+    public function shownHoldIds(): array
+    {
+        return array_values(array_map(strval(...), (array) ($this->validated('hold_ids') ?? [])));
     }
 
     /**

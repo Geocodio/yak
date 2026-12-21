@@ -1,9 +1,16 @@
 import type { Page } from 'playwright/test';
-import { expect, savedPage, test } from '../support/yak.ts';
+import { expect, savedPage, test, type SentRequest, type Yak } from '../support/yak.ts';
 
 const card = (page: Page) => page.getByTestId('held-step-card');
 const answers = (page: Page) => page.getByTestId('held-step-answers').getByRole('button');
 const answerUrl = /^\/threads\/thread01\/holds\/[^/]+\/answer$/;
+
+/** The server takes the answer: every open step is answered on the next load of the page. */
+const takeAnswer = (yak: Yak) => (sent: SentRequest) => {
+    yak.props.holds.filter((hold: { answer: string | null }) => hold.answer === null).forEach((hold: object) => Object.assign(hold, { answer: (sent.body as { answer: string }).answer, answeredAt: '2026-03-02T09:31:00+00:00', canAnswer: false }));
+
+    return { status: 204, body: '' };
+};
 
 test('an open held step shows the step, why it waits, and the three answers', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step');
@@ -45,8 +52,8 @@ test('a viewer without write access sees who can answer and no answers', async (
 test('Allow once sends the answer, keeps every answer off while it goes, then folds the card to a row', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step');
     let release: () => void = () => {};
-    yak.answer('POST', answerUrl, () => new Promise((resolve) => {
-        release = () => resolve({ status: 204, body: '' });
+    yak.answer('POST', answerUrl, (sent) => new Promise((resolve) => {
+        release = () => resolve(takeAnswer(yak)(sent));
     }));
 
     await page.getByTestId('held-step-allow-once').click();
@@ -75,7 +82,7 @@ test('a send that fails keeps the card, says so, and Retry sends the same answer
     await expect(page.getByTestId('held-step-retry')).toBeFocused();
     await expect(page.getByTestId('held-step-dont-allow')).toBeEnabled();
 
-    yak.answer('POST', answerUrl, { status: 204, body: '' });
+    yak.answer('POST', answerUrl, takeAnswer(yak));
     await page.getByTestId('held-step-retry').click();
 
     await expect(page.getByTestId('held-step-row')).toContainText('Not allowed');
@@ -84,7 +91,7 @@ test('a send that fails keeps the card, says so, and Retry sends the same answer
 
 test('Allow similar opens the sentence with the draft selected; Enter sends it', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step');
-    yak.answer('POST', answerUrl, { status: 204, body: '' });
+    yak.answer('POST', answerUrl, takeAnswer(yak));
 
     await page.getByTestId('held-step-allow-similar').click();
 
@@ -256,7 +263,7 @@ const withSecondHold = (kind: 'held' | 'safety_check') => (props: { holds: Recor
 
 test('every other open step shows its own command, and the answer names the steps on screen', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', withSecondHold('held'));
-    yak.answer('POST', answerUrl, { status: 204, body: '' });
+    yak.answer('POST', answerUrl, takeAnswer(yak));
 
     const other = page.getByTestId('held-step-other');
     await expect(other).toContainText('Run the tests');
@@ -343,4 +350,56 @@ test('a step whose answerers are still being read says so and offers no answers'
 
     await expect(page.getByTestId('held-step-checking-access')).toHaveText('Checking access');
     await expect(page.getByTestId('held-step-answers')).toHaveCount(0);
+});
+
+test('a step the server opened again asks for an answer again, also from the person who answered it', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+    yak.answer('POST', answerUrl, takeAnswer(yak));
+
+    await page.getByTestId('held-step-allow-once').click();
+    await expect(page.getByTestId('held-step-row')).toContainText('Allowed once');
+
+    yak.props.holds = savedPage('thread/conversation/held-step').props.holds;
+    yak.append('hold', { open: true });
+
+    await expect(answers(page)).toHaveCount(3);
+    await expect(page.getByTestId('held-step-row')).toHaveCount(0);
+    for (const button of await answers(page).all()) {
+        await expect(button).toBeEnabled();
+    }
+});
+
+test('a step opened again before the page saw it answered asks again too', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step');
+    yak.answer('POST', answerUrl, { status: 204, body: '' });
+
+    await page.getByTestId('held-step-allow-once').click();
+    await yak.waitForSent('POST', answerUrl);
+
+    await expect(page.getByTestId('held-step-allow-once')).toBeEnabled();
+    await expect(page.getByTestId('held-step-row')).toHaveCount(0);
+});
+
+test('a typed reply names the open steps on screen when it was sent', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-step', (props) => {
+        withSecondHold('held')(props as never);
+        props.holds.push({ ...props.holds[0], id: '01answered', toolUseId: 'toolu_answered', answer: 'allow_once' });
+    });
+    const open = yak.props.holds.filter((hold: { answer: string | null }) => hold.answer === null).map((hold: { id: string }) => hold.id);
+
+    await page.getByTestId('thread-composer-input').fill('Use the staging branch');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    const sent = await yak.waitForSent('POST', '/threads/thread01/messages');
+    expect((sent.body as { hold_ids: string[] }).hold_ids).toEqual(open);
+});
+
+test('a message without a held step on screen names none', async ({ yak, page }) => {
+    await yak.open('thread/conversation/held-answered');
+
+    await page.getByTestId('thread-composer-input').fill('Use the staging branch');
+    await page.getByTestId('thread-composer-input').press('Enter');
+
+    expect((await yak.waitForSent('POST', '/threads/thread01/messages')).body).not.toHaveProperty('hold_ids');
 });

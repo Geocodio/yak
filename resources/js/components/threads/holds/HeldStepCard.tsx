@@ -300,6 +300,15 @@ export function HeldStep({ hold, otherHolds, threadId, isAnnounced }: { hold: St
         if (result.kind === 'sent') {
             setSent({ answer: body.answer, at: new Date().toISOString() });
             setFocusTick((tick) => tick + 1);
+            // From this reload on the server says how the step stands: a step it opened again asks for an answer again.
+            router.reload({
+                only: ['holds', 'messages'],
+                onSuccess: () => {
+                    setSent(null);
+                    setPending(null);
+                    setIsEditing(false);
+                },
+            });
 
             return;
         }

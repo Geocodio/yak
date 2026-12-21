@@ -116,14 +116,17 @@ class StepHolds
     }
 
     /**
-     * Closes the thread's open holds under a row lock and returns the ids it closed.
+     * Closes the thread's open holds under a row lock and returns the ids it closed. It closes nothing when one of them
+     * is not among the steps the person was shown.
      *
+     * @param  list<string>  $shownIds  public ids
      * @return list<int>
      */
-    public function closeOpen(Thread $thread, StepHoldAnswer $answer, ?User $by, string $replyMessageUuid): array
+    public function closeOpen(Thread $thread, StepHoldAnswer $answer, ?User $by, string $replyMessageUuid, array $shownIds): array
     {
-        return DB::transaction(function () use ($thread, $answer, $by, $replyMessageUuid): array {
-            $ids = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->lockForUpdate()->pluck('id')->all();
+        return DB::transaction(function () use ($thread, $answer, $by, $replyMessageUuid, $shownIds): array {
+            $open = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->lockForUpdate()->pluck('public_id', 'id');
+            $ids = $open->diff($shownIds)->isEmpty() ? $open->keys()->map(intval(...))->all() : [];
 
             if ($ids !== []) {
                 StepHold::query()->whereIn('id', $ids)->update(['answer' => $answer->value, 'answered_by_user_id' => $by?->id, 'answered_at' => now(), 'reply_message_uuid' => $replyMessageUuid]);

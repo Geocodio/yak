@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { Button, Menu, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { ChevronUp, Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
@@ -26,7 +26,7 @@ import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/que
 import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import type { PersonRef } from '@/types/people';
 import type { SteeringMode } from '@/types/tasks';
-import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadQueue, ThreadRequest } from '@/types/threads';
+import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadPageData, ThreadQueue, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
 import { AgentsBar } from './AgentsBar';
@@ -62,6 +62,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         attachments: [],
         attachment_refs: [],
     });
+    const holds = usePage<Partial<ThreadPageData> & Record<string, unknown>>().props.holds ?? [];
     const typing = useTypingSignal(thread);
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
@@ -228,6 +229,13 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         return () => document.removeEventListener('pointerdown', foldOnOutsideTap);
     }, [isPhone, isOpen, empty, draft.files.length]);
 
+    // A reply answers the held steps on screen, never one that opened after it was sent.
+    const openHoldIds = (): string[] | undefined => {
+        const ids = holds.filter((hold) => hold.answer === null).map((hold) => hold.id);
+
+        return ids.length === 0 ? undefined : ids;
+    };
+
     const submit = () => {
         if (disabled || form.processing || empty) {
             return;
@@ -252,7 +260,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             outbox.enqueue(thread.id, form.data.message, null, null, [], [], 'comment');
             setMode('ask');
         } else {
-            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs, 'ask', canPickDelivery ? (steeringMode === 'queue' ? 'after_turn' : 'steer') : undefined);
+            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs, 'ask', canPickDelivery ? (steeringMode === 'queue' ? 'after_turn' : 'steer') : undefined, openHoldIds());
         }
 
         form.clearErrors();
