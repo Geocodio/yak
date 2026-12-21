@@ -41,7 +41,9 @@ class ClearCommand
         }
 
         $thread = app(ThreadFactory::class)->continuing($previous, $task);
-        // The held steps belonged to the session that just ended; nothing is sent for them.
+        // The old conversation drops its Claude session, so no later message reaches the session that saw the held
+        // steps; they end without an answer.
+        $previous->forceFill(['fresh_session_pending' => true])->save();
         app(StepHolds::class)->endFor($previous);
 
         // The waiting requests moved with the conversation; the new thread runs the first one.

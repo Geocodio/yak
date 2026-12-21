@@ -23,6 +23,9 @@ return new class extends Migration
             $table->text('result_said')->nullable();
             $table->string('source', 40)->nullable();
             $table->string('similar_scope')->nullable();
+            // Who may answer, decided when the step is held: 'writers' of the repository, or 'drivers' of the thread
+            // where nobody who could see it could write. Later changes to visibility or shares do not move it.
+            $table->string('answerable_by', 10)->default('writers');
             $table->string('answer', 20)->nullable();
             $table->unsignedBigInteger('answered_by_user_id')->nullable();
             $table->timestamp('answered_at')->nullable();

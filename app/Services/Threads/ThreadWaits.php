@@ -167,7 +167,7 @@ final class ThreadWaits
      */
     private static function heldStep(Thread $thread, StepHold $hold, User $viewer): array
     {
-        $isForViewer = HoldAnswerers::canAnswer($thread, $viewer);
+        $isForViewer = HoldAnswerers::waitsFor($thread, $viewer);
         $subject = (string) ($hold->title ?? $hold->tool_name);
         $ownerId = $thread->effectiveOwnerUserId();
 

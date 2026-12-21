@@ -56,6 +56,7 @@ class StepHolds
                 'tool_name' => $toolName,
                 'tool_input' => $input,
                 'kind' => $kind,
+                'answerable_by' => HoldAnswerers::ruleForNewHold($thread),
                 'reason' => is_string($reason) && $reason !== '' ? $reason : null,
                 'title' => is_string($description) && trim($description) !== '' ? Str::limit(trim($description), 255, '') : $toolName,
                 ...($isSkipped ? ['answer' => StepHoldAnswer::Skipped, 'answered_at' => now()] : []),
@@ -139,6 +140,19 @@ class StepHolds
     }
 
     /**
+     * Opens holds again that an answer closed when its reply could not be sent, so the person can answer again.
+     *
+     * @param  list<int>  $ids
+     */
+    public function reopenUnsent(Thread $thread, array $ids): void
+    {
+        if ($ids !== []) {
+            StepHold::query()->whereIn('id', $ids)->update(['answer' => null, 'answered_by_user_id' => null, 'answered_at' => null, 'reply_sent_at' => null]);
+            $this->emit($thread->id, true);
+        }
+    }
+
+    /**
      * A turn notifies once: for the first hold left open in it, or for a hold outside any turn when no other is open.
      */
     private function hasOtherOpenHold(StepHold $hold): bool
@@ -177,6 +191,14 @@ class StepHolds
     public function endFor(Thread $thread): int
     {
         return $this->closeAll($thread, StepHoldAnswer::Ended, null, null);
+    }
+
+    /**
+     * Tells the open pages that a hold of the thread changed, so they load the holds again.
+     */
+    public function changed(Thread $thread): void
+    {
+        $this->emit($thread->id, StepHold::isOpenIn($thread->id));
     }
 
     /**

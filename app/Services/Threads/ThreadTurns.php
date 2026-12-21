@@ -38,6 +38,7 @@ use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Holds\EndedAllowances;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
@@ -835,8 +836,9 @@ class ThreadTurns
         $finisher = app(TurnFinisher::class);
         $events = [];
 
-        // A person's Stop also ends a held step's wait: nothing is sent, so it never counts as consent.
-        if ($actor !== null) {
+        // Stop always interrupts. It also ends a held step's wait, sending nothing, but only for a person who may answer
+        // it: anyone else's next message would reach the same session while the step is still unanswered.
+        if ($actor !== null && HoldAnswerers::canAnswer($thread, $actor)) {
             app(StepHolds::class)->endFor($thread);
         }
 

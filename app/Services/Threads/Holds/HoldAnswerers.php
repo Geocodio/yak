@@ -6,6 +6,7 @@ use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
@@ -15,25 +16,23 @@ use Illuminate\Support\Arr;
 
 /**
  * Who may answer a held step: people who can see the thread and, as far as the cache knows, write to its repository.
- * Where nobody who can see the thread can have write access (a workspace thread, a person without a linked GitHub account or
- * with read access alone on a private thread whose people are all known not to write), the people who may drive the thread answer instead.
- * Never asks GitHub, so a request can call it; {@see refreshSoon()} keeps the cache fresh while a step is held.
+ * Where nobody who could see the thread could write when the step was held (a workspace thread, or a private thread
+ * whose people were all unlinked or read only), the people who may drive the thread answer instead. That choice is
+ * stored on the hold, so changing the visibility or the shares later does not move it. Never asks GitHub, so a request
+ * can call it; {@see refreshSoon()} keeps the cache fresh while a step is held.
  */
 class HoldAnswerers
 {
+    public const string WRITERS = 'writers';
+
+    public const string DRIVERS = 'drivers';
+
+    /**
+     * Whether the person may answer: a strict read of the cache, where a stale answer is no.
+     */
     public static function canAnswer(Thread $thread, User $user): bool
     {
-        $repository = self::repository($thread);
-
-        if (! app(ThreadAccess::class)->canSee($user, $thread)) {
-            return false;
-        }
-
-        if (self::nobodyCanWrite($thread, $repository)) {
-            return app(ThreadAccess::class)->canDrive($user, $thread);
-        }
-
-        return $repository !== null && GitHubWriteAccess::isCachedWrite($repository, $user);
+        return self::mayAnswer($thread, $user, self::rule($thread), self::repository($thread), isStrict: true);
     }
 
     /**
@@ -47,23 +46,25 @@ class HoldAnswerers
     }
 
     /**
-     * The thread's people who may answer, the owner first.
+     * For display: the thread's people who may answer, the owner first. A `write` gone stale while it is being read
+     * again still shows.
      *
      * @return list<User>
      */
     public static function people(Thread $thread): array
     {
+        $rule = self::rule($thread);
         $repository = self::repository($thread);
-        $isFallback = self::nobodyCanWrite($thread, $repository);
-        $access = app(ThreadAccess::class);
 
-        /** @var list<User> $answerers */
-        $answerers = array_values(array_filter(
-            self::threadPeople($thread),
-            fn (User $person): bool => $isFallback ? $access->canDrive($person, $thread) : $repository !== null && GitHubWriteAccess::isCachedWrite($repository, $person),
-        ));
+        return array_values(array_filter(self::threadPeople($thread), fn (User $person): bool => self::mayAnswer($thread, $person, $rule, $repository, isStrict: false)));
+    }
 
-        return $answerers;
+    /**
+     * For display (Needs you): whether the held step waits for this person.
+     */
+    public static function waitsFor(Thread $thread, User $user): bool
+    {
+        return self::mayAnswer($thread, $user, self::rule($thread), self::repository($thread), isStrict: false);
     }
 
     /**
@@ -77,8 +78,17 @@ class HoldAnswerers
     }
 
     /**
-     * Asks GitHub in the background for the write access of the thread's owner and participants. Until the answers
-     * land, an answer that has gone stale still counts.
+     * Who may answer a step held now: the drivers where nobody who can see the thread can have write access.
+     *
+     * @return self::WRITERS|self::DRIVERS
+     */
+    public static function ruleForNewHold(Thread $thread): string
+    {
+        return self::nobodyCanWrite($thread, self::repository($thread)) ? self::DRIVERS : self::WRITERS;
+    }
+
+    /**
+     * Asks GitHub in the background for the write access of the thread's owner and participants.
      */
     public static function refreshSoon(Thread $thread): void
     {
@@ -114,6 +124,50 @@ class HoldAnswerers
             ->filter()->values()->all();
 
         return $ordered;
+    }
+
+    private static function mayAnswer(Thread $thread, User $user, string $rule, ?Repository $repository, bool $isStrict): bool
+    {
+        $access = app(ThreadAccess::class);
+
+        if (! $access->canSee($user, $thread)) {
+            return false;
+        }
+
+        if ($rule === self::DRIVERS) {
+            return $access->canDrive($user, $thread);
+        }
+
+        if ($repository === null) {
+            return false;
+        }
+
+        return $isStrict ? GitHubWriteAccess::isCachedWrite($repository, $user) : GitHubWriteAccess::isShownAsWriter($repository, $user);
+    }
+
+    /**
+     * The stored rule of the open holds: writers when any of them asks for writers. Without an open hold (an allowance
+     * being taken back), the newest hold's rule, or drivers for a workspace thread.
+     *
+     * @return self::WRITERS|self::DRIVERS
+     */
+    private static function rule(Thread $thread): string
+    {
+        $open = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer')->distinct()->pluck('answerable_by');
+
+        if ($open->isNotEmpty()) {
+            return $open->contains(self::WRITERS) ? self::WRITERS : self::DRIVERS;
+        }
+
+        $latest = StepHold::query()->where('thread_id', $thread->id)->latest('id')->value('answerable_by');
+
+        if ($latest !== null) {
+            return $latest === self::DRIVERS ? self::DRIVERS : self::WRITERS;
+        }
+
+        $repository = self::repository($thread);
+
+        return $repository === null || ! self::hasGitHubSide($repository) ? self::DRIVERS : self::WRITERS;
     }
 
     private static function nobodyCanWrite(Thread $thread, ?Repository $repository): bool

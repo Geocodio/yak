@@ -111,18 +111,22 @@ class GitHubWriteAccess
 
     /**
      * Whether the person is known to have write access, from the cache alone: never asks GitHub. An answer that is not
-     * cached yet reads as no; a `write` that went stale still counts while its refresh is queued.
+     * cached yet, or has gone stale, reads as no. Every decision that grants something reads this.
      */
     public static function isCachedWrite(Repository $repository, User $user): bool
     {
-        $key = self::readKey($repository, $user);
-        $peeked = RemoteRead::peek($key, self::FRESH_SECONDS);
+        $peeked = RemoteRead::peek(self::readKey($repository, $user), self::FRESH_SECONDS);
 
-        if ($peeked === null) {
-            return RemoteRead::whileRefreshing($key) === 'write';
-        }
+        return $peeked !== null && $peeked['state'] === 'ready' && $peeked['data'] === 'write';
+    }
 
-        return $peeked['state'] === 'ready' && $peeked['data'] === 'write';
+    /**
+     * For display only (names, Needs you): also a `write` that went stale while its refresh is queued. Never decides
+     * whether an action is allowed.
+     */
+    public static function isShownAsWriter(Repository $repository, User $user): bool
+    {
+        return self::isCachedWrite($repository, $user) || RemoteRead::whileRefreshing(self::readKey($repository, $user)) === 'write';
     }
 
     /**

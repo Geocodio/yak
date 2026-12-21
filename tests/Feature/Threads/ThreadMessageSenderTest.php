@@ -378,17 +378,29 @@ it('lets a person who cannot answer clear the thread, which ends the held steps 
     $result = app(ThreadMessageSender::class)->send($thread->refresh(), $reader, senderInput('/clear', MessageDelivery::Steer, null));
 
     expect($result->threadId)->not->toBe($thread->public_id)
+        ->and($thread->refresh()->fresh_session_pending)->toBeTrue()
         ->and(StepHold::query()->sole()->answer?->value)->toBe('ended')
         ->and(StepHold::query()->sole()->reply_message_id)->toBeNull();
 });
 
-it('ends the held steps when a person stops the turn', function () {
+it('ends the held steps when a person who may answer stops the turn', function () {
     [$thread, $requester] = holdThreadWithTwoWriters();
 
     app(ThreadTurns::class)->stop($thread, $requester);
 
     expect(StepHold::query()->sole()->answer?->value)->toBe('ended')
         ->and(StepHold::isOpenIn($thread->id))->toBeFalse();
+});
+
+it('stops the turn of a person who may not answer and keeps the held steps open', function () {
+    [$thread] = holdThreadWithTwoWriters();
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $reader), 'read');
+
+    app(ThreadTurns::class)->stop($thread, $reader);
+
+    expect(ThreadTurns::activeTurn($thread->refresh()))->toBeNull()
+        ->and(StepHold::isOpenIn($thread->id))->toBeTrue();
 });
 
 it('does not close held steps for a message that was not typed in the composer', function () {

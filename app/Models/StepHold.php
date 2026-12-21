@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $result_said
  * @property string|null $source
  * @property string|null $similar_scope
+ * @property 'writers'|'drivers' $answerable_by
  * @property StepHoldAnswer|null $answer
  * @property int|null $answered_by_user_id
  * @property CarbonImmutable|null $answered_at
