@@ -43,6 +43,15 @@ class ThreadConnections
     }
 
     /**
+     * Whether the thread is offered Sentry while its other connections are off. The page and the prompt say so from the
+     * list that the runner gets, so they never promise a Sentry without a tool that Yak may use.
+     */
+    public function isOnlySentryOn(Thread $thread): bool
+    {
+        return $this->isOff($thread) && $this->offered($thread) !== [];
+    }
+
+    /**
      * Changes when the thread gains or loses a connection or a tool. A runner keeps the tools it started with, so a
      * live runner with another fingerprint offers the wrong ones. A new description of the same tool does not count.
      *
