@@ -90,10 +90,11 @@ class Automation extends Model
      * The account and model of its next run. One for the team never falls back to an account of a person.
      *
      * @param  User|null  $person  who it acts for
+     * @param  string|null  $repository  the repository the thread works in, whose account routes apply; the card's own one when none is given
      */
-    public function resolveAccount(ClaudeAccountResolver $accounts, ?User $person): ResolvedAccount
+    public function resolveAccount(ClaudeAccountResolver $accounts, ?User $person, ?string $repository = null): ResolvedAccount
     {
-        $repository = $this->repository ?? Repository::WORKSPACE_SLUG;
+        $repository ??= $this->repository ?? Repository::WORKSPACE_SLUG;
 
         if ($this->is_private) {
             return $accounts->forNewThread($person, $repository, $this->claude_account_id, $this->model, $this->effort);

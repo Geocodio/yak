@@ -221,7 +221,7 @@ class AutomationHandOff
             throw ValidationException::withMessages(['draft' => 'Nobody is left that this automation acts for. An admin can adopt it first.']);
         }
 
-        $resolved = $automation->resolveAccount($this->accounts, $person);
+        $resolved = $automation->resolveAccount($this->accounts, $person, $repository);
 
         if (! $automation->is_private && $resolved->account === null) {
             throw new ThreadAccountUnavailable('An automation for the team needs a shared Claude account, and none works now. An admin can add one.');

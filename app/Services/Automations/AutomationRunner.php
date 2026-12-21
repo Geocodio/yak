@@ -404,7 +404,7 @@ class AutomationRunner
     private function startThread(Automation $automation, User $creator, AutomationRun $run, string $text, ?Connection $sensitive, ?string $repository): Thread
     {
         $repository ??= Repository::workspace()->slug;
-        $resolved = $automation->resolveAccount($this->resolver, $creator);
+        $resolved = $automation->resolveAccount($this->resolver, $creator, $repository);
 
         // Without an account the thread would take the one of the person.
         if (! $automation->is_private && $resolved->account === null) {
