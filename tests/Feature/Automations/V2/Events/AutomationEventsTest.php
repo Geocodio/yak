@@ -159,3 +159,11 @@ it('takes events of an all-repositories card only from repositories that are on 
         ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, 'acme/unknown', merged()))->toBeFalse()
         ->and($this->events->matches($automation, AutomationEventKind::PullRequestMerged, null, merged()))->toBeTrue();
 });
+
+it('matches a paths filter against every path of a push, not only the first 100 it keeps', function () {
+    $billing = listening(['filters' => ['paths' => ['app/Billing/*']]], ['repository_mode' => RepositoryMode::All]);
+    $paths = [...array_map(fn (int $number): string => "docs/page-{$number}.md", range(1, 150)), 'app/Billing/Invoice.php'];
+
+    expect($this->events->record(AutomationEventKind::PullRequestMerged, 'acme/app', merged(['paths' => $paths]), 'push-1'))->toBe(1)
+        ->and(count($billing->events()->sole()->payload['paths']))->toBe(100);
+});

@@ -43,13 +43,15 @@ class AutomationEvents
     public function record(AutomationEventKind $kind, ?string $repository, array $payload, string $dedupeKey, ?int $originAutomationId = null, int $triggerDepth = 0, ?int $onlyForPrivateOwnerId = null, array $originChain = []): int
     {
         $originChain = array_values(array_unique(array_filter([...$originChain, $originAutomationId])));
+        // Filters see every path of a push; only the copy that is stored and shown to the agent is cut.
+        $full = $payload;
         $payload = $this->clip($payload);
         $taken = 0;
 
         foreach ($this->listeners() as $automation) {
             $isDeniedPrivate = $onlyForPrivateOwnerId !== null && (! $automation->is_private || $automation->created_by_user_id !== $onlyForPrivateOwnerId);
 
-            if ($isDeniedPrivate || $automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $payload, hasPathsPending: true)) {
+            if ($isDeniedPrivate || $automation->id === $originAutomationId || ! $this->matches($automation, $kind, $repository, $full, hasPathsPending: true)) {
                 continue;
             }
 
