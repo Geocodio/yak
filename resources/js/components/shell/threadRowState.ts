@@ -1,4 +1,6 @@
 import { isPullRequestLive } from '../../lib/pullRequests.ts';
+import { stateWord } from '../threads/board/boardWords.ts';
+import { STATE_LABELS, stateOf } from './threadStates.ts';
 import type { BoardTone } from '@/components/threads/board/boardWords';
 import type { ThreadListRow } from '@/types/shell';
 
@@ -52,4 +54,34 @@ export function familyState(row: Pick<ThreadListRow, 'status' | 'children' | 'pu
     }
 
     return null;
+}
+
+/** What the tooltip says after the name of the state; null when the name says it all. */
+export function stateDetail(row: ThreadListRow): string | null {
+    const detail =
+        row.stateLine ||
+        row.needsYouLabel ||
+        (row.isFailed ? 'Failed' : null) ||
+        (row.isPausedForUpdate ? 'Paused for update' : null) ||
+        (row.status === 'waiting_for_repository' ? 'Waiting for repository setup' : null) ||
+        (row.isQueued === true ? 'Waits for a free place' : null) ||
+        familyState(row)?.text;
+
+    return detail && detail !== STATE_LABELS[stateOf(row)] ? detail : null;
+}
+
+/** "3: 1 working, 2 done", or "3 done" when all are the same, for the sub-threads of a main thread; null without any. */
+export function subThreadSummary(children: Pick<ThreadListRow, 'state'>[]): string | null {
+    if (children.length === 0) {
+        return null;
+    }
+    const counts = new Map<string, number>();
+    for (const { state = 'waiting' } of children) {
+        const word = stateWord({ state, stateText: '' }).toLowerCase();
+        counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+
+    const states = [...counts].map(([word, count]) => `${count} ${word}`).join(', ');
+
+    return counts.size === 1 ? states : `${children.length}: ${states}`;
 }

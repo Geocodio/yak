@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { Badge, ConfirmDialog, Tooltip, cn } from '@geocodio/console-ui';
+import { Badge, ConfirmDialog, cn } from '@geocodio/console-ui';
 import { ChevronRight, CircleAlert, Eye, Lock, Star, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
@@ -8,7 +8,9 @@ import { formatTime } from '@/components/shell/formatTime';
 import { familyState } from '@/components/shell/threadRowState';
 import { ThreadStateIcon, useChange } from '@/components/shell/ThreadStateIcon';
 import { useArrival } from '@/components/shell/useListLayout';
+import { STATE_LINE_TONE } from '@/components/shell/threadStates';
 import { ThreadStatusDot } from '@/components/shell/ThreadStatusDot';
+import { ThreadTip } from '@/components/shell/ThreadTip';
 import { stateWord } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { ReviewGlyphChip } from '@/components/threads/reviews/ReviewGlyphChip';
@@ -22,7 +24,7 @@ import { pullRequestStateText } from '@/lib/pullRequests';
 import { refreshThreadList, toggleStar } from '@/lib/threadStar';
 import { destroy, show } from '@/routes/threads';
 import type { SharedProps } from '@/types/shared';
-import type { ThreadListRow, ViewerState } from '@/types/shell';
+import type { ThreadListRow } from '@/types/shell';
 
 /** How many sub-thread dots a collapsed row draws. */
 const DOTS_SHOWN = 5;
@@ -58,7 +60,7 @@ function PullRequestNumber({ row }: { row: ThreadListRow }) {
 
 const PILL = 'ml-auto inline-flex h-[18px] shrink-0 items-center rounded-pill px-1.5 text-[11px] font-medium';
 
-/** A sub-thread in one line: its state, the name of its part, and its pull request or what it needs. The full title is in the tooltip. */
+/** A sub-thread in one line: its state, the name of its part, and its pull request or what it needs. The full title and the rest are in the tooltip. */
 function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) {
     const state = row.state ?? 'waiting';
     const stateText = row.stateText ?? '';
@@ -68,7 +70,7 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
 
     return (
         <div data-testid={`thread-row-${row.id}`}>
-            <Tooltip label={['waiting', 'needs_you'].includes(state) ? `${row.title}. ${stateText}` : row.title}>
+            <ThreadTip row={row}>
                 <Link
                     href={show.url(row.id)}
                     aria-current={active ? 'page' : undefined}
@@ -91,7 +93,7 @@ function SubThreadRow({ row, active }: { row: ThreadListRow; active: boolean }) 
                         <span aria-hidden className={cn(PILL, 'bg-fail-soft text-fail')} data-testid={`thread-failed-${row.id}`}>Failed</span>
                     ) : null}
                 </Link>
-            </Tooltip>
+            </ThreadTip>
         </div>
     );
 }
@@ -100,22 +102,20 @@ function UnreadDot({ id }: { id: string }) {
     return <span role="img" aria-label="Unread" data-testid={`thread-unread-${id}`} className="size-1.5 shrink-0 rounded-full bg-info" />;
 }
 
-const STATE_LINE_TONE: Partial<Record<ViewerState, string>> = { needs_you: 'text-accent-text', review_for_you: 'text-accent-text', ready_to_merge: 'text-ok', working: 'text-info' };
-
 /** The second line of a main row: what it needs first, then what its family does, then where it works. */
 function StatusLine({ row }: { row: ThreadListRow }) {
     if (row.viewerState !== undefined && row.stateLine) {
         const tone = row.isDusty ? null : row.viewerState === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[row.viewerState];
 
         return (
-            <span className={cn('truncate', tone)} title={row.needsYouDetail ?? undefined} data-testid={`thread-state-line-${row.id}`}>
+            <span className={cn('truncate', tone)} data-testid={`thread-state-line-${row.id}`}>
                 {row.stateLine}
             </span>
         );
     }
     if (row.needsYouLabel) {
         return (
-            <span className={cn('truncate', row.needsYouReason === 'blocked' ? 'text-fail' : 'text-accent-text')} title={row.needsYouDetail ?? undefined}>
+            <span className={cn('truncate', row.needsYouReason === 'blocked' ? 'text-fail' : 'text-accent-text')}>
                 {row.needsYouLabel}
             </span>
         );
@@ -176,82 +176,80 @@ export function ThreadRow({ row, active = false, activeThreadId = null }: { row:
         // The name lets a row that changes group slide there; see `useListMotion`.
         <div data-testid={`thread-row-${row.id}`} data-thread-row={row.id} style={hasState ? { viewTransitionName: `thread-row-${row.id}` } : undefined}>
             <div className="group/row relative">
-                <Link
-                    href={show.url(row.id)}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                        'flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 max-md:py-2.5',
-                        active && 'bg-brand-soft text-body hover:bg-brand-soft',
-                        isClosed && 'opacity-70',
-                        isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
-                        isArriving && 'thread-row-arrive',
-                    )}
-                    onAnimationEnd={(event) => {
-                        if (event.target === event.currentTarget) {
-                            settleFlash();
-                            settleArrival();
-                        }
-                    }}
-                    data-dusty={isDusty || undefined}
-                >
-                    <span className="flex items-center gap-2">
-                        {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} /> : <ThreadStatusDot row={row} />}
-                        <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
-                            {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
-                            <span className="truncate">{row.title}</span>
-                            {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
-                        </span>
-                        {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
-                        {isUnread ? <UnreadDot id={row.id} /> : null}
-                        {isDusty && row.idleDays != null ? (
-                            <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible" data-testid={`thread-idle-${row.id}`}>
-                                {row.idleDays}d<span className="sr-only"> idle</span>
-                            </span>
-                        ) : (
-                            <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
+                <ThreadTip row={row} here={namesSentence(others)}>
+                    <Link
+                        href={show.url(row.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                            'flex min-w-0 flex-col gap-0.5 rounded-control px-2 py-1.5 text-muted hover:bg-panel-2 max-md:py-2.5',
+                            active && 'bg-brand-soft text-body hover:bg-brand-soft',
+                            isClosed && 'opacity-70',
+                            isNewlyNeeded && row.viewerState === 'needs_you' && 'thread-row-flash',
+                            isArriving && 'thread-row-arrive',
                         )}
-                    </span>
-                    <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10')}>
-                        <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
-                            {row.source.label}
+                        onAnimationEnd={(event) => {
+                            if (event.target === event.currentTarget) {
+                                settleFlash();
+                                settleArrival();
+                            }
+                        }}
+                        data-dusty={isDusty || undefined}
+                    >
+                        <span className="flex items-center gap-2">
+                            {row.viewerState !== undefined ? <ThreadStateIcon id={row.id} state={row.viewerState} isFailed={row.isFailed} isQueued={row.isQueued === true} isDusty={isDusty} /> : <ThreadStatusDot row={row} />}
+                            <span className={cn('flex min-w-0 flex-1 items-center gap-1 text-[13px]', isDusty && !active ? 'text-muted' : 'text-body', active && 'font-medium', isUnread && 'font-semibold')} data-testid={`thread-title-${row.id}`}>
+                                {row.isPrivate ? <Lock size={11} className="shrink-0 text-faint" aria-hidden /> : null}
+                                <span className="truncate">{row.title}</span>
+                                {row.isPublic ? <PublicRepoBadge iconOnly /> : null}
+                            </span>
+                            {row.isStarred ? <Star size={11} className="shrink-0 fill-warn text-warn group-hover/row:hidden" aria-hidden data-testid={`thread-starred-${row.id}`} /> : null}
+                            {isUnread ? <UnreadDot id={row.id} /> : null}
+                            {isDusty && row.idleDays != null ? (
+                                <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible" data-testid={`thread-idle-${row.id}`}>
+                                    {row.idleDays}d<span className="sr-only"> idle</span>
+                                </span>
+                            ) : (
+                                <span className="tnum shrink-0 text-[11px] text-faint group-hover/row:invisible">{formatTime(row.lastActivityAt)}</span>
+                            )}
                         </span>
-                        <StatusLine row={row} />
-                        {row.failureCount > 1 ? (
-                            <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" title={`${row.failureCount} threads with this title failed`} data-testid={`thread-failure-count-${row.id}`}>
-                                ×{row.failureCount}
-                                <span className="sr-only"> threads with this title failed</span>
+                        <span className={cn('flex min-h-5 items-center gap-2 text-[11.5px]', hasState ? 'pl-[22px]' : 'pl-4', hasChildren && 'pr-10')}>
+                            <span className={cn('shrink-0 rounded bg-panel-2 px-1 text-[10.5px] text-body', active && 'bg-panel')} data-testid={`thread-source-${row.id}`}>
+                                {row.source.label}
                             </span>
-                        ) : null}
-                        {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
-                        {row.pullRequests.length === 1 && !hasChildren ? (
-                            <PullRequestNumber row={row} />
-                        ) : row.pullRequests.length > 0 ? (
-                            <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>
-                                Pull requests: {row.pullRequests.map((pullRequest) => `#${pullRequest.number} ${pullRequestStateText(pullRequest).toLowerCase()}`).join(', ')}
-                            </span>
-                        ) : null}
-                        {hasChildren && !isExpanded ? (
-                            <span className="flex shrink-0 items-center gap-1" data-testid={`thread-dots-${row.id}`}>
-                                {row.children.slice(0, DOTS_SHOWN).map((child) => (
-                                    <ThreadStatusDot key={child.id} row={child} />
-                                ))}
-                            </span>
-                        ) : null}
-                        {others.length > 0 ? (
-                            <Tooltip label={`${namesSentence(others)} ${others.length === 1 ? 'is' : 'are'} here`}>
+                            <StatusLine row={row} />
+                            {row.failureCount > 1 ? (
+                                <span className="tnum shrink-0 rounded-pill bg-fail-soft px-1.5 text-[10.5px] text-fail" data-testid={`thread-failure-count-${row.id}`}>
+                                    ×{row.failureCount}
+                                    <span className="sr-only"> threads with this title failed</span>
+                                </span>
+                            ) : null}
+                            {row.isPrivate ? <Badge tone="neutral" data-testid={`thread-visibility-${row.id}`}>{row.isShared ? 'Shared' : 'Private'}</Badge> : null}
+                            {row.pullRequests.length === 1 && !hasChildren ? (
+                                <PullRequestNumber row={row} />
+                            ) : row.pullRequests.length > 0 ? (
+                                <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>
+                                    Pull requests: {row.pullRequests.map((pullRequest) => `#${pullRequest.number} ${pullRequestStateText(pullRequest).toLowerCase()}`).join(', ')}
+                                </span>
+                            ) : null}
+                            {hasChildren && !isExpanded ? (
+                                <span className="flex shrink-0 items-center gap-1" data-testid={`thread-dots-${row.id}`}>
+                                    {row.children.slice(0, DOTS_SHOWN).map((child) => (
+                                        <ThreadStatusDot key={child.id} row={child} />
+                                    ))}
+                                </span>
+                            ) : null}
+                            {others.length > 0 ? (
                                 <span className="ml-auto flex shrink-0">
                                     <PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} />
                                 </span>
-                            </Tooltip>
-                        ) : isStartedByMe ? null : (
-                            <Tooltip label={`Started by ${row.starter.name}`}>
+                            ) : isStartedByMe ? null : (
                                 <span className="ml-auto flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                                     {row.starter.key === 'yak' ? <YakAvatar className="size-5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} />}
                                 </span>
-                            </Tooltip>
-                        )}
-                    </span>
-                </Link>
+                            )}
+                        </span>
+                    </Link>
+                </ThreadTip>
                 {isClosed && row.canDelete ? (
                     <button type="button" aria-label="Delete thread" title="Delete thread" data-testid={`thread-delete-${row.id}`} onClick={() => setIsConfirmingDelete(true)} className={cn(hoverControl, 'right-7')}>
                         <Trash2 size={12} aria-hidden />

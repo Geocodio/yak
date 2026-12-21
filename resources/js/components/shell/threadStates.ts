@@ -15,6 +15,9 @@ export const STATE_LABELS: Record<ViewerState, string> = {
     closed: 'Closed',
 };
 
+/** The colour of the words about a state; the other states stay quiet. */
+export const STATE_LINE_TONE: Partial<Record<ViewerState, string>> = { needs_you: 'text-accent-text', review_for_you: 'text-accent-text', ready_to_merge: 'text-ok', working: 'text-info' };
+
 /** Groups that start folded until the person opens them. */
 export const DEFAULT_COLLAPSED = ['state:merged'];
 

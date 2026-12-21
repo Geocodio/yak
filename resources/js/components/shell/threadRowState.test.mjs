@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { familyState } from './threadRowState.ts';
+import { familyState, stateDetail, subThreadSummary } from './threadRowState.ts';
 
 const pullRequest = (state = 'open', ciStatus = 'passing') => ({ number: 7, url: '#', state, ciStatus, repo: 'acme/app', additions: 1, deletions: 1, changedFiles: 1 });
 const children = (...states) => states.map((state) => ({ state }));
@@ -41,4 +41,20 @@ test('a sub-thread that waits for a person to read its text is a brief or a mess
     assert.equal(sentence({ children: reviewing('brief', 'message') }), '2 texts to review');
     assert.equal(tone({ children: reviewing('brief') }), 'accent');
     assert.equal(sentence({ children: [{ state: 'waiting', reviewKind: null }] }), '1 sub-thread waiting');
+});
+
+test('the tooltip says more than the name of the state, or nothing', () => {
+    const row = { status: 'stopped', needsYouReason: null, needsYouLabel: null, stateLine: null, isFailed: false, isPausedForUpdate: false, children: [], pullRequests: [], viewerState: 'your_turn' };
+
+    assert.equal(stateDetail(row), null);
+    assert.equal(stateDetail({ ...row, viewerState: 'review_for_you', stateLine: 'Checks passed · your review' }), 'Checks passed · your review');
+    assert.equal(stateDetail({ ...row, viewerState: 'merged', stateLine: 'Merged' }), null);
+    assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', isPausedForUpdate: true }), 'Paused for update');
+    assert.equal(stateDetail({ ...row, status: 'running', viewerState: 'working', children: children('working') }), '1 sub-thread working');
+});
+
+test('the tooltip counts the sub-threads by state', () => {
+    assert.equal(subThreadSummary([]), null);
+    assert.equal(subThreadSummary(children('done', 'done')), '2 done');
+    assert.equal(subThreadSummary(children('done', 'working', 'done', undefined)), '4: 2 done, 1 working, 1 waiting');
 });
