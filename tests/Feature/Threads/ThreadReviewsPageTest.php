@@ -271,7 +271,21 @@ it('marks a full-scope round after a dismissed one as a follow-up', function () 
     reviewsPageReview(['commit_sha_reviewed' => 'head-1', 'dismissed_at' => now()]);
     reviewsPageReview(['review_scope' => 'full']);
 
-    expect(array_column(array_filter(reviewsPageProps()['events'], fn (array $event): bool => $event['kind'] === 'review_posted'), 'isFollowUp'))->toBe([true]);
+    expect(array_column(array_filter(reviewsPageProps()['events'], fn (array $event): bool => $event['kind'] === 'review_posted'), 'isFollowUp'))->toBe([false, true]);
+});
+
+it('keeps a replaced round in the history with its counts, and says what the next one confirmed', function () {
+    $first = reviewsPageReview(['commit_sha_reviewed' => 'head-1', 'dismissed_at' => now()]);
+    $comment = PrReviewComment::factory()->create(['pr_review_id' => $first->id]);
+    reviewsPageFinding($first, ['finding_number' => 1, 'severity' => 'must_fix', 'pr_review_comment_id' => $comment->id]);
+    reviewsPageFinding($first, ['finding_number' => 2, 'severity' => 'should_fix']);
+    $second = reviewsPageReview();
+    $comment->update(['resolution_status' => 'fixed', 'resolved_in_review_id' => $second->id]);
+
+    $posted = array_values(array_filter(reviewsPageProps()['events'], fn (array $event): bool => $event['kind'] === 'review_posted'));
+
+    expect($posted[0])->toMatchArray(['round' => 1, 'confirmed' => 0, 'totalFindings' => 2, 'mustFix' => 1, 'findings' => []])
+        ->and($posted[1])->toMatchArray(['round' => 2, 'confirmed' => 1, 'totalFindings' => 0]);
 });
 
 it('offers a review request only for the pull request task of the thread, to a signed-in viewer', function () {

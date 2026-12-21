@@ -22,7 +22,6 @@ use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
-use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -100,21 +99,21 @@ class ReviewLoop
     }
 
     /**
-     * A person acted: an answer, Fix it, Try again, Continue or a turn they spoke for. The count starts again and a
-     * stop is lifted.
+     * A person acted: an answer, Fix it, Keep fixing or a turn they spoke for. A stop is lifted.
      *
      * @param  bool  $advances  false when the caller starts the next step itself
-     * @param  bool  $isMessage  an ordinary message: a finding that came back stops the loop again at once, and that is told only once
+     * @param  bool  $restartsCount  whether Yak gets its rounds again: only Keep fixing and an answer give them. Without
+     *                               them a loop that ran out of rounds stops again at once, and that is told only once
      */
-    public function personActed(string $prUrl, bool $advances = true, bool $isMessage = false): void
+    public function personActed(string $prUrl, bool $advances = true, bool $restartsCount = false): void
     {
         if ($prUrl === '') {
             return;
         }
 
         $rows = ThreadRepository::query()->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value);
-        $keepsNotice = $isMessage && (clone $rows)->where('review_stopped_for', 'returned')->exists();
-        $rows->update(['review_rounds' => null, 'review_stopped_for' => null, ...($keepsNotice ? [] : ['review_notified_for' => null]), 'review_acted_at' => now()]);
+        $keepsNotice = ! $restartsCount && (clone $rows)->whereIn('review_stopped_for', ['returned', 'rounds'])->exists();
+        $rows->update([...($restartsCount ? ['review_rounds' => null] : []), 'review_stopped_for' => null, ...($keepsNotice ? [] : ['review_notified_for' => null]), 'review_acted_at' => now()]);
 
         if ($advances) {
             AdvanceReviewLoopJob::dispatch($prUrl);
@@ -387,7 +386,7 @@ class ReviewLoop
         $limited = ThreadRepository::query()->where('thread_id', $thread->id)->where('review_stopped_for', 'usage_limit')->pluck('pull_request_url')->all();
 
         foreach ($urls as $url) {
-            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url, isMessage: true) : AdvanceReviewLoopJob::dispatch((string) $url);
+            $isPersonsTurn && ! in_array($url, $limited, true) && ! $this->hasFailedReview((string) $url) ? $this->personActed((string) $url) : AdvanceReviewLoopJob::dispatch((string) $url);
         }
     }
 
@@ -401,6 +400,11 @@ class ReviewLoop
 
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
         $this->liftSettledStop($row);
+
+        if ($thread !== null) {
+            app(ReviewQuestionCards::class)->withdrawSettled($thread);
+        }
+
         $next = $this->nextStep($row);
         rescue(fn () => UpdateReviewCheckJob::dispatchWhenChanged($row));
 
@@ -419,6 +423,11 @@ class ReviewLoop
         rescue(fn () => app(ReviewLoopNotices::class)->send($row));
 
         if (in_array($next['step'], ['none', 'stop'], true)) {
+            // A clean review ends the count: what a later push brings gets rounds of its own.
+            if ($next === self::step('none') && $row->review_rounds !== null && $this->reviews->openFindings($prUrl)->isEmpty() && $this->lastReview($prUrl)?->commit_sha_reviewed === $row->pull_request_head_sha) {
+                $row->forceFill(['review_rounds' => null])->save();
+            }
+
             $this->recordWhenLoopEnds($thread);
 
             return null;
@@ -665,26 +674,15 @@ class ReviewLoop
         }
 
         // The last word on an item counts: an older row must not hide a finding that is open again.
-        $latest = ReviewAddressItem::query()->where('pr_url', $url)->groupBy('item_key')->selectRaw('max(id)');
-        $left = ReviewAddressItem::query()->whereIn('id', $latest)->where(fn ($query) => $query
-            ->whereNotNull('taken_off_by_user_id')
-            ->orWhere(fn ($settled) => $settled->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', self::SETTLED_FINDING))
-            ->orWhereIn('status', ['skipped', 'held']))->pluck('item_key')->all();
+        $left = ReviewAddressItem::lastWords($url)->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null
+            || in_array($item->status, $item->kind === ReviewAddressItem::KIND_FINDING ? self::SETTLED_FINDING : ['skipped', 'held'], true))->keys()->all();
         $lastReview = $this->lastReview($url);
 
         if ($lastReview !== null && $lastReview->commit_sha_reviewed !== $row->pull_request_head_sha) {
             array_push($left, ...ReviewAddressItem::query()->where('pr_url', $url)->where('kind', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')->where('created_at', '>=', $lastReview->created_at)->pluck('item_key')->all());
         }
 
-        $asked = [];
-
-        foreach (ReviewQuestionCard::query()->where('thread_id', $thread->id)->where('state', 'open')->get() as $card) {
-            foreach ($card->currentSteps() as $step) {
-                if (($step['itemKey'] ?? null) !== null && ($step['sentAt'] ?? null) === null) {
-                    $asked[] = $step['itemKey'];
-                }
-            }
-        }
+        $asked = ReviewQuestionCards::waitingItemKeys($thread->id);
 
         return array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)));
     }

@@ -13,13 +13,18 @@ test('names the item Yak is on, never one past the last', () => {
 });
 
 test('an open question shows while Yak works', () => {
-    assert.deepEqual(words({ key: 'checking', hasOpenQuestion: true, counts: { questions: 1, round: 2 } }), ['Checking the fixes', '1 question for you']);
+    assert.deepEqual(words({ key: 'checking', hasOpenQuestion: true, counts: { questions: 1, round: 2 } }), ['Checking the fixes', 'Round 2 · 1 question for you']);
 });
 
-test('questions and stuck fixes read alone or together', () => {
+test('questions come first, with what is not fixed behind them', () => {
     assert.equal(words({ key: 'needs_you', counts: { questions: 3 } })[0], '3 questions for you');
     assert.equal(words({ key: 'needs_you', counts: { stuck: 1 } })[0], '1 fix did not work');
-    assert.equal(words({ key: 'needs_you', counts: { questions: 1, stuck: 2 } })[0], '3 need you');
+    const beside = (reason) => words({ key: 'needs_you', stop: reason && { reason, count: 2, rounds: 3 }, counts: { questions: 1, stuck: 2, round: 12 } });
+
+    assert.deepEqual(beside(null), ['1 question for you', '2 fixes did not work']);
+    assert.deepEqual(beside('rounds'), ['1 question for you', '2 not fixed after 3 rounds']);
+    assert.deepEqual(beside('no_push'), ['1 question for you', '2 fixes are not on GitHub']);
+    assert.deepEqual(beside('failed'), ['1 question for you', '2 not fixed']);
 });
 
 test('says what is behind a question, a stuck fix, a pause and a clean review', () => {
@@ -31,13 +36,13 @@ test('says what is behind a question, a stuck fix, a pause and a clean review', 
 });
 
 test('a stop with open items says what happened to them', () => {
-    const stopped = (reason, count, round = 1) => words({ key: 'needs_you', stop: { reason, count }, counts: { stuck: count, toFix: count, round } });
+    const stopped = (reason, count, rounds = 1) => words({ key: 'needs_you', stop: { reason, count, rounds }, counts: { stuck: count, toFix: count, round: 12 } });
 
     assert.deepEqual(stopped('returned', 2), ['2 fixes did not work', 'The review found the same problems again']);
-    assert.deepEqual(stopped('rounds', 2, 3), ['2 left to fix', 'Yak stopped after 3 rounds']);
+    assert.deepEqual(stopped('rounds', 2, 3), ['2 not fixed', 'Stopped after 3 rounds']);
     assert.deepEqual(stopped('no_push', 2), ['2 fixes are not on GitHub', 'Yak could not push them']);
     assert.deepEqual(stopped('no_push', 1), ['1 fix is not on GitHub', 'Yak could not push it']);
-    assert.deepEqual(stopped('failed', 3), ['Yak stopped while fixing', '3 left to fix']);
+    assert.deepEqual(stopped('failed', 3), ['Yak stopped while fixing', '3 not fixed']);
 });
 
 test('times come in the words of the reader', () => {

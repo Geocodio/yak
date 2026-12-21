@@ -23,6 +23,9 @@ abstract class ThreadActionJob implements ShouldQueue
 
     public int $timeout = self::TIMEOUT_SECONDS;
 
+    /** Set by a job that queued itself again to wait: its run stays pending. */
+    protected bool $isWaiting = false;
+
     public function __construct(public readonly int $actionRunId)
     {
         $this->onQueue('yak-interactive');
@@ -62,7 +65,7 @@ abstract class ThreadActionJob implements ShouldQueue
             return;
         }
 
-        if ($run->refresh()->status === 'pending') {
+        if (! $this->isWaiting && $run->refresh()->status === 'pending') {
             $run->succeed();
         }
     }

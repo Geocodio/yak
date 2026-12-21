@@ -663,6 +663,8 @@ return [
         ],
         'reaction_poll_window_days' => (int) env('YAK_PR_REVIEW_POLL_DAYS', 30),
         'max_findings_per_review' => (int) env('YAK_PR_REVIEW_MAX_FINDINGS', 10),
+        // How many earlier findings a follow-up review judges; past it the oldest wait for a later one.
+        'max_prior_findings' => 60,
         'enabled_globally' => (bool) env('YAK_PR_REVIEW_ENABLED_GLOBALLY', true),
         // Review PRs that Yak opened itself, the same way it reviews human PRs.
         'self_review_enabled' => (bool) env('YAK_PR_SELF_REVIEW_ENABLED', true),
@@ -692,7 +694,11 @@ return [
             'max_account_usage' => (float) env('YAK_PR_REVIEW_DEEP_MAX_ACCOUNT_USAGE', 0.8),
             'lead_model' => env('YAK_PR_REVIEW_DEEP_LEAD_MODEL', 'opus'),
             'repeat_runs' => (int) env('YAK_PR_REVIEW_DEEP_REPEAT_RUNS', 3),
-            'specialist_max_turns' => 50,
+            'specialist_max_turns' => 100,
+            // A specialist whose files hold more than one part runs once per part and reads that part in full.
+            'part_lines' => 2500,
+            'part_files' => 40,
+            'max_parts' => 6,
             // The deep review posts at most this many nits (`consider` findings).
             'max_nits' => (int) env('YAK_PR_REVIEW_DEEP_MAX_NITS', 3),
             'specialists' => [

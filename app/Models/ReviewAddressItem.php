@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Carbon\CarbonImmutable;
 use Database\Factories\ReviewAddressItemFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Collection;
 
 /**
  * One item of an address turn's plan: a Yak finding (`finding:<id>`), a teammate's review thread (`thread:<id>`) or
@@ -81,6 +83,25 @@ class ReviewAddressItem extends Model
     public function thread(): BelongsTo
     {
         return $this->belongsTo(Thread::class)->withoutGlobalScopes();
+    }
+
+    /**
+     * The last word on every item of a pull request, one row per item. A row that only waited in a plan says nothing, so
+     * it never hides what an earlier turn decided; it counts for an item that has no other word.
+     *
+     * @return Collection<string, ReviewAddressItem> by item key
+     */
+    public static function lastWords(string $prUrl): Collection
+    {
+        return self::query()->where('pr_url', $prUrl)->lastWordLast()->get()->keyBy('item_key');
+    }
+
+    /**
+     * @param  Builder<ReviewAddressItem>  $query
+     */
+    public function scopeLastWordLast(Builder $query): void
+    {
+        $query->orderByRaw("case when status = 'queued' and request is null then 0 else 1 end")->orderBy('id');
     }
 
     public function isFromTeammate(): bool

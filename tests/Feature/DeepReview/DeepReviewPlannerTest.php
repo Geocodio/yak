@@ -7,6 +7,7 @@ use App\DataTransferObjects\ReviewFinding;
 use App\Models\Repository;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewSettings;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Ai;
 
 function plannerReview(string $severity = 'consider', string $file = 'app/Thing.php'): ParsedReview
@@ -406,4 +407,45 @@ it('ignores the concerns of the repository when the risk trigger is off', functi
     app(DeepReviewSettings::class)->storeRepository($this->repo, ['risk_trigger' => true]);
 
     expect(plannerPlan(classification: $touched)->isCritical)->toBeTrue();
+});
+
+/** @param array<string, int> $files changed lines by path */
+function splitPlan(array $files): Collection
+{
+    $plan = app(DeepReviewPlanner::class)->plan(
+        test()->repo, plannerReview('must_fix'), '', array_keys($files),
+        ['lines_added' => array_sum($files), 'lines_removed' => 0, 'files_changed' => count($files)],
+        array_map(fn (string $path): array => ['filename' => $path, 'status' => 'modified', 'patch' => '+x', 'additions' => $files[$path], 'deletions' => 0], array_keys($files)),
+        null,
+    );
+
+    return collect($plan->specialists)->keyBy('name');
+}
+
+it('gives each run of a very large change one part, so every file is read once', function () {
+    $files = [];
+    foreach (['Actions', 'Jobs', 'Models', 'Services'] as $folder) {
+        foreach (range(10, 39) as $number) {
+            $files["app/{$folder}/File{$number}.php"] = 100;
+        }
+    }
+    $specialists = splitPlan($files);
+
+    foreach (['logic', 'security', 'tests'] as $name) {
+        $parts = array_values(array_filter($specialists[$name]['file_orders']));
+        expect($specialists[$name]['is_split'])->toBeTrue()
+            ->and($specialists[$name]['runs'])->toBe(count($specialists[$name]['file_orders']))
+            ->and(count($parts))->toBe(5)
+            ->and(array_merge(...$parts))->toBe(array_keys($files))
+            ->and(max(array_map('count', $parts)))->toBeLessThanOrEqual(25);
+    }
+
+    expect(last($specialists['logic']['file_orders']))->toBe([])->and(last($specialists['security']['file_orders']))->not->toBe([]);
+});
+
+it('never starts more runs than max_parts, and does not split a change one run can read', function () {
+    $many = array_combine(array_map(fn (int $number): string => "app/File{$number}.php", range(1000, 1499)), array_fill(0, 500, 200));
+
+    expect(array_filter(splitPlan($many)['logic']['file_orders']))->toHaveCount(6)
+        ->and(splitPlan(['app/A.php' => 900, 'app/B.php' => 900])['logic'])->toMatchArray(['is_split' => false, 'runs' => 2]);
 });

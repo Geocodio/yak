@@ -4,6 +4,7 @@ namespace App\Jobs\Threads;
 
 use App\Channels\GitHub\AppService;
 use App\Models\ActionRun;
+use App\Models\PrReview;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReviewThread;
@@ -24,6 +25,9 @@ use Throwable;
  */
 class FinishAddressRoundJob extends ThreadActionJob
 {
+    /** GitHub can show the old head of a pull request for most of a minute after a push. */
+    public const PUSH_SHOWS_MINUTES = 2;
+
     public function __construct(int $actionRunId, public readonly int $roundId)
     {
         parent::__construct($actionRunId);
@@ -64,6 +68,22 @@ class FinishAddressRoundJob extends ThreadActionJob
             // A GitHub error throws, so the run fails and can be retried; only a missing pull request reads as not open.
             $pullRequest = $github->getPullRequestOrFail($installationId, $repoFullName, $round->pr_number);
             $isOpen = $pullRequest !== null && ($pullRequest['state'] ?? null) === 'open' && isset($pullRequest['head']['sha']);
+            $reviewedSha = PrReview::query()->withoutGlobalScopes()->where('pr_url', $round->pr_url)->latest('id')->value('commit_sha_reviewed');
+
+            if ($isOpen && ! self::showsPush($round, (string) $pullRequest['head']['sha'], $reviewedSha)) {
+                if ($round->created_at?->greaterThan(now()->subMinutes(self::PUSH_SHOWS_MINUTES)) === true) {
+                    $this->isWaiting = true;
+                    self::dispatch($run->id, $round->id)->delay(10);
+
+                    return;
+                }
+
+                // Nothing was pushed since the last review, so a new one would read the same commit again.
+                if ($pullRequest['head']['sha'] === $reviewedSha) {
+                    $round->update(['state' => 'done']);
+                    $isOpen = false;
+                }
+            }
 
             // Yak may not review this head (a draft, reviews off): nothing would end the round, so ask the teammates now. In
             // any other case a review is queued already, or the loop starts one.
@@ -77,6 +97,14 @@ class FinishAddressRoundJob extends ThreadActionJob
         }
 
         ThreadPageRevision::bump($round->thread_id);
+    }
+
+    /**
+     * Whether GitHub shows the commit the turn pushed. A review that starts before that reads the code without the fixes.
+     */
+    private static function showsPush(ReviewAddressRound $round, string $head, ?string $reviewedSha): bool
+    {
+        return filled($round->sha) ? str_starts_with($head, $round->sha) : $head !== $reviewedSha;
     }
 
     private function answer(AppService $github, int $installationId, string $repoFullName, ReviewAddressRound $round, ReviewAddressItem $item, bool $isLimited): void
@@ -122,7 +150,8 @@ class FinishAddressRoundJob extends ThreadActionJob
         }
 
         $replyId = isset($reply['id']) ? (int) $reply['id'] : null;
-        $comment->update(['resolution_reply_github_id' => $replyId, 'resolution_status' => $status]);
+        // What an earlier review said about it is out of date: the next one judges the fix.
+        $comment->update(['resolution_reply_github_id' => $replyId, 'resolution_status' => $status, 'resolved_in_review_id' => null]);
         $item->update(['reply_status' => 'posted', 'reply_github_id' => $replyId, 'reply_body' => $body]);
 
         // A won't-fix answer settles the thread; a fix waits for the next review to confirm it.

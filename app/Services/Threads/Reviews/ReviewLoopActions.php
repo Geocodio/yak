@@ -48,7 +48,7 @@ class ReviewLoopActions
         }
 
         // The loop takes every other open item by itself, so Fix everything only lifts a stop and starts it.
-        $this->loop->personActed($url, advances: $action !== 'review');
+        $this->loop->personActed($url, advances: $action !== 'review', restartsCount: $action !== 'review');
 
         if ($action === 'review') {
             StartReviewOfHeadJob::dispatch($url);

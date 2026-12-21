@@ -1,4 +1,4 @@
-import type { ReviewFailure, ReviewFindingLine, ReviewGlyph, ReviewTeammate } from '@/types/reviews';
+import type { ReviewEvent, ReviewFailure, ReviewFindingLine, ReviewGlyph, ReviewTeammate } from '@/types/reviews';
 
 /** The dot of a finding's severity; a question is an open circle. */
 export const SEVERITY_DOT: Record<ReviewFindingLine['severity'], string> = { must_fix: 'bg-fail', should_fix: 'bg-warn', consider: 'bg-faint' };
@@ -95,11 +95,12 @@ export function placeByTime<Entry>(entries: ReadonlyArray<Entry>, timeOf: (entry
     return index;
 }
 
-function findingCount(count: number): string {
-    return `${count} finding${count === 1 ? '' : 's'}`;
-}
-
-/** What a finished deep review did: the findings it added and the ones it withdrew. */
-export function deepSummary(added: number, withdrawn: number): string {
-    return [added > 0 ? `added ${findingCount(added)}` : 'added nothing', withdrawn > 0 ? `withdrew ${findingCount(withdrawn)}` : null].filter((part): part is string => part !== null).join(', ');
+/** What a follow-up or a deep review came to: "13 confirmed, nothing new" or "8 new, 1 must fix". */
+export function reviewResult({ confirmed, totalFindings, mustFix, withdrawn }: Pick<ReviewEvent, 'confirmed' | 'totalFindings' | 'mustFix' | 'withdrawn'>): string {
+    return [
+        confirmed > 0 ? `${confirmed} confirmed` : null,
+        totalFindings > 0 ? `${totalFindings} new` : 'nothing new',
+        mustFix > 0 ? `${mustFix} must fix` : null,
+        withdrawn > 0 ? `${withdrawn} withdrawn` : null,
+    ].filter((part): part is string => part !== null).join(', ');
 }
