@@ -49,8 +49,9 @@ test.describe('the connections of a team', () => {
 
 test.describe('signing in from the Mac app', () => {
     test('waits while the browser signs in, and closes once the row is signed in', async ({ yak, page }) => {
+        let signInOpens = 0;
         // The Mac app hands the service's sign-in page to the browser, so the page itself never leaves; a 204 keeps it here too.
-        await page.route('**/sign-in', (route) => route.fulfill({ status: 204 }));
+        await page.route('**/sign-in', (route) => { signInOpens += 1; return route.fulfill({ status: 204 }); });
         await yak.open('settings/connections', (props) => {
             props.isDesktopSession = true;
             Object.assign(props.connections.find((each: Connection) => each.slug === 'analytics') as Connection, { auth: 'oauth', status: 'needs_sign_in', canSignIn: true, isSignedIn: false });
@@ -59,6 +60,11 @@ test.describe('signing in from the Mac app', () => {
         await page.getByTestId('connection-sign-in-analytics').click();
         await expect(page.getByTestId('connection-sign-in-waiting')).toBeVisible();
         await expect(page.getByRole('dialog')).toContainText('Sign in to Analytics in your browser');
+        await expect.poll(() => signInOpens).toBe(1);
+
+        await page.getByTestId('connection-sign-in-again').click();
+        await expect.poll(() => signInOpens).toBe(2);
+        await expect(page.getByTestId('connection-sign-in-waiting')).toBeVisible();
 
         Object.assign(yak.props.connections.find((each: Connection) => each.slug === 'analytics') as Connection, { status: 'works', isSignedIn: true });
         await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -90,4 +96,6 @@ test('explains who may use a new connection and whose account it uses', async ({
     await expect(page.getByTestId('connection-access-hint')).toHaveText('All people in Yak, and all automations.');
     await page.getByRole('dialog').getByRole('button', { name: 'Chosen people' }).click();
     await expect(page.getByTestId('connection-access-hint')).toHaveText('Only the people you pick. Others do not see it.');
+    await page.getByRole('dialog').getByRole('button', { name: 'One shared account' }).click();
+    await expect(page.getByTestId('connection-account-hint')).toHaveText('Yak uses your account for everybody who may use it.');
 });
