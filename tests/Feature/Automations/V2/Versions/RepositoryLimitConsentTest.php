@@ -17,3 +17,10 @@ it('reads a missing level for threads as the start mode, as a run does', functio
     'dropping a by itself level under draft' => [['start_mode' => 'draft', 'outcomes' => ['threads' => 'by_itself']], ['start_mode' => 'draft', 'outcomes' => []], false],
     'dropping a never level of another kind' => [['start_mode' => 'draft', 'outcomes' => ['labels' => 'never']], ['start_mode' => 'draft', 'outcomes' => []], true],
 ]);
+
+it('treats narrowing all repositories to a list as tightening, and widening a list as loosening', function (array $from, array $to, bool $loosened) {
+    expect(app(AutomationVersions::class)->isLoosened($from, $to))->toBe($loosened);
+})->with([
+    'all to a list' => [['repository_mode' => 'all', 'repositories' => null], ['repository_mode' => 'list', 'repositories' => ['a/one', 'a/two']], false],
+    'a list that grows' => [['repository_mode' => 'list', 'repositories' => ['a/one']], ['repository_mode' => 'list', 'repositories' => ['a/one', 'a/two']], true],
+]);

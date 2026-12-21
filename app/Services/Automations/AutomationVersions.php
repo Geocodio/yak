@@ -367,7 +367,8 @@ class AutomationVersions
         if ($rank(self::MODES, $to['repository_mode'] ?? null) > $rank(self::MODES, $from['repository_mode'] ?? null)
             || $rank(self::LEVELS, $to['start_mode'] ?? null) > $rank(self::LEVELS, $from['start_mode'] ?? null)
             || (int) ($to['daily_limit'] ?? 0) > (int) ($from['daily_limit'] ?? 0)
-            || $this->gained($from['repositories'] ?? null, $to['repositories'] ?? null) !== []
+            // A card that ran in all repositories already covered any it now lists.
+            || (($from['repository_mode'] ?? null) !== RepositoryMode::All->value && $this->gained($from['repositories'] ?? null, $to['repositories'] ?? null) !== [])
             || $this->gained($from['allowed_writes'] ?? null, $to['allowed_writes'] ?? null) !== []
             || $this->gained($this->stepNames($from), $this->stepNames($to)) !== []
             || $this->gained($from['event_trigger']['kinds'] ?? null, $to['event_trigger']['kinds'] ?? null) !== []
