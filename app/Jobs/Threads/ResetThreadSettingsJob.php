@@ -16,6 +16,7 @@ use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadEventPublisher;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTasks;
+use Throwable;
 
 /**
  * "Reset settings": takes the settings baseline again from the default branch and puts the checkout's settings files
@@ -52,8 +53,15 @@ class ResetThreadSettingsJob extends ThreadActionJob
         $run->heartbeat('Reading the settings from GitHub');
         $file = $baseline->defaultBranchFile($thread);
 
-        if ($baseline->branchChangesFile($thread, $file['content'])) {
-            $line = ['cause' => 'this branch changes .claude/settings.json', 'setting' => 'This branch changes .claude/settings.json', 'blocked' => true];
+        try {
+            $branchChangesFile = $baseline->branchChangesFile($thread, $file['content']);
+        } catch (Throwable) {
+            // Unknown is not "not pushed": nothing changes and the thread stays stopped.
+            throw new ThreadActionRefused('settings_branch_unknown', 'Could not check the branch on GitHub. Try again.', [], 503);
+        }
+
+        if ($branchChangesFile) {
+            $line = ['cause' => 'this branch changes .claude/settings.json', 'setting' => 'This branch changes .claude/settings.json', 'blocked' => true, 'settingsChanged' => true];
             rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', $line));
 
             throw new ThreadActionRefused('settings_branch_changes_file', 'This branch changes .claude/settings.json. Merge or drop that change first.', [], 422);

@@ -17,6 +17,7 @@ use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -126,7 +127,61 @@ it('leaves the working tree alone and keeps the thread stopped when the branch c
         ->and($run->message)->toBe('This branch changes .claude/settings.json. Merge or drop that change first.')
         ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
         ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull()
-        ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'auto_mode.off')->sole()->payload['setting'])->toBe('This branch changes .claude/settings.json');
+        ->and(ThreadEvent::query()->where('thread_id', $this->thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toMatchArray(['setting' => 'This branch changes .claude/settings.json', 'settingsChanged' => true]);
+});
+
+/**
+ * The branch endpoint answers with the given status; the contents of the default branch are an empty object.
+ */
+function settingsResetBranchAnswers(int $status): void
+{
+    configureFakeGitHubApp();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/storefront/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => Http::response(['message' => $status === 404 ? 'Branch not found' : 'Server Error'], $status),
+        'api.github.com/repos/acme/storefront/contents/*' => Http::response('{}'),
+    ]);
+}
+
+it('restores the working tree when GitHub says the branch is not there', function () {
+    settingsResetBranchAnswers(404);
+
+    $run = runSettingsReset($this->thread, $this->dana);
+
+    expect($run->status)->toBe('done')
+        ->and(collect(app(SandboxManager::class)->calls)->firstWhere('operation', 'exec')['arguments']['stdin'])->toBe('{}')
+        ->and($this->thread->fresh()->settings_changed_at)->toBeNull();
+});
+
+it('changes nothing and keeps the thread stopped when GitHub does not answer for the branch', function (int $status) {
+    settingsResetBranchAnswers($status);
+
+    $run = runSettingsReset($this->thread, $this->dana);
+    $thread = $this->thread->fresh();
+
+    expect($run->status)->toBe('failed')
+        ->and($run->message)->toBe('Could not check the branch on GitHub. Try again.')
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
+        ->and($thread->settings_changed_at)->not->toBeNull()
+        ->and($thread->settings_baseline)->toBe(['project' => 'absent'])
+        ->and($thread->fresh_session_pending)->toBeFalse();
+})->with([500, 502, 403]);
+
+it('changes nothing when the request for the branch times out', function () {
+    configureFakeGitHubApp();
+    Http::fake([
+        ...gitHubTokenFake(),
+        'api.github.com/repos/acme/storefront/branches/main' => Http::response(['commit' => ['sha' => str_repeat('a', 40)]]),
+        'api.github.com/repos/acme/storefront/branches/yak%2Ffix-cart' => fn () => throw new ConnectionException('timed out'),
+        'api.github.com/repos/acme/storefront/contents/*' => Http::response('{}'),
+    ]);
+
+    $run = runSettingsReset($this->thread, $this->dana);
+
+    expect($run->message)->toBe('Could not check the branch on GitHub. Try again.')
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'exec'))->toBeEmpty()
+        ->and($this->thread->fresh()->settings_changed_at)->not->toBeNull();
 });
 
 function researchChildInSandbox(Thread $parent): Thread

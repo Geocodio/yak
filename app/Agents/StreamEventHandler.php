@@ -182,6 +182,10 @@ class StreamEventHandler
         if (($event['reason'] ?? null) === 'repository_settings') {
             $setting = self::autoModeOffSetting($event);
 
+            if (($event['settingsChanged'] ?? false) === true) {
+                return 'the Claude settings changed' . ($setting !== null ? " ({$setting})" : '');
+            }
+
             return 'the repository settings turn it off' . ($setting !== null ? " ({$setting})" : '');
         }
 

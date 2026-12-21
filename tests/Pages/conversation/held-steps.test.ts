@@ -323,6 +323,21 @@ test('a turn the repository settings stopped shows one line naming the setting',
     await expect(page.getByTestId('auto-mode-blocked')).toContainText('.claude/settings.json: disableAutoMode');
 });
 
+test('a turn the settings check stopped says the Claude settings changed and wraps the reason on a phone', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await yak.open('thread/conversation/held-step');
+    await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
+
+    yak.append('auto_mode.off', { cause: 'the Claude settings changed', setting: '.claude/settings.json: differs from the default branch', blocked: true, settingsChanged: true });
+
+    const row = page.getByTestId('auto-mode-blocked');
+    await expect(row).toContainText('Turn stopped: Claude settings changed');
+    await expect(row).not.toContainText('auto mode is off');
+    const reason = row.getByText('.claude/settings.json: differs from the default branch');
+    await expect(reason).toBeVisible();
+    expect(await reason.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+});
+
 test('a step whose answerers are still being read says so and offers no answers', async ({ yak, page }) => {
     await yak.open('thread/conversation/held-step', (props) => Object.assign(props.holds[0], { canAnswer: false, isCheckingAccess: true, answerers: [] }));
 
@@ -336,8 +351,8 @@ test('a person who may answer resets the settings from the latest stopped line; 
     });
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
 
-    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true });
-    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: differs from the default branch', blocked: true });
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true, settingsChanged: true });
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: differs from the default branch', blocked: true, settingsChanged: true });
 
     await expect(page.getByTestId('auto-mode-blocked')).toHaveCount(2);
     await expect(page.getByTestId('settings-reset')).toHaveCount(1);
@@ -354,7 +369,7 @@ test('a reader sees the stopped line without Reset settings', async ({ yak, page
     });
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
 
-    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true });
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true, settingsChanged: true });
 
     await expect(page.getByTestId('auto-mode-blocked')).toBeVisible();
     await expect(page.getByTestId('settings-reset')).toHaveCount(0);
@@ -366,7 +381,7 @@ test('a thread in its parent sandbox names the parent where the settings are res
     });
     await expect(page.getByTestId('thread-event-state')).toHaveAttribute('data-status', 'live');
 
-    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true });
+    yak.append('auto_mode.off', { cause: 'the repository settings turn it off', setting: '.claude/settings.json: changed during the session', blocked: true, settingsChanged: true });
 
     await expect(page.getByTestId('settings-reset-owner')).toHaveText('Reset it from Fix the cart');
     await expect(page.getByTestId('settings-reset')).toHaveCount(0);

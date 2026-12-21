@@ -222,7 +222,7 @@ export type ThreadEventDataMap = {
     'allowances.removed': { id: string };
     /** The session runs without auto mode, and why; its steps stay held. */
     /** `blocked`: the repository setting stopped the turn before it reached the model. Older events carry only the cause. */
-    'auto_mode.off': { cause: string; setting?: string | null; blocked?: boolean };
+    'auto_mode.off': { cause: string; setting?: string | null; blocked?: boolean; settingsChanged?: boolean };
     'agent.started': ThreadAgent;
     'agent.progress': ThreadAgent;
     'agent.finished': ThreadAgent;

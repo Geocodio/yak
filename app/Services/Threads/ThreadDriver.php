@@ -423,7 +423,7 @@ class ThreadDriver
             app(StepHolds::class)->open($thread, $run, $line);
         } elseif ($event === 'auto_mode_unavailable') {
             // Shown in the thread: its steps stay held and nothing classifies them, or the turn did not run at all.
-            $payload = ['cause' => StreamEventHandler::autoModeOffCause($line), 'setting' => StreamEventHandler::autoModeOffSetting($line), 'blocked' => ($line['blocked'] ?? false) === true];
+            $payload = ['cause' => StreamEventHandler::autoModeOffCause($line), 'setting' => StreamEventHandler::autoModeOffSetting($line), 'blocked' => ($line['blocked'] ?? false) === true, 'settingsChanged' => ($line['settingsChanged'] ?? false) === true];
             DB::afterCommit(fn () => rescue(fn () => app(ThreadEventPublisher::class)->append($thread->id, 'auto_mode.off', $payload)));
         }
     }

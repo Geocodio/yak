@@ -82,14 +82,14 @@ class SettingsBaseline
         $slug = (string) $repository->github_full_name;
         // Only the default branch counts: anyone who can push a branch (a contributor, an earlier session) controls its file.
         $branch = (string) $repository->default_branch;
-        $commit = $this->github->getBranchHeadSha($installationId, $slug, $branch) ?? throw new RuntimeException("GitHub gave no commit for {$slug}@{$branch}.");
+        $commit = $this->github->getBranchHeadShaOrFail($installationId, $slug, $branch) ?? throw new RuntimeException("GitHub gave no commit for {$slug}@{$branch}.");
 
         return ['commit' => $commit, 'content' => $this->github->getFileContents($installationId, $slug, self::PROJECT_FILE, $commit)];
     }
 
     /**
      * Whether the thread's branch, as pushed to GitHub, commits a project settings file other than the default branch's.
-     * A branch not pushed yet commits nothing of its own. Throws when GitHub does not answer.
+     * A branch GitHub does not have (404) commits nothing of its own. Any other answer, an error or a timeout throws.
      */
     public function branchChangesFile(Thread $thread, ?string $defaultContent): bool
     {
@@ -101,7 +101,7 @@ class SettingsBaseline
 
         $installationId = (int) config('yak.channels.github.installation_id');
         $slug = (string) $repository->github_full_name;
-        $commit = $this->github->getBranchHeadSha($installationId, $slug, $thread->branch);
+        $commit = $this->github->getBranchHeadShaOrFail($installationId, $slug, $thread->branch);
 
         return $commit !== null && $this->github->getFileContents($installationId, $slug, self::PROJECT_FILE, $commit) !== $defaultContent;
     }

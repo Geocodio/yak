@@ -1034,6 +1034,24 @@ class AppService
     }
 
     /**
+     * The head commit of a branch, or null only when GitHub says the branch does not exist. Any other answer, an error
+     * or a timeout throws, so an outage never reads as "not pushed".
+     */
+    public function getBranchHeadShaOrFail(int $installationId, string $repoSlug, string $branch): ?string
+    {
+        $response = $this->installationClient($installationId)
+            ->get("https://api.github.com/repos/{$repoSlug}/branches/" . rawurlencode($branch));
+
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        $sha = $response->successful() ? $response->json('commit.sha') : null;
+
+        return is_string($sha) ? $sha : throw new \RuntimeException("GitHub returned {$response->status()} for the branch {$branch}.");
+    }
+
+    /**
      * Throws when GitHub does not answer, so an outage never reads as "not protected".
      */
     public function isBranchProtected(int $installationId, string $repoSlug, string $branch): bool

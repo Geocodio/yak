@@ -80,7 +80,7 @@ it('shows a session without auto mode in the thread', function () {
 
     app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']));
 
-    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe(['cause' => 'the session runs in default mode', 'setting' => null, 'blocked' => false]);
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe(['cause' => 'the session runs in default mode', 'setting' => null, 'blocked' => false, 'settingsChanged' => false]);
 });
 
 it('ends the turn without running it when the repository settings turn auto mode off, and names the setting', function () {
@@ -93,6 +93,7 @@ it('ends the turn without running it when the repository settings turn auto mode
             'cause' => 'the repository settings turn it off (.claude/settings.json: permissions.disableAutoMode)',
             'setting' => '.claude/settings.json: permissions.disableAutoMode',
             'blocked' => true,
+            'settingsChanged' => false,
         ]);
 });
 
@@ -103,7 +104,11 @@ it('keeps a thread whose settings changed during the session stopped for good', 
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
         ->and($thread->refresh()->settings_changed_at)->not->toBeNull()
-        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload['setting'])->toBe('.claude/settings.json: changed during the session');
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toMatchArray([
+            'cause' => 'the Claude settings changed (.claude/settings.json: changed during the session)',
+            'setting' => '.claude/settings.json: changed during the session',
+            'settingsChanged' => true,
+        ]);
 });
 
 it('stores a repeated tool use once', function () {

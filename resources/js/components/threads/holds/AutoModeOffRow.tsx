@@ -11,8 +11,9 @@ import { RUN_KIND, useThreadRun } from '../actions/threadActionRuns';
 import { Timestamp } from '../conversation/Timestamp';
 
 /**
- * A session that runs without auto mode: its steps stay held, and the row says why. A turn that stopped because auto mode
- * is off names the setting, or else the cause. The latest such row (`threadId` set) carries "Reset settings" while the
+ * A session that runs without auto mode: its steps stay held, and the row says why. A turn that stopped names the setting,
+ * or else the cause: the settings check (a settings file that changed or differs from the default branch) says the
+ * Claude settings changed, anything else that auto mode is off. The latest such row (`threadId` set) carries "Reset settings" while the
  * settings check keeps the thread stopped, for the people who may answer its held steps.
  */
 export function AutoModeOffRow({ off, at, threadId = null }: { off: ThreadEventDataMap['auto_mode.off']; at: string | null; threadId?: string | null }) {
@@ -21,8 +22,8 @@ export function AutoModeOffRow({ off, at, threadId = null }: { off: ThreadEventD
             <div className="flex flex-col gap-2 @min-[34rem]:ml-9">
                 <div className="row-enter flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 rounded-card border border-hair bg-panel-2 px-3 py-2 text-[12.5px] leading-[18px] text-muted" data-testid="auto-mode-blocked">
                     <CircleSlash size={14} className="shrink-0 text-fail" aria-hidden />
-                    <b className="shrink-0 font-semibold text-body">Turn stopped: auto mode is off</b>
-                    <span className="min-w-[10rem] flex-1 truncate font-mono text-[11.5px]" title={off.setting ?? off.cause}>
+                    <b className="shrink-0 font-semibold text-body">{off.settingsChanged === true ? 'Turn stopped: Claude settings changed' : 'Turn stopped: auto mode is off'}</b>
+                    <span className="min-w-[10rem] flex-1 font-mono text-[11.5px] [overflow-wrap:anywhere]">
                         · {off.setting ?? off.cause}
                     </span>
                     {threadId !== null && <SettingsReset threadId={threadId} />}
