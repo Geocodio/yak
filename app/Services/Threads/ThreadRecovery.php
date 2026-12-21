@@ -4,7 +4,6 @@ namespace App\Services\Threads;
 
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\ThreadBlockReason;
-use App\Enums\ThreadKind;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
@@ -16,6 +15,8 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Stacks\StackActions;
+use App\Services\Stacks\StackListing;
+use App\Services\Stacks\SubThreadState;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 
@@ -87,7 +88,7 @@ class ThreadRecovery
     public function retryRestore(Thread $thread, ?User $actor = null): bool
     {
         // A sub-thread whose first start failed has a brief nobody has worked on, so the retry is the start itself.
-        if ($thread->isChild() && $thread->isOpen() && $thread->taken_over_at === null && $thread->kind !== ThreadKind::Research && $thread->blocked_reason === ThreadBlockReason::RestoreFailed && ! $thread->runs()->exists()) {
+        if ($thread->isChild() && SubThreadState::failedStarts(collect([$thread]), StackListing::states(collect([$thread]))) !== []) {
             return app(StackActions::class)->rerun($thread, $actor, isPersonRequest: $actor !== null);
         }
 

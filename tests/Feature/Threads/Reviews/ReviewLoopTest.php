@@ -3,6 +3,7 @@
 use App\Actions\EnqueuePrReview;
 use App\Enums\ConflictFixState;
 use App\Enums\ReviewFailureKind;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
@@ -404,6 +405,17 @@ it('lifts a stop once a review of the head leaves nothing to fix', function (): 
     expect(($this->row)()->review_stopped_for)->toBe('failed');
 
     $this->finding->update(['resolution_status' => 'fixed']);
+    ($this->loop)()->advance($this->url);
+    expect(($this->row)()->review_stopped_for)->toBeNull();
+});
+
+it('ends a stop with nothing left when only the deep part of the review failed', function (): void {
+    ($this->row)()->update(['review_stopped_for' => 'rounds']);
+    $this->finding->update(['resolution_status' => 'fixed']);
+    YakTask::query()->withoutGlobalScopes()->whereKey($this->review->yak_task_id)->update(['mode' => TaskMode::Review, 'pr_url' => $this->url, 'status' => TaskStatus::Failed]);
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
+
+    expect(ReviewStatusData::for(($this->row)()))->key->not->toBe('needs_you');
     ($this->loop)()->advance($this->url);
     expect(($this->row)()->review_stopped_for)->toBeNull();
 });

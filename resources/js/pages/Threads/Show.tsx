@@ -69,7 +69,7 @@ import { ReviewBar } from '@/threads/panels/review/ReviewBar';
 import { focusOf, viewsOf } from '@/threads/panels/review/reviewTab';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
-import { FailedStartBar } from '@/components/threads/stack/FailedStartBar';
+import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
 import { useStack } from '@/threads/panels/stack/useStack';
 import { useThreadDiff } from '@/threads/panels/changes/useThreadDiff';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
@@ -226,6 +226,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const board = useMemo(() => withLiveRows(loadedBoard, liveChildren), [loadedBoard, liveChildren]);
     const { stack: loadedStack, reload: reloadStack } = useStack(thread, !isEmbed);
     const stack = useMemo(() => (loadedStack === null ? null : { ...loadedStack, children: overlayChildren(loadedStack.children, liveChildren) }), [loadedStack, liveChildren]);
+    const failedStartBar = useFailedStartBar(isEmbed || stack === null || !stack.isRoot || !stack.canDrive || composer.state === 'readonly' ? [] : stack.children, reloadStack);
     const ownState = stack?.boardStates?.[thread.id];
     const takenOver = ownState?.takenOver ?? null;
     const dockPanels = dockPanelsFor(thread, { hasReviews: (reviews?.pullRequests.length ?? 0) > 0 });
@@ -598,9 +599,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
     const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
         <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
-    );
-    const failedStartBar = isEmbed || stack === null || !stack.isRoot || !stack.canDrive || composer.state === 'readonly' || !stack.children.some((child) => child.startFailedAt !== null || ['starting', 'queued'].includes(child.state)) ? null : (
-        <FailedStartBar subThreads={stack.children} onChanged={reloadStack} />
     );
     const showConversation = () => {
         selectDock(null);

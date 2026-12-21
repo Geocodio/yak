@@ -1,6 +1,6 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { formatDay } from '@/lib/format';
 import { close, rerun } from '@/routes/threads';
@@ -10,10 +10,15 @@ import { namesOf } from '@/threads/reviewStatus';
 import type { StackChild } from '@/types/stack';
 import { splitStarts, type Press } from './failedStarts';
 
-/** The bar of a main thread whose sub-threads never got a sandbox: start them again, or close them. */
-export function FailedStartBar({ subThreads, onChanged }: { subThreads: StackChild[]; /** Reads the sub-threads again. */ onChanged: () => void }) {
+/**
+ * The bar of a main thread whose sub-threads never got a sandbox: start them again, or close them. Null while there is
+ * nothing to show, so the page draws no empty row for it.
+ *
+ * @param onChanged reads the sub-threads again
+ */
+export function useFailedStartBar(subThreads: StackChild[], onChanged: () => void): ReactNode {
     const [presses, setPresses] = useState<Record<string, Press>>({});
-    const [refusal, setRefusal] = useState<string | null>(null);
+    const [refusals, setRefusals] = useState<Record<string, string>>({});
     const { failed, starting, isClosing } = splitStarts(subThreads, presses);
     const shown = failed.length > 0 ? failed : starting;
 
@@ -23,21 +28,20 @@ export function FailedStartBar({ subThreads, onChanged }: { subThreads: StackChi
 
     const isStarting = failed.length === 0;
     const one = shown.length === 1;
+    const refusal = shown.map((child) => refusals[child.id]).find((reason) => reason !== undefined) ?? null;
     const names = namesOf(shown.map((child) => readableName(child.name)));
 
     const press = async (kind: Press['kind']) => {
-        setRefusal(null);
+        setRefusals({});
         setPresses((all) => ({ ...all, ...Object.fromEntries(failed.map((child) => [child.id, { kind, failedAt: child.startFailedAt }])) }));
-        const reasons = await Promise.all(failed.map(async (child) => {
+        await Promise.all(failed.map(async (child) => {
             const reason = await sendPress({ url: (kind === 'start' ? rerun : close).url(child.id), data: {} });
 
             if (reason !== null) {
                 setPresses(({ [child.id]: _, ...rest }) => rest);
+                setRefusals((all) => ({ ...all, [child.id]: reason }));
             }
-
-            return reason;
         }));
-        setRefusal(reasons.find((reason) => reason !== null) ?? null);
         onChanged();
     };
 

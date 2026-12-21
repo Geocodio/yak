@@ -445,8 +445,16 @@ class ReviewLoop
     {
         $url = (string) $row->pull_request_url;
 
-        return $items === [] && ! $this->hasFailedReview($url)
-            && (! in_array($row->review_stopped_for, self::STOPS_THAT_HOLD_REVIEWS, true) || $this->lastReview($url)?->commit_sha_reviewed === $row->pull_request_head_sha);
+        if ($items !== []) {
+            return false;
+        }
+
+        if (in_array($row->review_stopped_for, self::STOPS_THAT_HOLD_REVIEWS, true)) {
+            return ! $this->hasFailedReview($url) && $this->lastReview($url)?->commit_sha_reviewed === $row->pull_request_head_sha;
+        }
+
+        // When only the deep part of a review failed, the fast review was posted and stands.
+        return ! $this->hasFailedReview($url) || $this->lastReview($url)?->yak_task_id === $this->lastReviewTask($url)?->id;
     }
 
     /**
@@ -567,7 +575,12 @@ class ReviewLoop
 
     private function hasFailedReview(string $url): bool
     {
-        return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $url)->latest('id')->first()?->status === TaskStatus::Failed;
+        return $this->lastReviewTask($url)?->status === TaskStatus::Failed;
+    }
+
+    private function lastReviewTask(string $url): ?YakTask
+    {
+        return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $url)->latest('id')->first();
     }
 
     /**

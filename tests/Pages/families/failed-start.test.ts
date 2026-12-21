@@ -10,7 +10,8 @@ const failStart = (stack: Json, ...threads: string[]): void => stack.children.fi
 
 test('a sub-thread that could not start is started again from the main thread', async ({ yak, page }) => {
     await yak.open(page_);
-    await expect(page.getByTestId('failed-start-bar')).toHaveCount(0);
+    await expect(page.getByTestId(`board-row-${settings}`)).toBeVisible();
+    await expect(page.getByTestId('thread-cards')).toHaveCount(0);
     changeStack(yak, page_, 'thread01', (stack) => failStart(stack, settings));
     await yak.open(page_);
 
