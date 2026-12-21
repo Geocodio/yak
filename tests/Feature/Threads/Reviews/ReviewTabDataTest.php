@@ -5,7 +5,9 @@ use App\Models\PrReviewComment;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use Illuminate\Support\Facades\Http;
 
@@ -134,4 +136,54 @@ it('keeps what an earlier turn decided when a later plan only queued the item', 
     tabPlanItem("finding:{$finding->id}", 'queued', ['task_run_id' => TaskRun::factory()->create(['thread_id' => $this->thread->id])->id]);
 
     expect(reviewTabOf()['items'][0]['state'])->toBe('already_fine');
+});
+
+it('lists a problem that came back once, with each try and what the next review said about it', function (): void {
+    $this->run->update(['turn_state' => 'completed']);
+    $first = addressFinding($this->review, 'must_fix', ['body' => 'A line break in a name starts a new row.', 'resolution_status' => 'still_outstanding']);
+    $this->travel(5)->minutes();
+    tabPlanItem("finding:{$first->id}", 'fixed', ['why' => 'Put quotes around the name.', 'sha' => str_repeat('a', 40), 'review_answer' => 'A line break still starts a new row.']);
+    $this->travel(5)->minutes();
+    $second = addressFinding(addressReview(214), 'must_fix', ['body' => 'The fix also changes the stored name.', 'repeats_finding_id' => $first->id]);
+    $this->travel(5)->minutes();
+    tabPlanItem("finding:{$second->id}", 'held', ['why' => 'The import test failed.']);
+    $this->travel(5)->minutes();
+    $third = addressFinding(addressReview(214), 'must_fix', ['repeats_finding_id' => $second->id]);
+
+    $items = reviewTabOf()['items'];
+
+    expect($items)->toHaveCount(1)
+        ->and($items[0])->toMatchArray(['key' => "finding:{$third->id}", 'state' => 'open', 'earlierKeys' => ["finding:{$second->id}", "finding:{$first->id}"]])
+        ->and($items[0]['tries'])->toBe([
+            ['round' => 1, 'outcome' => 'fixed', 'what' => 'Put quotes around the name.', 'sha' => 'aaaaaaa', 'commitUrl' => 'https://github.com/acme/app/pull/214/commits/' . str_repeat('a', 40), 'review' => 'A line break still starts a new row.'],
+            ['round' => 2, 'outcome' => 'failed', 'what' => 'The import test failed.', 'sha' => null, 'commitUrl' => null, 'review' => null],
+        ]);
+});
+
+it('does not count what a running turn does as a try', function (): void {
+    $finding = addressFinding($this->review, 'must_fix');
+    tabPlanItem("finding:{$finding->id}", 'fixed', ['sha' => str_repeat('a', 40)]);
+    $this->run->update(['turn_state' => 'running']);
+
+    expect(reviewTabOf()['items'][0]['tries'])->toBe([]);
+
+    $this->run->update(['turn_state' => 'completed']);
+
+    expect(reviewTabOf()['items'][0]['tries'])->toHaveCount(1);
+});
+
+it('shows the question of a sub-thread on its main thread, with the thread to answer in', function (): void {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'created_by_user_id' => $this->jane->id, 'repo' => 'acme/app']);
+    ThreadRepository::query()->where('thread_id', $this->thread->id)->update(['thread_id' => $child->id]);
+    YakTask::query()->where('thread_id', $this->thread->id)->update(['pr_url' => null]);
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214']);
+    $asked = addressFinding($this->review, 'should_fix', ['resolution_status' => 'still_outstanding']);
+    ReviewQuestionCard::factory()->create(['thread_id' => $child->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$asked->id}")]]);
+    $again = addressFinding(addressReview(214), 'should_fix', ['repeats_finding_id' => $asked->id]);
+
+    $itemsOf = fn (Thread $thread): array => ThreadReviewsData::for($thread, $this->jane)['tabs'][0]['items'];
+
+    expect($itemsOf($this->thread))->toHaveCount(1)
+        ->and($itemsOf($this->thread)[0])->toMatchArray(['key' => "finding:{$again->id}", 'state' => 'decide', 'question' => ['text' => 'Which name?', 'threadId' => $child->public_id]])
+        ->and($itemsOf($child)[0]['question'])->toBe(['text' => 'Which name?', 'threadId' => null]);
 });

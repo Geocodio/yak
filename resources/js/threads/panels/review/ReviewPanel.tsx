@@ -15,7 +15,7 @@ import { ReviewWaitTip } from './ReviewWaitTip';
 import { KeepFixingButton, STATUS_DOT, STATUS_SURFACE, STATUS_TEXT, StatusButton, StatusIcon, statusWords } from './ReviewStatusParts';
 import { CompareView, RoundView } from './ReviewViews';
 import { useReviewCodeActions } from './reviewFocus';
-import { focusOf, groupsOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
+import { focusOf, groupsOf, itemOf, itemView, nameOf, shownSteps, viewsOf, type Mark, type ReviewView } from './reviewTab';
 import { useItemActions, useLoopAction } from './useReviewActions';
 import { useReviewFindings } from './useReviewCode';
 
@@ -217,8 +217,11 @@ function Voices({ view }: { view: ReviewView }) {
     );
 }
 
-function ItemRow({ item, question, view, isSelected, onSelect }: { item: ReviewTabItem; /** What Yak asks about the item, in place of its finding. */ question: string | null; view: ReviewView; isSelected: boolean; onSelect: () => void }) {
+function ItemRow({ item, view, isSelected, onSelect }: { item: ReviewTabItem; view: ReviewView; isSelected: boolean; onSelect: () => void }) {
     const { mark, tone, word, group } = itemView(item, view.status);
+    // How often Yak tried says more than the group's own name, once Yak stopped.
+    const tried = view.status.stop === null || !['open', 'held'].includes(item.state) || word === 'Queued' ? null : item.tries.length === 0 ? 'New' : `${item.tries.length} ${item.tries.length === 1 ? 'try' : 'tries'}`;
+    const aside = tried ?? (word === 'Not fixed' ? '' : word);
     const place = item.file === null ? null : `${item.file.split('/').pop()}${item.line === null ? '' : `:${item.line}`}`;
 
     return (
@@ -232,13 +235,13 @@ function ItemRow({ item, question, view, isSelected, onSelect }: { item: ReviewT
         >
             <span className={cn('grid h-5 place-items-center', STATUS_TEXT[tone])}><StatusMark mark={mark} /></span>
             <span className="min-w-0">
-                <span className={cn('block text-[13.5px] leading-5', group === 'needs_you' || group === 'questions' ? 'line-clamp-2' : 'truncate')}><Sentence text={question ?? item.sentence} /></span>
+                <span className={cn('block text-[13.5px] leading-5', group === 'needs_you' || group === 'questions' ? 'line-clamp-2' : 'truncate')}><Sentence text={item.question?.text ?? item.sentence} /></span>
                 <span className="block truncate text-[11.5px] leading-4 text-muted">
                     {group === 'choices' && item.choice !== null ? item.choice.label : item.source === 'teammate' && item.authorLogin !== null ? nameOf(view.review, item.authorLogin) : <span className="font-mono text-[11px]">{place}</span>}
                 </span>
             </span>
             {/* The group already says that an item is not fixed. */}
-            {word !== '' && word !== 'Not fixed' && <span className="text-[12px] leading-5 whitespace-nowrap text-muted" data-testid={`review-item-word-${item.key}`}>{word}</span>}
+            {aside !== '' && <span className="text-[12px] leading-5 whitespace-nowrap text-muted" data-testid={`review-item-word-${item.key}`}>{aside}</span>}
         </button>
     );
 }
@@ -249,6 +252,9 @@ function defaultSelection(items: ReviewTabItem[], view: ReviewView): string | nu
 
     return (groups[0]?.items.find((item) => item.state === 'decide') ?? groups[0]?.items[0])?.key ?? null;
 }
+
+/** Step ids are only unique in one thread. */
+const isAskedHere = (item: ReviewTabItem) => item.question === null || item.question.threadId === null;
 
 /** A question without a waiting item, such as one that was sent, is selected by its step. */
 const stepKey = (stepId: string) => `step:${stepId}`;
@@ -297,7 +303,9 @@ export function ReviewPanel(props: PanelProps) {
 
     const items = view === null ? [] : withPresses(view.tab.items);
     const groups = view === null ? [] : groupsOf(items, view.status);
-    const selected = view === null ? null : selection.url === view.review.pullRequest.url && selection.select !== null ? selection.select : defaultSelection(items, view);
+    const asks = view === null ? null : selection.url === view.review.pullRequest.url && selection.select !== null ? selection.select : defaultSelection(items, view);
+    // A link can name the finding of an earlier review.
+    const selected = itemOf(items, asks)?.key ?? asks;
     const keys = groups.flatMap((group) => group.items.map((item) => item.key));
     const select = (key: string, shouldArrive = true) => {
         setSelection({ url: view?.review.pullRequest.url ?? null, select: key });
@@ -338,9 +346,9 @@ export function ReviewPanel(props: PanelProps) {
     const canAct = canDrive && view.review.pullRequest.state === 'open';
     const questions = reviews.address?.questions ?? null;
     const item = items.find((candidate) => candidate.key === selected) ?? null;
-    const stepId = selected?.startsWith('step:') ? selected.slice(5) : item?.state === 'decide' ? item.stepId : null;
+    const stepId = selected?.startsWith('step:') ? selected.slice(5) : item?.state === 'decide' && isAskedHere(item) ? item.stepId : null;
     const step = questions === null || stepId === null ? undefined : shownSteps(questions).find((candidate) => candidate.id === stepId);
-    const asked = step === undefined ? null : (item ?? items.find((candidate) => candidate.stepId === step.id || candidate.findingId === step.finding?.id) ?? null);
+    const asked = step === undefined ? null : (item ?? items.find((candidate) => (candidate.stepId === step.id && isAskedHere(candidate)) || candidate.findingId === step.finding?.id) ?? null);
 
     let detail: ReactNode = null;
     if (selected?.startsWith('round:')) {
@@ -349,7 +357,7 @@ export function ReviewPanel(props: PanelProps) {
         const [, from, to] = selected.split(':');
         detail = <CompareView view={view} from={from} to={to} findings={findings} onSelect={select} />;
     } else if (questions !== null && step !== undefined) {
-        detail = <ReviewQuestion key={questions.id} threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} stepId={step.id} onSelectStep={(id) => select(items.find((candidate) => candidate.stepId === id && candidate.state === 'decide')?.key ?? stepKey(id))} diff={diff} onOpenFile={onOpenFile} isWaking={thread.sandboxState === 'starting'} isNarrow={isStacked} meta={asked === null ? null : <ItemMeta item={asked} review={view.review} />} />;
+        detail = <ReviewQuestion key={questions.id} threadId={thread.id} questions={{ ...questions, canAnswer: questions.canAnswer && canAct }} stepId={step.id} onSelectStep={(id) => select(items.find((candidate) => candidate.stepId === id && candidate.state === 'decide' && isAskedHere(candidate))?.key ?? stepKey(id))} diff={diff} onOpenFile={onOpenFile} isWaking={thread.sandboxState === 'starting'} isNarrow={isStacked} meta={asked === null ? null : <ItemMeta item={asked} review={view.review} />} />;
     } else if (item !== null) {
         // The item itself comes with the page; only its change, evidence and discussion wait for the tab's own read.
         const loadError = findings === null && findingsError !== null && item.findingId !== null ? (
@@ -374,7 +382,7 @@ export function ReviewPanel(props: PanelProps) {
                                     <h3 className="m-0 mx-2 mt-2.5 mb-1 text-[12.5px] leading-5 font-semibold text-body">
                                         {group.title} <span className="font-medium text-muted tabular-nums">{group.items.length}</span>
                                     </h3>
-                                    {group.items.map((entry) => <ItemRow key={entry.key} item={entry} question={entry.state === 'decide' ? (questions?.steps.find((candidate) => candidate.id === entry.stepId)?.question ?? null) : null} view={view} isSelected={entry.key === selected} onSelect={() => select(entry.key)} />)}
+                                    {group.items.map((entry) => <ItemRow key={entry.key} item={entry} view={view} isSelected={entry.key === selected} onSelect={() => select(entry.key)} />)}
                                 </section>
                             ))}
                         </nav>

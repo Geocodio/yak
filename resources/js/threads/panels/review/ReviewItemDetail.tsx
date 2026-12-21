@@ -8,10 +8,10 @@ import { emptyAnswer } from '@/components/tasks/questions/answers';
 import { QuestionBody } from '@/components/tasks/questions/QuestionBody';
 import { post as postReply, update as updateReply } from '@/routes/threads/review-items/reply';
 import type { PanelProps } from '@/threads/panels';
-import type { PullRequestReview, ReviewFindingDetail, ReviewTabItem } from '@/types/reviews';
+import type { PullRequestReview, ReviewFindingDetail, ReviewTabItem, ReviewTabTry } from '@/types/reviews';
 import { ChangeDiff, DiscussionPanel, ProofPanel } from './FindingParts';
 import { CodeExcerpt, Disclosure, ErrorLine, Sentence, StatusMark } from './ReviewParts';
-import { STATUS_SURFACE, STATUS_TEXT } from './ReviewStatusParts';
+import { STATUS_SURFACE, STATUS_TEXT, visitReviewOf } from './ReviewStatusParts';
 import { isReplyWaiting, itemView, nameOf, type ItemAction, type Mark, type ReviewView } from './reviewTab';
 
 /** A teammate's reply that waits for a person: editable, posted as the Yak app on one click. */
@@ -86,6 +86,7 @@ function footerOf(view: ReviewView, item: ReviewTabItem): { title: ReactNode; as
     }
 
     switch (item.state) {
+        case 'decide': return { ...shown, title: 'Waits for an answer' };
         case 'fixing': return { ...shown, title: item.request?.kind === 'revert' ? 'Yak is reverting this' : 'Yak is fixing this' };
         case 'fixed': return { ...shown, title: sha === null ? 'Fixed' : <>Fixed in {sha}</>, aside: replied ?? 'Not checked yet' };
         case 'confirmed': return { ...shown, title: sha === null ? 'Fixed and checked' : <>Fixed and checked {sha}</>, aside: replied };
@@ -94,6 +95,29 @@ function footerOf(view: ReviewView, item: ReviewTabItem): { title: ReactNode; as
         case 'decided': return { ...shown, title: 'Decided', aside: replied };
         default: return { ...shown, title: shown.word };
     }
+}
+
+const OUTCOMES: Record<ReviewTabTry['outcome'], string> = { fixed: 'Fixed', failed: 'The fix failed', not_pushed: 'The fix is not on GitHub', left: 'Left as is' };
+
+/** Each time Yak worked on the item, and what the review said about it. */
+function Tries({ tries }: { tries: ReviewTabTry[] }) {
+    return (
+        <section className="mt-4" aria-label="What Yak tried" data-testid="review-tries">
+            <h4 className="m-0 mb-1 text-[12.5px] leading-5 font-semibold text-body">What Yak tried</h4>
+            <ol className="m-0 list-none p-0">
+                {tries.map((entry, index) => (
+                    <li key={index} className="grid grid-cols-[64px_minmax(0,1fr)] gap-x-2 border-t border-hair py-2 text-[13px] leading-5 text-body">
+                        <span className="text-muted">Round {entry.round}</span>
+                        <div className="min-w-0 [overflow-wrap:anywhere]">
+                            <Sentence text={entry.what ?? OUTCOMES[entry.outcome]} />
+                            {entry.sha !== null && entry.commitUrl !== null && <>{' '}<a href={entry.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-[11.5px] text-muted hover:underline">{entry.sha}</a></>}
+                            {entry.review !== null && <p className="m-0 text-muted">Review: <Sentence text={entry.review} /></p>}
+                        </div>
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
 }
 
 /**
@@ -111,9 +135,15 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, vi
     const picked = canSwitch ? switchTo : (item.request?.option ?? null);
     const threads = finding?.discussion.threads ?? [];
     const comments = threads.reduce((sum, entry) => sum + entry.comments.length, 0);
+    const isUnsettled = ['open', 'queued', 'held', 'decide', 'fixing'].includes(item.state);
+    const showsTries = item.tries.length > (isUnsettled ? 0 : 1);
+    const isReasonInTries = showsTries && item.tries.some((entry) => entry.what === item.reason);
+    const answerIn = item.question?.threadId ?? null;
     const button = (label: string, action: ItemAction, testId: string, variant: 'primary' | 'secondary' | 'tertiary') => <Button variant={variant} onClick={() => onPress(action)} className="max-sm:h-11" data-testid={testId}>{label}</Button>;
     const buttons = item.request !== null && item.state !== 'fixing' ? (
         item.request.canUndo && button('Undo', 'undo', 'review-undo', 'tertiary')
+    ) : item.state === 'decide' ? (
+        answerIn !== null && <Button variant="primary" onClick={() => visitReviewOf(answerIn)} className="max-sm:h-11" data-testid="review-answer">Answer</Button>
     ) : item.state === 'held' ? (
         <>
             {button('Try again', 'retry', 'review-try-again', 'primary')}
@@ -139,13 +169,14 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, vi
                 </h3>
                 {finding !== null && finding.restHtml !== '' && <div className="mt-2" data-testid="review-detail-body"><Prose html={finding.restHtml} className="text-[13px]" /></div>}
                 {loadError}
+                {item.question !== null && <p className="m-0 mt-3 text-[13.5px] leading-5 font-medium text-body" data-testid="review-detail-question"><Sentence text={item.question.text} /></p>}
                 {item.answer !== null && (
                     <p className="m-0 mt-2 text-[13px] leading-5 text-body" data-testid="review-detail-answer">
                         {item.answer.byName} {item.answer.choices.length > 0 ? `chose “${item.answer.choices.join(', ')}”` : 'answered'}
                         {item.answer.note !== null && item.answer.note !== '' && <span className="block whitespace-pre-line text-muted">{item.answer.note}</span>}
                     </p>
                 )}
-                {item.reason !== null && item.reason !== '' && !hasReplyWaiting && <p className="m-0 mt-2 text-[13px] leading-5 text-body" data-testid="review-detail-reason">{item.reason}</p>}
+                {item.reason !== null && item.reason !== '' && !hasReplyWaiting && !isReasonInTries && <p className="m-0 mt-2 text-[13px] leading-5 text-body" data-testid="review-detail-reason">{item.reason}</p>}
                 {item.reply !== null && item.reply.status === 'posted' && <blockquote className="m-0 mt-3 rounded-control bg-panel-2 px-3 py-2 text-[13px] leading-5 text-body" data-testid="review-detail-reply">{item.reply.body}</blockquote>}
                 {hasReplyWaiting && item.reply !== null && <ReplyReady key={item.reply.id} reply={item.reply} name={teammate} canPost={canDrive} isDecline={item.state === 'wont_fix'} onChangeInstead={() => onPress('fix')} />}
                 {choice !== null && (
@@ -160,6 +191,7 @@ export function ReviewItemDetail({ thread, canDrive, diff = null, onOpenFile, vi
                         />
                     </div>
                 )}
+                {showsTries && <Tries tries={item.tries} />}
                 {finding?.change != null ? (
                     <div className="mt-4"><ChangeDiff change={finding.change} /></div>
                 ) : (

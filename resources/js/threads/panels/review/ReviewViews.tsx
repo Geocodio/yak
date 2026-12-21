@@ -6,7 +6,7 @@ import { SEVERITY_DOT, clockTime } from '@/components/threads/reviews/reviewWord
 import type { ReviewFindingDetail, ReviewTabItem, ReviewTabRound } from '@/types/reviews';
 import { ChangeDiff } from './FindingParts';
 import { Sentence } from './ReviewParts';
-import { commitsBetween, itemView, roundSentence, type ReviewView } from './reviewTab';
+import { commitsBetween, itemOf, itemView, roundSentence, type ReviewView } from './reviewTab';
 
 function dotOf(item: ReviewTabItem): string {
     return item.source === 'teammate' ? 'bg-info' : item.isQuestion ? 'border-[1.5px] border-info' : item.severity === null ? 'bg-faint' : SEVERITY_DOT[item.severity];
@@ -109,8 +109,8 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
     }
 
     const commits = commitsBetween(view.tab.commits, fromRound, toRound);
-    const itemOf = (key: string) => view.tab.items.find((item) => item.key === key);
-    const resolved = commits.flatMap((commit) => commit.itemKeys).map(itemOf).filter((item): item is ReviewTabItem => item !== undefined);
+    const itemsOf = (keys: string[]) => [...new Set(keys.map((key) => itemOf(view.tab.items, key)))].filter((item): item is ReviewTabItem => item !== undefined);
+    const resolved = itemsOf(commits.flatMap((commit) => commit.itemKeys));
     const fresh = view.tab.items.filter((item) => item.foundIn.kind === 'round' && item.foundIn.round === toRound.number && toRound.number > 1);
     const stillOpen = resolved.filter((item) => item.state !== 'confirmed').length;
     const settledWithoutCode = view.tab.items.filter((item) => ['left', 'already_fine', 'withdrawn', 'decided', 'wont_fix'].includes(item.state));
@@ -147,7 +147,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
             </p>
             <div className="mt-4 flex flex-col gap-2">
                 {commits.map((commit) => {
-                    const items = commit.itemKeys.map(itemOf).filter((item): item is ReviewTabItem => item !== undefined);
+                    const items = itemsOf(commit.itemKeys);
                     const isOpen = shown === commit.sha;
 
                     return (

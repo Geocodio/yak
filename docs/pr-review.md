@@ -32,14 +32,14 @@ A message you send goes first: Yak finishes the fix it is on, does what you aske
 | Status | Why | What you do |
 |---|---|---|
 | **N questions for you** | The answer changes what users see, data, security, cost or the scope of the pull request. The other fixes go on | Answer |
-| **N fixes did not work**, **N not fixed** | The same finding came back, the fix did not work, or 3 rounds did not settle it. Next to a question, this is the second line of the status | **Try again** or **Keep fixing**, or **Don't fix** on an item |
+| **N fixes did not work**, **N not fixed** | The same finding came back, the fix did not work, or 3 rounds did not settle it. The bar names each open finding and why it is not fixed; the Review tab shows every try. A finding that waits for an answer is not counted | **Try again** or **Keep fixing**, or **Don't fix** on an item |
 | **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
 | **N to fix** | Yak cannot start. The status says why, such as *Waits for a Claude account* | Remove the cause; Yak then goes on |
 | **Review failed** | The review stopped before it finished | **Retry** |
 | A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
 | **Ready to merge** | Reviewed, checks passed, approvals are in | **Merge**. Yak merges only when a person asks |
 
-The 3 rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a review found nothing. A message in the thread does not restart them. A review after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
+The 3 rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a review found nothing. A message in the thread does not restart them. A review after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. A question closes when Yak fixes its finding. When a sub-thread asks, **Answer** on the main thread opens the sub-thread. Without a thread, Yak reviews the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
 
 ## Enabling It
 

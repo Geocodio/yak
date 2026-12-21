@@ -118,14 +118,26 @@ final class ReviewStatusData
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
         $reason = $next['reason'];
-        $make = fn (string $key, ?string $at = null, ?string $why = null) => self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
+        $make = function (string $key, ?string $at = null, ?string $why = null) use (&$counts, $hasOpenQuestion): array {
+            return self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
+        };
 
         if ($next['step'] === 'stop') {
+            $stopped = $loop->stoppedItems($row, $items);
+
+            // The turn that runs has taken up everything the stop was about.
+            if ($stopped === [] && $items !== [] && ! in_array($reason, ['usage_limit', 'person'], true) && $review['state'] !== 'failed') {
+                return $make('fixing');
+            }
+
+            $returned = $reason === 'returned' ? count($loop->returnedItems($stopped)) : 0;
+            $counts = in_array($reason, ['usage_limit', 'person'], true) ? $counts : self::counts($row, $review, $stopped);
+
             return match (true) {
                 $reason === 'usage_limit' => $make('paused', $resetsAt),
                 $reason === 'person' => $make('blocked', why: self::BLOCKED_REASONS['person']),
                 $review['state'] === 'failed' => $make('failed'),
-                default => [...$make('needs_you'), 'stop' => ['reason' => (string) $reason, 'count' => ($reason === 'returned' ? count($loop->returnedItems($items)) : 0) ?: count($items), 'rounds' => (int) $row->review_rounds]],
+                default => [...$make('needs_you'), 'stop' => ['reason' => (string) $reason, 'count' => $returned ?: count($stopped), 'rounds' => (int) $row->review_rounds]],
             };
         }
 

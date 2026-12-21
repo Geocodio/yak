@@ -709,7 +709,7 @@
                             "replies": 0,
                             "toFix": 5,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 1
                         },
                         "at": null,
                         "reason": null,
@@ -888,7 +888,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:2",
@@ -922,7 +925,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:3",
@@ -956,7 +962,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:4",
@@ -990,7 +999,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         },
                         {
                             "key": "finding:5",
@@ -1024,7 +1036,10 @@
                                 "postsToGitHub": false
                             },
                             "request": null,
-                            "choice": null
+                            "choice": null,
+                            "question": null,
+                            "tries": [],
+                            "earlierKeys": []
                         }
                     ],
                     "rounds": [
@@ -1068,7 +1083,7 @@
                             "replies": 0,
                             "toFix": 5,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 1
                         },
                         "at": null,
                         "reason": null,
@@ -1098,7 +1113,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "f5280eb752be18e3ee3b48a70b1d37de",
     "sharedProps": [
         "errors",
         "userActionRuns",
