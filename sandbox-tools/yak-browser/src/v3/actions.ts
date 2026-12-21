@@ -50,7 +50,7 @@ function resolveUrl(target: string, base: string): string {
   return /^https?:\/\//i.test(target) ? target : new URL(target, base).toString();
 }
 
-async function requireVisible(page: Page, selector: string): Promise<void> {
+export async function requireVisible(page: Page, selector: string): Promise<void> {
   try {
     await page.locator(selector).first().waitFor({ state: 'visible', timeout: SELECTOR_TIMEOUT_MS });
   } catch {

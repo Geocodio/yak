@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Focus fixture</title>
+    <style>
+      body { margin: 0; }
+      #scroller { height: 100vh; overflow: auto; }
+      #open { display: block; width: 100%; height: 60px; }
+      .space { height: 1200px; }
+      .red { margin: 0 40px; height: 100px; background: rgb(255, 0, 0); }
+      #faded { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="scroller">
+      <button id="open">Open</button>
+      <div id="late"></div>
+      <div id="slot"></div>
+      <div id="faded"><p id="faded-text">Faded out</p></div>
+      <svg width="200" height="60"><g id="drawn"><rect x="20" y="10" width="80" height="40" /></g></svg>
+      <div class="space"></div>
+      <div id="far" class="red"></div>
+      <div class="space"></div>
+    </div>
+    <script>
+      const query = new URLSearchParams(location.search);
+      const at = (name, change) => query.has(name) && setTimeout(change, Number(query.get(name)));
+      document.getElementById('open').addEventListener('click', () => {
+        document.getElementById('slot').innerHTML = '<div id="detail" class="red"></div>';
+        at('push', () => { document.getElementById('late').style.height = '150px'; });
+        at('close', () => { document.getElementById('slot').innerHTML = ''; });
+      });
+    </script>
+  </body>
+</html>

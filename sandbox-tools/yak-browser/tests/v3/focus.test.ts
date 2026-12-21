@@ -1,0 +1,103 @@
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { startStaticServer } from '../support/server.ts';
+import { skipWithoutChromium } from '../support/browser.ts';
+import { bringOnScreen, holdFocus } from '../../src/v3/focus.ts';
+import { launchChromium } from '../../src/v3/playwright.ts';
+import { shoot } from '../../src/v3/shoot.ts';
+import type { Action, ManifestShot } from '../../src/v3/types.ts';
+
+const siteRoot = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixtures', 'site');
+const WIDTH = 900;
+const HEIGHT = 700;
+
+async function film(path: string, actions: Action[], focus: string): Promise<{ shot: ManifestShot; heldColor: number[] }> {
+  const server = await startStaticServer(siteRoot);
+  const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-focus-'));
+  try {
+    const manifest = await shoot({
+      script: {
+        version: 3, title: 'Focus', summary: ['Focus'], screenshots: [],
+        shots: [{ id: 'shot', chapter: 'Focus', say: 'The detail is open.', do: [{ navigate: path }, ...actions], focus }],
+      },
+      base: server.url, artifactsDir, width: WIDTH, height: HEIGHT, skipPreflight: true,
+    });
+    const shot = manifest.shots[0];
+    const rect = shot.rect!;
+    // The right end of the focus, clear of the cursor, in the frame the cut holds. Footage is 2x.
+    const crop = `crop=2:2:${Math.round((rect.x + rect.w - 20) * 2)}:${Math.round((rect.y + rect.h / 2) * 2)}`;
+    const pixel = execFileSync('ffmpeg', ['-v', 'error', '-ss', String(shot.end), '-i', join(artifactsDir, shot.clip), '-frames:v', '1', '-vf', crop, '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    return { shot, heldColor: [...pixel.subarray(0, 3)] };
+  } finally {
+    await server.close();
+  }
+}
+
+function assertRed(color: number[]): void {
+  assert.ok(color[0] > 200 && color[1] < 60 && color[2] < 60, `the held frame shows ${color} inside the highlight, not the red focus`);
+}
+
+test('a focus below the fold of an inner scroll area is scrolled into the footage', { skip: skipWithoutChromium }, async () => {
+  const { shot, heldColor } = await film('/focus.html', [{ hover: '#open' }], '#far');
+  assert.ok(shot.rect!.y >= 0 && shot.rect!.y + shot.rect!.h <= HEIGHT, `rect ${JSON.stringify(shot.rect)} is inside the frame`);
+  assertRed(heldColor);
+});
+
+test('a focus that the page pushes down late is highlighted where it ends up', { skip: skipWithoutChromium }, async () => {
+  const { shot, heldColor } = await film('/focus.html?push=1700', [{ click: '#open' }], '#detail');
+  assert.strictEqual(shot.rect!.y, 210);
+  assertRed(heldColor);
+});
+
+test('a focus that closes before the shot ends fails the shot', { skip: skipWithoutChromium }, async () => {
+  await assert.rejects(() => film('/focus.html?close=1700', [{ click: '#open' }], '#detail'), /focus is not on screen when the shot ends: #detail/);
+});
+
+test('a click never changes the footage before the moment it is logged', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(siteRoot);
+  const artifactsDir = mkdtempSync(join(tmpdir(), 'yak-focus-'));
+  try {
+    const manifest = await shoot({
+      script: {
+        version: 3, title: 'Clock', summary: ['Clock'], screenshots: [],
+        shots: [{ id: 'shot', chapter: 'Clock', say: 'The detail is open.', do: [{ navigate: '/focus.html' }, { click: '#open' }] }],
+      },
+      base: server.url, artifactsDir, width: WIDTH, height: HEIGHT, skipPreflight: true,
+    });
+    const click = manifest.shots[0].events.find((event) => event.kind === 'click')!;
+    const footage = execFileSync('ffmpeg', ['-v', 'error', '-i', join(artifactsDir, manifest.shots[0].clip), '-vf', 'fps=50,crop=2:2:1600:200', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+    let opened = 0;
+    while (opened * 12 < footage.length && !(footage[opened * 12] > 200 && footage[opened * 12 + 1] < 60)) opened += 1;
+    const late = opened / 50 - click.at;
+    // The footage has 25 frames a second, so allow it to round down by one.
+    assert.ok(late >= -0.04 && late < 0.4, `the panel opens ${late.toFixed(2)}s after its click in the footage`);
+  } finally {
+    await server.close();
+  }
+});
+
+test('a hidden focus is refused, and one larger than the screen is cut to what shows', { skip: skipWithoutChromium }, async () => {
+  const server = await startStaticServer(siteRoot);
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT } });
+    await page.goto(`${server.url}/focus.html`);
+    const focusOn = async (selector: string) => {
+      await bringOnScreen(page, selector);
+      return holdFocus(page, selector);
+    };
+    await assert.rejects(() => focusOn('#faded-text'), /focus is not on screen/);
+    const drawn = await focusOn('#drawn');
+    assert.deepStrictEqual([drawn.rect.w, drawn.rect.h], [80, 40]);
+    const tall = await focusOn('#scroller .space');
+    assert.ok(tall.rect.y >= 0 && tall.rect.y + tall.rect.h <= HEIGHT, `rect ${JSON.stringify(tall.rect)} is inside the frame`);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
