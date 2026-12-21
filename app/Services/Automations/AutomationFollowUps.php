@@ -66,7 +66,7 @@ class AutomationFollowUps
                 continue;
             }
 
-            $runs = $this->runner->startFor($followUp->automation, AutomationRunReason::Time, "A follow-up that an earlier run asked for. Why: {$followUp->why}", $repository);
+            $runs = $this->runner->startFor($followUp->automation, AutomationRunReason::Time, "A follow-up that an earlier run asked for. Why: {$followUp->why}", $repository, stepsInBackground: true);
 
             // A run the code steps skipped is done, since the steps decided; only a run that could not start waits for a later minute.
             if (collect($runs)->every(fn (AutomationRun $run): bool => $run->state === AutomationRunState::Skipped) && $this->runner->skipReason($followUp->automation->refresh(), AutomationRunReason::Time, $repository) !== null) {
