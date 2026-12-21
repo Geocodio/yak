@@ -29,7 +29,7 @@ export function Templates({ onPick }: { onPick: (template: Template) => void }) 
     };
 
     return (
-        <section id={libraryId} aria-labelledby={headingId} className="@container mt-6 scroll-my-4 max-lg:scroll-mb-28 overflow-hidden rounded-[20px] border border-hair bg-panel shadow-card" data-testid="automation-library">
+        <section id={libraryId} aria-labelledby={headingId} className="@container relative mt-6 scroll-my-4 max-lg:scroll-mb-28 overflow-hidden rounded-[20px] border border-hair bg-panel shadow-card" data-testid="automation-library">
             <div className="bg-linear-to-b from-paper to-paper-deep px-3 pt-5 sm:px-5">
                 <div className="relative flex flex-col items-center gap-3 text-center">
                     <div>
