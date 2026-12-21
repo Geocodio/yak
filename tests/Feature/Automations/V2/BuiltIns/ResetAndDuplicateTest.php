@@ -75,3 +75,9 @@ it('copies a custom automation with its own trigger and limits', function () {
     $copy = Automation::query()->where('name', "{$custom->name} (copy)")->sole();
     expect($copy->schedule)->toBe($custom->schedule)->and($copy->daily_limit)->toBe(2)->and($copy->is_active)->toBeFalse();
 });
+
+it('refuses to delete a built-in automation, which is turned off instead', function () {
+    $this->actingAs($this->admin)->delete(route('automations.destroy', $this->builtIn))->assertStatus(422);
+
+    expect($this->builtIn->fresh())->not->toBeNull();
+});

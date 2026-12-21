@@ -69,6 +69,8 @@ class AutomationController extends Controller
     public function destroy(Request $request, Automation $automation): RedirectResponse
     {
         $this->authorizeStop($request, $automation);
+        // A built-in comes back from its own settings when its row is gone, so it is switched off, never deleted.
+        abort_if($automation->built_in !== null, 422, 'A built-in automation cannot be deleted. Turn it off instead.');
         $automation->delete();
 
         return redirect()->route('automations.index');
