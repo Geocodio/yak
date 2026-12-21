@@ -54,6 +54,7 @@ class ReviewLoop
 {
     public const MAX_ROUNDS = 3;
 
+    /** `ReviewWaitTip.tsx` tells people this number, so change both together. */
     public const QUIET_MINUTES = 10;
 
     /** How long the job that ends a round gets to start the review; past it the loop starts the review itself. */
