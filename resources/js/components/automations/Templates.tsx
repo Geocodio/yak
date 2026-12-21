@@ -82,7 +82,7 @@ export function Templates({ onPick }: { onPick: (template: Template) => void }) 
                     })}
                 </div>
             </div>
-            <p className="sr-only" role="status" data-testid="automation-ideas-announcement">
+            <p className="sr-only" role="status">
                 {isSearching || group !== null ? (ideas.length === 0 ? 'No idea matches' : `${ideas.length} ${ideas.length === 1 ? 'idea' : 'ideas'}`) : ''}
             </p>
             <div id={ideasId}>
