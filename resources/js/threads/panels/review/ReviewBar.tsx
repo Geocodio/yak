@@ -5,7 +5,7 @@ import type { ThreadReviews } from '@/types/reviews';
 import type { ReviewPullRequestRef } from './reviewFocus';
 import { AssignReviewer } from './AssignReviewer';
 import { ReviewWaitTip } from './ReviewWaitTip';
-import { STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
+import { KeepFixingButton, STATUS_SURFACE, StatusButton, statusWords } from './ReviewStatusParts';
 import { focusOf, hasBar, viewsOf } from './reviewTab';
 
 /**
@@ -39,6 +39,7 @@ export function ReviewBar({ threadId, reviews, onOpenReview, canDrive = true }: 
                     {refusal !== null ? <p role="alert" className="m-0 text-[12.5px] leading-[18px] text-fail" data-testid="review-bar-refusal">{refusal}</p> : detail !== null && <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid="review-bar-detail">{detail}<ReviewWaitTip status={view.status} /></p>}
                 </div>
                 {canAssign && <AssignReviewer view={view} place="review-bar-assign" label="Assign reviewer" variant={isMergeOnCard ? 'secondary' : 'tertiary'} className="shrink-0 max-sm:h-11" />}
+                {canDrive && <KeepFixingButton threadId={threadId} view={view} variant="tertiary" onRefusal={setRefusal} testId="review-bar-keep-fixing" className="-mr-1.5 shrink-0 max-sm:h-11" />}
                 {canDrive && !isMergeOnCard && <StatusButton threadId={threadId} view={view} isPrimary={false} onSelect={(key) => onOpenReview({ number, repo }, key)} onRefusal={setRefusal} testId="review-bar-action" className="shrink-0 max-sm:h-11" />}
             </section>
         </div>

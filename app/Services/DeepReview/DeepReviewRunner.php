@@ -43,6 +43,9 @@ use Carbon\CarbonImmutable;
  */
 class DeepReviewRunner
 {
+    /** More paths than this do not fit in one shell command. */
+    private const MAX_PATHS = 1000;
+
     /**
      * @param  array<string, mixed>  $metadata
      * @param  array<string, mixed>  $promptContext
@@ -225,13 +228,18 @@ class DeepReviewRunner
                 (array) ($promptContext['pathExcludes'] ?? []),
             )),
         ));
+        // A follow-up reads only its own files: a merge of the base branch also brings in others.
+        $files = array_values((array) ($promptContext['changedFiles'] ?? []));
+        $paths = ($promptContext['reviewScope'] ?? 'full') === 'incremental' && $files !== [] && count($files) <= self::MAX_PATHS
+            ? implode(' ', array_map(fn (mixed $file): string => escapeshellarg(':(literal)' . $file), $files))
+            : "'.' {$excludes}";
         $directory = escapeshellarg(dirname(DeepReviewPrompts::DIFF_PATH));
 
         $reset = $sandbox->run($containerName, "cd {$workspace} && git reset --hard {$head} && git clean -fd", timeout: 60);
         $diff = $sandbox->run(
             $containerName,
             'mkdir -p ' . $directory
-                . " && cd {$workspace} && git diff {$base}...{$head} -- '.' {$excludes} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
+                . " && cd {$workspace} && git diff {$base}...{$head} -- {$paths} > " . escapeshellarg(DeepReviewPrompts::DIFF_PATH),
             timeout: 60,
         );
 

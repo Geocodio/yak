@@ -57,6 +57,12 @@ class ReviewItems extends ReviewTool
             $this->items->rememberAuthors($run, $items);
             $rows = array_values(array_filter($rows, fn (array $row): bool => $planned->contains('pr_url', $row['pullRequest']['url'])));
         } elseif ($run !== null) {
+            // What an earlier turn found to be in the code already is settled, also while no review has confirmed it.
+            foreach ($rows as $row) {
+                $handled = ReviewAddressItem::lastWords($row['pullRequest']['url'])->filter(fn (ReviewAddressItem $item): bool => $item->kind === ReviewAddressItem::KIND_FINDING && $item->status === 'handled');
+                $items = array_values(array_filter($items, fn (array $item): bool => ! $handled->has($item['key'])));
+            }
+
             $this->items->syncPlan($thread, $run, $items, array_map(fn (array $row): string => $row['pullRequest']['url'], $rows));
         }
 

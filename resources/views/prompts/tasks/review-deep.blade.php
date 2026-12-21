@@ -10,7 +10,7 @@ A fast review of this pull request already ran. Its findings are in the brief be
 **Why the deep pass runs:** {!! \App\Support\ReviewWording::joinNames(array_column($plan['reasons'] ?? [], 'text')) !!}
 
 @if ($reviewScope === 'incremental')
-This is an **incremental review**. Only the changes since the previous Yak review are in scope. The diff file below already covers exactly that range.
+This is an **incremental review**. Yak has read the rest of this pull request before. Only the new commits are in scope: what they change, and the code around it that they can break, also when another part of this pull request holds that code. The rest of the pull request is context: use it to understand the change, and do not review it again. The diff file below covers exactly the new commits.
 
 @endif
 **Changed files (already filtered through path excludes):**
@@ -20,6 +20,15 @@ This is an **incremental review**. Only the changes since the previous Yak revie
 @endforeach
 ```
 
+@if (! empty($otherFiles))
+**Other files of this pull request, read in an earlier review (context only):**
+```
+@foreach ($otherFiles as $f)
+- {!! $f !!}
+@endforeach
+```
+
+@endif
 **Diff summary:**
 ```
 {!! $diffSummary !!}
@@ -56,6 +65,13 @@ There are none.
 @endforeach
 @endif
 
+@if (! empty($priorFindings))
+**Findings of earlier reviews (already on the pull request, do not raise them again):**
+@foreach ($priorFindings as $finding)
+- [{{ $finding['severity'] }}] `{{ $finding['file'] }}:{{ $finding['line'] }}` {!! \Illuminate\Support\Str::limit(trim((string) preg_replace('/\s+/u', ' ', $finding['body'])), 300) !!}
+@endforeach
+
+@endif
 ---
 
 Four steps, in order: dispatch, merge, prove, reply. Do not review the code yourself before the specialists report. Their reports are your starting material, and a lead that forms its own opinion first anchors on it.
@@ -73,12 +89,23 @@ Each call uses the Agent tool with `subagent_type` set to the definition name. A
 The definition of each specialist already holds its role and rules, and the whole pull request brief: the title and description, the diff file path, the changed files, the numbered fast review findings, the path excludes and the repository instructions. Do not retype any of it. The prompt of each call is only:
 
 1. The run number, for example "Run 2 of 3."
-2. For a specialist that runs more than once, the instruction to read the changed files in that run's order, with the order written out. The runs read the change in a different sequence so they do not all stop at the same place (for a change of one file the orders are the same). The orders are below.
+2. For a specialist that runs more than once, its files as they are written below, with the sentence above them. On a large change each run reads one part of the files, all of them in full. On a smaller one every run reads the whole change, in another order, so they do not all stop at the same place.
 
 Required calls ({{ array_sum(array_column($plan['specialists'] ?? [], 'runs')) }} in total):
 
 @foreach (($plan['specialists'] ?? []) as $specialist)
-@if ($specialist['runs'] > 1)
+@if ($specialist['is_split'] ?? false)
+@foreach ($specialist['file_orders'] as $index => $part)
+@if ($part === [])
+- `review-{{ $specialist['name'] }}`, run {{ $index + 1 }} of {{ $specialist['runs'] }}. The other runs each read one part of this change. Follow what the parts pass to each other: a value, a column, an event, a job payload, a route or a prop that one file writes and another reads. Start from the diff file, not from one folder.
+@else
+- `review-{{ $specialist['name'] }}`, run {{ $index + 1 }} of {{ $specialist['runs'] }}. Your part of this change is these files. Read the diff of every one of them in full:
+@foreach ($part as $path)
+    - {{ $path }}
+@endforeach
+@endif
+@endforeach
+@elseif ($specialist['runs'] > 1)
 @foreach ($specialist['file_orders'] as $index => $order)
 - `review-{{ $specialist['name'] }}`, run {{ $index + 1 }} of {{ $specialist['runs'] }}. Read the changed files in this order:
 @foreach ($order as $path)
@@ -109,7 +136,11 @@ Agent(subagent_type: "review-tests", prompt: "Run 1 of 1.")
 
 Do not add your own opinions or hunches to a call.
 
-Each specialist replies in plain text with one block per candidate, or `NO CANDIDATES`. A specialist may also add up to two blocks marked `OUT OF LANE`: a serious defect it saw outside its own scope. Treat those as ordinary candidates. A call that fails or returns nothing usable is not a reason to stop: record it in the `note` of that specialist's entry in the result and carry on with the rest.
+Each specialist replies in plain text with one block per candidate, or `NO CANDIDATES`. A specialist may also add up to two blocks marked `OUT OF LANE`: a serious defect it saw outside its own scope. Treat those as ordinary candidates.
+
+**Every file has to be read.** A specialist ends its reply with a `NOT READ:` line that names the files of its call it did not get to. When a reply names files, or a call failed, stopped at its step limit or returned nothing usable, dispatch that specialist once more, all such calls in one message, with the prompt "Your part of this change is these files. Read the diff of every one of them in full:" and the files that are left. Do this once. Name in the summary, by folder, what is still unread after that.
+
+A call that fails again is not a reason to stop: record it in the `note` of that specialist's entry in the result and carry on with the rest.
 
 ## Step 2: Merge
 

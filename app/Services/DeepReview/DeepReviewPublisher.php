@@ -60,6 +60,7 @@ class DeepReviewPublisher
         $prNumber = (int) $metadata['pr_number'];
         $headSha = (string) $metadata['head_sha'];
         $metadata['pr_url'] = $task->pr_url;
+        $metadata['review_id'] = $review->id;
         $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         $deepReview = $review->deep_review ?? [];
         $previousReviewId = $review->github_review_id;

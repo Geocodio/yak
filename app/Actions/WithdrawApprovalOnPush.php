@@ -17,7 +17,7 @@ class WithdrawApprovalOnPush
 
     /**
      * Withdraws Yak's standing approval of a pull request that received a new
-     * commit and starts a full review of the new head when the repository still reviews pull requests.
+     * commit and reviews what is new when the repository still reviews pull requests.
      * Withdrawing is always safe, so it never depends on the repository being active.
      *
      * @param  array<string, mixed>  $pullRequest
@@ -52,7 +52,7 @@ class WithdrawApprovalOnPush
         }
 
         if ($this->enqueuePrReview->skipReason($repository, $pullRequest) === null) {
-            $this->enqueuePrReview->dispatch($repository, $pullRequest, 'full', null);
+            $this->enqueuePrReview->dispatchReReview($repository, $pullRequest);
         }
 
         return true;

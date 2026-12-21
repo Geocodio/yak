@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemView, nextOpenStep, pressed, tabBadgeOf } from './reviewTab.ts';
+import { actionOf, excerptFromPatch, focusOf, groupsOf, hasBar, itemView, keepFixing, nextOpenStep, pressed, tabBadgeOf } from './reviewTab.ts';
 
 const item = (key, state, extra = {}) => ({ key, state, request: null, choice: null, reply: null, sha: null, stepId: null, ...extra });
 const status = (key, tone, extra = {}) => ({ key, tone, at: null, reason: null, blockers: [], hasOpenQuestion: false, stop: null, ...extra, counts: { done: 0, total: 0, questions: 0, stuck: 0, replies: 0, toFix: 0, newCommits: 0, round: 1, ...extra.counts } });
@@ -8,11 +8,12 @@ const view = (shown, items = [], review = {}) => ({ status: shown, tab: { items 
 const choice = { label: 'ISO 8601', reason: 'Sorts as text', options: [{ label: 'Local date', description: '' }] };
 const NOW = Date.parse('2026-03-02T09:30:00Z');
 
-test('the list has what needs the person, the work in its order, the choices and the rest', () => {
+test('the list has the questions, what needs the person, the work in its order, the choices and the rest', () => {
     const items = [item('done', 'confirmed'), item('next', 'queued'), item('fixed', 'fixed'), item('fixing', 'fixing'), item('ask', 'decide'), item('failed', 'held'), item('chosen', 'confirmed', { choice }), item('no', 'wont_fix')];
 
     assert.deepEqual(groupsOf(items, status('fixing', 'work')).map((group) => [group.title, group.items.map((entry) => entry.key)]), [
-        ['Needs you', ['ask', 'failed']],
+        ['Questions', ['ask']],
+        ['Needs you', ['failed']],
         ['In progress', ['fixing', 'next', 'fixed']],
         ["Yak's choices", ['chosen']],
         ['Done', ['done', 'no']],
@@ -66,6 +67,16 @@ test('each status has at most one action', () => {
     assert.equal(label(status('unreviewed_commits', 'idle')), 'Review now');
     assert.equal(label(status('reviewed', 'good')), null);
     assert.equal(actionOf(view(status('ready', 'good')), NOW).kind, 'merge');
+});
+
+test('beside a question, the items Yak stopped at have their own button', () => {
+    const stop = { reason: 'rounds', count: 2, rounds: 3 };
+    const items = [item('failed', 'held'), item('ask', 'decide')];
+
+    assert.deepEqual(keepFixing(view(status('needs_you', 'you', { stop }), items)), { kind: 'loop', label: 'Keep fixing', action: 'fix_all', isDisabled: false });
+    assert.equal(keepFixing(view(status('needs_you', 'you'), items)), null);
+    assert.equal(keepFixing(view(status('needs_you', 'you', { stop }), items, { isPrimary: false })), null);
+    assert.equal(actionOf(view(status('needs_you', 'you', { stop }), items), NOW).label, 'Answer');
 });
 
 test('a finished review offers what clears the first blocker', () => {

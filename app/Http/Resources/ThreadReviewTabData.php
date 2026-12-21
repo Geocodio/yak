@@ -12,6 +12,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Reviews\ReviewAddressItems;
+use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadReviews;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
@@ -96,8 +97,8 @@ final class ThreadReviewTabData
         $findings = $allFindings->groupBy('pr_url');
         $comments = PrReviewComment::query()->whereIn('id', $allFindings->pluck('pr_review_comment_id')->filter()->all())->get(['id', 'resolved_in_review_id'])->keyBy('id');
         $ratings = FindingRatingData::ratingsOf($viewer, $allFindings->modelKeys());
-        $plan = ReviewAddressItem::query()->with('thread:id,public_id')->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
-        $card = ReviewQuestionCard::query()->where('thread_id', $thread->id)->latest('id')->first();
+        $plan = ReviewAddressItem::query()->with('thread:id,public_id')->whereIn('pr_url', $urls)->lastWordLast()->get()->groupBy('pr_url');
+        $steps = self::stepsByItem($thread);
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
@@ -107,7 +108,7 @@ final class ThreadReviewTabData
             $findings->get($row['pullRequest']['url'], new Collection),
             $comments,
             $plan->get($row['pullRequest']['url'], new Collection)->keyBy('item_key'),
-            $card,
+            $steps,
             $openTeammateItems->get($row['pullRequest']['url'], new Collection),
             $repositoryRows->get($row['pullRequest']['url'] . '|' . $row['threadId']),
             $viewer,
@@ -122,18 +123,19 @@ final class ThreadReviewTabData
      * @param  Collection<int, PrReviewFinding>  $findings
      * @param  Collection<int, PrReviewComment>  $comments
      * @param  Collection<string, ReviewAddressItem>  $plan  the latest plan row of each item
+     * @param  array<string, array{step: array<string, mixed>, isOpen: bool}>  $steps  the question about each item
      * @param  Collection<int, ReviewItem>  $openTeammateItems
      * @param  Collection<int, PrReviewRating>  $ratings
      * @return ReviewTab
      */
-    private static function tab(array $row, Collection $reviews, Collection $findings, Collection $comments, Collection $plan, ?ReviewQuestionCard $card, Collection $openTeammateItems, ?ThreadRepository $repositoryRow, ?User $viewer, Collection $ratings, bool $isAddressing): array
+    private static function tab(array $row, Collection $reviews, Collection $findings, Collection $comments, Collection $plan, array $steps, Collection $openTeammateItems, ?ThreadRepository $repositoryRow, ?User $viewer, Collection $ratings, bool $isAddressing): array
     {
         $url = $row['pullRequest']['url'];
         $current = $reviews->whereNull('dismissed_at')->last();
+        // A question stays in the list also when a later review of the whole pull request replaced its finding.
+        $live = ThreadReviews::liveFindings($reviews, $findings)->merge($findings->filter(fn (PrReviewFinding $finding): bool => isset($steps["finding:{$finding->id}"])))->unique('id');
         $reviews = $reviews->where('id', '<=', $current->id ?? 0)->values();
         $roundOf = $reviews->values()->mapWithKeys(fn (PrReview $review, int $index): array => [$review->id => $index + 1]);
-        $live = $current === null ? new Collection : $findings->filter(fn (PrReviewFinding $finding): bool => $finding->pr_review_id === $current->id || ($finding->resolution_status !== null && $roundOf->has($finding->pr_review_id)));
-        $steps = self::stepsByItem($card);
 
         $items = [];
 
@@ -276,23 +278,22 @@ final class ThreadReviewTabData
     }
 
     /**
-     * The step that asks about each item, from the thread's latest card: open steps ask, sent ones carry the answer.
+     * The last question about each item, over every card of the thread: open steps ask, sent ones carry the answer.
      *
      * @return array<string, array{step: array<string, mixed>, isOpen: bool}>
      */
-    private static function stepsByItem(?ReviewQuestionCard $card): array
+    private static function stepsByItem(Thread $thread): array
     {
-        if ($card === null) {
-            return [];
-        }
-
+        $waiting = ReviewQuestionCards::waitingItemKeys($thread->id);
         $byItem = [];
 
-        foreach ($card->currentSteps() as $step) {
-            $key = $step['itemKey'] ?? ($step['findingId'] !== null ? "finding:{$step['findingId']}" : null);
+        foreach (ReviewQuestionCard::query()->where('thread_id', $thread->id)->whereIn('state', ['open', 'sent'])->orderBy('id')->get() as $card) {
+            foreach ($card->currentSteps() as $step) {
+                $key = ReviewQuestionCards::itemKeyOf($step);
 
-            if ($key !== null) {
-                $byItem[$key] = ['step' => $step, 'isOpen' => $card->state === 'open'];
+                if ($key !== null) {
+                    $byItem[$key] = ['step' => $step, 'isOpen' => $card->state === 'open' && ($step['sentAt'] ?? null) === null && in_array($key, $waiting, true)];
+                }
             }
         }
 

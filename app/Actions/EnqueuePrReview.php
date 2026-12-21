@@ -7,11 +7,11 @@ use App\Channels\GitHub\YakPullRequests;
 use App\Enums\ReviewSkipCode;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
-use App\Models\PrReview;
 use App\Models\PrReviewSkip;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeepReview\StaleDeepReviews;
+use App\Services\ReviewCoverage;
 use App\Services\TaskJobResolver;
 
 class EnqueuePrReview
@@ -25,11 +25,6 @@ class EnqueuePrReview
         // Fails closed: a bypassed reason never hides another one.
         if (array_diff(array_map(fn (ReviewSkipCode $code): string => $code->value, $this->originSkipCodes($repository, $prPayload)), [$bypass?->value]) !== []) {
             return null;
-        }
-
-        if ($repository->approvalLevel() >= 2) {
-            $reviewScope = 'full';
-            $incrementalBaseSha = null;
         }
 
         $prUrl = (string) $prPayload['html_url'];
@@ -195,8 +190,8 @@ class EnqueuePrReview
     }
 
     /**
-     * Reviews the commits since Yak's last review, or the whole PR when Yak
-     * has not reviewed it yet. Null when the PR must not be reviewed or a
+     * Reviews the commits Yak has not read yet, or the whole PR when it has
+     * read none. Null when the PR must not be reviewed or a
      * review of this head is already queued.
      *
      * @param  array<string, mixed>  $prPayload
@@ -207,14 +202,25 @@ class EnqueuePrReview
             return null;
         }
 
-        $priorReview = PrReview::where('pr_url', (string) $prPayload['html_url'])
-            ->whereNull('dismissed_at')
-            ->orderByDesc('submitted_at')
-            ->first();
+        [$scope, $incrementalBase] = $this->unreadRange($prPayload);
 
-        return $priorReview === null
-            ? $this->dispatch($repository, $prPayload, 'full', null, $bypass)
-            : $this->dispatch($repository, $prPayload, 'incremental', $priorReview->commit_sha_reviewed, $bypass);
+        return $this->dispatch($repository, $prPayload, $scope, $incrementalBase, $bypass);
+    }
+
+    /**
+     * The range of the next review: from the last commit Yak has fully read. When that is the head itself, a person
+     * asked for the same review again, so it reads the same range.
+     *
+     * @param  array<string, mixed>  $prPayload
+     * @return array{0: 'full'|'incremental', 1: ?string} the scope and the commit an incremental review starts from
+     */
+    public function unreadRange(array $prPayload): array
+    {
+        $latest = app(ReviewCoverage::class)->latest((string) $prPayload['html_url'], (string) ($prPayload['base']['ref'] ?? ''));
+
+        $base = $latest?->commit_sha_reviewed === (string) $prPayload['head']['sha'] ? $latest->incremental_base_sha : $latest?->commit_sha_reviewed;
+
+        return $base === null ? ['full', null] : ['incremental', $base];
     }
 
     /**

@@ -452,7 +452,7 @@ it('holds a review for a PR opened while the repository is being set up, then ru
     Bus::assertDispatched(RunYakReviewJob::class, 1);
 });
 
-it('forces a full review from approval level 2 up', function () {
+it('reviews only the new commits at every approval level', function () {
     Bus::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
     $repo = Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true, 'pr_review_enabled' => true]);
     $repo->setApproval(2, 'shadow', null);
@@ -464,7 +464,7 @@ it('forces a full review from approval level 2 up', function () {
     ], 'incremental', 'old-sha');
 
     $ctx = json_decode($task->context, true);
-    expect($ctx['review_scope'])->toBe('full')->and($ctx['incremental_base_sha'])->toBeNull()
+    expect($ctx['review_scope'])->toBe('incremental')->and($ctx['incremental_base_sha'])->toBe('old-sha')
         ->and($ctx['author'])->toBe('m')->and($ctx['base_ref'])->toBe('main');
 });
 

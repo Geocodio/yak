@@ -75,7 +75,7 @@ it('says fixing while a fix turn is about to start, and keeps an open question b
     $status = ($this->status)();
 
     expect($status)->toMatchArray(['key' => 'fixing', 'tone' => 'work', 'hasOpenQuestion' => true])
-        ->and($status['counts'])->toMatchArray(['questions' => 1, 'toFix' => 1, 'total' => 0]);
+        ->and($status['counts'])->toMatchArray(['questions' => 1, 'toFix' => 1, 'total' => 1]);
 });
 
 it('shows one status in every thread that holds the pull request, that of the thread that fixes it', function (): void {
@@ -151,11 +151,22 @@ it('says needs_you with both counts for a question and a stuck item', function (
         ->and(($this->status)()['counts'])->toMatchArray(['questions' => 1, 'stuck' => 1]);
 });
 
+it('counts a question only while its finding is open, and gives the real number of the review', function (): void {
+    $fixed = addressFinding($this->review, 'must_fix', ['resolution_status' => 'fixed']);
+    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => TurnState::Completed]);
+    ReviewQuestionCard::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $run->id, 'state' => 'open', 'steps' => [reviewStep("finding:{$fixed->id}")]]);
+    $this->review->update(['dismissed_at' => now()]);
+    addressReview(214, ['verdict' => 'Approve']);
+    ($this->row)()->update(['review_rounds' => 0]);
+
+    expect(($this->status)()['counts'])->toMatchArray(['questions' => 0, 'round' => 2]);
+});
+
 it('says needs_you after three rounds, with the open items as stuck', function (): void {
     addressFinding($this->review, 'must_fix');
     ($this->row)()->update(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
 
-    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1]])
+    expect(($this->status)())->toMatchArray(['key' => 'needs_you', 'stop' => ['reason' => 'rounds', 'count' => 1, 'rounds' => 3]])
         ->and(($this->status)()['counts']['stuck'])->toBe(1);
 });
 

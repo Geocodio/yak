@@ -35,7 +35,9 @@ class ReviewAddressRounds
         $items = $run === null ? collect() : ReviewAddressItem::query()->where('task_run_id', $run->id)->where('pr_url', $url)->get();
         $fixed = $items->where('status', 'fixed');
 
-        $round = ReviewAddressRound::query()->create([
+        // Yak can ask for the follow-up twice in one turn: that is one round, of the commit it named last.
+        $round = ($run === null ? null : ReviewAddressRound::query()->where('task_run_id', $run->id)->where('pr_url', $url)->where('state', 'requested')->latest('id')->first()) ?? new ReviewAddressRound;
+        $round->fill([
             'thread_id' => $thread->id,
             'task_run_id' => $run?->id,
             'repo' => $row['pullRequest']['repo'],
@@ -43,13 +45,13 @@ class ReviewAddressRounds
             'pr_url' => $url,
             'tier' => $row['tier']['level'] ?? null,
             'state' => $startsReview ? 'requested' : 'done',
-            'sha' => $sha,
+            'sha' => $sha ?? $round->sha,
             'tests_passed' => $testsPassed,
             'fixed_count' => $fixed->count(),
             'skipped_count' => $items->whereIn('status', ['skipped', 'wont_fix', 'handled', 'withdrawn'])->count(),
             'open_count' => $items->whereIn('status', [...ReviewAddressItem::OPEN_STATUSES, 'held'])->count(),
             'teammates' => array_values(array_map(fn (array $teammate): string => $teammate['login'], array_filter($row['teammates'], fn (array $teammate): bool => $teammate['state'] === 'changes_requested'))),
-        ]);
+        ])->save();
 
         ActionRuns::startAndDispatch($thread, "address-round:{$round->id}", $by, fn (ActionRun $actionRun) => FinishAddressRoundJob::dispatch($actionRun->id, $round->id));
         ThreadPageRevision::bump($thread->id);
