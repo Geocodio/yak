@@ -42,6 +42,12 @@ test('rows that need a look come first, then by name, and a built-in job without
     assert.equal(rows[1].next, 'Tomorrow 6:00 AM');
 });
 
+test('a yak does the work, and sleeps while the automation is paused or off', () => {
+    const rows = listRows({ automations: [row({ id: 'a', name: 'A CI job' }), row({ id: 'b', name: 'B CI job', isActive: false, pausedReason: 'Nobody looked.' }), row({ id: 'c', name: 'C CI job', isActive: false }), row({ id: 'd', name: 'D CI job', isActive: false, isDraft: true })], builtIns: [] }, VIEWER, NOW);
+
+    assert.deepEqual(rows.map((one) => [one.status, one.yak]), [['on', 'health'], ['paused', 'sleep'], ['off', 'sleep'], ['draft', 'health']]);
+});
+
 test('what starts a row shows in place of a time when it has none', () => {
     const rows = listRows({ automations: [row({ id: 'x', name: 'A', trigger: 'call', nextRunAt: null }), row({ id: 'y', name: 'B', trigger: 'event', nextRunAt: null, triggerText: 'When a release was published' }), row({ id: 'z', name: 'C', isActive: false })], builtIns: [] }, VIEWER, NOW);
 
