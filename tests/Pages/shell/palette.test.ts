@@ -12,7 +12,7 @@ test.describe('the palette on any page', () => {
 
         await expect(dialog).toContainText('Create');
         await expect(action(page, 'new-thread')).toContainText('New thread');
-        await expect(action(page, 'new-thread')).toContainText('C');
+        await expect(action(page, 'new-thread')).toContainText('O');
         await expect(dialog).toContainText('Go to');
         await expect(action(page, 'go-repositories')).toContainText('Repositories');
         // The palette lists every destination, so Channels is reachable from any page.
