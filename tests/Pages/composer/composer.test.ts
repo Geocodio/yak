@@ -88,6 +88,37 @@ test.describe('sending', () => {
         await expect(page.getByTestId('thread-composer-input')).toHaveValue('Hello');
     });
 
+    test('sends a message again, once and with the same key, when the page closed before the server had it', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, () => new Promise(() => {}));
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        const first = await yak.waitForSent('POST', messages);
+
+        yak.answer('POST', messages, { json: { status: 'sent' } });
+        await yak.open('home/start');
+        const second = await yak.waitForSent('POST', messages, 2);
+        expect(second.body).toEqual(first.body);
+        expect(second.body.message).toBe('Hello');
+
+        await yak.open('thread/composer/waiting');
+        await expect(page.getByTestId('thread-composer-input')).toBeVisible();
+        await expect(page.getByTestId('thread-message-unsent')).toBeHidden();
+        expect(yak.sentTo('POST', messages)).toHaveLength(2);
+    });
+
+    test('shows a refused message again after a reload, and does not send it by itself', async ({ yak, page }) => {
+        await yak.open('thread/composer/waiting');
+        yak.answer('POST', messages, { status: 403, json: { message: 'This thread is closed.' } });
+        await page.getByTestId('thread-composer-input').fill('Hello');
+        await page.getByTestId('thread-send').click();
+        await expect(page.getByTestId('thread-message-unsent-status')).toContainText('This thread is closed.');
+
+        await yak.open('thread/composer/waiting');
+        await expect(page.getByTestId('thread-message-unsent')).toContainText('Hello');
+        expect(yak.sentTo('POST', messages)).toHaveLength(1);
+    });
+
     test('keeps the composer open on a thread that waits, and a sent message waits in the queued list', async ({ yak, page }) => {
         await yak.open('thread/composer/waiting');
         const input = page.getByTestId('thread-composer-input');

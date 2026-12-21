@@ -235,8 +235,8 @@ function bodyOf(data: string | null, contentType: string | undefined): Json {
 /** The fake address is plain http, where the browser has no `randomUUID`. People open Yak over https. */
 async function provideRandomUuid(page: Page): Promise<void> {
     await page.addInitScript(() => {
-        let count = 0;
-        crypto.randomUUID ??= () => `00000000-0000-4000-8000-${String(++count).padStart(12, '0')}`;
+        const hex = (digits: number) => Array.from(crypto.getRandomValues(new Uint8Array(digits)), (byte) => (byte % 16).toString(16)).join('');
+        crypto.randomUUID ??= () => `${hex(8)}-${hex(4)}-4${hex(3)}-8${hex(3)}-${hex(12)}`;
     });
 }
 
