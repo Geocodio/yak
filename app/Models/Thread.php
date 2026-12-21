@@ -64,7 +64,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $settings_changed_at
  * @property string|null $settings_baseline_content
  * @property array{project: string, content: string|null}|null $settings_accepted
- * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
+ * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, isRedacted?: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
  * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
