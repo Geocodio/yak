@@ -16,6 +16,7 @@ use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Automations\AutomationCost;
 use App\Services\Automations\AutomationRunner;
@@ -77,6 +78,16 @@ describe('account turns', function () {
             ->and($queue->acquire($account, $secondAutomation))->toBeFalse()
             ->and($queue->acquire($account, $secondPerson))->toBeFalse()
             ->and($queue->acquire($account, $firstPerson))->toBeTrue();
+    });
+
+    it('treats a person\'s reply in a thread an automation started as a person\'s turn', function () {
+        $account = ClaudeAccount::factory()->create(['max_concurrent_turns' => 1]);
+        $automationTurn = capacityWaitingTurn($account, 'automation');
+        $reply = capacityWaitingTurn($account, 'automation');
+        ThreadTurnMessage::query()->create(['task_run_id' => $reply->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'source' => 'thread', 'text' => 'What did you find?']);
+
+        expect(app(AccountConcurrency::class)->position($reply->fresh()))->toBe(1)
+            ->and(app(AccountConcurrency::class)->position($automationTurn->fresh()))->toBe(2);
     });
 
     it('gives an automation turn the slot when no person waits', function () {

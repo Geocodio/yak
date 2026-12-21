@@ -5,13 +5,16 @@ namespace App\Services\ClaudeAccounts;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Events\AccountSlotFreed;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Services\Threads\TurnRequester;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -103,16 +106,22 @@ class AccountConcurrency
 
     /**
      * The waiting runs that go before this one: older ones of its own kind, and for an automation turn every person's
-     * turn, so a person is never held up by automation work. Person turns ignore waiting automation turns.
+     * turn, so a person is never held up by automation work. Person turns ignore waiting automation turns. A turn a
+     * person asked for in a thread an automation started is a person's turn, as {@see TurnRequester::isAutomationTurn()} says.
      *
      * @return Builder<TaskRun>
      */
     private function waitersAhead(int $claudeAccountId, TaskRun $run): Builder
     {
-        $isPerson = fn (Builder $query): Builder => $query->whereNull('source')->orWhere('source', '!=', PendingSteeringMessage::AUTOMATION_SOURCE);
+        $messages = fn (QueryBuilder $query): QueryBuilder => $query->select(DB::raw(1))->from('thread_turn_messages')->whereColumn('thread_turn_messages.task_run_id', 'task_runs.id');
+        $isAutomation = fn (Builder $query): Builder => $query->where('source', PendingSteeringMessage::AUTOMATION_SOURCE)->where(
+            fn (Builder $inner) => $inner->whereExists(fn (QueryBuilder $sub) => $messages($sub)->where('thread_turn_messages.source', PendingSteeringMessage::AUTOMATION_SOURCE))
+                ->orWhereNotExists(fn (QueryBuilder $sub) => $messages($sub)->where('thread_turn_messages.kind', TurnMessageKind::Prompt->value)),
+        );
+        $isPerson = fn (Builder $query): Builder => $query->whereNot($isAutomation);
 
         return $this->healthyWaiters($claudeAccountId)->whereKeyNot($run->id)->where(
-            $run->source === PendingSteeringMessage::AUTOMATION_SOURCE
+            TurnRequester::isAutomationTurn($run)
                 ? fn (Builder $query) => $query->where('id', '<', $run->id)->orWhere($isPerson)
                 : fn (Builder $query) => $query->where('id', '<', $run->id)->where($isPerson),
         );
