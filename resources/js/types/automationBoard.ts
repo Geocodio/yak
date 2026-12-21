@@ -100,6 +100,8 @@ export type BoardRun = {
     threads: StartedThread[];
     drafts: RunDraft[];
     memory: RunMemory | null;
+    /** How the script step ended. `output` is null on older runs and for a viewer who may not read the run. */
+    script: { exitCode: number; output: string | null } | null;
 };
 
 export type BoardDraft = { id: string; kind: string; title: string; why: string | null; key: string | null; expiresAt: string; runId: number | null };

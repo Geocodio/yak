@@ -137,6 +137,19 @@ trait ValidatesAutomationCard
             $unknownNotes = array_diff(array_keys((array) $this->input('repository_notes')), Repository::query()->where('is_active', true)->pluck('slug')->all());
             $unknownNotes === [] || $validator->errors()->add('repository_notes', 'A note belongs to a repository that exists.');
 
+            // A built-in job starts its work from its own engine, which never runs the steps of the card.
+            $scripts = array_column(array_filter((array) $this->input('steps', []), fn (mixed $step): bool => is_array($step) && ($step['step'] ?? null) === 'script'), 'settings');
+
+            if ($scripts !== [] && $stored?->built_in !== null) {
+                $validator->errors()->add('steps', 'A built-in automation cannot run a script.');
+            }
+
+            // A rule on one key of the settings would make the validated settings keep that key alone, so the script is checked here.
+            foreach ($scripts as $settings) {
+                $script = is_array($settings) ? ($settings['script'] ?? '') : '';
+                is_string($script) && mb_strlen($script) <= 20000 || $validator->errors()->add('steps', 'A script is text of up to 20,000 characters.');
+            }
+
             $unknownKinds = array_diff(array_keys((array) $this->input('outcomes')), config('automations.outcome_kinds'));
             $unknownKinds === [] || $validator->errors()->add('outcomes', 'Unknown kind of work: ' . implode(', ', $unknownKinds) . '.');
         };

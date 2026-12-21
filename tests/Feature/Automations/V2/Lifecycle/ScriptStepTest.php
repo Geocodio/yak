@@ -1,0 +1,177 @@
+<?php
+
+use App\Enums\AutomationRunState;
+use App\Enums\BuiltInAutomation;
+use App\Enums\GitHubVisibility;
+use App\Http\Resources\AutomationBoard\BoardRunsData;
+use App\Jobs\Automations\ProceedAutomationRunJob;
+use App\Models\Automation;
+use App\Models\AutomationRun;
+use App\Models\ClaudeAccount;
+use App\Models\Repository;
+use App\Models\User;
+use App\Services\Automations\AutomationProposal;
+use App\Services\Automations\AutomationStepGate;
+use App\Services\Automations\AutomationVersions;
+use App\Services\Automations\BuiltInAutomations;
+use App\Services\Automations\Steps\ScriptStep;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+
+/**
+ * Fakes the sandbox: the copy of the template starts, and the script ends with the given exit code and output.
+ */
+function fakeScriptSandbox(int $exitCode, string $output = ''): void
+{
+    Process::fake(function (PendingProcess $process) use ($exitCode, $output) {
+        $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
+
+        return match (true) {
+            str_contains($command, 'yak-step.out') => Process::result($output, '', $exitCode),
+            str_starts_with($command, 'incus info ') => Process::result('', '', 1),
+            str_starts_with($command, 'incus snapshot list ') => Process::result('ready,'),
+            str_contains($command, 'systemctl is-system-running') => Process::result('running'),
+            str_contains($command, '/opt/yak-plugins/.hash') => Process::result('', '', 1),
+            default => Process::result(),
+        };
+    });
+}
+
+/**
+ * @return list<string>
+ */
+function sandboxCommands(): array
+{
+    $factory = Process::getFacadeRoot();
+    $recorded = (new ReflectionProperty($factory, 'recorded'))->getValue($factory);
+
+    return array_map(fn (array $pair): string => is_array($pair[0]->command) ? implode(' ', $pair[0]->command) : (string) $pair[0]->command, $recorded);
+}
+
+beforeEach(function (): void {
+    Queue::fake();
+    $this->repository = Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app', 'github_visibility' => GitHubVisibility::Private]);
+    $this->person = User::factory()->create();
+    $this->automation = Automation::factory()->active()->time()->create([
+        'created_by_user_id' => $this->person->id,
+        'claude_account_id' => ClaudeAccount::factory()->system()->create()->id,
+        'repository' => 'acme/app',
+        'repositories' => ['acme/app'],
+        'steps' => [['step' => 'script', 'settings' => ['script' => "gh issue list\n"]]],
+    ]);
+    $this->run = fn (): AutomationRun => AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+});
+
+it('goes on when the script exits 0, with what it printed fenced into the payload', function (): void {
+    fakeScriptSandbox(0, "Two issues are older than a week.\n");
+    $run = ($this->run)();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    $run->refresh();
+    expect($run->state)->toBe(AutomationRunState::Running)
+        ->and($run->payload)->toStartWith('```')->toContain('Two issues are older than a week.')
+        ->and($run->script_exit_code)->toBe(0)
+        ->and($run->script_output)->toBe("Two issues are older than a week.\n");
+
+    $commands = sandboxCommands();
+    expect(collect($commands)->first(fn (string $command): bool => str_contains($command, 'cat > /tmp/yak-step.sh')))->toContain('sudo -u yak')
+        ->and(collect($commands)->contains(fn (string $command): bool => (bool) preg_match('/^incus delete script-\d+-[a-z0-9]{8} --force/', $command)))->toBeTrue();
+
+    expect(BoardRunsData::runs($this->automation, $this->person)[0]['script'])->toBe(['exitCode' => 0, 'output' => "Two issues are older than a week.\n"]);
+});
+
+it('skips the run when the script exits 78, with its last line as the headline', function (): void {
+    fakeScriptSandbox(ScriptStep::NOTHING_TO_DO, "Checked 14 issues.\nNothing is older than a week.\n\n");
+    $run = ($this->run)();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    $run->refresh();
+    expect($run->state)->toBe(AutomationRunState::Skipped)
+        ->and($run->headline)->toBe('Nothing is older than a week.')
+        ->and($run->thread_id)->toBeNull()
+        ->and($run->script_exit_code)->toBe(78);
+});
+
+it('fails the run with a short reason when the script exits otherwise or runs too long', function (int $exitCode, string $headline): void {
+    fakeScriptSandbox($exitCode, "gh: command failed\n");
+    $run = ($this->run)();
+
+    app()->call([new ProceedAutomationRunJob($run->id), 'handle']);
+
+    $run->refresh();
+    expect($run->state)->toBe(AutomationRunState::Failed)
+        ->and($run->headline)->toBe($headline)
+        ->and($run->thread_id)->toBeNull()
+        ->and($run->script_exit_code)->toBe($exitCode);
+})->with([
+    'an error' => [2, 'The script exited with code 2: gh: command failed'],
+    'the time limit' => [124, 'The script ran longer than 120 seconds.'],
+]);
+
+it('cuts what the script printed at 16 KB', function (): void {
+    fakeScriptSandbox(0, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES + 1));
+
+    $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+
+    expect(strlen((string) $result->script?->output))->toBe(ScriptStep::OUTPUT_LIMIT_BYTES + strlen("\n[The output was cut at 16 KB.]"))
+        ->and($result->script?->output)->toEndWith('[The output was cut at 16 KB.]');
+});
+
+it('runs in a limited sandbox for a public repository', function (): void {
+    fakeScriptSandbox(0, 'ok');
+    $isLimited = fn (): bool => collect(sandboxCommands())->contains(fn (string $command): bool => str_contains($command, 'file delete script-') && str_contains($command, 'mcp-config.json'));
+
+    app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+    expect($isLimited())->toBeFalse();
+
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+    expect($isLimited())->toBeTrue();
+});
+
+it('never runs the script in a web request: the run goes on in a queued job', function (): void {
+    Process::fake();
+
+    $this->actingAs($this->person)->post(route('automations.run-now', $this->automation), ['revision' => $this->automation->revision()])->assertSessionHas('success');
+
+    Queue::assertPushed(ProceedAutomationRunJob::class);
+    Process::assertNothingRan();
+
+    // Called from a request after all, the step refuses before it makes a sandbox.
+    (fn () => $this->isRunningInConsole = false)->call(app());
+    $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
+
+    expect($result->hasFailed)->toBeTrue()->and($result->say)->toBe('A script runs only in a queued job.');
+    Process::assertNothingRan();
+});
+
+it('asks for consent again when somebody else adds or changes the script', function (array $steps): void {
+    $this->automation->update(['consented_version_id' => app(AutomationVersions::class)->snapshot($this->automation, $this->person)->id]);
+
+    app(AutomationVersions::class)->save($this->automation, ['steps' => $steps], User::factory()->admin()->create());
+
+    $automation = $this->automation->refresh();
+    expect($automation->is_active)->toBeFalse()
+        ->and($automation->currentVersion->card['steps'][0]['settings']['script'])->toBe(trim($steps[0]['settings']['script']));
+})->with([
+    'a changed script' => [[['step' => 'script', 'settings' => ['script' => "gh issue list --state all\n"]]]],
+    'a script next to another step' => [[['step' => 'script', 'settings' => ['script' => "gh issue list\n"]], ['step' => 'ci_timing', 'settings' => []]]],
+]);
+
+it('lets only a person who may edit the automation set a script, never on a built-in or in a proposal', function (): void {
+    $steps = ['steps' => [['step' => 'script', 'settings' => ['script' => 'exit 78']]]];
+
+    $this->actingAs(User::factory()->create())->patch(route('automations.update', $this->automation), $steps)->assertForbidden();
+    $this->actingAs($this->person)->patch(route('automations.update', $this->automation), $steps)->assertSessionHasNoErrors();
+    expect($this->automation->refresh()->steps)->toBe($steps['steps']);
+    $this->actingAs($this->person)->patch(route('automations.update', $this->automation), ['steps' => [['step' => 'script', 'settings' => ['script' => str_repeat('a', 20001)]]]])->assertSessionHasErrors('steps');
+
+    $builtIn = app(BuiltInAutomations::class)->row(BuiltInAutomation::FlakyTests);
+    $this->actingAs(User::factory()->admin()->create())->patch(route('automations.update', $builtIn), $steps)->assertSessionHasErrors('steps');
+
+    expect(app(AutomationProposal::class)->validate($this->person, ['name' => 'Old issues', 'prompt' => 'Close old issues.', 'trigger' => 'time', 'steps' => [['step' => 'script', 'settings' => ['script' => 'exit 0']]]]))
+        ->toContain('A script step is written by a person on the board.');
+});
