@@ -41,7 +41,7 @@ it('runs the code steps of a run started by hand in a queued job, not in the req
 
     $run = AutomationRun::query()->sole();
     expect($run->state)->toBe(AutomationRunState::Waiting)->and($run->thread_id)->toBeNull();
-    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id && $job->timeout === 300);
+    Queue::assertPushed(ProceedAutomationRunJob::class, fn (ProceedAutomationRunJob $job): bool => $job->runId === $run->id && $job->queue === 'default' && $job->timeout === 300);
 });
 
 it('goes on with the run in the job: steps first, then the thread', function (): void {

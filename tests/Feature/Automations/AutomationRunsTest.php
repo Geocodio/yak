@@ -121,8 +121,8 @@ it('two commands at the same time start one run', function () {
 
 it('fails a run whose steps never finished, so it no longer blocks the next run, and leaves the others alone', function () {
     $run = fn (array $attributes) => AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'acts_for_user_id' => $this->person->id, ...$attributes]);
-    $lost = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(31)]);
-    $stepping = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(5)]);
+    $lost = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(76)]);
+    $stepping = $run(['state' => AutomationRunState::Waiting, 'thread_id' => null, 'started_at' => now()->subMinutes(70)]);
     $queued = $run(['state' => AutomationRunState::Waiting, 'thread_id' => Thread::factory()->create()->id, 'started_at' => now()->subHours(2)]);
 
     $this->artisan('yak:run-automations')->assertSuccessful();

@@ -10,6 +10,7 @@ $workerProcesses = [
     'yak-interactive-worker',
     'yak-poll-worker',
     'yak-render-worker',
+    'yak-scripts-worker',
     'yak-thread-worker',
 ];
 

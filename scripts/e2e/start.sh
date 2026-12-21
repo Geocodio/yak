@@ -74,7 +74,7 @@ launch() {
 PHP_CLI_SERVER_WORKERS=4 launch serve php artisan serve --host=127.0.0.1 --port=18000 --no-reload
 launch reverb php artisan reverb:start --host=127.0.0.1 --port=18080 --debug
 for worker in 1 2; do
-    launch "queue-$worker" php artisan queue:work redis --queue=default,yak-claude,yak-deployments,yak-render,yak-poll --timeout=900 --tries=1 --sleep=1
+    launch "queue-$worker" php artisan queue:work redis --queue=default,yak-claude,yak-deployments,yak-scripts,yak-render,yak-poll --timeout=900 --tries=1 --sleep=1
 done
 launch thread-drivers php artisan yak:thread-drivers
 launch runner php artisan yak:e2e-runner --pace="$YAK_E2E_PACE"
