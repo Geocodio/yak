@@ -83,6 +83,14 @@ it('drops a suggestion that is not exactly one original and one suggestion block
     'longer fences' => ["````original\na\n````\n````suggestion\nb\n````"],
 ]);
 
+it('keeps every candidate when one has no usable line, and reads that one as about the whole file', function (mixed $line) {
+    $result = DeepReviewResult::fromJson(deepResultJson([deepCandidate(), deepCandidate(['line' => $line, 'outcome' => 'traced'])]));
+
+    expect($result->candidates)->toHaveCount(2)
+        ->and($result->candidates[0]->line)->toBe(88)
+        ->and($result->candidates[1]->line)->toBe(0);
+})->with(['null' => [null], 'a range' => ['12-20'], 'below zero' => [-1]]);
+
 it('tolerates missing optional keys, a null proof script and a numeric string line', function () {
     $candidate = deepCandidate(['line' => '12', 'proof_script' => null]);
     unset($candidate['suggestion'], $candidate['proof_command'], $candidate['raised_by']);

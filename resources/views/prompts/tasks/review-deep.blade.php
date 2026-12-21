@@ -272,6 +272,7 @@ The JSON must be valid and nothing else: no comment, no trailing comma. Keep the
 
 - `specialists` has one entry per call you made, with `name`, the call's `run` number, how many candidates that call returned, and a `note` (empty, or why it failed, or for an optional specialist why you dispatched it). Record a specialist that returned `NO CANDIDATES` with `candidates` set to 0.
 - `source` is `specialist` or `fast`. For `fast`, `fast_finding` is that finding's number from the brief. For `specialist`, it is `null`.
+- `line` is a whole number, never `null` or a range. Use the first line of a range, and 0 when no line applies.
 - `raised_by` keeps the specialist's own name, even for a Deployment finding filed under Compatibility. It is an empty list for a fast finding no specialist raised.
 - `outcome` is `reproduced`, `traced`, `refuted` or `unproven`. `refuted` needs `evidence`. `unproven` needs `question`.
 - `proof_command`, `proof_output` and `proof_script` are `null` when nothing was run. Keep `proof_output` to at most 40 lines, the ones that show the failure.
