@@ -13,6 +13,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use Illuminate\Support\Facades\DB;
 
@@ -79,6 +80,8 @@ class ThreadCommands
         $plugins = $this->pluginPaths($thread);
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
+        $settingSources = $this->settingSourcesFor($thread);
+        $settingsBaseline = app(SettingsBaseline::class)->for($thread, $workingDirectory, $settingSources);
 
         $this->send($thread, [
             'type' => 'start_runner',
@@ -97,7 +100,10 @@ class ThreadCommands
                 // Already gated: a public-repo thread gets connections only while its turn meets the three conditions.
                 'connections' => $connections,
                 'mcpConfigPath' => $thread->hasPublicRepoLimits() ? null : $this->mcpConfigPath(),
-                'settingSources' => $this->settingSourcesFor($thread),
+                'settingSources' => $settingSources,
+                // The settings files as they were before any agent ran; a file that differs, now or once before, stops the session.
+                'settingsBaseline' => (object) $settingsBaseline,
+                'settingsChanged' => $thread->settings_changed_at !== null,
                 ...($plugins === [] ? [] : ['plugins' => $plugins]),
                 'resume' => $resumeSessionId,
                 'partial' => (bool) config('yak.threads.stream_replies'),

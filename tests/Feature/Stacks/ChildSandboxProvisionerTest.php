@@ -56,6 +56,16 @@ it('copies the parent sandbox and checks out the child branch', function () {
         ->and($child->queued_for_slot_at)->toBeNull();
 });
 
+it('gives a copied sandbox the parent settings baseline, not the files the parent agent may have written', function () {
+    $baseline = ['/workspace/.claude/settings.json' => 'absent'];
+    $this->parent->forceFill(['settings_baseline' => $baseline, 'settings_changed_at' => now()])->save();
+
+    app(ChildSandboxProvisioner::class)->provision($this->child);
+
+    expect($this->child->fresh()->settings_baseline)->toBe($baseline)
+        ->and($this->child->fresh()->settings_changed_at)->not->toBeNull();
+});
+
 it('falls back to a fresh clone plus the parent diff when copyFrom fails', function () {
     $this->sandbox->failNextCopy();
     $this->sandbox->queueExecResult(Process::result("abc123\n"));

@@ -358,6 +358,11 @@ class ThreadDriver
         $run ??= $this->openAgentFollowUp($thread, $line, $events);
         $this->applyQuestionLine($thread, $run, $line);
 
+        // A settings file that differed from its baseline keeps the thread stopped, even once the file is back.
+        if (BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['settingsChanged'] ?? false) === true && $thread->settings_changed_at === null) {
+            $thread->forceFill(['settings_changed_at' => now()])->save();
+        }
+
         // A runner that cannot run in auto mode (repository settings turn it off, or the session left it) stops its session: the turn ends there.
         if ($run !== null && BrokerLine::runnerEvent($line) === 'auto_mode_unavailable' && ($line['blocked'] ?? false) === true && $run->getAttribute('finished_at') === null) {
             if ($run->task !== null) {

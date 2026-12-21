@@ -96,6 +96,16 @@ it('ends the turn without running it when the repository settings turn auto mode
         ]);
 });
 
+it('keeps a thread whose settings changed during the session stopped for good', function () {
+    [$thread, $run] = runningTurnFor();
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'changed during the session', 'blocked' => true, 'settingsChanged' => true]));
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($thread->refresh()->settings_changed_at)->not->toBeNull()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload['setting'])->toBe('.claude/settings.json: changed during the session');
+});
+
 it('stores a repeated tool use once', function () {
     [$thread] = runningTurnFor();
 

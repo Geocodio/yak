@@ -204,3 +204,56 @@ it('sends the hidden tool names as well, for a runner that kept its older list',
     expect($start['hiddenYakTools'])->toContain('finish_run', 'request_details')->not->toContain('find_threads')
         ->and(array_values(array_intersect($start['hiddenYakTools'], array_column($start['yakTools'], 'name'))))->toBe([]);
 });
+
+it('records the settings files before the first start and passes that copy in every later start', function () {
+    $thread = commandsThread();
+    $sandbox = app(SandboxManager::class);
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $sandbox->queueExecResult(Process::result(implode("\n", [
+        "absent {$thread->claude_config_dir}/settings.json",
+        str_repeat('a', 64) . ' /workspace/.claude/settings.json',
+        'absent /workspace/.claude/settings.local.json',
+    ]) . "\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    app(ThreadCommands::class)->startRunner($thread->fresh(), ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    $expected = [
+        "{$thread->claude_config_dir}/settings.json" => 'absent',
+        '/workspace/.claude/settings.json' => str_repeat('a', 64),
+        '/workspace/.claude/settings.local.json' => 'absent',
+    ];
+    [$first, $second] = app(BrokerStreams::class)->commands('threads:' . $thread->id);
+    $reads = collect($sandbox->calls)->filter(fn (array $call): bool => $call['operation'] === 'exec' && ($call['arguments']['command'][0] ?? null) === 'sh');
+
+    expect((array) $first['start']['settingsBaseline'])->toBe($expected)
+        ->and((array) $second['start']['settingsBaseline'])->toBe($expected)
+        ->and($second['start']['settingsChanged'])->toBeFalse()
+        ->and($reads)->toHaveCount(1)
+        ->and($thread->fresh()->settings_baseline)->toBe($expected);
+});
+
+it('stores nothing and counts the files as unreadable when the sandbox cannot be read', function () {
+    $thread = commandsThread();
+    $sandbox = app(SandboxManager::class);
+    $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $sandbox->queueExecResult(new RuntimeException('exec failed'));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    $command = app(BrokerStreams::class)->commands('threads:' . $thread->id)[0];
+
+    expect(array_unique(array_values((array) $command['start']['settingsBaseline'])))->toBe(['unreadable'])
+        ->and($thread->fresh()->settings_baseline)->toBeNull();
+});
+
+it('tells the runner that the settings changed once, so a restored file does not start the session', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_changed_at' => now(), 'settings_baseline' => ["{$thread->claude_config_dir}/settings.json" => 'absent', '/workspace/.claude/settings.json' => 'absent', '/workspace/.claude/settings.local.json' => 'absent']])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+
+    expect(app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['settingsChanged'])->toBeTrue();
+});

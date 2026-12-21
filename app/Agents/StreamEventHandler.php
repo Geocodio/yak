@@ -196,13 +196,15 @@ class StreamEventHandler
      */
     public static function autoModeOffSetting(array $event): ?string
     {
+        $setting = is_string($event['setting'] ?? null) && $event['setting'] !== '' ? $event['setting'] : null;
+
         if (! is_string($event['file'] ?? null)) {
-            return null;
+            return $setting === null ? null : "Settings {$setting}";
         }
 
         $file = '.claude/' . basename($event['file']);
 
-        return is_string($event['setting'] ?? null) && $event['setting'] !== '' ? "{$file}: {$event['setting']}" : $file;
+        return $setting === null ? $file : "{$file}: {$setting}";
     }
 
     /**

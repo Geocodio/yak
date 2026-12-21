@@ -57,6 +57,8 @@ use Illuminate\Support\Str;
  * @property string|null $effort
  * @property string|null $runner_effort
  * @property bool $fresh_session_pending
+ * @property array<string, string>|null $settings_baseline
+ * @property CarbonImmutable|null $settings_changed_at
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
  * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
@@ -196,6 +198,8 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'settings_baseline' => 'array',
+            'settings_changed_at' => 'datetime',
             'needs_sandbox_restart' => 'boolean',
             'has_public_repo_limits' => 'boolean',
             'oom_restart' => 'array',

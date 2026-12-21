@@ -77,6 +77,8 @@ class ChildSandboxProvisioner
 
         try {
             $this->sandboxes->copyFrom($parent, $child);
+            // The copy carries whatever the parent's agent wrote, so the child keeps the parent's baseline, not its files.
+            $child->forceFill(['settings_baseline' => $parent->settings_baseline, 'settings_changed_at' => $parent->settings_changed_at])->save();
             $this->giveChildOwnData($parent, $child);
         } catch (Throwable) {
             if ($this->mustWaitForTemplate($child)) {
