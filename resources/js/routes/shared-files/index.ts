@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:99
 * @route '/files/assets/mermaid.js'
 */
 export const mermaid = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ mermaid.definition = {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:99
 * @route '/files/assets/mermaid.js'
 */
 mermaid.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ mermaid.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:99
 * @route '/files/assets/mermaid.js'
 */
 mermaid.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ mermaid.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\SharedFileController::mermaid
-* @see app/Http/Controllers/SharedFileController.php:104
+* @see app/Http/Controllers/SharedFileController.php:99
 * @route '/files/assets/mermaid.js'
 */
 mermaid.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
