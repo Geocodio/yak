@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $check_key The check that read it, {@see Automation::checkKey()}.
  * @property string|null $payload
  * @property int|null $script_exit_code How the script step ended, when the card has one and it ran.
- * @property string|null $script_output What the script step printed, cut to 16 KB.
+ * @property string|null $script_output What the script step printed, cut to its last 16 KB.
  * @property int|null $acts_for_user_id The person in whose name it runs: who turned the automation on, or who tries a draft.
  * @property list<string>|null $allowed_writes The connection tools that write and were allowed when it started.
  * @property string|null $incident_key

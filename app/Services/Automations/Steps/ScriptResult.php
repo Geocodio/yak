@@ -3,7 +3,7 @@
 namespace App\Services\Automations\Steps;
 
 /**
- * How the script of a step ended: its exit code and what it printed, cut to {@see ScriptStep::OUTPUT_LIMIT_BYTES}.
+ * How the script of a step ended: its exit code and what it printed, cut to its last {@see ScriptStep::OUTPUT_LIMIT_BYTES}.
  */
 final readonly class ScriptResult
 {

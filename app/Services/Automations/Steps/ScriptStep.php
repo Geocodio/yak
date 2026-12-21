@@ -96,7 +96,7 @@ class ScriptStep implements CodeStep
             $limit = self::TIME_LIMIT_SECONDS;
             $process = $this->sandboxes->run(
                 $container,
-                'cd ' . escapeshellarg($directory) . " && timeout -k 5 {$limit} bash /tmp/yak-step.sh < /dev/null > /tmp/yak-step.out 2>&1; code=\$?; head -c " . (self::OUTPUT_LIMIT_BYTES + 1) . ' /tmp/yak-step.out; exit $code',
+                'cd ' . escapeshellarg($directory) . " && timeout -k 5 {$limit} bash /tmp/yak-step.sh < /dev/null > /tmp/yak-step.out 2>&1; code=\$?; tail -c " . (self::OUTPUT_LIMIT_BYTES + 1) . ' /tmp/yak-step.out; exit $code',
                 timeout: $limit + 30,
             );
         } catch (ProcessTimedOutException) {
@@ -108,8 +108,9 @@ class ScriptStep implements CodeStep
         // A script may print any bytes; invalid UTF-8 would empty the JSON of the payload and of the board.
         $output = $process->output();
 
+        // The end is kept: its last line says why a run stops or fails.
         if (strlen($output) > self::OUTPUT_LIMIT_BYTES) {
-            $output = mb_strcut($output, 0, self::OUTPUT_LIMIT_BYTES) . "\n[The output was cut at 16 KB.]";
+            $output = "[The output was cut to its last 16 KB.]\n" . substr($output, -self::OUTPUT_LIMIT_BYTES);
         }
 
         return new ScriptResult($process->exitCode() ?? 1, mb_scrub($output, 'UTF-8'), hasTimedOut: $process->exitCode() === self::TIMED_OUT);

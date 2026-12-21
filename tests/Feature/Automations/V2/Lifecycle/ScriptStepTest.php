@@ -149,15 +149,15 @@ it('fails the run and still removes the sandbox when the sandbox call itself tim
         ->and($result->script?->hasTimedOut)->toBeTrue();
 });
 
-it('cuts what the script printed at 16 KB', function (): void {
-    fakeScriptStepSandbox(0, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES + 1));
+it('keeps the last 16 KB of what the script printed, so its last line still says why it stopped', function (): void {
+    fakeScriptStepSandbox(ScriptStep::NOTHING_TO_DO, str_repeat('a', ScriptStep::OUTPUT_LIMIT_BYTES) . "\nNothing new.\n");
 
     $result = app(AutomationStepGate::class)->run($this->automation, 'acme/app', false);
 
-    expect(strlen((string) $result->script?->output))->toBe(ScriptStep::OUTPUT_LIMIT_BYTES + strlen("\n[The output was cut at 16 KB.]"))
-        ->and($result->script?->output)->toEndWith('[The output was cut at 16 KB.]');
+    expect(strlen((string) $result->script?->output))->toBe(strlen("[The output was cut to its last 16 KB.]\n") + ScriptStep::OUTPUT_LIMIT_BYTES)
+        ->and($result->script?->output)->toStartWith('[The output was cut to its last 16 KB.]')->toEndWith("Nothing new.\n")
+        ->and($result->say)->toBe('Nothing new.');
 });
-
 it('keeps the payload and the board readable when the script prints bytes that are not UTF-8', function (): void {
     fakeScriptStepSandbox(0, "caf\xe9 is \xff broken\n");
     $run = ($this->run)();
