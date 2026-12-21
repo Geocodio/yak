@@ -22,10 +22,12 @@ class PublicRepoConnectionGate
 
     /**
      * Null when connections are on. A request passes `$mayAskGitHub = false` and reads the cache only; a queued job passes true.
+     * With `$passesUnread`, an access that is not in the cache (never read, or stale) does not close the gate: only for a
+     * check in front of a job that asks GitHub before it does anything.
      *
      * @return array{reason: ConnectionsOffReason, text: string}|null
      */
-    public function offReason(Thread $thread, bool $mayAskGitHub = false): ?array
+    public function offReason(Thread $thread, bool $mayAskGitHub = false, bool $passesUnread = false): ?array
     {
         if (! $thread->hasPublicRepoLimits()) {
             return null;
@@ -49,7 +51,7 @@ class PublicRepoConnectionGate
         }
 
         foreach ($people as $person) {
-            if (! $this->hasWrite($repository, $person, $mayAskGitHub)) {
+            if (! $this->hasWrite($repository, $person, $mayAskGitHub) && ! ($passesUnread && GitHubWriteAccess::isUnread($repository, $person))) {
                 return $this->off(ConnectionsOffReason::PersonWithoutWriteAccess, Str::before($person->name, ' '));
             }
         }

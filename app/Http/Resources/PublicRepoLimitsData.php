@@ -35,11 +35,14 @@ final class PublicRepoLimitsData
 
         if ($thread !== null) {
             $gate = app(PublicRepoConnectionGate::class);
-            $off = $gate->offReason($thread);
-            $limits['connectionsOff'] = $off === null ? null : ['text' => $off['text']];
+            // An access that is not read yet says nothing about the person, and the turn asks GitHub itself.
+            $off = $gate->offReason($thread, passesUnread: true);
+            // Before the first run there is no turn whose sender could close the gate.
+            $isBeforeFirstTurn = $off !== null && $off['reason'] === ConnectionsOffReason::TurnNotFromPerson && ! $thread->runs()->exists();
+            $limits['connectionsOff'] = $off === null || $isBeforeFirstTurn ? null : ['text' => $off['text']];
 
-            // Other people's access is read in the background; the page shows connections off until it lands.
-            if ($off !== null && $off['reason'] === ConnectionsOffReason::PersonWithoutWriteAccess) {
+            // Other people's access is read in the background; the page shows the line once it says no.
+            if ($off === null || $off['reason'] === ConnectionsOffReason::PersonWithoutWriteAccess) {
                 $gate->warm($thread);
             }
         }

@@ -1,16 +1,21 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\TurnSpeaker;
 use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionsOffReason;
 use App\Enums\ThreadSource;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Jobs\Connections\CallConnectionJob;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\ConnectionCredential;
+use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadParticipant;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
@@ -22,9 +27,12 @@ use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
+use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +42,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ConnectionHelpers.php';
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function (): void {
     Http::preventStrayRequests();
@@ -55,6 +64,25 @@ function publicGateThread(array $attributes = []): Thread
     publicGateTurn($thread, 'thread', test()->dana);
 
     return $thread;
+}
+
+/**
+ * A public-repo thread of Dana, idle, with a text of Yak or Claude waiting in her name.
+ *
+ * @return array{0: Thread, 1: PendingSteeringMessage}
+ */
+function publicGateQueuedStackText(?string $cardKey = null): array
+{
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn')->byDefault();
+    $account = ClaudeAccount::factory()->create();
+    $thread = publicGateThread(['claude_account_id' => $account->id, 'model' => 'sonnet']);
+    $thread->runs()->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+    YakTask::factory()->success()->create(['thread_id' => $thread->id, 'repo' => 'acme/storefront']);
+    test()->dana->forceFill(['github_access_token' => 'token', 'github_refresh_token' => 'refresh'])->save();
+    $card = $cardKey === null ? null : ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'connection_id' => Connection::query()->value('id'), 'user_id' => test()->dana->id, 'decided_by_user_id' => test()->dana->id, 'kind' => 'sign_in', 'state' => 'allowed']);
+    $request = app(ThreadTurns::class)->steer($thread->fresh(), 'Go on with the work.', null, null, source: PendingSteeringMessage::STACK_SOURCE, sendKey: $card === null ? null : $cardKey . $card->id, isQueueOnly: true, author: TurnSpeaker::betweenThreads(test()->dana));
+
+    return [$thread->fresh(), $request];
 }
 
 it('keeps connections on when a person started the thread, every participant can write and the turn is from a person', function (): void {
@@ -278,4 +306,59 @@ it('has no person to check when the turn has authors nobody can load', function 
     ThreadParticipant::query()->where('thread_id', $thread->id)->delete();
 
     expect($gate->invoke(app(PublicRepoConnectionGate::class), $thread->fresh(), []))->toBe([]);
+});
+
+it('never counts text of Claude that waited in the queue as a person turn, and still works for the person', function (): void {
+    [$thread, $request] = publicGateQueuedStackText();
+
+    app(ThreadTurns::class)->startRequest($thread->headTask(), $request->id);
+
+    $run = $thread->runs()->latest('id')->first();
+    $prompt = ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('kind', TurnMessageKind::Prompt)->first();
+    expect($prompt->source)->toBe('stack')
+        ->and($prompt->author_user_id)->toBe($this->dana->id)
+        ->and($run->driver_user_id)->toBe($this->dana->id)
+        ->and(TurnRequester::of($run)->user?->id)->toBe($this->dana->id)
+        ->and(ThreadGhIdentity::for($thread->fresh())->person?->id)->toBe($this->dana->id)
+        ->and(app(PublicRepoConnectionGate::class)->offReason($thread->fresh())['reason'])->toBe(ConnectionsOffReason::TurnNotFromPerson);
+});
+
+it('keeps the real source of every text a person did not type, and says in whose name it runs', function (string $source, string $writtenAs): void {
+    $speaker = TurnSpeaker::person($this->dana, $source);
+
+    expect($speaker->writtenAs)->toBe($writtenAs)->and($speaker->source)->toBe('thread');
+})->with([
+    ...array_map(fn (string $source): array => [$source, $source], ['stack', 'system', 'ci', 'sentry', 'ci-failure', 'flaky-test', 'preview-repair', 'steering']),
+    ...array_map(fn (string $source): array => [$source, 'thread'], ['thread', 'dashboard', 'cli', 'teleport', 'app', 'manual']),
+]);
+
+it('keeps connections on in the turn that goes on after a person signed in to one', function (): void {
+    [$thread, $request] = publicGateQueuedStackText('connection-ready-');
+
+    app(ThreadTurns::class)->startRequest($thread->headTask(), $request->id);
+
+    expect(app(PublicRepoConnectionGate::class)->offReason($thread->fresh()))->toBeNull();
+});
+
+it('hands a connection call to the job when only the cached access went stale, and never when GitHub said no', function (): void {
+    Queue::fake();
+    $connection = Connection::query()->firstOrFail();
+    ConnectionCredential::factory()->create(['connection_id' => $connection->id, 'user_id' => null]);
+    $thread = publicGateThread();
+    $call = fn () => app(YakToolRouter::class)->handle($thread->fresh(), new YakToolCall((string) Str::uuid(), 'connection_call', ['connection' => $connection->slug, 'tool' => 'read_report', 'arguments' => []]));
+
+    $this->travel(11)->minutes();
+    expect($call()->isPending)->toBeTrue();
+    Queue::assertPushed(CallConnectionJob::class, 1);
+
+    publicGateTurn($thread, 'automation', startsTurn: false);
+    expect($call()->content)->toContain('connection_call is off');
+
+    ThreadTurnMessage::query()->where('source', 'automation')->delete();
+    publicGateGrant($this->dana, 'read');
+    expect($call()->content)->toContain('connection_call is off');
+
+    $this->dana->forceFill(['github_id' => null])->save();
+    expect($call()->content)->toContain('connection_call is off');
+    Queue::assertPushed(CallConnectionJob::class, 1);
 });

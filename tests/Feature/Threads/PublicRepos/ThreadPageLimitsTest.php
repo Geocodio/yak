@@ -1,10 +1,19 @@
 <?php
 
+use App\Enums\ThreadSource;
+use App\Enums\TurnState;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Connection;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia;
 
 beforeEach(function (): void {
@@ -23,7 +32,7 @@ it('sends the limits of a thread that works in a public repo', function (): void
     $thread = limitedPageThread('acme/cli');
 
     $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page
-        ->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => ['text' => 'Turn started by Yak']]));
+        ->where('publicRepoLimits', ['repo' => 'acme/cli', 'activeConnections' => ['Acme Tracker'], 'hasHiddenConnections' => false, 'connectionsOff' => null]));
 });
 
 it('leaves the key out for a thread on a private repo', function (): void {
@@ -50,4 +59,30 @@ it('serves the limit card event with the stored events', function (): void {
     app(ThreadEventPublisher::class)->append($thread->id, 'public_limit', ['source' => 'Tracker', 'needed' => 'ENG-1']);
 
     $this->getJson(route('threads.events.index', $thread))->assertOk()->assertJsonPath('events.0.type', 'public_limit')->assertJsonPath('events.0.data.source', 'Tracker');
+});
+
+it('says nothing about a turn before the first run of a thread, and names an outside start at once', function (): void {
+    Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    $alert = limitedPageThread('acme/cli', ['source' => ThreadSource::Sentry]);
+
+    $this->get(route('threads.show', limitedPageThread('acme/cli')))->assertInertia(fn (AssertableInertia $page) => $page->where('publicRepoLimits.connectionsOff', null));
+    $this->get(route('threads.show', $alert))->assertInertia(fn (AssertableInertia $page) => $page->where('publicRepoLimits.connectionsOff', ['text' => 'Started by a Sentry alert']));
+});
+
+it('says that a person has no write access only once GitHub said so', function (): void {
+    $repository = Repository::factory()->public()->create(['slug' => 'acme/cli']);
+    $this->jane->forceFill(['github_id' => 801])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $this->jane), 'write');
+    $thread = limitedPageThread('acme/cli');
+    $sam = User::factory()->create(['name' => 'Sam Rivera', 'github_id' => 802]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => 'Go on', 'source' => 'thread', 'author_user_id' => $sam->id]);
+    Queue::fake();
+
+    $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page->where('publicRepoLimits.connectionsOff', null));
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $sam), 'read');
+    $this->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page->where('publicRepoLimits.connectionsOff.text', fn (string $text): bool => str_contains($text, 'without write access')));
 });

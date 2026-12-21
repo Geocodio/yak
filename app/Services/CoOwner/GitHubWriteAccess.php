@@ -140,6 +140,14 @@ class GitHubWriteAccess
     }
 
     /**
+     * Whether the cache says nothing about a linked person: never read, or stale. A failed read is an answer.
+     */
+    public static function isUnread(Repository $repository, User $user): bool
+    {
+        return $user->hasLinkedGitHub() && RemoteRead::peek(self::readKey($repository, $user), self::FRESH_SECONDS) === null;
+    }
+
+    /**
      * Asks GitHub again unless the cached answer is younger than `$youngerThanSeconds`, for a job that keeps it fresh.
      */
     public function refresh(Repository $repository, User $user, int $youngerThanSeconds): void
