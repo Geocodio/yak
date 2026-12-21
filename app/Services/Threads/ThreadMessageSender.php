@@ -79,12 +79,12 @@ class ThreadMessageSender
      */
     private function sendAndClearDraft(Thread $thread, User $user, ThreadMessageInput $input): ThreadMessageResult
     {
-        // A writer's typed reply answers every open held step. The holds close first, and the reply then goes out as the
+        // A writer's reply typed in the composer answers every open held step. The holds close first, and the reply then goes out as the
         // answer: into the running turn whoever started it, or as the next turn. A command is no reply and waits. The
         // answer buttons close the holds themselves.
         $repliedIds = [];
 
-        if ($input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
+        if ($input->isTypedReply && $input->intent === null && ! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && ! app(SlashCommands::class)->startsWithKnownCommand($thread, $input->text) && HoldAnswerers::canAnswer($thread, $user)) {
             $repliedIds = app(StepHolds::class)->closeOpen($thread, StepHoldAnswer::Replied, $user);
         }
 
@@ -119,7 +119,8 @@ class ThreadMessageSender
 
         // A turn that reaches Claude counts as consent to a held step, so only people who may answer it send while one is
         // open, or while a writer's reply that answered it is still on its way.
-        if (! $input->isHoldAnswer && StepHold::isOpenOrBeingRepliedIn($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
+        // `/clear` always works: it ends the held steps without sending anything.
+        if (! $input->isHoldAnswer && ! ClearCommand::matches($input->text) && StepHold::isOpenOrBeingRepliedIn($thread->id) && ! HoldAnswerers::canAnswer($thread, $user)) {
             throw HoldAnswerers::refusal($thread);
         }
 

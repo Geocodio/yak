@@ -110,14 +110,50 @@ class GitHubWriteAccess
     }
 
     /**
-     * Whether the person is known to have write access, from the cache alone: never asks GitHub, and an answer that is
-     * not cached yet reads as no.
+     * Whether the person is known to have write access, from the cache alone: never asks GitHub. An answer that is not
+     * cached yet reads as no; a `write` that went stale still counts while its refresh is queued.
      */
     public static function isCachedWrite(Repository $repository, User $user): bool
     {
+        $key = self::readKey($repository, $user);
+        $peeked = RemoteRead::peek($key, self::FRESH_SECONDS);
+
+        if ($peeked === null) {
+            return RemoteRead::whileRefreshing($key) === 'write';
+        }
+
+        return $peeked['state'] === 'ready' && $peeked['data'] === 'write';
+    }
+
+    /**
+     * The fresh cached answer, 'write' or 'read', or null when none is cached. Never asks GitHub.
+     */
+    public static function cachedAccess(Repository $repository, User $user): ?string
+    {
         $peeked = RemoteRead::peek(self::readKey($repository, $user), self::FRESH_SECONDS);
 
-        return $peeked !== null && $peeked['state'] === 'ready' && $peeked['data'] === 'write';
+        return $peeked !== null && $peeked['state'] === 'ready' && is_string($peeked['data']) ? $peeked['data'] : null;
+    }
+
+    /**
+     * Asks GitHub again unless the cached answer is younger than `$youngerThanSeconds`, for a job that keeps it fresh.
+     */
+    public function refresh(Repository $repository, User $user, int $youngerThanSeconds): void
+    {
+        $key = self::readKey($repository, $user);
+
+        try {
+            if ($user->hasLinkedGitHub() && RemoteRead::peek($key, $youngerThanSeconds) === null) {
+                try {
+                    RemoteRead::put($key, $this->lookup($repository, $user));
+                } catch (\Throwable $exception) {
+                    report($exception);
+                    RemoteRead::putFailure($key, 'GitHub did not answer.');
+                }
+            }
+        } finally {
+            RemoteRead::clearRefreshing($key);
+        }
     }
 
     public function hasWriteAccess(Repository $repository, User $user): bool

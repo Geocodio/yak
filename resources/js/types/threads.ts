@@ -265,7 +265,8 @@ export type ThreadRunSummary = { runId: string; afterSequence: number; durationS
     isLatestRun: boolean;
 };
 
-export type StepHoldAnswer = 'allow_once' | 'allow_similar' | 'dont_allow' | 'replied';
+/** `skipped`: a blocked step, closed when it was held; `ended`: closed by Stop, `/clear` or a new session. */
+export type StepHoldAnswer = 'allow_once' | 'allow_similar' | 'dont_allow' | 'replied' | 'skipped' | 'ended';
 
 /** A step Claude was stopped from taking until a person answers. Mirrors `App\Http\Resources\StepHoldData`. */
 export type StepHold = {

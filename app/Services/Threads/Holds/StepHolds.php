@@ -44,6 +44,10 @@ class StepHolds
         $description = $input['description'] ?? null;
         $reason = $line['reason'] ?? null;
 
+        $kind = self::kindFor($line['reasonType'] ?? null);
+        // Nobody can allow a step a deny rule stopped, so it is closed from the start and only shown.
+        $isSkipped = ! $kind->canBeAnswered();
+
         $hold = StepHold::query()->firstOrCreate(
             ['thread_id' => $thread->id, 'tool_use_id' => $toolUseId],
             [
@@ -51,17 +55,22 @@ class StepHolds
                 'runner_generation' => $thread->runner_generation,
                 'tool_name' => $toolName,
                 'tool_input' => $input,
-                'kind' => self::kindFor($line['reasonType'] ?? null, $line['approvable'] ?? null),
+                'kind' => $kind,
                 'reason' => is_string($reason) && $reason !== '' ? $reason : null,
                 'title' => is_string($description) && trim($description) !== '' ? Str::limit(trim($description), 255, '') : $toolName,
+                ...($isSkipped ? ['answer' => StepHoldAnswer::Skipped, 'answered_at' => now()] : []),
             ],
         );
 
         if ($hold->wasRecentlyCreated) {
-            $this->emit($thread->id, true);
+            $this->emit($thread->id, ! $isSkipped);
 
-            if (! $this->hasOtherOpenHold($hold)) {
-                $this->notify($thread, $hold);
+            if (! $isSkipped) {
+                HoldAnswerers::refreshSoon($thread);
+
+                if (! $this->hasOtherOpenHold($hold)) {
+                    $this->notify($thread, $hold);
+                }
             }
 
             return $hold;
@@ -162,11 +171,23 @@ class StepHolds
         });
     }
 
-    private static function kindFor(mixed $reasonType, mixed $approvable): StepHoldKind
+    /**
+     * Closes the thread's open holds without an answer: the session that waited for them is gone, so nothing is sent.
+     */
+    public function endFor(Thread $thread): int
     {
-        return match (true) {
-            $reasonType === 'safetyCheck' && $approvable === true => StepHoldKind::SafetyCheck,
-            $reasonType === 'safetyCheck', $reasonType === 'rule' => StepHoldKind::Blocked,
+        return $this->closeAll($thread, StepHoldAnswer::Ended, null, null);
+    }
+
+    /**
+     * A deny rule nobody can answer is Blocked, a step the safety check could not judge is a Safety check, and
+     * everything else is a normal hold.
+     */
+    private static function kindFor(mixed $reasonType): StepHoldKind
+    {
+        return match ($reasonType) {
+            'rule' => StepHoldKind::Blocked,
+            'safetyCheck' => StepHoldKind::SafetyCheck,
             default => StepHoldKind::Held,
         };
     }

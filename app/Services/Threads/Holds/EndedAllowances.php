@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * An allowance belongs to the Claude session it was given in: a runner that starts without a resume id ends them all.
+ * An allowance belongs to the Claude session it was given in: a runner that starts without a resume id ends them all,
+ * and the held steps that session left open with them.
  */
 class EndedAllowances
 {
@@ -17,6 +18,8 @@ class EndedAllowances
 
     public function endFor(Thread $thread): int
     {
+        app(StepHolds::class)->endFor($thread);
+
         $ids = ThreadAllowance::query()->where('thread_id', $thread->id)->active()->pluck('public_id', 'id');
         $count = $ids->isEmpty() ? 0 : ThreadAllowance::query()->whereKey($ids->keys()->all())->active()->update(['ended_at' => now()]);
 

@@ -38,7 +38,9 @@ use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Holds\EndedAllowances;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\Notes\NoteSetText;
+use App\Services\Threads\PublicRepos\PublicRepoConnectionGate;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -449,6 +451,11 @@ class ThreadTurns
             return;
         }
 
+        // This runs in a job, so the connection gate may ask GitHub: the checks of the turn below read its fresh answers.
+        if ($thread->hasPublicRepoLimits()) {
+            app(PublicRepoConnectionGate::class)->offReason($thread, mayAskGitHub: true);
+        }
+
         $systemPrompt = null;
 
         // The runner holds the system prompt and the connection tools it started with, and that prompt says where a push
@@ -827,6 +834,11 @@ class ThreadTurns
     {
         $finisher = app(TurnFinisher::class);
         $events = [];
+
+        // A person's Stop also ends a held step's wait: nothing is sent, so it never counts as consent.
+        if ($actor !== null) {
+            app(StepHolds::class)->endFor($thread);
+        }
 
         ShortLockWait::threadTransaction(function () use ($thread, $actor, $pausesQueue, $finisher, &$events): void {
             $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);

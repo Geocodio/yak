@@ -1,7 +1,7 @@
 import { Button, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { Bell, CircleAlert, CircleSlash, Info, Lock, ShieldAlert, ShieldX } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import StepHoldAnswerController from '@/actions/App/Http/Controllers/Threads/StepHoldAnswerController';
 import { csrfToken } from '@/lib/csrfToken';
 import type { StepHold, StepHoldAnswer } from '@/types/threads';
@@ -260,6 +260,13 @@ export function HeldStep({ hold, otherHolds, threadId, isAnnounced }: { hold: St
     const answer = hold.answer ?? sent?.answer ?? null;
     const box = useHeightSwap<HTMLDivElement>(answer === null, 240);
 
+    // A refused answer hides the buttons until the server says again that this person may answer.
+    useEffect(() => {
+        if (hold.canAnswer) {
+            setIsForbidden(false);
+        }
+    }, [hold.canAnswer]);
+
     // After an answer, or the reload of a step someone answered first, the focus moves from the button that went away
     // to the row that replaced the card, or to the card's title while it is still open.
     useLayoutEffect(() => {
@@ -310,7 +317,7 @@ export function HeldStep({ hold, otherHolds, threadId, isAnnounced }: { hold: St
 
     return (
         <div ref={box}>
-            {answer === null ? (
+            {answer === null || hold.kind === 'blocked' ? (
                 <HeldStepCard hold={hold} otherHolds={otherHolds} isAnnounced={isAnnounced} isForbidden={isForbidden} pending={pending} isEditing={isEditing} problem={problem} onAnswer={send} onEdit={() => setIsEditing(true)} onCancelEdit={() => setIsEditing(false)} onRetry={() => lastBody !== null && send(lastBody)} />
             ) : (
                 <HeldStepRow hold={hold} answer={answer} answeredAt={hold.answeredAt ?? sent?.at ?? null} />

@@ -1,11 +1,15 @@
 <?php
 
+use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
+use App\Jobs\SendNotificationJob;
+use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\ThreadDriver;
+use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 
@@ -14,7 +18,7 @@ require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
  */
 function pushHeldLine(Thread $thread, int $sequence, array $overrides = [], int $generation = 1): void
 {
-    $line = ['type' => 'runner', 'event' => 'held', 'toolUseId' => 'toolu_1', 'toolName' => 'Bash', 'input' => ['command' => 'npm publish', 'description' => 'Publish the package'], 'reasonType' => 'classifier', 'reason' => 'Publishes to a registry', 'approvable' => null, 'agentId' => null, ...$overrides];
+    $line = ['type' => 'runner', 'event' => 'held', 'toolUseId' => 'toolu_1', 'toolName' => 'Bash', 'input' => ['command' => 'npm publish', 'description' => 'Publish the package'], 'reasonType' => 'classifier', 'reason' => 'Publishes to a registry', 'agentId' => null, ...$overrides];
     app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, $generation, $sequence, $line));
 }
 
@@ -42,18 +46,41 @@ it('titles a step with its tool name when it has no description', function () {
     expect(StepHold::query()->sole())->title->toBe('Bash')->kind->toBe(StepHoldKind::Held);
 });
 
-it('maps the reason type to a kind', function (?string $reasonType, ?bool $approvable, StepHoldKind $kind) {
+it('maps the reason type to a kind', function (?string $reasonType, StepHoldKind $kind) {
     [$thread] = runningTurnFor();
 
-    pushHeldLine($thread, 1, ['reasonType' => $reasonType, 'approvable' => $approvable]);
+    pushHeldLine($thread, 1, ['reasonType' => $reasonType]);
 
     expect(StepHold::query()->sole()->kind)->toBe($kind);
 })->with([
-    'classifier' => ['classifier', null, StepHoldKind::Held],
-    'safety check' => ['safetyCheck', true, StepHoldKind::SafetyCheck],
-    'safety check not approvable' => ['safetyCheck', false, StepHoldKind::Blocked],
-    'rule' => ['rule', false, StepHoldKind::Blocked],
+    'classifier' => ['classifier', StepHoldKind::Held],
+    'no reason type' => [null, StepHoldKind::Held],
+    'safety check' => ['safetyCheck', StepHoldKind::SafetyCheck],
+    'rule' => ['rule', StepHoldKind::Blocked],
 ]);
+
+it('records a blocked step closed: no notification, no Needs you, no gate', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+
+    pushHeldLine($thread, 1, ['reasonType' => 'rule']);
+
+    $hold = StepHold::query()->sole();
+    expect($hold->answer)->toBe(StepHoldAnswer::Skipped)
+        ->and($hold->answered_at)->not->toBeNull()
+        ->and(StepHold::isOpenIn($thread->id))->toBeFalse()
+        ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'hold')->sole()->payload)->toBe(['open' => false]);
+    Queue::assertNotPushed(SendNotificationJob::class);
+    Queue::assertNotPushed(RefreshHoldAnswerersJob::class);
+});
+
+it('shows a session without auto mode in the thread', function () {
+    [$thread] = runningTurnFor();
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']));
+
+    expect(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'auto_mode.off')->sole()->payload)->toBe(['cause' => 'the session runs in default mode']);
+});
 
 it('stores a repeated tool use once', function () {
     [$thread] = runningTurnFor();

@@ -23,6 +23,7 @@ use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\SendKeys;
 use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadBusy;
@@ -39,7 +40,7 @@ const SENDER_KEY = '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e11';
 
 function senderInput(string $text = 'Use the staging bucket', MessageDelivery $delivery = MessageDelivery::Steer, ?string $key = SENDER_KEY, ?string $intent = null): ThreadMessageInput
 {
-    return new ThreadMessageInput($text, null, $intent, $key, $delivery, null);
+    return new ThreadMessageInput($text, null, $intent, $key, $delivery, null, isTypedReply: true);
 }
 
 /** @return array{0: Thread, 1: User} */
@@ -365,4 +366,51 @@ it('refuses a button on an idle thread while a step is held and names who can an
 
     expect(fn () => app(ThreadMessageSender::class)->send($thread->refresh(), $requester, senderInput('Fix the preview', MessageDelivery::Steer, null, 'fix_preview')))
         ->toThrow(ThreadActionRefused::class, 'Waits for Dana');
+});
+
+it('lets a person who cannot answer clear the thread, which ends the held steps without sending anything', function () {
+    [$thread] = holdThreadWithTwoWriters();
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $reader), 'read');
+
+    $result = app(ThreadMessageSender::class)->send($thread->refresh(), $reader, senderInput('/clear', MessageDelivery::Steer, null));
+
+    expect($result->threadId)->not->toBe($thread->public_id)
+        ->and(StepHold::query()->sole()->answer?->value)->toBe('ended')
+        ->and(StepHold::query()->sole()->reply_message_id)->toBeNull();
+});
+
+it('ends the held steps when a person stops the turn', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+
+    app(ThreadTurns::class)->stop($thread, $requester);
+
+    expect(StepHold::query()->sole()->answer?->value)->toBe('ended')
+        ->and(StepHold::isOpenIn($thread->id))->toBeFalse();
+});
+
+it('does not close held steps for a message that was not typed in the composer', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+
+    app(ThreadMessageSender::class)->send($thread, $requester, new ThreadMessageInput('Go on, push it', null, null, null, MessageDelivery::Steer, null));
+
+    expect(StepHold::query()->sole()->answer)->toBeNull()
+        ->and(PendingSteeringMessage::query()->where('text', 'Go on, push it')->sole()->isHoldAnswer())->toBeFalse();
+});
+
+it('neither parks a turn nor refuses a message for a step a deny rule blocked', function () {
+    [$thread, $requester] = holdThreadWithTwoWriters();
+    StepHold::query()->delete();
+    app(StepHolds::class)->open($thread, null, ['toolUseId' => 'toolu_rule', 'toolName' => 'Bash', 'input' => ['command' => 'rm -rf build'], 'reasonType' => 'rule']);
+    TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::Completed->value, 'finished_at' => now()]);
+    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $reader = User::factory()->create(['github_id' => 803]);
+    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $reader), 'read');
+
+    $result = app(ThreadMessageSender::class)->send($thread->refresh(), $reader, senderInput('Try another way', MessageDelivery::Steer, null));
+
+    expect($result->status)->toBe('sent')
+        ->and(StepHold::query()->sole()->answer?->value)->toBe('skipped');
 });

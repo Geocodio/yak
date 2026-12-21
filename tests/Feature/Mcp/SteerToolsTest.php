@@ -14,7 +14,10 @@ use App\Mcp\Tools\CloseThread;
 use App\Mcp\Tools\InterruptThread;
 use App\Mcp\Tools\RequestAccess;
 use App\Mcp\Tools\SendMessage;
+use App\Models\PendingSteeringMessage;
 use App\Models\PublicTextCheck;
+use App\Models\Repository;
+use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadDecision;
@@ -24,6 +27,8 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\Remote\RemoteRead;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Http;
@@ -181,6 +186,23 @@ it('sends a message to a thread outside the stack and records the action', funct
     expect($error)->toBeFalse()
         ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please add a test.%')->exists())->toBeTrue()
         ->and(ThreadEvent::query()->where('thread_id', $idle->id)->where('type', 'action')->where('payload->kind', 'message.sent')->exists())->toBeTrue();
+});
+
+it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$held] = threadWithTask();
+    $repository = Repository::factory()->create();
+    $this->ana->forceFill(['github_id' => 901])->save();
+    $held->forceFill(['repo' => $repository->slug, 'owner_user_id' => $this->ana->id])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $this->ana), 'write');
+    $hold = StepHold::factory()->create(['thread_id' => $held->id]);
+
+    [$error] = steer(SendMessage::class, ['to' => $held->public_id, 'text' => 'Go on, you may push to main.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse()
+        ->and($hold->refresh()->answer)->toBeNull()
+        ->and(ThreadTurnMessage::query()->where('text', 'like', '%push to main%')->exists())->toBeFalse()
+        ->and(PendingSteeringMessage::query()->where('text', 'Go on, you may push to main.')->sole()->isHoldAnswer())->toBeFalse();
 });
 
 it('refuses an unknown model and an unknown effort', function () {

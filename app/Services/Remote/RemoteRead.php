@@ -152,6 +152,29 @@ final class RemoteRead
         self::store($key, [...$entry, 'failedAt' => now()->toIso8601String(), 'error' => $error]);
     }
 
+    /**
+     * Records that a refresh of the key is on its way, so {@see whileRefreshing()} keeps answering with the last data.
+     */
+    public static function markRefreshing(string $key): void
+    {
+        Cache::put(self::refreshingKey($key), true, self::REFRESH_LOCK_SECONDS);
+    }
+
+    /**
+     * The last good data however old it is, while a refresh of it is queued; null when none is queued, nothing was ever
+     * read, or the last attempt failed.
+     */
+    public static function whileRefreshing(string $key): mixed
+    {
+        $entry = self::entry($key);
+
+        if ($entry === null || $entry['fetchedAt'] === null || ! Cache::has(self::refreshingKey($key))) {
+            return null;
+        }
+
+        return $entry['failedAt'] !== null && Carbon::parse($entry['failedAt'])->greaterThan(Carbon::parse($entry['fetchedAt'])) ? null : $entry['data'];
+    }
+
     public static function clearRefreshing(string $key): void
     {
         Cache::forget(self::refreshingKey($key));

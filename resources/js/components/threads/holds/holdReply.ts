@@ -1,6 +1,6 @@
 import type { StepHoldAnswer } from '@/types/threads';
 
-export type HoldReplyAnswer = Exclude<StepHoldAnswer, 'replied'>;
+export type HoldReplyAnswer = Exclude<StepHoldAnswer, 'replied' | 'skipped' | 'ended'>;
 
 const SIMILAR_LEAD = 'For the rest of this thread you may';
 
@@ -30,5 +30,5 @@ export function scopeLabel(scope: string): string {
 
 /** What the folded row of an answered step says after its title. */
 export function answeredWord(answer: StepHoldAnswer): string {
-    return { allow_once: 'Allowed once', allow_similar: 'Allowed in this thread', dont_allow: 'Not allowed', replied: 'Replied' }[answer];
+    return { allow_once: 'Allowed once', allow_similar: 'Allowed in this thread', dont_allow: 'Not allowed', replied: 'Replied', skipped: 'Skipped', ended: 'Ended' }[answer];
 }

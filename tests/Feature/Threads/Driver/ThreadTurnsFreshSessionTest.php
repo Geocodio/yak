@@ -1,10 +1,13 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\ThreadAllowance;
 use App\Models\ThreadEvent;
 use App\Models\ThreadSession;
+use App\Services\Threads\Holds\EndedAllowances;
+use App\Services\Threads\ThreadRetryReset;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Str;
 
@@ -84,4 +87,18 @@ it('keeps the allowances when the session resumes', function () {
 
     expect(ThreadAllowance::query()->active()->count())->toBe(1)
         ->and(ThreadEvent::query()->where('type', 'allowances.ended')->exists())->toBeFalse();
+});
+
+it('ends the open held steps with the allowances, and when a retry starts over', function () {
+    [$thread, $task] = threadWithTask();
+    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    app(EndedAllowances::class)->endFor($thread);
+    expect($hold->refresh()->answer?->value)->toBe('ended');
+
+    $second = StepHold::factory()->create(['thread_id' => $thread->id]);
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id]);
+    app(ThreadRetryReset::class)->prepare($task);
+
+    expect($second->refresh()->answer?->value)->toBe('ended')->and($thread->refresh()->fresh_session_pending)->toBeTrue();
 });

@@ -7,6 +7,7 @@ use App\Exceptions\ThreadActionRefused;
 use App\Models\Thread;
 use App\Models\YakTask;
 use App\Services\Threads\Decisions\ThreadDecisions;
+use App\Services\Threads\Holds\StepHolds;
 
 /**
  * `/clear` as a whole message ends the conversation's context without ending
@@ -40,6 +41,8 @@ class ClearCommand
         }
 
         $thread = app(ThreadFactory::class)->continuing($previous, $task);
+        // The held steps belonged to the session that just ended; nothing is sent for them.
+        app(StepHolds::class)->endFor($previous);
 
         // The waiting requests moved with the conversation; the new thread runs the first one.
         app(QueuedMessageRunner::class)->startNext($thread);

@@ -5,7 +5,7 @@ import { answeredWord } from './holdReply';
 import { HeldCommand } from './HeldCommand';
 
 function AnswerIcon({ answer }: { answer: StepHoldAnswer }) {
-    if (answer === 'dont_allow') {
+    if (answer === 'dont_allow' || answer === 'ended' || answer === 'skipped') {
         return <Ban size={14} className="shrink-0 text-muted" aria-hidden />;
     }
 

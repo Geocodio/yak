@@ -50,6 +50,7 @@ class ThreadMessageController extends Controller
             $request->validated('effort'),
             queueWithoutRepository: true,
             hasAttachments: $request->hasFile('attachments'),
+            isTypedReply: true,
         );
 
         try {

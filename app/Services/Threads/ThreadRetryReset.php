@@ -5,6 +5,7 @@ namespace App\Services\Threads;
 use App\Enums\RunnerState;
 use App\Models\Thread;
 use App\Models\YakTask;
+use App\Services\Threads\Holds\StepHolds;
 
 /**
  * Readies a thread for a dashboard Retry that starts over: the next turn runs
@@ -32,5 +33,7 @@ class ThreadRetryReset
         }
 
         $thread->forceFill(['fresh_session_pending' => true])->save();
+        // The next turn starts a new session that never saw the held steps; they end without an answer.
+        app(StepHolds::class)->endFor($thread);
     }
 }
