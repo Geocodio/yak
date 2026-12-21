@@ -375,12 +375,13 @@ class AutomationVersions
             return true;
         }
 
-        // A kind without its own level falls back to draft, so removing a level of never loosens it.
+        // A kind without its own level falls back to draft, and threads to the start mode, so removing a stricter level loosens it.
         $fromOutcomes = (array) ($from['outcomes'] ?? []);
         $toOutcomes = (array) ($to['outcomes'] ?? []);
+        $fallback = fn (array $card, string $kind): mixed => $kind === 'threads' ? ($card['start_mode'] ?? 'draft') : 'draft';
 
         foreach (array_keys([...$fromOutcomes, ...$toOutcomes]) as $kind) {
-            if ($rank(self::LEVELS, $toOutcomes[$kind] ?? 'draft') > $rank(self::LEVELS, $fromOutcomes[$kind] ?? 'draft')) {
+            if ($rank(self::LEVELS, $toOutcomes[$kind] ?? $fallback($to, $kind)) > $rank(self::LEVELS, $fromOutcomes[$kind] ?? $fallback($from, $kind))) {
                 return true;
             }
         }
