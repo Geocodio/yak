@@ -19,6 +19,9 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Stacks\PublicTextChecks;
 use App\Services\Teleport\ThreadNotOwnedByYak;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Walkthroughs\WalkthroughExport;
+use App\Services\Walkthroughs\WalkthroughTurn;
 use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -195,6 +198,12 @@ class QueuedMessageRunner
         }
 
         $kind = $request->starts_as === PendingSteeringMessage::STARTS_AS_REPOSITORY_EVENT ? TaskRunKind::RepositoryEvent : TaskRunKind::FollowUp;
+
+        // A queued answer that carries a recording on needs the sandbox ready for it, as any recording does.
+        if (in_array($request->intent, WalkthroughTurn::INTENTS, true)) {
+            app(SandboxManager::class)->pushRecorder($thread);
+            app(WalkthroughExport::class)->write($thread);
+        }
 
         try {
             $run = $this->turns->startRequest($head, $request->id, $kind);

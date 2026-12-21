@@ -28,6 +28,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\RunawayGuard;
@@ -919,7 +920,8 @@ it('carries a recording on when the person answers its question late', function 
     expect($started->id)->not->toBe($asking->id)
         ->and($started->prompt)->toContain('Laptop')
         ->and(app(WalkthroughTurn::class)->isRecordingTurn($started))->toBeTrue()
-        ->and(app(WalkthroughTurn::class)->isRecording($started))->toBeFalse();
+        ->and(app(WalkthroughTurn::class)->isRecording($started))->toBeFalse()
+        ->and(collect(app(SandboxManager::class)->calls)->where('operation', 'pushRecorder')->where('threadId', $thread->id))->not->toBeEmpty();
 
     $thread->update(['steps' => [['title' => 'Film the walkthrough', 'state' => 'active']]]);
     $started->forceFill(['turn_state' => TurnState::Completed, 'last_result_event' => ['is_error' => false, 'result' => "Still broken.\n\nVisual capture: failed — the note is missing"]])->save();
