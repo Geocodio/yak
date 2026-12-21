@@ -58,9 +58,10 @@ class CommitChecks
      * suite is not the answer for the commit; the last one is. The suite that just reported counts as done, because
      * GitHub's list can lag behind its event. `unknown` means that GitHub did not answer.
      *
+     * @param  int|null  $checkSuiteId  the suite that just reported; null reads every workflow of the commit
      * @return 'running'|'failed'|'passed'|'unknown'
      */
-    public function otherWorkflows(Repository $repository, string $branch, string $commitSha, int $checkSuiteId): string
+    public function otherWorkflows(Repository $repository, string $branch, string $commitSha, ?int $checkSuiteId): string
     {
         try {
             $runs = $this->github->latestCommitWorkflowRunsForBranch((int) config('yak.channels.github.installation_id'), $repository->github_full_name, $branch, isTimeBounded: true);

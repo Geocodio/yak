@@ -698,7 +698,9 @@ class WebhookController extends Controller
 
         // A failure counts at once; a pass counts only when it is the last answer.
         if ($this->hasPassed($request) && $repository?->settings()->ciSystem() === 'github_actions') {
-            $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), (int) $request->input('check_suite.id'));
+            // The workflow of an old pass can have run again since, so a second look reads its run like the others.
+            $checkSuiteId = $isSecondLook ? null : (int) $request->input('check_suite.id');
+            $others = app(CommitChecks::class)->otherWorkflows($repository, $branch, (string) $request->input('check_suite.head_sha', ''), $checkSuiteId);
 
             if (in_array($others, ['running', 'unknown'], true)) {
                 // Workflows that start with the pull request run on a commit that passed before it opened.

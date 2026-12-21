@@ -5,6 +5,7 @@ use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
 use App\Jobs\Threads\SettleCiFailureJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
@@ -182,7 +183,7 @@ it('looks again at the passes of two workflows that ended together', function (s
 
     workflowRunsOfSuites([['check_suite_id' => 71, 'status' => 'completed', 'conclusion' => 'success'], ['check_suite_id' => 72, 'status' => 'completed', 'conclusion' => $conclusion]]);
 
-    expect(runWebhookJobs([$secondLooks[0]]))->toBe([]);
+    expect(runWebhookJobs($secondLooks))->toBe([]);
     Queue::assertPushed(ProcessCIResultJob::class, $passes ? 1 : 0);
 })->with(['both passed' => ['success', true], 'the other failed in the meantime' => ['failure', false]]);
 
@@ -200,6 +201,19 @@ it('leaves the answer to the CI timeout when GitHub does not say twice', functio
 
     expect($this->web->refresh()->ci_status)->toBe('passing');
 })->with(['failing' => 'failing', 'no answer' => null, 'running' => 'running', 'passing' => 'passing']);
+
+it('opens the pull request of a repository once when two passes come together', function () {
+    $this->web->forceFill(['last_pushed_sha' => 'abc', 'pull_request_url' => null, 'pull_request_number' => null])->save();
+    workflowRunsOfSuites([]);
+
+    foreach ([71, 72] as $suite) {
+        $payload = checkSuite('acme/web', 'success');
+        $payload['check_suite']['id'] = $suite;
+        sendGitHub('check_suite', $payload)->assertOk()->assertWebhookJson(['dispatched' => true]);
+    }
+
+    Queue::assertPushed(OpenRepositoryPullRequestJob::class, 1);
+});
 
 it('looks only once more at a held pass, because the workflow that still runs reports itself', function () {
     workflowRunsOfSuites([['check_suite_id' => 72, 'status' => 'in_progress']]);

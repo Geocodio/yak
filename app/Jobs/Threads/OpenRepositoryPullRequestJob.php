@@ -16,6 +16,7 @@ use App\Services\PullRequestTitle;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -25,13 +26,21 @@ use Illuminate\Support\Str;
  * Opens the pull request for a changes repo of a thread once its CI is green.
  * Context repos never get one, and opening twice finds the first.
  */
-class OpenRepositoryPullRequestJob implements ShouldQueue
+class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;
+
+    /** Long enough for every attempt; a worker that dies leaves the lock behind. */
+    public int $uniqueFor = 300;
 
     public function __construct(public readonly int $threadRepositoryId, public readonly bool $isApprovedByCoOwner = false)
     {
         $this->onQueue('default');
+    }
+
+    public function uniqueId(): string
+    {
+        return $this->threadRepositoryId . ':' . ($this->isApprovedByCoOwner ? 'approved' : 'unapproved');
     }
 
     public function handle(GitHubAppService $github, ThreadPullRequestSync $sync): void
