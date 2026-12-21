@@ -18,7 +18,6 @@ use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -29,6 +28,9 @@ class StepHolds
     /** The intent of the message an answer button sends. */
     public const string ANSWER_INTENT = 'held_step';
 
+    /** Characters, so that text of four bytes each still fits the column's 65,535 bytes. */
+    private const int REASON_LIMIT = 10000;
+
     public function __construct(private readonly ThreadEventPublisher $publisher) {}
 
     /**
@@ -38,8 +40,8 @@ class StepHolds
      */
     public function open(Thread $thread, ?TaskRun $run, array $line): ?StepHold
     {
-        $toolUseId = is_string($line['toolUseId'] ?? null) ? Str::limit($line['toolUseId'], 255, '') : null;
-        $toolName = is_string($line['toolName'] ?? null) ? Str::limit($line['toolName'], 255, '') : null;
+        $toolUseId = is_string($line['toolUseId'] ?? null) ? mb_substr($line['toolUseId'], 0, 255) : null;
+        $toolName = is_string($line['toolName'] ?? null) ? mb_substr($line['toolName'], 0, 255) : null;
 
         if (! is_string($toolUseId) || $toolUseId === '' || ! is_string($toolName) || $toolName === '') {
             return null;
@@ -62,8 +64,8 @@ class StepHolds
                 'tool_input' => $input,
                 'kind' => $kind,
                 ...HoldAnswerers::forNewHold($thread),
-                'reason' => is_string($reason) && $reason !== '' ? $reason : null,
-                'title' => is_string($description) && trim($description) !== '' ? Str::limit(trim($description), 255, '') : $toolName,
+                'reason' => is_string($reason) && $reason !== '' ? mb_substr($reason, 0, self::REASON_LIMIT) : null,
+                'title' => is_string($description) && trim($description) !== '' ? mb_substr(trim($description), 0, 255) : $toolName,
                 ...($isSkipped ? ['answer' => StepHoldAnswer::Skipped, 'answered_at' => now()] : []),
             ],
         );

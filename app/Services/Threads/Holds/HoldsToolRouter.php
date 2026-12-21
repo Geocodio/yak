@@ -7,7 +7,6 @@ use App\DataTransferObjects\YakToolResult;
 use App\Models\StepHold;
 use App\Models\Thread;
 use App\Services\Threads\YakToolRouter;
-use Illuminate\Support\Str;
 
 /**
  * Serves `describe_held_step`: Claude names a held step and the similar steps the person may allow. It writes one row
@@ -37,7 +36,7 @@ class HoldsToolRouter implements YakToolRouter
 
         $open = StepHold::query()->where('thread_id', $thread->id)->whereNull('answer');
         // Without a known id, the newest open step nobody has described yet is the one Claude means.
-        $hold = (is_string($toolUseId) && $toolUseId !== '' ? (clone $open)->where('tool_use_id', $toolUseId)->first() : null)
+        $hold = (is_string($toolUseId) && $toolUseId !== '' ? (clone $open)->where('tool_use_id', mb_substr($toolUseId, 0, 255))->first() : null)
             ?? $open->whereNull('similar_scope')->latest('id')->first();
 
         if ($hold === null) {
@@ -61,6 +60,6 @@ class HoldsToolRouter implements YakToolRouter
     {
         $text = is_string($value) ? trim($value) : '';
 
-        return $text === '' ? null : Str::limit($text, $limit, '');
+        return $text === '' ? null : mb_substr($text, 0, $limit);
     }
 }

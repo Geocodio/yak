@@ -21,7 +21,7 @@ return new class extends Migration
             $table->text('reason')->nullable();
             $table->string('title')->nullable();
             $table->text('result_said')->nullable();
-            $table->string('source', 40)->nullable();
+            $table->string('source')->nullable();
             $table->string('similar_scope')->nullable();
             // Who may answer, decided when the step is held: 'writers' of the repository, or 'drivers' of the thread
             // where nobody who could see it could write. Later changes to visibility or shares do not move it.

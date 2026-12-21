@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
@@ -8,11 +9,15 @@ use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RefreshHoldAnswerersJob;
 use App\Models\StepHold;
 use App\Models\Thread;
+use App\Models\ThreadAllowance;
 use App\Models\ThreadEvent;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 
@@ -158,3 +163,31 @@ it('ends the runner of a blocked session, which would refuse every later turn', 
 
     expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
 });
+
+it('keeps a held step whose every text is longer than its column', function (string $character) {
+    [$thread, $run] = runningTurnFor();
+    $long = str_repeat($character, 70000);
+
+    pushHeldLine($thread, 1, ['toolUseId' => $long, 'toolName' => $long, 'reasonType' => $long, 'reason' => $long, 'input' => ['command' => $long, 'description' => $long]]);
+
+    $hold = StepHold::query()->sole();
+    expect(mb_strlen($hold->tool_use_id))->toBe(255)
+        ->and(mb_strlen($hold->tool_name))->toBe(255)
+        ->and(mb_strlen($hold->title))->toBe(255)
+        ->and(mb_strlen((string) $hold->reason))->toBe(10000)
+        ->and($hold->tool_input['command'])->toBe($long);
+
+    $result = app(YakToolRouter::class)->handle($thread, new YakToolCall('call-1', 'describe_held_step', ['tool_use_id' => $long, 'title' => $long, 'similar_steps' => $long, 'result_said' => $long, 'source' => $long]));
+
+    $hold->refresh();
+    expect($result->isError)->toBeFalse()
+        ->and(mb_strlen($hold->title))->toBe(80)
+        ->and(mb_strlen((string) $hold->similar_scope))->toBe(200)
+        ->and(mb_strlen((string) $hold->result_said))->toBe(300)
+        ->and(mb_strlen((string) $hold->source))->toBe(120);
+
+    $allowance = ThreadAllowance::factory()->create(['thread_id' => $thread->id, 'scope' => $hold->similar_scope]);
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowSimilar, null, null, (string) Str::uuid());
+
+    expect($allowance->refresh()->scope)->toBe($hold->similar_scope)->and($hold->refresh()->answer)->toBe(StepHoldAnswer::AllowSimilar);
+})->with(['four bytes each' => ["\u{1F9F0}"], 'no width' => ["\u{7}"]]);
