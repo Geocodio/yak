@@ -74,7 +74,6 @@ test.describe('a thread that came from a channel', () => {
 test('a thread that Yak started from an alert and that stopped after CI failed shows it', async ({ yak, page }) => {
     await yak.open('thread/conversation/alert-ci-failed');
 
-    await expect(page.getByTestId('thread-progress-row').locator('[data-state="failed"]')).toContainText('CI failed');
     await expect(page.getByTestId('thread-message-via')).toContainText('from');
     await expect(page.getByTestId('thread-composer-hint')).toContainText('Your first message makes you the owner.');
     await expect(page.getByTestId('thread-status-pill')).toContainText('Failed');

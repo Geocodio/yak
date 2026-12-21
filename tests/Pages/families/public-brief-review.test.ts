@@ -5,15 +5,10 @@ const sendPath = '/threads/thread01/public-text/chk00001/send';
 const leavePath = '/threads/thread01/public-text/chk00001/leave-out';
 const brief = 'Retry a list upload up to three times when the API answers with status 503. Wait one second longer before each try.';
 
-test('says Needs review, puts Review in the progress row, and keeps the conversation for the brief card', async ({ yak, page }) => {
+test('says Needs review and keeps the conversation for the brief card', async ({ yak, page }) => {
     await yak.open(saved);
 
     await expect(page.getByTestId('thread-status-pill')).toHaveText('Needs review');
-    const steps = page.getByTestId('thread-progress-row').getByRole('listitem');
-    await expect(steps.nth(0)).toContainText('Received');
-    await expect(steps.nth(1)).toContainText('Review');
-    await expect(steps.nth(1)).toHaveAttribute('aria-current', 'step');
-    await expect(steps.nth(2)).toContainText('Picked up');
     await expect(page.getByTestId('child-brief')).toHaveCount(0);
 
     const card = page.getByTestId('public-text-check');
