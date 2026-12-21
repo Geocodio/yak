@@ -3,6 +3,7 @@
 use App\Actions\RecordPullRequestOutcome;
 use App\Enums\AutomationDraftState;
 use App\Enums\AutomationEffectKind;
+use App\Enums\BuiltInAutomation;
 use App\Enums\GitHubVisibility;
 use App\Enums\StartMode;
 use App\Enums\TaskMode;
@@ -22,6 +23,7 @@ use App\Services\Automations\AutomationAttention;
 use App\Services\Automations\AutomationMergeRate;
 use App\Services\Automations\AutomationOwnership;
 use App\Services\Automations\AutomationPrBudget;
+use App\Services\Automations\BuiltInAutomations;
 use App\Services\Threads\ThreadFactory;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -258,6 +260,15 @@ it('gives a Call automation a new address when an admin adopts it, and shows it 
 
 it('does not adopt an automation that still has its person', function () {
     $this->actingAs(User::factory()->admin()->create())->post(route('automations.adopt', $this->automation))->assertSessionHasErrors('automation');
+});
+
+it('does not adopt a built-in that is switched off', function () {
+    $builtIn = app(BuiltInAutomations::class)->row(BuiltInAutomation::CiFailures);
+    app(BuiltInAutomations::class)->switch(BuiltInAutomation::CiFailures, false);
+
+    $this->actingAs(User::factory()->admin()->create())->post(route('automations.adopt', $builtIn))->assertSessionHasErrors('automation');
+
+    expect($builtIn->fresh())->is_active->toBeFalse()->created_by_user_id->toBeNull();
 });
 
 it('keeps the run and the key of a started thread when the conversation goes on in a new one', function () {
