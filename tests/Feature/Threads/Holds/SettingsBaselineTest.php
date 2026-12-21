@@ -85,3 +85,14 @@ it('asks GitHub for nothing when the baseline has its content or no file', funct
     'content' => [['settings_baseline' => ['project' => hash('sha256', '{}')], 'settings_baseline_content' => '{}']],
     'no file' => [['settings_baseline' => ['project' => 'absent']]],
 ]);
+
+it('counts the file as absent for a repository Yak has no GitHub name of, and asks GitHub nothing', function () {
+    Repository::factory()->create(['slug' => 'local-tools', 'github_full_name' => null]);
+    Http::preventStrayRequests();
+    $thread = Thread::factory()->create(['repo' => 'local-tools', 'branch' => 'yak/fix', 'settings_baseline' => null]);
+
+    app(SettingsBaseline::class)->ensure($thread);
+
+    expect($thread->refresh()->settings_baseline)->toBe(['project' => 'absent'])
+        ->and(app(SettingsBaseline::class)->branchChangesFile($thread, ['commit' => null, 'content' => null]))->toBeFalse();
+});

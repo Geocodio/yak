@@ -266,7 +266,7 @@ it('names the rule and the hook of a file that starts with a byte order mark, as
         ->where('settingsStop.changesMoreThanAllowRules', true)
         ->where('settingsStop.canAccept', true));
 
-    expect(SettingsBaseline::turnsAutoModeOff("\u{FEFF}" . '{"disableAutoMode":"disable"}'))->toBeTrue();
+    expect(SettingsBaseline::turnsAutoModeOff("\u{FEFF}" . '{"disableAutoMode":"disable"}', null))->toBeTrue();
 });
 
 it('counts every change that is no allow rule', function (string $from, string $to, bool $changesMore) {
@@ -344,4 +344,24 @@ it('starts a sub-thread in the sandbox of a parent with an accepted change on ei
     expect(SettingsBaseline::forStart($child->refresh(), '/workspace/child', $sources)['/workspace/child/.claude/settings.json'])->toBe([hash('sha256', MAIN_SETTINGS), hash('sha256', CURL_SETTINGS)])
         ->and(SettingsBaseline::forStart($this->thread->refresh(), '/workspace', $sources)['/workspace/.claude/settings.json'])->toBe(hash('sha256', CURL_SETTINGS))
         ->and(SettingsBaseline::forStart($child, '/workspace/child', ['user']))->toMatchArray(['/etc/claude-code/managed-settings.json' => 'absent', '/etc/claude-code/managed-settings.d' => 'absent']);
+});
+
+it('accepts a change that keeps the default mode of the default branch, and no change of it', function () {
+    $main = '{"permissions":{"defaultMode":"acceptEdits"}}';
+
+    expect(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"acceptEdits","allow":["Bash(curl:*)"]}}', $main))->toBeFalse()
+        ->and(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"bypassPermissions"}}', $main))->toBeTrue()
+        ->and(SettingsBaseline::turnsAutoModeOff('{"permissions":{"defaultMode":"acceptEdits","disableAutoMode":"disable"}}', $main))->toBeTrue();
+});
+
+it('takes no acceptance of a file whose content Yak redacted, which nobody can read in full', function () {
+    Queue::fake();
+    [$thread] = runningTurnFor();
+    $thread->forceFill(['repo' => 'acme/storefront', 'settings_baseline' => ['project' => hash('sha256', MAIN_SETTINGS)], 'settings_baseline_content' => MAIN_SETTINGS])->save();
+    $content = json_encode(['env' => ['GITHUB_TOKEN' => 'ghp_' . str_repeat('a1B2', 9)]]);
+
+    app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $thread->id, 1, 1, ['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'changed during the session', 'blocked' => true, 'settingsChanged' => true, 'content' => $content, 'isAbsent' => false, 'isTooLarge' => false]));
+
+    expect($thread->refresh()->settings_stop['content'])->not->toBe($content)
+        ->and(SettingsBaseline::acceptBlockedReason($thread))->toBe('baseline_unknown');
 });

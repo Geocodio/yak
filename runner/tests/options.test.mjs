@@ -116,12 +116,13 @@ test('an auto mode run pins the default mode in its flag settings, keeping the c
   assert.equal(buildOptions(start({ permissionMode: 'bypassPermissions' }), {}).settings.permissions, undefined);
 });
 
-test('it finds a user or checkout setting that turns auto mode off or sets another default mode', () => {
+test('it finds a user or checkout setting that turns auto mode off, and lets another default mode be', () => {
   const files = (map) => (file) => { if (!(file in map)) throw Object.assign(new Error('missing'), { code: 'ENOENT' }); return map[file]; };
   assert.equal(readAutoModeOverride(start(), files({})), null);
   assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"auto"}}' })), null);
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });
-  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.local.json': '{"permissions":{"defaultMode":"bypassPermissions"}}' })), { file: '/workspace/.claude/settings.local.json', setting: 'permissions.defaultMode' });
+  assert.equal(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"acceptEdits"}}' })), null);
+  assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '{"permissions":{"defaultMode":"acceptEdits","disableAutoMode":"disable"}}' })), { file: '/workspace/.claude/settings.json', setting: 'permissions.disableAutoMode' });
   assert.equal(readAutoModeOverride(start({ settingSources: ['user'] }), files({ '/workspace/.claude/settings.json': '{"disableAutoMode":"disable"}' })), null);
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': 'not json' })), { file: '/workspace/.claude/settings.json', setting: 'unreadable settings' });
   assert.deepEqual(readAutoModeOverride(start(), files({ '/workspace/.claude/settings.json': '\uFEFF{"disableAutoMode":"disable"}' })), { file: '/workspace/.claude/settings.json', setting: 'disableAutoMode' });

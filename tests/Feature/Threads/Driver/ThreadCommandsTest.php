@@ -237,12 +237,24 @@ it('compares a resumed session with the change a person accepted, and a fresh on
     $sandbox->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
 
     app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), 'session-1', 'Be brief.');
+    $thread->forceFill(['fresh_session_pending' => true])->save();
     app(ThreadCommands::class)->startRunner($thread->fresh(), ClaudeAccount::factory()->create(), null, 'Be brief.');
 
     $starts = collect(app(BrokerStreams::class)->commands('threads:' . $thread->id))->pluck('start.settingsBaseline')->map(fn ($baseline) => ((array) $baseline)['/workspace/.claude/settings.json'])->all();
 
     expect($starts)->toBe([str_repeat('b', 64), str_repeat('a', 64)])
         ->and($thread->fresh()->settings_accepted)->toBeNull();
+});
+
+it('starts the first session against a change a person accepted before any session ran', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['settings_baseline' => ['project' => str_repeat('a', 64)], 'settings_accepted' => ['project' => str_repeat('b', 64), 'content' => '{}']])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+
+    app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.');
+
+    expect(((array) app(BrokerStreams::class)->commands('threads:' . $thread->id)[0]['start']['settingsBaseline'])['/workspace/.claude/settings.json'])->toBe(str_repeat('b', 64))
+        ->and($thread->fresh()->settings_accepted)->not->toBeNull();
 });
 
 it('sends no baseline while the thread has none, so the runner does not start the session', function () {

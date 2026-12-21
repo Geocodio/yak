@@ -326,7 +326,13 @@ class ThreadDriver
             return;
         }
 
+        $content = $line['content'] ?? null;
         $line = $this->redacted($line);
+
+        // What a person would read and accept is then not the file on disk.
+        if (is_string($content) && ($line['content'] ?? null) !== $content) {
+            $line['isRedacted'] = true;
+        }
 
         $run = ThreadTurns::activeTurn($thread);
 

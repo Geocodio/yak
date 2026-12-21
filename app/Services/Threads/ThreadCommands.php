@@ -83,7 +83,8 @@ class ThreadCommands
         $connections = app(ThreadConnections::class)->startLine($thread);
         $settingSources = $this->settingSourcesFor($thread);
         // A fresh session runs on the default branch's settings again: a change accepted for the last session ends with it.
-        if ($resumeSessionId === null && $thread->settings_accepted !== null && SettingsBaseline::owner($thread)->id === $thread->id) {
+        // One accepted before the first session started is for the session that starts now.
+        if ($resumeSessionId === null && $thread->fresh_session_pending && $thread->settings_accepted !== null && SettingsBaseline::owner($thread)->id === $thread->id) {
             $thread->forceFill(['settings_accepted' => null])->save();
         }
 

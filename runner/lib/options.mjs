@@ -72,9 +72,6 @@ export function buildOptions(start, environment, extraMcpServers = {}, canUseToo
   return options;
 }
 
-// The checkout's project or local settings file that turns auto mode off or sets another default mode, with the setting
-// that does it, or null. The host's settings cannot take back a `disableAutoMode` (the setting only knows 'disable'), so
-// the runner looks itself.
 // The Claude settings files a session reads: the user's in the config directory, the checkout's project and local ones.
 // Claude Code also reads the managed settings on this path. They rank above every other settings file and no sandbox has
 // them, so one that appears was written by the session. The directory counts as a file: once it exists it reads as unreadable.
@@ -90,6 +87,9 @@ export function settingsFiles(start) {
   ].filter(([source]) => sources.includes(source)).map(([, file]) => file), ...MANAGED_SETTINGS_FILES];
 }
 
+// The settings file that turns auto mode off, with the setting that does it, or null. The host's settings cannot take back
+// a `disableAutoMode` (the setting only knows 'disable'), so the runner looks itself. Another default mode does not count:
+// the flag settings pin auto over it, the init line is checked, and one the agent writes is a change to the file.
 export function readAutoModeOverride(start, read = (file) => readFileSync(file, 'utf8')) {
   for (const file of settingsFiles(start)) {
     let settings;
@@ -101,10 +101,8 @@ export function readAutoModeOverride(start, read = (file) => readFileSync(file, 
       if (error?.code === 'ENOENT') continue;
       return { file, setting: 'unreadable settings' };
     }
-    const defaultMode = settings?.permissions?.defaultMode;
     if (settings?.disableAutoMode !== undefined) return { file, setting: 'disableAutoMode' };
     if (settings?.permissions?.disableAutoMode !== undefined) return { file, setting: 'permissions.disableAutoMode' };
-    if (defaultMode !== undefined && defaultMode !== 'auto') return { file, setting: 'permissions.defaultMode' };
   }
   return null;
 }

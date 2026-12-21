@@ -59,11 +59,19 @@ class SettingsBaseline
         $this->store($owner, $this->defaultBranchFile($owner));
     }
 
+    /** The thread's repository, or null when it has none on GitHub: no repository, the workspace, or one whose `owner/name` Yak does not know. */
+    private static function gitHubRepository(Thread $thread): ?Repository
+    {
+        $repository = $thread->hasRepository() ? Repository::query()->where('slug', $thread->repo)->first() : null;
+
+        return $repository === null || $repository->slug === Repository::WORKSPACE_SLUG || ! str_contains($repository->github_full_name, '/') ? null : $repository;
+    }
+
     /** Fetches the content of a baseline kept as a hash alone, from the commit it came from. */
     private function fillContent(Thread $owner): void
     {
         $hash = $owner->settings_baseline['project'] ?? self::ABSENT;
-        $repository = $owner->hasRepository() ? Repository::query()->where('slug', $owner->repo)->first() : null;
+        $repository = self::gitHubRepository($owner);
 
         if ($hash === self::ABSENT || $owner->settings_baseline_content !== null || $owner->settings_baseline_commit === null || $repository === null) {
             return;
@@ -131,8 +139,10 @@ class SettingsBaseline
             self::isPutBack($owner) => 'put_back',
             $stop['isTooLarge'] => 'too_large',
             ! self::isProjectFile($stop['file']) => 'other_file',
+            // Yak hides a secret in what a runner sends, so a person would not see all of the file.
+            $stop['isRedacted'] ?? false => 'baseline_unknown',
             self::stopHash($stop) === null, self::parse($stop['content']) === null => 'unreadable',
-            self::turnsAutoModeOff($stop['content']) => 'turns_auto_mode_off',
+            self::turnsAutoModeOff($stop['content'], self::comparedContent($owner)) => 'turns_auto_mode_off',
             self::turnsHooksOff($stop['content']) => 'turns_hooks_off',
             ! self::knowsComparedContent($owner) => 'baseline_unknown',
             self::parse(self::comparedContent($owner)) === null => 'unreadable',
@@ -187,8 +197,12 @@ class SettingsBaseline
         return is_array($settings) ? $settings : null;
     }
 
-    /** Whether a settings file's content turns auto mode off, as the runner reads it: a file nobody can parse counts too. */
-    public static function turnsAutoModeOff(?string $content): bool
+    /**
+     * Whether a changed settings file turns auto mode off or sets another default mode than the file it is compared with.
+     * The default mode of the default branch's own file has no effect: the runner pins auto mode over it. A file nobody can
+     * parse counts too.
+     */
+    public static function turnsAutoModeOff(?string $content, ?string $compared): bool
     {
         $settings = self::parse($content);
 
@@ -197,9 +211,11 @@ class SettingsBaseline
         }
 
         $permissions = is_array($settings['permissions'] ?? null) ? $settings['permissions'] : [];
+        $defaultMode = $permissions['defaultMode'] ?? null;
+        $comparedPermissions = self::parse($compared)['permissions'] ?? null;
 
         return array_key_exists('disableAutoMode', $settings) || array_key_exists('disableAutoMode', $permissions)
-            || (array_key_exists('defaultMode', $permissions) && $permissions['defaultMode'] !== 'auto');
+            || ($defaultMode !== null && $defaultMode !== 'auto' && $defaultMode !== (is_array($comparedPermissions) ? $comparedPermissions['defaultMode'] ?? null : null));
     }
 
     /** Whether a settings file's content turns hooks off, and with them the settings checks of the runner. */
@@ -308,6 +324,7 @@ class SettingsBaseline
             'content' => is_string($line['content'] ?? null) ? $line['content'] : null,
             'isAbsent' => ($line['isAbsent'] ?? false) === true,
             'isTooLarge' => ($line['isTooLarge'] ?? false) === true,
+            'isRedacted' => ($line['isRedacted'] ?? false) === true,
             'toolUseId' => is_string($line['toolUseId'] ?? null) ? $line['toolUseId'] : null,
             'stepLabel' => self::stepLabel($thread, $line['toolUseId'] ?? null),
             'isChangedInSession' => ($line['setting'] ?? null) !== self::DIFFERS_AT_START,
@@ -353,13 +370,13 @@ class SettingsBaseline
      */
     public function defaultBranchFile(Thread $owner): array
     {
-        $repository = $owner->hasRepository() ? Repository::query()->where('slug', $owner->repo)->first() : null;
-
-        if ($owner->hasRepository() && $repository === null) {
+        if ($owner->hasRepository() && Repository::query()->where('slug', $owner->repo)->doesntExist()) {
             throw new RuntimeException("The settings baseline of thread {$owner->id} needs its repository {$owner->repo}.");
         }
 
-        if ($repository === null || $repository->slug === Repository::WORKSPACE_SLUG) {
+        $repository = self::gitHubRepository($owner);
+
+        if ($repository === null) {
             return ['commit' => null, 'content' => null];
         }
 
@@ -381,9 +398,9 @@ class SettingsBaseline
      */
     public function branchChangesFile(Thread $thread, array $default): bool
     {
-        $repository = $thread->hasRepository() ? Repository::query()->where('slug', $thread->repo)->first() : null;
+        $repository = self::gitHubRepository($thread);
 
-        if ($repository === null || $repository->slug === Repository::WORKSPACE_SLUG || $thread->branch === null || $thread->branch === $repository->default_branch) {
+        if ($repository === null || $thread->branch === null || $thread->branch === $repository->default_branch) {
             return false;
         }
 
