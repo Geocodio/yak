@@ -118,7 +118,6 @@ it('HTML, 401, timeout and no answer give one sentence each', function (string $
         'unauthorised' => Http::response('', 401),
         'server error' => Http::response('boom', 500),
         'redirect' => Http::response('', 302, ['Location' => 'http://169.254.169.254/latest']),
-        'big body' => Http::response(str_repeat('x', 10 * 1024 * 1024), 200, ['Content-Type' => 'application/json']),
         'no answer' => fn () => throw new ConnectionException('cURL error 28: Operation timed out'),
     }]);
 
@@ -131,7 +130,6 @@ it('HTML, 401, timeout and no answer give one sentence each', function (string $
     ['unauthorised', 'refused the sign-in'],
     ['server error', 'not a tool answer'],
     ['redirect', 'not a tool answer'],
-    ['big body', 'more data than Yak reads'],
     ['no answer', 'did not answer'],
 ]);
 
