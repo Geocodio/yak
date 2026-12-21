@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { followStep } from './followStep';
 import { NEAR_BOTTOM_PIXELS, readerLeftBottom } from './readerLeftBottom';
 
@@ -35,7 +35,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
     const reattach = useRef<() => void>(() => {});
     const detach = useRef<() => void>(() => {});
 
-    useEffect(() => {
+    // Before the first paint, so a thread never shows at the top for a frame before it moves to the newest message.
+    useLayoutEffect(() => {
         const box = scroller.current;
         const inner = content.current;
 
@@ -245,6 +246,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         const observer = new ResizeObserver(() => {
             const hasFooterGrown = (footerElement?.offsetHeight ?? 0) > footerHeight;
             const hasGrown = inner.offsetHeight > height || hasFooterGrown;
+            // Content held back while its history loaded shows all at once: it opens at the bottom, without an ease down through it.
+            const isFirstShown = height === 0 && inner.offsetHeight > 0;
             height = inner.offsetHeight;
             footerHeight = footerElement?.offsetHeight ?? 0;
             pinnedHeight = box.scrollHeight;
@@ -255,6 +258,14 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                     isDetached = false;
                     setHasNew(false);
                 }
+
+                return;
+            }
+
+            if (isFirstShown && isAtBottom.current) {
+                stopFollow();
+                toBottom();
+                lastScrollTop = box.scrollTop;
 
                 return;
             }

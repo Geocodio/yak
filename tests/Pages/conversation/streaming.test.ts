@@ -139,3 +139,34 @@ test.describe('the scroll position while a reply streams', () => {
         await expect.poll(() => gapToBottom(page)).toBeLessThanOrEqual(1);
     });
 });
+
+test('opens a thread caught mid-reply at the newest message, without easing down from the top', async ({ yak, page }) => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    // The history the page catches up on ends in a reply that is still streaming.
+    yak.answer('GET', '/threads/thread01/events', async () => {
+        await held;
+        const feed = yak.answers['/threads/thread01/events'];
+        const delta = { sequence: feed.latestSequence + 1, type: 'delta', createdAt: feed.events.at(-1).createdAt, data: { blockKey: 's1:0', kind: 'text', text: reply, offset: 0 } };
+
+        return { json: { events: [...feed.events, delta], latestSequence: delta.sequence } };
+    });
+    await yak.open('thread/conversation/streaming');
+
+    // The gap in the first frame painted after the conversation shows.
+    const gapWhenShown = page.evaluate((selector) => new Promise<number>((resolve) => {
+        const box = document.querySelector(selector) as HTMLElement;
+        const check = (): void => {
+            if (box.getAttribute('aria-busy') === 'false') {
+                requestAnimationFrame(() => resolve(box.scrollHeight - box.scrollTop - box.clientHeight));
+            } else {
+                requestAnimationFrame(check);
+            }
+        };
+        check();
+    }), scrollerSelector);
+    release();
+
+    expect(await gapWhenShown).toBeLessThan(2);
+    await expect(message(page)).toHaveAttribute('aria-busy', 'true');
+});
