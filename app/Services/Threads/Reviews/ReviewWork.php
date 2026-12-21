@@ -113,7 +113,7 @@ final class ReviewWork
             || $review['isBehindHead']
             || $review['findings']['open'] > 0
             || in_array($review['state'], ['queued', 'reviewing', 'deep_running', 'deep_held'], true)
-            || array_any($review['teammates'], fn (array $teammate): bool => $teammate['openThreads'] > 0 || in_array($teammate['state'], ['changes_requested', 'commented'], true));
+            || array_any($review['teammates'], fn (array $teammate): bool => $teammate['openThreads'] > 0 || $teammate['state'] === 'changes_requested');
     }
 
     /**
