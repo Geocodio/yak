@@ -59,9 +59,9 @@ class ThreadCloser
         app(PublicTextChecks::class)->closeWaitingFor($thread);
         app(ThreadEventSource::class)->closed($thread, $reason);
 
-        // A run that waits for an answer ends when a person closes its thread instead of answering.
+        // A run that waits for an answer ends when a person closes its thread instead of answering; a move took the run along.
         $askingRun = $thread->isRoot() && $thread->automation_run_id !== null
-            ? AutomationRun::query()->whereKey($thread->automation_run_id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
+            ? AutomationRun::query()->whereKey($thread->automation_run_id)->where('thread_id', $thread->id)->whereNotNull('asked_at')->whereNull('finished_at')->first()
             : null;
 
         if ($askingRun !== null) {

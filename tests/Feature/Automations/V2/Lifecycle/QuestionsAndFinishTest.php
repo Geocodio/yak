@@ -16,6 +16,7 @@ use App\Services\Automations\AutomationNotice;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -132,4 +133,19 @@ it('finished records the result, then pauses the automation with the headline as
     expect($run->refresh()->state)->toBe(AutomationRunState::Result)->and($run->headline)->toBe('The migration is complete')
         ->and($this->automation->refresh()->is_active)->toBeFalse()->and($this->automation->paused_reason)->toBe('The migration is complete')
         ->and($this->automation->next_run_at)->toBeNull();
+});
+
+it('keeps a run asking when its thread moves on to another repository', function () {
+    [$run, $thread] = ($this->start)();
+    $run->forceFill(['asked_at' => now()])->save();
+    $moved = Thread::factory()->create(['automation_run_id' => $run->id]);
+    $run->forceFill(['thread_id' => $moved->id])->save();
+
+    app(ThreadCloser::class)->close($thread, 'moved');
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Running)->and($run->asked_at)->not->toBeNull();
+
+    app(ThreadCloser::class)->close($moved, 'closed');
+
+    expect($run->refresh()->state)->toBe(AutomationRunState::Skipped)->and($run->headline)->toBe('Closed without an answer.');
 });
