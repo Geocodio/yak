@@ -5,11 +5,9 @@ namespace App\Services\Automations;
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\TaskRun;
-use App\Models\Thread;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Support\Facades\DB;
 
 /**
  * What the runs of an automation cost, from the turns that belong to them. Owner: capacity.
@@ -68,18 +66,24 @@ class AutomationCost
 
     /**
      * The cost of the turns that belong to the runs: the ones marked with the run, and the turns of threads that the
-     * run started or runs in (sub-threads and threads it started) that no other run claimed.
+     * run started or runs in (sub-threads and threads it started) that no other run claimed. Two aggregate queries, so
+     * each finds its turns by its own index and counts and sums them in one pass.
      *
-     * @param  Builder<AutomationRun>|list<int>  $runIds
+     * @param  Builder<AutomationRun>  $runIds  a query that selects the ids of the runs
      */
-    private function sum(Builder|array $runIds, ?CarbonImmutable $month): ?float
+    private function sum(Builder $runIds, ?CarbonImmutable $month): ?float
     {
-        $turns = TaskRun::query()
-            ->where(fn (Builder $query) => $query
-                ->whereIn('automation_run_id', $runIds)
-                ->orWhere(fn (Builder $unmarked) => $unmarked->whereNull('automation_run_id')->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->whereIn('automation_run_id', $runIds)->select('id'))))
-            ->when($month !== null, fn (Builder $query) => $query->whereBetween('created_at', [$month?->startOfMonth(), $month?->endOfMonth()]));
+        $total = 'count(*) as turns, sum(coalesce(task_runs.cost_usd, 0) + coalesce(task_runs.recorded_cost_usd, 0)) as total';
+        $inMonth = fn (Builder $query): Builder => $query->when($month !== null, fn (Builder $query) => $query->whereBetween('task_runs.created_at', [$month?->startOfMonth(), $month?->endOfMonth()]));
 
-        return $turns->exists() ? round((float) $turns->sum(DB::raw('coalesce(cost_usd, 0) + coalesce(recorded_cost_usd, 0)')), 4) : null;
+        $marked = $inMonth(TaskRun::query()->selectRaw($total)->whereIn('task_runs.automation_run_id', $runIds))->toBase()->first();
+        $unmarked = $inMonth(TaskRun::query()->selectRaw($total)->join('threads as started', 'started.id', '=', 'task_runs.thread_id')
+            ->whereIn('started.automation_run_id', $runIds)->whereNull('task_runs.automation_run_id'))->toBase()->first();
+
+        if ((int) ($marked->turns ?? 0) + (int) ($unmarked->turns ?? 0) === 0) {
+            return null;
+        }
+
+        return round((float) ($marked->total ?? 0) + (float) ($unmarked->total ?? 0), 4);
     }
 }
