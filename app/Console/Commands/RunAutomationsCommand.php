@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Enums\AutomationRunReason;
 use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
+use App\Jobs\Automations\ProceedAutomationRunJob;
 use App\Jobs\RunAutomationCheckJob;
 use App\Models\Automation;
 use App\Models\AutomationRun;
@@ -22,10 +23,13 @@ use Illuminate\Support\Facades\DB;
 class RunAutomationsCommand extends Command
 {
     /**
-     * Minutes after which a run whose steps never finished counts as lost: the hour a drain may hold its job back
-     * (ProceedAutomationRunJob::retryUntil), plus the longest the job itself runs.
+     * Minutes after its job started that a run whose steps never finished counts as lost: the hour a drain may hold the
+     * job back (ProceedAutomationRunJob::HOLD_SECONDS), plus the longest the job itself runs.
      */
     private const int LOST_STEPS_MINUTES = 75;
+
+    /** Minutes after which a run whose job never started counts as lost: the day of its retryUntil, plus a margin. */
+    private const int QUEUED_STEPS_MINUTES = 24 * 60 + 15;
 
     public function handle(AutomationRunner $runner, AutomationSchedule $schedule, AutomationOutcomes $outcomes): int
     {
@@ -50,11 +54,21 @@ class RunAutomationsCommand extends Command
             }
         }
 
-        // A run waits without a thread only while its steps run in a queued job. One still waiting long after lost its job
-        // (a killed worker, a lost queue), and would block the next run until the queue gave up on it.
+        // A run waits without a thread only while its steps wait in or run in a queued job. One still waiting long after
+        // lost its job (a killed worker, a lost queue), and would block the next run until the queue gave up on it. A
+        // job still in its queue is left alone: a card on many repositories queues its scripts behind each other.
         AutomationRun::query()->with('automation')->where('state', AutomationRunState::Waiting)->whereNull('thread_id')
             ->where('started_at', '<', $now->subMinutes(self::LOST_STEPS_MINUTES))
-            ->each(fn (AutomationRun $run) => $outcomes->failed($run, 'The steps before the agent did not finish.'));
+            ->each(function (AutomationRun $run) use ($now, $outcomes): void {
+                $jobStartedAt = ProceedAutomationRunJob::startedAt($run->id);
+                $isLost = $jobStartedAt === null
+                    ? $run->started_at < $now->subMinutes(self::QUEUED_STEPS_MINUTES)
+                    : $jobStartedAt < $now->subMinutes(self::LOST_STEPS_MINUTES)->getTimestamp();
+
+                if ($isLost) {
+                    $outcomes->failed($run, 'The steps before the agent did not finish.');
+                }
+            });
 
         AutomationRun::query()->where('state', AutomationRunState::Quiet)->whereNull('thread_id')->where('created_at', '<', $now->subDays(30))->delete();
 

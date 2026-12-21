@@ -179,7 +179,35 @@ it('holds the job back while a deploy drains, so a script is never killed half-w
 
     $job->assertReleased(PausesDuringDrain::RELEASE_DELAY_SECONDS);
     expect($run->fresh()->state)->toBe(AutomationRunState::Waiting)
-        ->and($job->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addMinutes(30)->getTimestamp())
         ->and($job->maxExceptions)->toBe(1)
         ->and($job->failOnTimeout)->toBeTrue();
+});
+
+it('runs a script job that waited two hours in its queue behind others, once a worker takes it', function (): void {
+    $gate = Mockery::mock(AutomationStepGate::class);
+    $gate->shouldReceive('run')->once()->andReturn(new StepGateResult(true, 'Two jobs got slower.', ''));
+    app()->instance(AutomationStepGate::class, $gate);
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'automation_version_id' => $this->automation->current_version_id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $job = (new ProceedAutomationRunJob($run->id))->withFakeQueueInteractions();
+    $dispatchedUntil = $job->retryUntil()->getTimestamp();
+
+    $this->travel(2)->hours();
+    (new Pipeline(app()))->send($job)->through($job->middleware())->then(fn (ProceedAutomationRunJob $job) => app()->call([$job, 'handle']));
+
+    expect($dispatchedUntil)->toBeGreaterThan(now()->getTimestamp())
+        ->and($run->fresh()->state)->toBe(AutomationRunState::Running);
+    $job->assertNotFailed();
+});
+
+it('fails a job that a drain held for more than an hour after its first start', function (): void {
+    $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => AutomationRunState::Waiting, 'repository' => 'acme/app', 'acts_for_user_id' => $this->person->id]);
+    $job = (new ProceedAutomationRunJob($run->id))->withFakeQueueInteractions();
+    Cache::put(PausesDuringDrain::CACHE_KEY, PausesDuringDrain::ALL);
+    $pipeline = fn () => (new Pipeline(app()))->send($job)->through($job->middleware())->then(fn () => throw new LogicException('The job ran during a drain.'));
+
+    $pipeline();
+    $this->travel(61)->minutes();
+    $pipeline();
+
+    $job->assertFailed();
 });
